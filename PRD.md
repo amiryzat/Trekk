@@ -1,0 +1,166 @@
+# Product Requirements Document: Money Tracker (working name)
+
+Version 0.1, 29 November 2026
+
+## 1. Summary
+
+A small, on-device iOS app that tracks spending in MYR across Maybank, GXBank, Ryt Bank and Touch 'n Go (TNG). Expenses can be logged manually, through Apple Shortcuts, or by scanning receipts and screenshots.
+
+**Core promise:** totals are accurate. Moving money between the user's own accounts is never counted as spending.
+
+**First user:** the developer. Later: a few TestFlight testers.
+
+## 2. Problem
+
+Manual logging is easy to forget. Automatic logging can give wrong totals when transfers, reloads, refunds or repeated alerts are treated as new expenses.
+
+## 3. Scope
+
+**Version 1:** manual entry, auto-logging through Shortcuts, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock.
+
+**Not in version 1:** user accounts, backend, cloud sync, web dashboard, Android, bank statement import, Gemma 4, multiple currencies, budgets.
+
+## 4. Platform and stack
+
+| Part | Choice |
+|---|---|
+| Minimum OS | iOS 27 |
+| Language and UI | Swift, SwiftUI |
+| Storage | SwiftData, on-device |
+| Automation | App Intents with Apple Shortcuts |
+| Scanning and OCR | VisionKit, Vision |
+| AI (optional) | Foundation Models, on-device only |
+| Parsing | Swift Regex, one parser per provider |
+| Charts | Swift Charts |
+| Tests | Swift Testing |
+| Dependencies | No third-party packages |
+
+Xcode is required to build, sign and run. VS Code is the editor.
+
+## 5. Architecture
+
+`Capture -> Sensitive filter -> Parser -> Duplicate and transfer check -> Repository -> UI`
+
+- **Capture:** manual form, App Intent (notification or Wallet), receipt scan, screenshot import.
+- All sources produce one shared `TransactionDraft` type.
+- **Domain** logic (money, parsing, matching, totals) is plain Swift with no SwiftUI or SwiftData imports.
+- Writes from the UI and App Intents go through one repository layer.
+
+Suggested folders: `App/`, `Features/`, `Domain/`, `Data/`, `Capture/Parsers/`, `Intents/`, and a test target with `Fixtures/`.
+
+## 6. Data model
+
+**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, other), `createdAt`, `updatedAt`.
+
+**Category:** `id: UUID`, `name`, `createdAt`, `updatedAt`. Defaults: Food, Groceries, Transport, Bills, Shopping, Entertainment, Health, Other.
+
+**Transaction:**
+
+| Field | Notes |
+|---|---|
+| id | UUID |
+| type | expense, income, transfer, refund |
+| amountSen | Positive integer. RM12.50 = 1250 |
+| occurredAt | When the transaction happened |
+| accountID | Source account. For income and refund, the receiving account |
+| destinationAccountID | Transfers only |
+| categoryID | Optional |
+| merchant | Optional |
+| note | Optional |
+| source | manual, notification, wallet, receipt, screenshot |
+| status | confirmed, needsReview, discarded |
+| reviewReason | Optional |
+| providerReference | Optional, only if the provider supplies one |
+| linkedTransactionID | Refunds: the original expense |
+| createdAt, updatedAt | Timestamps |
+
+A draft may have missing fields. A confirmed transaction must have a type, an amount above zero, a date and an account. A confirmed transfer needs two different accounts. An incomplete review item must be able to exist without a made-up amount.
+
+## 7. Calculation rules
+
+- Only `confirmed` transactions count.
+- Monthly spending = expenses minus refunds dated in that month. It can be negative.
+- Transfers and reloads count as neither spending nor income.
+- Income is shown separately.
+- An unlinked refund still reduces spending once confirmed.
+- Months use the Asia/Kuala_Lumpur time zone.
+- Money is never stored or calculated as `Float` or `Double`.
+
+## 8. Functional requirements
+
+### FR1: Manual tracking (Phase 1)
+- Add, edit and delete accounts, categories and transactions.
+- An account or category in use cannot be deleted without reassigning its transactions.
+- Transaction list grouped by date, with the current month's spending.
+
+**Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.
+
+### FR2: Auto-logging (Phase 2)
+- A "Log Transaction" App Intent accepts the provider and notification text. Wallet payments pass merchant and amount.
+- It should work without opening the app. Verify locked-phone behaviour on a real device.
+- The user creates the Shortcuts automation. The app provides a setup guide.
+- Each provider has an isolated parser with its own tests.
+- Parser formats come only from real, anonymised samples. **Never guess a format.**
+
+**Accept when:** supported samples parse correctly and unrecognised payment messages create a review item with no invented values.
+
+### FR3: Duplicates and transfers (Phase 3)
+- The same provider reference on the same account and transaction type marks a repeat.
+- Without a reference, a possible duplicate goes to review. It is never deleted automatically.
+- Two sides of a transfer or reload become one transfer. Unclear matches go to review.
+- Refunds can be linked to the original expense.
+
+**Accept when:** RM50 moved from Maybank to TNG followed by an RM12 payment shows RM12 spending, and two real RM12 purchases both remain.
+
+### FR4: Review inbox (Phases 2 and 3)
+- Show the reason for each item. The user can edit, confirm or discard it.
+
+### FR5: Scanning (Phase 4)
+- Scan with VisionKit or import an image, then extract text with Vision.
+- Extract merchant, date, total and category using rules, with Foundation Models where available.
+- The user must confirm before a scan counts in totals.
+- Everything except AI extraction works when Foundation Models is unavailable.
+
+**Accept when:** per-field accuracy is recorded on 30 to 50 real samples, including BM and faded receipts.
+
+### FR6: Summary (Phase 4)
+- Monthly spending, income and a spending-by-category chart.
+
+### FR7: Export and lock (Phase 5)
+- CSV export and an optional app lock using Face ID with passcode fallback.
+
+## 9. Privacy and security
+
+- No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1.
+- Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
+- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with only the provider and received time. Ignore everything else.
+- Never store or log raw notification text, including in review items and errors.
+- Do not commit real names, account numbers, reference numbers or unredacted samples.
+- Test fixtures must be anonymised. Synthetic fixtures must be labelled as synthetic and cannot prove a provider's real format.
+
+## 10. Milestones
+
+| Phase | Deliverable | Done when |
+|---|---|---|
+| 0 | Real notification samples and Wallet test | Known which transaction types each provider reports |
+| 1 | Core manual tracker | FR1 passes |
+| 2 | Auto-logging, TNG first | FR2 passes, one provider at a time |
+| 3 | Duplicates and transfers | FR3 passes |
+| 4 | Scanning and summary | FR5 and FR6 pass |
+| 5 | Daily use and TestFlight | 2+ weeks of use, FR7 passes, no known wrong totals, testers finish setup without help |
+
+TestFlight requires the paid Apple Developer Program.
+
+## 11. Success measures
+
+- No transfer is counted as spending in test cases or daily use.
+- Totals match account histories for the tested period, allowing for entries added manually.
+- No OTP or raw notification text is stored.
+
+## 12. Open questions
+
+- What does each provider's notification contain?
+- Does the notification trigger run reliably when the phone is locked?
+- Which of the user's cards work with the Wallet trigger?
+- Is Foundation Models available and accurate enough on the test iPhone, including for BM text?
+- Final app name.
