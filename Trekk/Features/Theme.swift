@@ -14,6 +14,14 @@ enum Theme {
     static let burntOrange = Color(hex: 0xE95D20)
     static let amberWash = amber.opacity(0.14)
     static let hairline = Color.white.opacity(0.10)
+    static let chartColors = [
+        apricot,
+        amber.opacity(0.82),
+        burntOrange.opacity(0.78),
+        Color(hex: 0xC58E76),
+        Color(hex: 0x92736A),
+        Color(hex: 0x625955),
+    ]
 
     static func providerGradient(_ provider: Provider) -> LinearGradient {
         let strength: Double = switch provider {
@@ -65,11 +73,55 @@ extension View {
             .listRowBackground(Color.clear)
     }
 
+    func groupedCardListRow() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    func groupedCard(position: GroupedRowPosition) -> some View {
+        background(Theme.card)
+            .overlay(alignment: .bottom) {
+                if position.showsDivider {
+                    Rectangle()
+                        .fill(Theme.hairline)
+                        .frame(height: 0.5)
+                        .padding(.leading, 66)
+                        .padding(.trailing, 14)
+                }
+            }
+            .clipShape(
+                UnevenRoundedRectangle(
+                    cornerRadii: .init(
+                        topLeading: position.roundsTop ? 18 : 0,
+                        bottomLeading: position.roundsBottom ? 18 : 0,
+                        bottomTrailing: position.roundsBottom ? 18 : 0,
+                        topTrailing: position.roundsTop ? 18 : 0
+                    )
+                )
+            )
+    }
+
     /// Dark canvas behind a List or Form.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.background)
     }
+}
+
+enum GroupedRowPosition {
+    case only, first, middle, last
+
+    static func at(_ index: Int, count: Int) -> Self {
+        if count == 1 { return .only }
+        if index == 0 { return .first }
+        if index == count - 1 { return .last }
+        return .middle
+    }
+
+    var roundsTop: Bool { self == .only || self == .first }
+    var roundsBottom: Bool { self == .only || self == .last }
+    var showsDivider: Bool { self != .only && self != .last }
 }
 
 struct IconBadge: View {
@@ -95,6 +147,7 @@ struct CardRow: View {
     var amount: String?
     var amountColor = Theme.text
     var caption: String?
+    var drawsCard = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -121,7 +174,16 @@ struct CardRow: View {
             }
         }
         .padding(14)
-        .card()
+        .background {
+            if drawsCard {
+                RoundedRectangle(cornerRadius: 16).fill(Theme.card)
+            }
+        }
+        .overlay {
+            if drawsCard {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.hairline)
+            }
+        }
         .contentShape(Rectangle())
     }
 }
@@ -214,6 +276,7 @@ struct TransactionRow: View {
     let accounts: [Account]
     let categories: [Category]
     var showDate = false
+    var grouped = false
 
     var body: some View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
@@ -236,7 +299,8 @@ struct TransactionRow: View {
             subtitle: subtitle,
             amount: amountText(transaction),
             amountColor: incoming ? Theme.apricot : transaction.type == .transfer ? Theme.muted : Theme.text,
-            caption: transaction.type == .transfer ? "Transfer" : account
+            caption: transaction.type == .transfer ? "Transfer" : account,
+            drawsCard: !grouped
         )
     }
 

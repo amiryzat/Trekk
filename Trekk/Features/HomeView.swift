@@ -81,17 +81,19 @@ struct HomeView: View {
 
                 if !recentTransactions.isEmpty {
                     Section {
-                        ForEach(recentTransactions) { transaction in
+                        ForEach(Array(recentTransactions.enumerated()), id: \.element.id) { index, transaction in
                             Button { form = HomeFormTarget(transaction: transaction) } label: {
                                 TransactionRow(
                                     transaction: transaction,
                                     accounts: accounts,
                                     categories: categories,
-                                    showDate: true
+                                    showDate: true,
+                                    grouped: true
                                 )
+                                .groupedCard(position: .at(index, count: recentTransactions.count))
                             }
                             .buttonStyle(.plain)
-                            .cardListRow()
+                            .groupedCardListRow()
                         }
                         .onDelete { offsets in delete(offsets.map { recentTransactions[$0] }) }
 
