@@ -13,6 +13,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## History
 
+### UI refresh (build number not bumped)
+
+- `27f0316` Forms (transaction, account, category) keep the original solid style
+- `1acb6e7` Transactions tab: one glass card per day with inset dividers
+- `e838c35` Home Recent Activity as one glass card with a `View >` link
+- `c8c2229` Section headers align with the cards
+- `53c4204` Softer card borders, glass kept on grouped rows
+- `b6e7b68` Trend chart animation stays inside the card
+- `73fd9f3` Black canvas with a top-right glow; liquid-glass cards
+- `e8c7d92` Spending trend W / M / Y range switch
+- `c4056e1` System font, icon-only tab bar, Subscriptions default category
+
+
 ### 1.0 (build 1), Phase 1 in progress
 
 - `5af49d5` Point the Add transaction UI test at the tab bar

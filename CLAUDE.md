@@ -4,7 +4,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 ## Current phase
 
-**Phase 2 is complete.** Phase 3 (duplicates & transfers) has not started.
+**Phase 2 is complete.** Phase 3 (duplicates & transfers) has not started. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
 
 ### What is done
 
@@ -15,7 +15,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 1 | Spending-by-category donut chart (Swift Charts) | Done |
 | 1 | Search and date-range filter on transactions | Done |
 | 1 | Validation (amount, names, transfers, dates) | Done |
-| 1 | Default categories seeded on first launch | Done |
+| 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | 2 | `LogTransactionIntent` — bank notification → confirmed transaction | Done |
 | 2 | `LogApplePayIntent` — Wallet trigger → confirmed expense | Done |
 | 2 | Ryt Bank parser (sent, paid, card, received patterns) | Done |
@@ -30,6 +30,10 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 2 | Review inbox UI (view raw text, convert to transaction, dismiss) | Done |
 | 2 | Raw notification text stored on review items | Done |
 | 2 | JSONL export of review log for parser development | Done |
+| UI | Spending trend with W / M / Y range switch (Mon–Sun weeks, KL time) | Done |
+| UI | Black canvas with top-right orange glow; liquid-glass cards | Done |
+| UI | Home "Recent Activity" as one card; Transactions tab as one card per day | Done |
+| UI | "Subscriptions" default category (one-time add on existing installs) | Done |
 
 ### What is NOT done yet
 
@@ -54,6 +58,18 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 - App text uses the system font (San Francisco). No bundled fonts. Access it through `Theme.font(_:weight:)`.
 - When adding UI text, use `Theme.font(_:weight:)` so typography stays consistent and scales with its text style.
+
+## UI decisions
+
+- **Canvas:** `AppBackground` (Theme.swift) is black with one soft orange radial glow in the top-right corner. List screens get it through `themedScroll()`. Keep the rest of the screen black; orange is an accent.
+- **Glass:** `.card(radius:)` and `.glassCard(tint:)` use SwiftUI `glassEffect`, so cards refract the canvas. Cards use a soft gradient edge (`Theme.softEdge`), not a flat hairline.
+- **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" is one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, rows separated by a faint inset divider. Rows inside a card use `TransactionRow(compact: true)` (tight padding, green income, short date).
+- **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
+- **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
+- **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
+- **Section headers** use `cardAlignedHeader()` so they line up with the 20pt card inset.
+- **Tab bar** shows icons only; each tab keeps its name as the accessibility label.
+- **Trend chart:** `Ledger.spendingTrend(for:range:containing:)` returns net spending per bucket (day for week/month, month for year), zero-filled up to today. The chart and the card are clipped so marks never leave the card while the range changes; the plot has 8pt padding so edge points are not cut.
 
 ## Rules
 
@@ -102,37 +118,37 @@ Trekk/
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
     Money.swift                   — integer-sen parsing, formatting, validation
-    Ledger.swift                  — grouping, filtering, spending calculations, Asia/Kuala_Lumpur calendar
+    Ledger.swift                  — grouping, filtering, spending calculations, trend buckets (`TrendRange`, `spendingTrend`), Asia/Kuala_Lumpur calendar (weeks start Monday)
     Validation.swift              — draft validation, name rules
     NotificationFilter.swift      — OTP detection, bare-amount (Wallet duplicate) filter
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser (stub), MaybankParser (stub), PaymentMethodDetector
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Categories, More
-    HomeView.swift                — account carousel, recent transactions, monthly spending
-    TransactionsView.swift        — full list with search, date filter, spending-by-category chart
+    HomeView.swift                — account carousel, spending trend (W/M/Y), Recent Activity card
+    TransactionsView.swift        — one glass card per day, search, date filter, spending-by-category chart
     TransactionFormView.swift     — add/edit transaction form
     AccountsView.swift            — account list with balance, add/edit forms
     CategoriesView.swift          — category list, add/edit forms
     MoreView.swift                — links to Review Inbox, Accounts, notification setup, Apple Pay setup
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
-    Theme.swift                   — Obsidian Amber dark theme, shared card/row components
+    Theme.swift                   — colours, `Theme.font`, `AppBackground`, glass card modifiers, themedScroll/themedForm, shared card/row components
     UserMessage.swift             — error → user-facing message mapping
   Intents/
     LogTransactionIntent.swift    — LogTransactionIntent, LogApplePayIntent, TrekkNotification, TrekkShortcuts
   LogBankAlert.shortcut           — signed shortcut for notification trigger automation
   LogApplePay.shortcut            — signed shortcut for Wallet trigger automation
 TrekkTests/
-  RepositoryTests.swift           — 22 tests: CRUD, seeding, reassignment, review items, raw text, discard
+  RepositoryTests.swift           — CRUD, seeding (incl. one-time Subscriptions add), reassignment, review items, raw text, discard
   NotificationParsingTests.swift  — 23 tests: Ryt Bank, GXBank, parser dispatch, provider detection, bare-amount filter, payment method detection, auto-logging handler
   NotificationFilterTests.swift   — 2 tests: OTP detection
-  LedgerTests.swift               — grouping, filtering, spending calculations
+  LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
   SmokeTests.swift                — basic sanity checks
 ```
 
-75 unit tests total across 12 suites. All pass.
+78 unit tests total across 12 suites. All pass.
 
 ## Key design patterns
 
