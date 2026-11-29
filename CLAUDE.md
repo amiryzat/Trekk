@@ -50,6 +50,13 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages, no backend, no network calls with financial data.
 
+## Typography
+
+- App text and numeric values use the bundled Montserrat variable font from Google Fonts (`Trekk/Fonts/Montserrat.ttf`). The font is registered at launch in `Theme.registerFonts()` and accessed through `Theme.font(_:weight:)`.
+- The app uses regular, medium, semibold, and bold named instances. SF Symbols retain their system icon rendering.
+- `Trekk/Fonts/Montserrat-OFL.txt` contains the required SIL Open Font License and copyright notice. Keep it with the font when redistributing the app.
+- When adding UI text, use `Theme.font(_:weight:)` so typography stays consistent and scales with its text style.
+
 ## Rules
 
 - Money is integer sen (`Int`). Never `Float` or `Double`, including when parsing or formatting input.
