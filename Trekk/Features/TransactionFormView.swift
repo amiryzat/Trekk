@@ -45,7 +45,7 @@ struct TransactionFormView: View {
                         if new == .transfer { categoryID = nil } else { destinationID = nil }
                     }
                 }
-                .listRowBackground(Theme.card)
+                .glassListRow()
                 Section("Amount (RM)") {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("RM").font(Theme.font(.title2, weight: .semibold)).foregroundStyle(Theme.amber)
@@ -65,7 +65,7 @@ struct TransactionFormView: View {
                         Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(.red)
                     }
                 }
-                .listRowBackground(Theme.card)
+                .glassListRow()
                 Section {
                     DatePicker("Date", selection: $date)
                         .environment(\.calendar, Ledger.calendar)
@@ -86,22 +86,22 @@ struct TransactionFormView: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.card)
+                .glassListRow()
                 Section("Details") {
                     TextField("Merchant (optional)", text: $merchant)
                     TextField("Note (optional)", text: $note)
                 }
-                .listRowBackground(Theme.card)
+                .glassListRow()
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
-                        .listRowBackground(Theme.card)
+                        .glassListRow()
                 }
                 if editing != nil {
                     Section {
                         Button("Delete Transaction", role: .destructive, action: { showDeleteConfirm = true })
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    .listRowBackground(Theme.card)
+                    .glassListRow()
                 }
             }
             .tint(Theme.amber)

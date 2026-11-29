@@ -199,7 +199,7 @@ private struct ReviewDetailView: View {
                 }
                 .padding(.top, 20)
             }
-            .background(Theme.background)
+            .background { AppBackground() }
             .navigationTitle("Review Item")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

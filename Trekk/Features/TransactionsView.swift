@@ -71,7 +71,7 @@ struct TransactionsView: View {
                             .foregroundStyle(Theme.amber)
                         }
                     }
-                    .listRowBackground(Theme.card)
+                    .glassListRow()
                 }
 
                 // Day-grouped transaction list

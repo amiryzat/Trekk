@@ -51,8 +51,6 @@ struct RootView: View {
         }
         .font(Theme.font(.body))
         .tint(Theme.amber)
-        .toolbarBackground(Theme.secondaryBackground, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: selection) { old, new in
             guard new == .add else { return }
             selection = old

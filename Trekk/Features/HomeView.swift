@@ -167,7 +167,7 @@ struct HomeView: View {
                     .font(.title3.weight(.medium))
                     .foregroundStyle(reviewItems.isEmpty ? Theme.text : Theme.amber)
                     .frame(width: 46, height: 46)
-                    .background(Theme.card, in: .circle)
+                    .glassEffect(.regular, in: .circle)
                     .overlay(Circle().strokeBorder(Theme.hairline))
             }
             .buttonStyle(.plain)

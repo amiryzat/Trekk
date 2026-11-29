@@ -41,10 +41,10 @@ struct NameFormView: View {
                             .keyboardType(.decimalPad)
                     }
                 }
-                .listRowBackground(Theme.card)
+                .glassListRow()
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
-                        .listRowBackground(Theme.card)
+                        .glassListRow()
                 }
             }
             .tint(Theme.amber)

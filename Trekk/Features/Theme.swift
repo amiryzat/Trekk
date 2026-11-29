@@ -67,6 +67,19 @@ enum Theme {
     )
 }
 
+/// App canvas: black with a soft orange glow in the top-right corner; glass cards refract it.
+struct AppBackground: View {
+    var body: some View {
+        ZStack {
+            Color.black
+            RadialGradient(
+                colors: [Color(hex: 0xE8742E).opacity(0.85), Color(hex: 0x8A2A0C).opacity(0.45), .clear],
+                center: .topTrailing, startRadius: 0, endRadius: 340)
+        }
+        .ignoresSafeArea()
+    }
+}
+
 private extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
@@ -76,36 +89,32 @@ private extension Color {
 }
 
 extension View {
+    /// Liquid-glass card: refracts whatever is behind it.
     func card(radius: CGFloat = 16) -> some View {
-        background(Theme.card, in: .rect(cornerRadius: radius))
+        glassEffect(.regular, in: .rect(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.hairline))
     }
 
-    /// Frosted-glass card: dark base, tint gradient, soft sheen, edge highlight and an amber glow.
+    /// Liquid-glass card over a colour wash: the glass refracts the wash and the screen behind it.
     func glassCard(radius: CGFloat = 24, tint: LinearGradient) -> some View {
-        background {
-            ZStack {
-                Theme.secondaryBackground
-                tint
-                LinearGradient(
-                    colors: [.white.opacity(0.09), .clear, .black.opacity(0.18)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+        glassEffect(.regular, in: .rect(cornerRadius: radius))
+            .background { tint.clipShape(.rect(cornerRadius: radius)) }
+            .overlay {
+                RoundedRectangle(cornerRadius: radius)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.24), .white.opacity(0.04), Theme.apricot.opacity(0.22)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.8
+                    )
             }
-            .clipShape(.rect(cornerRadius: radius))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: radius)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(0.24), .white.opacity(0.04), Theme.apricot.opacity(0.22)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.8
-                )
-        }
-        .shadow(color: Theme.amber.opacity(0.16), radius: 24, y: 12)
+            .shadow(color: Theme.amber.opacity(0.16), radius: 24, y: 12)
+    }
+
+    /// Glass behind a Form/List row.
+    func glassListRow() -> some View {
+        listRowBackground(Color.clear.glassEffect(.regular, in: .rect))
     }
 
     /// A List row that draws its own card, so it slides with swipe-to-delete.
@@ -122,7 +131,7 @@ extension View {
     }
 
     func groupedCard(position: GroupedRowPosition) -> some View {
-        background(Theme.card)
+        glassEffect(.regular, in: rowShape(position))
             .overlay(alignment: .bottom) {
                 if position.showsDivider {
                     Rectangle()
@@ -132,22 +141,23 @@ extension View {
                         .padding(.trailing, 14)
                 }
             }
-            .clipShape(
-                UnevenRoundedRectangle(
-                    cornerRadii: .init(
-                        topLeading: position.roundsTop ? 18 : 0,
-                        bottomLeading: position.roundsBottom ? 18 : 0,
-                        bottomTrailing: position.roundsBottom ? 18 : 0,
-                        topTrailing: position.roundsTop ? 18 : 0
-                    )
-                )
-            )
     }
 
-    /// Dark canvas behind a List or Form.
+    private func rowShape(_ position: GroupedRowPosition) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            cornerRadii: .init(
+                topLeading: position.roundsTop ? 18 : 0,
+                bottomLeading: position.roundsBottom ? 18 : 0,
+                bottomTrailing: position.roundsBottom ? 18 : 0,
+                topTrailing: position.roundsTop ? 18 : 0
+            )
+        )
+    }
+
+    /// Black-to-orange canvas behind a List or Form.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background { AppBackground() }
     }
 }
 
@@ -216,11 +226,7 @@ struct CardRow: View {
             }
         }
         .padding(14)
-        .background {
-            if drawsCard {
-                RoundedRectangle(cornerRadius: 16).fill(Theme.card)
-            }
-        }
+        .glassEffect(drawsCard ? .regular : .identity, in: .rect(cornerRadius: 16))
         .overlay {
             if drawsCard {
                 RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.hairline)
