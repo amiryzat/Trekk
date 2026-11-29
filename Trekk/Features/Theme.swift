@@ -1,8 +1,51 @@
 import SwiftUI
+import UIKit
+import CoreText
 
 /// Colors and shared pieces from the Stitch "Obsidian Amber" design.
-/// ponytail: system fonts stand in for Plus Jakarta Sans / Inter / JetBrains Mono, which would need bundling.
 enum Theme {
+    enum FontWeight {
+        case regular, medium, semibold, bold
+
+        var name: String {
+            switch self {
+            case .regular: "Montserrat-Regular"
+            case .medium: "Montserrat-Medium"
+            case .semibold: "Montserrat-SemiBold"
+            case .bold: "Montserrat-Bold"
+            }
+        }
+    }
+
+    private static let fontSizes: [Font.TextStyle: CGFloat] = [
+        .largeTitle: 34, .title: 28, .title2: 22, .title3: 20,
+        .headline: 17, .body: 17, .callout: 16, .subheadline: 15,
+        .footnote: 13, .caption: 12, .caption2: 11,
+    ]
+
+    static func font(_ style: Font.TextStyle, weight: FontWeight = .regular) -> Font {
+        .custom(weight.name, size: fontSizes[style] ?? 17, relativeTo: style)
+    }
+
+    static func registerFonts() {
+        guard let url = Bundle.main.url(forResource: "Montserrat", withExtension: "ttf") else { return }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }
+
+    @MainActor
+    static func configureTypography() {
+        let font: (FontWeight, CGFloat) -> UIFont = { weight, size in
+            UIFont(name: weight.name, size: size) ?? .systemFont(ofSize: size)
+        }
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: font(.bold, 34)]
+        UINavigationBar.appearance().titleTextAttributes = [.font: font(.semibold, 17)]
+        UIBarButtonItem.appearance().setTitleTextAttributes([.font: font(.medium, 17)], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes([.font: font(.medium, 10)], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: font(.medium, 13)], for: .normal)
+        UITextField.appearance().font = font(.regular, 17)
+        UITextView.appearance().font = font(.regular, 17)
+    }
+
     static let background = Color(hex: 0x080808)
     static let secondaryBackground = Color(hex: 0x111111)
     static let card = Color(hex: 0x191919)
@@ -153,9 +196,9 @@ struct CardRow: View {
         HStack(spacing: 12) {
             IconBadge(symbol: symbol, highlighted: highlighted)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(Theme.text)
+                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                 if let subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(Theme.muted)
+                    Text(subtitle).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
             }
             .lineLimit(1)
@@ -163,10 +206,10 @@ struct CardRow: View {
             if let amount {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(amount)
-                        .font(.system(.callout, design: .monospaced, weight: .semibold))
+                        .font(Theme.font(.callout, weight: .semibold))
                         .foregroundStyle(amountColor)
                     if let caption {
-                        Text(caption).font(.caption).foregroundStyle(Theme.muted)
+                        Text(caption).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                     }
                 }
                 .lineLimit(1)
@@ -207,7 +250,7 @@ struct AccountCard: View {
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.08), in: .rect(cornerRadius: 10))
                 Text(subtitle.uppercased())
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.font(.caption, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(.white.opacity(0.72))
                 Spacer()
@@ -218,11 +261,11 @@ struct AccountCard: View {
 
             Spacer(minLength: 14)
             Text("CURRENT BALANCE")
-                .font(.caption2.weight(.semibold))
+                .font(Theme.font(.caption2, weight: .semibold))
                 .tracking(1)
                 .foregroundStyle(.white.opacity(0.56))
             Text(Money.format(balance))
-                .font(.system(.title2, design: .monospaced, weight: .semibold))
+                .font(Theme.font(.title2, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -230,12 +273,12 @@ struct AccountCard: View {
             Spacer(minLength: 14)
             HStack {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.font(.subheadline, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.88))
                     .lineLimit(1)
                 Spacer()
                 Text("IN \(Money.format(income))  ·  OUT \(Money.format(spending))")
-                    .font(.system(.caption2, design: .monospaced, weight: .medium))
+                    .font(Theme.font(.caption2, weight: .medium))
                     .foregroundStyle(.white.opacity(0.62))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)

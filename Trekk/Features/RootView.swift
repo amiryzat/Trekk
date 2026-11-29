@@ -39,6 +39,7 @@ struct RootView: View {
                 MoreView(repository: repository)
             }
         }
+        .font(Theme.font(.body))
         .tint(Theme.amber)
         .toolbarBackground(Theme.secondaryBackground, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)

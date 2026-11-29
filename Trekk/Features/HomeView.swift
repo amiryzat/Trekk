@@ -48,13 +48,13 @@ struct HomeView: View {
                     } header: {
                         HStack {
                             Text("My Cards")
-                                .font(.title2.weight(.semibold))
+                                .font(Theme.font(.title2, weight: .semibold))
                                 .foregroundStyle(Theme.text)
                             Spacer()
                             NavigationLink("See All") {
                                 AccountsView(repository: repository)
                             }
-                            .font(.subheadline.weight(.semibold))
+                            .font(Theme.font(.subheadline, weight: .semibold))
                             .foregroundStyle(Theme.apricot)
                             .textCase(nil)
                         }
@@ -100,7 +100,7 @@ struct HomeView: View {
                         Button(action: onSeeAll) {
                             HStack {
                                 Text("View History")
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(Theme.font(.subheadline, weight: .semibold))
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
@@ -113,7 +113,7 @@ struct HomeView: View {
                         .cardListRow()
                     } header: {
                         Text("Recent Activity")
-                            .font(.title2.weight(.semibold))
+                            .font(Theme.font(.title2, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .textCase(nil)
                     }
@@ -153,11 +153,11 @@ struct HomeView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(greeting.uppercased())
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.font(.caption, weight: .semibold))
                     .tracking(1.2)
                     .foregroundStyle(Theme.muted)
                 Text("Home")
-                    .font(.largeTitle.weight(.semibold))
+                    .font(Theme.font(.largeTitle, weight: .semibold))
                     .foregroundStyle(Theme.text)
             }
             Spacer()
@@ -246,15 +246,15 @@ struct HomeView: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Spending Trend")
-                        .font(.title2.weight(.semibold))
+                        .font(Theme.font(.title2, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text(Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                         .foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 Text("MONTH")
-                    .font(.caption2.weight(.bold))
+                    .font(Theme.font(.caption2, weight: .bold))
                     .tracking(0.8)
                     .foregroundStyle(Theme.amber)
                     .padding(.horizontal, 12)
@@ -324,9 +324,9 @@ struct HomeView: View {
         } header: {
             HStack {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.amber)
-                Text("Needs Review").font(.headline).foregroundStyle(Theme.amber)
+                Text("Needs Review").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.amber)
                 Spacer()
-                Text("\(reviewItems.count)").font(.caption.weight(.bold))
+                Text("\(reviewItems.count)").font(Theme.font(.caption, weight: .bold))
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(Theme.amberWash, in: .capsule)
                     .foregroundStyle(Theme.amber)
@@ -374,7 +374,7 @@ private struct MetricCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(title.uppercased())
-                    .font(.caption2.weight(.semibold))
+                    .font(Theme.font(.caption2, weight: .semibold))
                     .tracking(0.7)
                     .foregroundStyle(Theme.muted)
                 Spacer()
@@ -385,7 +385,7 @@ private struct MetricCard: View {
                     .background(color.opacity(0.14), in: .circle)
             }
             Text(Money.format(amount))
-                .font(.system(.title3, design: .monospaced, weight: .semibold))
+                .font(Theme.font(.title3, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.64)

@@ -144,9 +144,9 @@ private struct ReviewDetailView: View {
                         IconBadge(symbol: "exclamationmark.triangle", highlighted: true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(transaction.reviewReason ?? "Needs review")
-                                .font(.headline).foregroundStyle(Theme.text)
+                                .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                             Text([account?.name, transaction.createdAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone))].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -155,10 +155,10 @@ private struct ReviewDetailView: View {
                     if let raw = transaction.rawNotificationText {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Raw Notification")
-                                .font(.caption.weight(.semibold))
+                                .font(Theme.font(.caption, weight: .semibold))
                                 .foregroundStyle(Theme.muted)
                             Text(raw)
-                                .font(.system(.body, design: .monospaced))
+                                .font(Theme.font(.body))
                                 .foregroundStyle(Theme.text)
                                 .textSelection(.enabled)
                                 .padding(14)
@@ -168,7 +168,7 @@ private struct ReviewDetailView: View {
                         .padding(.horizontal, 20)
                     } else {
                         Text("No raw text stored for this item.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
+                            .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                             .padding(.horizontal, 20)
                     }
 
@@ -178,7 +178,7 @@ private struct ReviewDetailView: View {
                             onResolve()
                         } label: {
                             Label("Convert to Transaction", systemImage: "checkmark.circle")
-                                .font(.headline)
+                                .font(Theme.font(.headline, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding()
                                 .background(Theme.amber, in: .rect(cornerRadius: 14))
@@ -188,7 +188,7 @@ private struct ReviewDetailView: View {
                             onDiscard()
                         } label: {
                             Label("Dismiss as Noise", systemImage: "xmark.circle")
-                                .font(.headline)
+                                .font(Theme.font(.headline, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding()
                                 .background(Theme.card, in: .rect(cornerRadius: 14))

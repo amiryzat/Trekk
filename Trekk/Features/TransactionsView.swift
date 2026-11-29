@@ -57,7 +57,7 @@ struct TransactionsView: View {
                     } header: {
                         HStack {
                             Text("Date Range")
-                                .font(.headline)
+                                .font(Theme.font(.headline, weight: .semibold))
                                 .foregroundStyle(Theme.text)
                             Spacer()
                             Button("Clear") {
@@ -67,7 +67,7 @@ struct TransactionsView: View {
                                     filterEnd = .now
                                 }
                             }
-                            .font(.subheadline)
+                            .font(Theme.font(.subheadline))
                             .foregroundStyle(Theme.amber)
                         }
                     }
@@ -93,7 +93,7 @@ struct TransactionsView: View {
                         .onDelete { offsets in delete(offsets.map { group.transactions[$0] }) }
                     } header: {
                         Text(group.day.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide)))
-                            .font(.headline)
+                            .font(Theme.font(.headline, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .textCase(nil)
                     }
@@ -141,7 +141,7 @@ struct TransactionsView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             Text("Spending by Category")
-                .font(.headline)
+                .font(Theme.font(.headline, weight: .semibold))
                 .foregroundStyle(Theme.text)
 
             HStack(spacing: 18) {
@@ -160,10 +160,10 @@ struct TransactionsView: View {
                 .overlay {
                     VStack(spacing: 2) {
                         Text("Spent")
-                            .font(.caption2)
+                            .font(Theme.font(.caption2))
                             .foregroundStyle(Theme.muted)
                         Text(Money.format(summary.totalNetSen))
-                            .font(.system(.caption, design: .monospaced, weight: .bold))
+                            .font(Theme.font(.caption, weight: .bold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
@@ -179,12 +179,12 @@ struct TransactionsView: View {
                                 .fill(Theme.chartColors[index % Theme.chartColors.count])
                                 .frame(width: 10, height: 10)
                             Text(item.name)
-                                .font(.caption)
+                                .font(Theme.font(.caption))
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                             Text("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%")
-                                .font(.system(.caption, design: .monospaced, weight: .medium))
+                                .font(Theme.font(.caption, weight: .medium))
                                 .foregroundStyle(Theme.muted)
                         }
                     }
