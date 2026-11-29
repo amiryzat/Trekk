@@ -59,6 +59,7 @@ struct HomeView: View {
                             .foregroundStyle(Theme.apricot)
                             .textCase(nil)
                         }
+                        .cardAlignedHeader()
                     }
                 }
 
@@ -97,26 +98,26 @@ struct HomeView: View {
                             .groupedCardListRow()
                         }
                         .onDelete { offsets in delete(offsets.map { recentTransactions[$0] }) }
-
-                        Button(action: onSeeAll) {
-                            HStack {
-                                Text("View History")
-                                    .font(Theme.font(.subheadline, weight: .semibold))
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                            }
-                            .foregroundStyle(Theme.apricot)
-                            .padding(16)
-                            .card(radius: 18)
-                        }
-                        .buttonStyle(.plain)
-                        .cardListRow()
                     } header: {
-                        Text("Recent Activity")
-                            .font(Theme.font(.title2, weight: .semibold))
-                            .foregroundStyle(Theme.text)
-                            .textCase(nil)
+                        HStack {
+                            Text("Recent Activity")
+                                .font(Theme.font(.title2, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            Button(action: onSeeAll) {
+                                HStack(spacing: 4) {
+                                    Text("View")
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .font(Theme.font(.subheadline, weight: .semibold))
+                                .foregroundStyle(Theme.apricot)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("View history")
+                        }
+                        .textCase(nil)
+                        .cardAlignedHeader()
                     }
                 }
             }
@@ -380,6 +381,7 @@ struct HomeView: View {
                     .foregroundStyle(Theme.amber)
             }
             .textCase(nil)
+            .cardAlignedHeader()
         }
     }
 

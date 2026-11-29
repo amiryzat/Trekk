@@ -127,6 +127,11 @@ extension View {
             .listRowBackground(Color.clear)
     }
 
+    /// Section header aligned to the card edges (cards use 20pt row insets).
+    func cardAlignedHeader() -> some View {
+        listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+    }
+
     func groupedCardListRow() -> some View {
         listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             .listRowSeparator(.hidden)

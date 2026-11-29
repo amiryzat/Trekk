@@ -96,6 +96,7 @@ struct TransactionsView: View {
                             .font(Theme.font(.headline, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .textCase(nil)
+                            .cardAlignedHeader()
                     }
                 }
 
