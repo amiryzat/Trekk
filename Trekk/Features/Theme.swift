@@ -12,6 +12,34 @@ enum Theme {
     static let apricot = Color(hex: 0xFFB596)
     static let amberWash = Color(hex: 0x422712)
     static let hairline = Color.white.opacity(0.08)
+
+    static func providerGradient(_ provider: Provider) -> LinearGradient {
+        let colors: [Color] = switch provider {
+        case .tng:     [Color(hex: 0x1565C0), Color(hex: 0x0D47A1)]
+        case .ryt:     [Color(hex: 0x283593), Color(hex: 0x1A237E)]
+        case .maybank: [Color(hex: 0xF9A825), Color(hex: 0xF57F17)]
+        case .gxbank:  [Color(hex: 0x6A1B9A), Color(hex: 0x4A148C)]
+        case .cash:    [Color(hex: 0x2E7D32), Color(hex: 0x1B5E20)]
+        case .other:   [Color(hex: 0x424242), Color(hex: 0x212121)]
+        }
+        return LinearGradient(
+            stops: [
+                .init(color: colors[0].opacity(0.5), location: 0),
+                .init(color: colors[1].opacity(0.25), location: 0.6),
+                .init(color: .clear, location: 1)
+            ],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+    }
+
+    static let allAccountsGradient = LinearGradient(
+        stops: [
+            .init(color: Color(hex: 0xFF7938).opacity(0.3), location: 0),
+            .init(color: Color(hex: 0xFF7938).opacity(0.1), location: 0.6),
+            .init(color: .clear, location: 1)
+        ],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
 }
 
 private extension Color {
@@ -93,5 +121,70 @@ struct CardRow: View {
         .padding(14)
         .card()
         .contentShape(Rectangle())
+    }
+}
+
+/// Dark card with a frosted-glass gradient, used in the account carousel.
+struct AccountCard: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let gradient: LinearGradient
+    let spending: Int
+    let income: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(.white.opacity(0.12), in: .rect(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).foregroundStyle(.white)
+                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.6))
+                }
+                Spacer()
+            }
+            Spacer()
+            Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Income").font(.caption2).foregroundStyle(.white.opacity(0.6))
+                    Text(Money.format(income))
+                        .font(.system(.subheadline, design: .monospaced, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("Spent").font(.caption2).foregroundStyle(.white.opacity(0.6))
+                    Text(Money.format(spending))
+                        .font(.system(.subheadline, design: .monospaced, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(.top, 12)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .frame(height: 180)
+        .background {
+            ZStack {
+                Color(red: 0.06, green: 0.06, blue: 0.08)
+                gradient
+            }
+            .clipShape(.rect(cornerRadius: 20))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.15), .white.opacity(0.03)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.5
+                )
+        }
     }
 }

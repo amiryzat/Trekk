@@ -10,7 +10,7 @@ final class AddTransactionUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        app.buttons["Accounts"].firstMatch.tap()
+        app.tabBars.buttons["Accounts"].tap()
         for name in ["Maybank", "TNG"] {
             app.buttons["Add account"].tap()
             let nameField = app.textFields["Name"]
@@ -21,9 +21,9 @@ final class AddTransactionUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5), "account \(name) not listed")
         }
 
-        app.buttons["Transactions"].firstMatch.tap()
+        app.tabBars.buttons["Transactions"].tap()
         for amount in ["12.5", "50", "12.00"] {
-            app.buttons["Add transaction"].tap()
+            app.tabBars.buttons["Add"].tap()
             let field = app.textFields["Amount in ringgit"]
             XCTAssertTrue(field.waitForExistence(timeout: 5), "form did not open for \(amount)")
             field.tap()

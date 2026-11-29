@@ -23,7 +23,7 @@ struct TransactionsView: View {
     var body: some View {
         NavigationStack {
             List {
-                summarySection
+                if !accounts.isEmpty { cardCarousel }
                 if !reviewItems.isEmpty {
                     reviewSection
                 }
@@ -96,47 +96,36 @@ struct TransactionsView: View {
             subtitle: [account, time].compactMap { $0 }.joined(separator: " · "))
     }
 
-    private var summarySection: some View {
-        let totals = Ledger.totals(for: confirmedTransactions, inMonthOf: .now)
+    private var cardCarousel: some View {
         let month = Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(month).font(.subheadline).foregroundStyle(Theme.muted)
-            // Stacks vertically when large amounts or text sizes don't fit side by side.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { statCards(totals) }
-                VStack(spacing: 12) { statCards(totals) }
+        let totals = Ledger.totals(for: confirmedTransactions, inMonthOf: .now)
+        return TabView {
+            AccountCard(
+                title: "All Accounts", subtitle: month,
+                icon: "wallet.bifold", gradient: Theme.allAccountsGradient,
+                spending: totals.spendingSen, income: totals.incomeSen
+            ).padding(.horizontal, 20)
+
+            ForEach(accounts) { account in
+                let txs = confirmedTransactions.filter { $0.accountID == account.id }
+                let t = Ledger.totals(for: txs, inMonthOf: .now)
+                AccountCard(
+                    title: account.name, subtitle: account.provider.displayName,
+                    icon: account.provider == .cash ? "banknote" : "building.columns",
+                    gradient: Theme.providerGradient(account.provider),
+                    spending: t.spendingSen, income: t.incomeSen
+                ).padding(.horizontal, 20)
             }
         }
-        .cardListRow()
-    }
-
-    @ViewBuilder private func statCards(_ totals: MonthTotals) -> some View {
-        statCard("Spending", sen: totals.spendingSen, symbol: "arrow.up")
-        statCard("Income", sen: totals.incomeSen, symbol: "arrow.down")
-    }
-
-    private func statCard(_ title: String, sen: Int, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                Spacer(minLength: 8)
-                Image(systemName: symbol)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.apricot)
-                    .frame(width: 28, height: 28)
-                    .background(Theme.amberWash, in: .circle)
-                    .accessibilityHidden(true)
-            }
-            Text(Money.format(sen))
-                .font(.system(.title3, design: .monospaced, weight: .bold))
-                .foregroundStyle(Theme.text)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+        .tabViewStyle(.page(indexDisplayMode: .always))
+        .frame(height: 220)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .onAppear {
+            UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.amber)
+            UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.muted.opacity(0.3))
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-        .accessibilityElement(children: .combine)
     }
 
     private func row(_ t: Transaction) -> some View {
