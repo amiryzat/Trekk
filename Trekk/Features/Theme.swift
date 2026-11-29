@@ -133,6 +133,12 @@ extension View {
         listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
     }
 
+    /// Plain dark canvas for add/edit forms (solid rows, no glow, no glass).
+    func themedForm() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Theme.background)
+    }
+
     /// Black canvas with a corner glow behind a List or Form.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)

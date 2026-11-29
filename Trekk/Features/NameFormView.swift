@@ -41,14 +41,14 @@ struct NameFormView: View {
                             .keyboardType(.decimalPad)
                     }
                 }
-                .glassListRow()
+                .listRowBackground(Theme.card)
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
-                        .glassListRow()
+                        .listRowBackground(Theme.card)
                 }
             }
             .tint(Theme.amber)
-            .themedScroll()
+            .themedForm()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

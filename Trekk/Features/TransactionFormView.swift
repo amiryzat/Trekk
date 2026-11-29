@@ -45,7 +45,7 @@ struct TransactionFormView: View {
                         if new == .transfer { categoryID = nil } else { destinationID = nil }
                     }
                 }
-                .glassListRow()
+                .listRowBackground(Theme.card)
                 Section("Amount (RM)") {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("RM").font(Theme.font(.title2, weight: .semibold)).foregroundStyle(Theme.amber)
@@ -65,7 +65,7 @@ struct TransactionFormView: View {
                         Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(.red)
                     }
                 }
-                .glassListRow()
+                .listRowBackground(Theme.card)
                 Section {
                     DatePicker("Date", selection: $date)
                         .environment(\.calendar, Ledger.calendar)
@@ -86,26 +86,26 @@ struct TransactionFormView: View {
                         }
                     }
                 }
-                .glassListRow()
+                .listRowBackground(Theme.card)
                 Section("Details") {
                     TextField("Merchant (optional)", text: $merchant)
                     TextField("Note (optional)", text: $note)
                 }
-                .glassListRow()
+                .listRowBackground(Theme.card)
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
-                        .glassListRow()
+                        .listRowBackground(Theme.card)
                 }
                 if editing != nil {
                     Section {
                         Button("Delete Transaction", role: .destructive, action: { showDeleteConfirm = true })
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    .glassListRow()
+                    .listRowBackground(Theme.card)
                 }
             }
             .tint(Theme.amber)
-            .themedScroll()
+            .themedForm()
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
