@@ -356,7 +356,7 @@ struct HomeView: View {
                             categories: categories,
                             showDate: true,
                             grouped: true,
-                            homeCard: true
+                            compact: true
                         )
                     }
                     .buttonStyle(.plain)

@@ -133,74 +133,11 @@ extension View {
         listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
     }
 
-    func groupedCardListRow() -> some View {
-        listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-    }
-
-    /// One row of a grouped list. Each row is real glass, but its glass is extended past the edges it shares
-    /// with a neighbour and clipped away, so the rim highlight does not draw hard lines between rows.
-    func groupedCard(position: GroupedRowPosition) -> some View {
-        let shape = rowShape(position)
-        return background {
-            Color.clear
-                .glassEffect(.regular, in: shape)
-                .padding(.top, position.roundsTop ? 0 : -16)
-                .padding(.bottom, position.roundsBottom ? 0 : -16)
-        }
-        .clipShape(shape)
-            .overlay {
-                // Outer edge only: trim the 1pt strip on sides that touch a neighbouring row.
-                shape.strokeBorder(Theme.softEdge, lineWidth: 0.5)
-                    .mask {
-                        Rectangle()
-                            .padding(.top, position.roundsTop ? 0 : 1)
-                            .padding(.bottom, position.roundsBottom ? 0 : 1)
-                    }
-            }
-            .overlay(alignment: .bottom) {
-                if position.showsDivider {
-                    Rectangle()
-                        .fill(.white.opacity(0.06))
-                        .frame(height: 0.5)
-                        .padding(.leading, 66)
-                        .padding(.trailing, 14)
-                }
-            }
-    }
-
-    private func rowShape(_ position: GroupedRowPosition) -> UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            cornerRadii: .init(
-                topLeading: position.roundsTop ? 18 : 0,
-                bottomLeading: position.roundsBottom ? 18 : 0,
-                bottomTrailing: position.roundsBottom ? 18 : 0,
-                topTrailing: position.roundsTop ? 18 : 0
-            )
-        )
-    }
-
-    /// Black-to-orange canvas behind a List or Form.
+    /// Black canvas with a corner glow behind a List or Form.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)
             .background { AppBackground() }
     }
-}
-
-enum GroupedRowPosition {
-    case only, first, middle, last
-
-    static func at(_ index: Int, count: Int) -> Self {
-        if count == 1 { return .only }
-        if index == 0 { return .first }
-        if index == count - 1 { return .last }
-        return .middle
-    }
-
-    var roundsTop: Bool { self == .only || self == .first }
-    var roundsBottom: Bool { self == .only || self == .last }
-    var showsDivider: Bool { self != .only && self != .last }
 }
 
 struct IconBadge: View {
@@ -240,7 +177,6 @@ struct CardRow: View {
                 }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.85)
             Spacer(minLength: 8)
             if let amount {
                 VStack(alignment: .trailing, spacing: 3) {
@@ -333,8 +269,8 @@ struct TransactionRow: View {
     let categories: [Category]
     var showDate = false
     var grouped = false
-    /// Home "Recent Activity" card: no year in the date, income in green, tight padding.
-    var homeCard = false
+    /// Row inside a card: tight padding, income in green, and (with `showDate`) a short date without the year.
+    var compact = false
 
     var body: some View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
@@ -344,7 +280,10 @@ struct TransactionRow: View {
         let title = transaction.merchant ?? category ?? typeName
         let time = transaction.occurredAt.map { date -> String in
             let zone = Date.FormatStyle(timeZone: Ledger.timeZone)
-            if homeCard { return date.formatted(zone.day().month(.abbreviated)) + " · " + date.formatted(zone.hour().minute()) }
+            if compact {
+                let t = date.formatted(zone.hour().minute())
+                return showDate ? date.formatted(zone.day().month(.abbreviated)) + " · " + t : t
+            }
             return date.formatted(Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
         }
         let detail = transaction.type == .transfer
@@ -359,10 +298,10 @@ struct TransactionRow: View {
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),
-            amountColor: incoming ? (homeCard ? Theme.income : Theme.apricot) : transaction.type == .transfer ? Theme.muted : Theme.text,
+            amountColor: incoming ? (compact ? Theme.income : Theme.apricot) : transaction.type == .transfer ? Theme.muted : Theme.text,
             caption: transaction.type == .transfer ? "Transfer" : account,
             drawsCard: !grouped,
-            compact: homeCard
+            compact: compact
         )
     }
 

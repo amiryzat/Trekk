@@ -77,20 +77,8 @@ struct TransactionsView: View {
                 // Day-grouped transaction list
                 ForEach(Ledger.groupedByDay(filteredTransactions)) { group in
                     Section {
-                        ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, transaction in
-                            Button { form = TxFormTarget(transaction: transaction) } label: {
-                                TransactionRow(
-                                    transaction: transaction,
-                                    accounts: accounts,
-                                    categories: categories,
-                                    grouped: true
-                                )
-                                .groupedCard(position: .at(index, count: group.transactions.count))
-                            }
-                            .buttonStyle(.plain)
-                            .groupedCardListRow()
-                        }
-                        .onDelete { offsets in delete(offsets.map { group.transactions[$0] }) }
+                        dayCard(group)
+                            .cardListRow()
                     } header: {
                         Text(group.day.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide)))
                             .font(Theme.font(.headline, weight: .semibold))
@@ -194,6 +182,32 @@ struct TransactionsView: View {
         }
         .padding(18)
         .card(radius: 22)
+    }
+
+    /// One glass card per day. Rows are separated by a faint inset line, not by stacked row backgrounds.
+    private func dayCard(_ group: DayGroup) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, transaction in
+                if index > 0 {
+                    Rectangle()
+                        .fill(.white.opacity(0.08))
+                        .frame(height: 0.5)
+                        .padding(.leading, 52)  // aligns with the text, past the icon tile
+                }
+                Button { form = TxFormTarget(transaction: transaction) } label: {
+                    TransactionRow(transaction: transaction, accounts: accounts, categories: categories,
+                                   grouped: true, compact: true)
+                }
+                .buttonStyle(.plain)
+                // The day is one list row, so swipe-to-delete is gone; keep delete one long-press away.
+                .contextMenu {
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 6)
+        .card(radius: 24)
     }
 
     private func delete(_ items: [Transaction]) {
