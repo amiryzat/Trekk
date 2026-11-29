@@ -1,25 +1,16 @@
 import AppIntents
 import SwiftData
 
-enum ProviderParam: String, AppEnum {
-    case tng, ryt, maybank, gxbank
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Provider" }
-    static var caseDisplayRepresentations: [ProviderParam: DisplayRepresentation] {
-        [.tng: "Touch 'n Go", .ryt: "Ryt Bank", .maybank: "Maybank", .gxbank: "GXBank"]
-    }
-
-    var domainProvider: Provider {
-        Provider(rawValue: rawValue) ?? .other
-    }
-}
-
 struct LogTransactionIntent: AppIntent {
-    static let title: LocalizedStringResource = "Log Transaction"
-    static let description = IntentDescription("Log a payment notification for review in Trekk.")
+    static let title: LocalizedStringResource = "Log Bank Alert"
+    static let description = IntentDescription("Log a bank notification as a transaction in Trekk.")
 
-    @Parameter(title: "Provider")
-    var provider: ProviderParam
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log bank alert from \(\.$appName)")
+    }
+
+    @Parameter(title: "App")
+    var appName: String
 
     @Parameter(title: "Notification Text")
     var notificationText: String
@@ -29,19 +20,44 @@ struct LogTransactionIntent: AppIntent {
             return .result(value: "Discarded: OTP/verification message")
         }
 
-        let message = try await MainActor.run {
-            let repo = Repository(context: Store.shared.mainContext)
-            let accounts = try repo.accounts()
-            let dp = provider.domainProvider
-            guard let account = accounts.first(where: { $0.provider == dp }) else {
-                return "No \(dp.displayName) account in Trekk. Create one first."
-            }
-            try repo.addReviewItem(
-                accountID: account.id, source: .notification,
-                reason: "Unrecognised \(dp.displayName) notification")
-            return "Logged for review (\(dp.displayName))"
+        guard let provider = Provider(appName: appName) else {
+            return .result(value: "Unknown app: \(appName)")
         }
-        return .result(value: message)
+
+        let parseResult = NotificationParser.parse(provider: provider, text: notificationText)
+
+        switch parseResult {
+        case .skip:
+            return .result(value: "Skipped: not a transaction")
+
+        case .unrecognised:
+            let msg = try await MainActor.run {
+                let repo = Repository(context: Store.shared.mainContext)
+                guard let account = try repo.accounts().first(where: { $0.provider == provider }) else {
+                    return "No \(provider.displayName) account in Trekk. Create one first."
+                }
+                try repo.addReviewItem(
+                    accountID: account.id, source: .notification,
+                    reason: "Unrecognised \(provider.displayName) notification")
+                return "Logged for review (\(provider.displayName))"
+            }
+            return .result(value: msg)
+
+        case .parsed(let parsed):
+            let msg = try await MainActor.run {
+                let repo = Repository(context: Store.shared.mainContext)
+                guard let account = try repo.accounts().first(where: { $0.provider == provider }) else {
+                    return "No \(provider.displayName) account in Trekk. Create one first."
+                }
+                let draft = TransactionDraft(
+                    type: parsed.type, amountSen: parsed.amountSen,
+                    occurredAt: Date(), accountID: account.id,
+                    merchant: parsed.merchant, source: .notification)
+                try repo.addTransaction(draft)
+                return "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
+            }
+            return .result(value: msg)
+        }
     }
 }
 
@@ -49,9 +65,21 @@ struct TrekkShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: LogTransactionIntent(),
-            phrases: ["Log transaction in \(.applicationName)"],
-            shortTitle: "Log Transaction",
-            systemImageName: "plus.circle"
+            phrases: ["Log bank alert in \(.applicationName)"],
+            shortTitle: "Log Bank Alert",
+            systemImageName: "bell.badge"
         )
+    }
+}
+
+private extension Provider {
+    init?(appName: String) {
+        let lower = appName.lowercased()
+        if lower.contains("ryt") { self = .ryt }
+        else if lower.contains("gxbank") || lower.contains("gx bank") { self = .gxbank }
+        else if lower.contains("touch") && lower.contains("go") { self = .tng }
+        else if lower.contains("tng") { self = .tng }
+        else if lower.contains("mae") || lower.contains("maybank") { self = .maybank }
+        else { return nil }
     }
 }
