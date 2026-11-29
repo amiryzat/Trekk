@@ -16,7 +16,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 ## 3. Scope
 
-**Version 1:** manual entry, auto-logging through Shortcuts, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock.
+**Version 1:** manual entry, auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock.
 
 **Not in version 1:** user accounts, backend, cloud sync, web dashboard, Android, bank statement import, Gemma 4, multiple currencies, budgets.
 
@@ -47,6 +47,14 @@ Xcode is required to build, sign and run. VS Code is the editor.
 - Writes from the UI and App Intents go through one repository layer.
 
 Suggested folders: `App/`, `Features/`, `Domain/`, `Data/`, `Capture/Parsers/`, `Intents/`, and a test target with `Fixtures/`.
+
+### Portability
+
+The app is for personal use first. It may later move to Android and public release, so:
+
+- `Domain/` stays free of platform types, so it can be ported to Kotlin or shared later.
+- Provider-specific behaviour goes through one lookup, not scattered `switch` statements, so providers can become data later.
+- All user-facing text lives in String Catalogs, so Bahasa Malaysia and English can ship.
 
 ## 6. Data model
 
@@ -130,6 +138,15 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 ### FR7: Export and lock (Phase 5)
 - CSV export and an optional app lock using Face ID with passcode fallback.
 
+### FR8: Auto-categorization (Phase 2)
+- Assign a category to each new transaction from its merchant, using the categories the user has already confirmed for that merchant.
+- With no history, fall back to keyword rules, then to Other.
+- Mark automatic categories as "auto" so the user can see and change them.
+- Learn from each confirmed or changed category. Store the learning on-device.
+- Flag possible duplicates and errors in the review inbox (FR3 and FR4).
+
+**Accept when:** after the user confirms a merchant's category once, the next transaction from that merchant gets the same category with no input.
+
 ## 9. Privacy and security
 
 - No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1.
@@ -164,4 +181,5 @@ TestFlight requires the paid Apple Developer Program.
 - Does the notification trigger run reliably when the phone is locked?
 - Which of the user's cards work with the Wallet trigger?
 - Is Foundation Models available and accurate enough on the test iPhone, including for BM text?
+- Sync and backend for several devices or public release: CloudKit or a self-hosted backend? Decide before public release. Not needed for version 1.
 - Final app name.
