@@ -16,6 +16,7 @@ struct TransactionFormView: View {
     @State private var merchant: String
     @State private var note: String
     @State private var errorMessage: String?
+    @State private var showDeleteConfirm = false
 
     init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?) {
         self.repository = repository
@@ -95,6 +96,13 @@ struct TransactionFormView: View {
                     Section { Text(errorMessage).foregroundStyle(.red) }
                         .listRowBackground(Theme.card)
                 }
+                if editing != nil {
+                    Section {
+                        Button("Delete Transaction", role: .destructive, action: { showDeleteConfirm = true })
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    .listRowBackground(Theme.card)
+                }
             }
             .tint(Theme.amber)
             .themedScroll()
@@ -104,6 +112,12 @@ struct TransactionFormView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
+            .alert("Delete Transaction", isPresented: $showDeleteConfirm) {
+                Button("Delete", role: .destructive, action: deleteTransaction)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This transaction will be permanently removed.")
+            }
         }
     }
 
@@ -112,6 +126,16 @@ struct TransactionFormView: View {
         case .transfer: "From account"
         case .expense: "Paid from"
         case .income, .refund: "Received in"
+        }
+    }
+
+    private func deleteTransaction() {
+        guard let editing else { return }
+        do {
+            try repository.deleteTransaction(id: editing.id)
+            dismiss()
+        } catch {
+            errorMessage = userMessage(for: error)
         }
     }
 
