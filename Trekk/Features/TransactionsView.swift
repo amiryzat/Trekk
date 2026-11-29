@@ -1,15 +1,9 @@
 import SwiftData
 import SwiftUI
 
-private enum FormTarget: Identifiable {
-    case add
-    case edit(Transaction)
-    var id: String {
-        switch self {
-        case .add: "add"
-        case .edit(let t): t.id.uuidString
-        }
-    }
+private struct FormTarget: Identifiable {
+    let transaction: Transaction
+    var id: UUID { transaction.id }
 }
 
 struct TransactionsView: View {
@@ -45,7 +39,7 @@ struct TransactionsView: View {
                 ForEach(Ledger.groupedByDay(confirmedTransactions)) { group in
                     Section {
                         ForEach(group.transactions) { t in
-                            Button { form = .edit(t) } label: { row(t) }
+                            Button { form = FormTarget(transaction: t) } label: { row(t) }
                                 .buttonStyle(.plain)
                                 .cardListRow()
                         }
@@ -60,19 +54,8 @@ struct TransactionsView: View {
             .listStyle(.plain)
             .themedScroll()
             .navigationTitle("Transactions")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { form = .add } label: { Label("Add transaction", systemImage: "plus") }
-                        .disabled(accounts.isEmpty)
-                }
-            }
             .sheet(item: $form) { target in
-                switch target {
-                case .add:
-                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
-                case .edit(let t):
-                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: t)
-                }
+                TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
             }
             .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -85,7 +68,7 @@ struct TransactionsView: View {
     private var reviewSection: some View {
         Section {
             ForEach(reviewItems) { t in
-                Button { form = .edit(t) } label: { reviewRow(t) }
+                Button { form = FormTarget(transaction: t) } label: { reviewRow(t) }
                     .buttonStyle(.plain)
                     .cardListRow()
             }
