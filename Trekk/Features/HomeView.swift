@@ -1,3 +1,4 @@
+import Charts
 import SwiftData
 import SwiftUI
 
@@ -9,17 +10,25 @@ private struct HomeFormTarget: Identifiable {
 struct HomeView: View {
     let repository: Repository
     let onSeeAll: () -> Void
+    let onProfile: () -> Void
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var form: HomeFormTarget?
     @State private var errorMessage: String?
+    @State private var showingReviewInbox = false
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
     private var reviewItems: [Transaction] { transactions.filter { $0.status == .needsReview } }
     private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
+    private var monthTotals: MonthTotals { Ledger.totals(for: confirmedTransactions, inMonthOf: .now) }
+    private var dailySpending: [DailySpend] { Ledger.dailySpending(for: confirmedTransactions, inMonthOf: .now) }
+
+    private var totalBalanceSen: Int {
+        accounts.reduce(0) { $0 + balance(for: $1) }
+    }
 
     private var recentTransactions: [Transaction] {
         Array(confirmedTransactions
@@ -30,8 +39,36 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !accounts.isEmpty { cardCarousel }
+                homeHeader
+                    .cardListRow()
+
+                if !accounts.isEmpty {
+                    Section {
+                        cardCarousel
+                    } header: {
+                        HStack {
+                            Text("My Cards")
+                                .font(Theme.font(.title2, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            NavigationLink("See All") {
+                                AccountsView(repository: repository)
+                            }
+                            .font(Theme.font(.subheadline, weight: .semibold))
+                            .foregroundStyle(Theme.apricot)
+                            .textCase(nil)
+                        }
+                    }
+                }
+
+                overview
+                    .cardListRow()
+
+                spendingTrend
+                    .cardListRow()
+
                 if !reviewItems.isEmpty { reviewSection }
+
                 if confirmedTransactions.isEmpty && reviewItems.isEmpty {
                     ContentUnavailableView(
                         accounts.isEmpty ? "Add an account first" : "No transactions yet",
@@ -41,44 +78,68 @@ struct HomeView: View {
                             : "Tap + to log your first one."))
                     .cardListRow()
                 }
+
                 if !recentTransactions.isEmpty {
                     Section {
-                        ForEach(recentTransactions) { t in
-                            Button { form = HomeFormTarget(transaction: t) } label: {
-                                TransactionRow(transaction: t, accounts: accounts, categories: categories, showDate: true)
+                        ForEach(Array(recentTransactions.enumerated()), id: \.element.id) { index, transaction in
+                            Button { form = HomeFormTarget(transaction: transaction) } label: {
+                                TransactionRow(
+                                    transaction: transaction,
+                                    accounts: accounts,
+                                    categories: categories,
+                                    showDate: true,
+                                    grouped: true
+                                )
+                                .groupedCard(position: .at(index, count: recentTransactions.count))
                             }
                             .buttonStyle(.plain)
-                            .cardListRow()
+                            .groupedCardListRow()
                         }
                         .onDelete { offsets in delete(offsets.map { recentTransactions[$0] }) }
 
                         Button(action: onSeeAll) {
                             HStack {
-                                Text("See All Transactions")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.amber)
+                                Text("View History")
+                                    .font(Theme.font(.subheadline, weight: .semibold))
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.muted)
                             }
-                            .padding(14)
-                            .card()
+                            .foregroundStyle(Theme.apricot)
+                            .padding(16)
+                            .card(radius: 18)
                         }
                         .buttonStyle(.plain)
                         .cardListRow()
                     } header: {
-                        Text("Recent")
-                            .font(.headline)
+                        Text("Recent Activity")
+                            .font(Theme.font(.title2, weight: .semibold))
                             .foregroundStyle(Theme.text)
+                            .textCase(nil)
                     }
                 }
             }
             .listStyle(.plain)
+            .listSectionSpacing(20)
             .themedScroll()
-            .navigationTitle("Home")
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingReviewInbox) {
+                NavigationStack {
+                    ReviewInboxView(repository: repository)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingReviewInbox = false }
+                            }
+                        }
+                }
+            }
             .sheet(item: $form) { target in
-                TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
+                TransactionFormView(
+                    repository: repository,
+                    accounts: accounts,
+                    categories: categories,
+                    editing: target.transaction
+                )
             }
             .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -88,31 +149,72 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Card Carousel
+    private var homeHeader: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(greeting.uppercased())
+                    .font(Theme.font(.caption, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(Theme.muted)
+                Text("Home")
+                    .font(Theme.font(.largeTitle, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+            }
+            Spacer()
+            Button { showingReviewInbox = true } label: {
+                Image(systemName: reviewItems.isEmpty ? "bell" : "bell.badge.fill")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(reviewItems.isEmpty ? Theme.text : Theme.amber)
+                    .frame(width: 46, height: 46)
+                    .background(Theme.card, in: .circle)
+                    .overlay(Circle().strokeBorder(Theme.hairline))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Review inbox")
+
+            Button(action: onProfile) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(Theme.apricot, Theme.raised)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profile")
+        }
+        .padding(.top, 8)
+    }
 
     private var cardCarousel: some View {
         let month = Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
-        let totals = Ledger.totals(for: confirmedTransactions, inMonthOf: .now)
+        let totals = monthTotals
         return TabView {
             AccountCard(
-                title: "All Accounts", subtitle: month,
-                icon: "wallet.bifold", gradient: Theme.allAccountsGradient,
-                spending: totals.spendingSen, income: totals.incomeSen
-            ).padding(.horizontal, 20)
+                title: "All Accounts",
+                subtitle: month,
+                icon: "wallet.bifold",
+                gradient: Theme.allAccountsGradient,
+                balance: totalBalanceSen,
+                spending: totals.spendingSen,
+                income: totals.incomeSen
+            )
+            .padding(.horizontal, 20)
 
             ForEach(accounts) { account in
-                let txs = confirmedTransactions.filter { $0.accountID == account.id }
-                let t = Ledger.totals(for: txs, inMonthOf: .now)
+                let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
+                let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
                 AccountCard(
-                    title: account.name, subtitle: account.provider.displayName,
-                    icon: account.provider == .cash ? "banknote" : "building.columns",
+                    title: account.name,
+                    subtitle: account.provider.displayName,
+                    icon: account.provider == .cash ? "banknote" : "creditcard.fill",
                     gradient: Theme.providerGradient(account.provider),
-                    spending: t.spendingSen, income: t.incomeSen
-                ).padding(.horizontal, 20)
+                    balance: balance(for: account),
+                    spending: accountTotals.spendingSen,
+                    income: accountTotals.incomeSen
+                )
+                .padding(.horizontal, 20)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .always))
-        .frame(height: 220)
+        .frame(height: 252)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -122,12 +224,99 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Review Section
+    private var overview: some View {
+        HStack(spacing: 12) {
+            MetricCard(
+                title: "Total Income",
+                amount: monthTotals.incomeSen,
+                symbol: "arrow.down",
+                color: Theme.apricot
+            )
+            MetricCard(
+                title: "Expenses",
+                amount: monthTotals.spendingSen,
+                symbol: "arrow.up",
+                color: Theme.burntOrange
+            )
+        }
+    }
+
+    @ViewBuilder private var spendingTrend: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Spending Trend")
+                        .font(Theme.font(.title2, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))
+                        .font(Theme.font(.caption))
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                Text("MONTH")
+                    .font(Theme.font(.caption2, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundStyle(Theme.amber)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Theme.amberWash, in: .capsule)
+            }
+
+            if dailySpending.isEmpty {
+                ContentUnavailableView(
+                    "No spending this month",
+                    systemImage: "chart.xyaxis.line",
+                    description: Text("Your monthly trend will appear here."))
+                .frame(maxWidth: .infinity, minHeight: 160)
+            } else {
+                Chart(dailySpending) { point in
+                    AreaMark(
+                        x: .value("Day", point.day),
+                        y: .value("Spent", point.amountSen)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                    LineMark(
+                        x: .value("Day", point.day),
+                        y: .value("Spent", point.amountSen)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Theme.amber, Theme.apricot],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .shadow(color: Theme.amber.opacity(0.45), radius: 6)
+                }
+                .chartYAxis(.hidden)
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                        AxisGridLine().foregroundStyle(.white.opacity(0.05))
+                        AxisValueLabel(format: .dateTime.day())
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .frame(height: 190)
+            }
+        }
+        .padding(20)
+        .card(radius: 24)
+    }
 
     private var reviewSection: some View {
         Section {
-            ForEach(reviewItems) { t in
-                Button { form = HomeFormTarget(transaction: t) } label: { reviewRow(t) }
+            ForEach(reviewItems) { transaction in
+                Button { form = HomeFormTarget(transaction: transaction) } label: { reviewRow(transaction) }
                     .buttonStyle(.plain)
                     .cardListRow()
             }
@@ -135,27 +324,74 @@ struct HomeView: View {
         } header: {
             HStack {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.amber)
-                Text("Needs Review").font(.headline).foregroundStyle(Theme.amber)
+                Text("Needs Review").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.amber)
                 Spacer()
-                Text("\(reviewItems.count)").font(.caption.weight(.bold))
+                Text("\(reviewItems.count)").font(Theme.font(.caption, weight: .bold))
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(Theme.amberWash, in: .capsule)
                     .foregroundStyle(Theme.amber)
             }
+            .textCase(nil)
         }
     }
 
-    private func reviewRow(_ t: Transaction) -> some View {
-        let account = accounts.first { $0.id == t.accountID }?.name ?? "Unknown"
-        let time = t.occurredAt?.formatted(
+    private func reviewRow(_ transaction: Transaction) -> some View {
+        let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown"
+        let time = transaction.occurredAt?.formatted(
             Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone))
         return CardRow(
-            symbol: "exclamationmark.circle", highlighted: true,
-            title: t.reviewReason ?? "Unrecognised notification",
+            symbol: "exclamationmark.circle",
+            highlighted: true,
+            title: transaction.reviewReason ?? "Unrecognised notification",
             subtitle: [account, time].compactMap { $0 }.joined(separator: " · "))
     }
 
+    private var greeting: String {
+        switch Ledger.calendar.component(.hour, from: .now) {
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        default: "Good evening"
+        }
+    }
+
+    private func balance(for account: Account) -> Int {
+        (try? repository.balanceSen(for: account.id)) ?? account.startingBalanceSen
+    }
+
     private func delete(_ items: [Transaction]) {
-        do { for t in items { try repository.deleteTransaction(id: t.id) } } catch { errorMessage = userMessage(for: error) }
+        do { for transaction in items { try repository.deleteTransaction(id: transaction.id) } }
+        catch { errorMessage = userMessage(for: error) }
+    }
+}
+
+private struct MetricCard: View {
+    let title: String
+    let amount: Int
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(title.uppercased())
+                    .font(Theme.font(.caption2, weight: .semibold))
+                    .tracking(0.7)
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                Image(systemName: symbol)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(color)
+                    .frame(width: 32, height: 32)
+                    .background(color.opacity(0.14), in: .circle)
+            }
+            Text(Money.format(amount))
+                .font(Theme.font(.title3, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.64)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 18)
     }
 }

@@ -39,38 +39,10 @@ struct TransactionsView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Spending-by-category donut chart
                 let summary = spendingSummary
                 if !summary.slices.isEmpty {
-                    Section {
-                        Chart(summary.slices) { item in
-                            SectorMark(
-                                angle: .value("Amount", item.amountSen),
-                                innerRadius: .ratio(0.618),
-                                angularInset: 1.5
-                            )
-                            .foregroundStyle(by: .value("Category", item.name))
-                            .cornerRadius(4)
-                        }
-                        .overlay {
-                            VStack(spacing: 2) {
-                                Text("Spent")
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.muted)
-                                Text(Money.format(summary.totalNetSen))
-                                    .font(.system(.callout, design: .monospaced, weight: .bold))
-                                    .foregroundStyle(Theme.text)
-                            }
-                        }
-                        .chartLegend(position: .bottom, spacing: 12)
-                        .frame(height: 260)
-                        .padding(.vertical, 8)
-                    } header: {
-                        Text("Spending by Category")
-                            .font(.headline)
-                            .foregroundStyle(Theme.text)
-                    }
-                    .listRowBackground(Theme.card)
+                    spendingCard(summary)
+                        .cardListRow()
                 }
 
                 // Date range filter (toggled from toolbar)
@@ -85,7 +57,7 @@ struct TransactionsView: View {
                     } header: {
                         HStack {
                             Text("Date Range")
-                                .font(.headline)
+                                .font(Theme.font(.headline, weight: .semibold))
                                 .foregroundStyle(Theme.text)
                             Spacer()
                             Button("Clear") {
@@ -95,7 +67,7 @@ struct TransactionsView: View {
                                     filterEnd = .now
                                 }
                             }
-                            .font(.subheadline)
+                            .font(Theme.font(.subheadline))
                             .foregroundStyle(Theme.amber)
                         }
                     }
@@ -105,18 +77,25 @@ struct TransactionsView: View {
                 // Day-grouped transaction list
                 ForEach(Ledger.groupedByDay(filteredTransactions)) { group in
                     Section {
-                        ForEach(group.transactions) { t in
-                            Button { form = TxFormTarget(transaction: t) } label: {
-                                TransactionRow(transaction: t, accounts: accounts, categories: categories)
+                        ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, transaction in
+                            Button { form = TxFormTarget(transaction: transaction) } label: {
+                                TransactionRow(
+                                    transaction: transaction,
+                                    accounts: accounts,
+                                    categories: categories,
+                                    grouped: true
+                                )
+                                .groupedCard(position: .at(index, count: group.transactions.count))
                             }
                             .buttonStyle(.plain)
-                            .cardListRow()
+                            .groupedCardListRow()
                         }
                         .onDelete { offsets in delete(offsets.map { group.transactions[$0] }) }
                     } header: {
                         Text(group.day.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide)))
-                            .font(.headline)
+                            .font(Theme.font(.headline, weight: .semibold))
                             .foregroundStyle(Theme.text)
+                            .textCase(nil)
                     }
                 }
 
@@ -155,6 +134,65 @@ struct TransactionsView: View {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int)) -> some View {
+        let total = max(summary.slices.reduce(0) { $0 + $1.amountSen }, 1)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("Spending by Category")
+                .font(Theme.font(.headline, weight: .semibold))
+                .foregroundStyle(Theme.text)
+
+            HStack(spacing: 18) {
+                Chart {
+                    ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
+                        SectorMark(
+                            angle: .value("Amount", item.amountSen),
+                            innerRadius: .ratio(0.74),
+                            angularInset: 1.2
+                        )
+                        .foregroundStyle(Theme.chartColors[index % Theme.chartColors.count])
+                        .cornerRadius(3)
+                    }
+                }
+                .chartLegend(.hidden)
+                .overlay {
+                    VStack(spacing: 2) {
+                        Text("Spent")
+                            .font(Theme.font(.caption2))
+                            .foregroundStyle(Theme.muted)
+                        Text(Money.format(summary.totalNetSen))
+                            .font(Theme.font(.caption, weight: .bold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                    .padding(8)
+                }
+                .frame(width: 126, height: 126)
+
+                VStack(spacing: 11) {
+                    ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Theme.chartColors[index % Theme.chartColors.count])
+                                .frame(width: 10, height: 10)
+                            Text(item.name)
+                                .font(Theme.font(.caption))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%")
+                                .font(Theme.font(.caption, weight: .medium))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .card(radius: 22)
     }
 
     private func delete(_ items: [Transaction]) {

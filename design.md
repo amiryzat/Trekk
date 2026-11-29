@@ -1,0 +1,97 @@
+# Premium iOS Expense Tracker
+
+## Objective
+
+Design an original iPhone dashboard that pairs minimalist digital banking aesthetics with frosted glass, warm orange gradients, and subtle ambient lighting.
+
+- **Reference 1** informs the bank card material, reflective borders, dimensional lighting, smooth gradients, and illuminated edges.
+- **Reference 2** informs the dark dashboard, orange accents, financial data visualisation, transaction list, and minimalist components.
+
+Use both references as visual inspiration and create an original layout.
+
+## 1. Visual Identity and Colour Palette
+
+| Role | Value |
+| --- | --- |
+| Background | `#080808` |
+| Secondary background | `#111111` |
+| Card surface | `#191919` |
+| Elevated surface | `#242424` |
+| Primary accent | `#FF7938` |
+| Secondary accent | `#FFAA70` |
+| Burnt orange | `#E95D20` |
+| Primary text | `#FFFFFF` |
+| Secondary text | `#A1A1A1` |
+| Subtle borders | `rgba(255,255,255,0.10)` |
+
+Use warm orange and amber gradients selectively, progressing from deep charcoal through dark burnt orange and warm orange to soft light orange. Reserve bright orange for important financial information and interactive elements.
+
+## 2. Overall Design Language
+
+Use deep black backgrounds, soft ambient orange illumination, frosted-glass materials, subtle translucent overlays, thin reflective borders, and smooth gradients. Create realistic depth with soft shadows and large rounded corners. Use minimalist iconography, generous spacing, and a clear visual hierarchy to give the app a refined fintech aesthetic.
+
+## 3. Bank Cards
+
+Give the cards a dark translucent upper section, a subtle charcoal-to-burnt-orange gradient, and a diffused glow concentrated along the bottom and edges. Use a thin semi-transparent white border, soft reflective highlights, and a corner radius of about 20–24 pt. Apply subtle background blur and layered transparency where they add depth. The result should evoke the dimensional lighting of a premium physical bank card.
+
+Each card includes the issuer logo, chip illustration, cardholder name, masked number, expiry date, and Visa or Mastercard-style network branding. Let users swipe horizontally between saved cards.
+
+## 4. Dashboard Layout
+
+### Header
+
+Show a greeting such as “Good morning”, a notification icon, and the user’s profile avatar on the right. Keep the layout minimal, with comfortable spacing.
+
+### Total Balance
+
+Place a large balance amount under the “Total Balance” label and provide a small visibility toggle. Show the percentage change from the previous month and add a subtle orange glow behind the balance area.
+
+### My Cards
+
+Pair the “My Cards” heading with a “See All” action. Show the selected card prominently in a horizontal carousel, using the layered gradients and lighting described above.
+
+### Income and Expenses Overview
+
+Display “Total Income” and “Total Expenses” as distinct values with small orange and neutral indicators. Show the trend as a smooth orange line with a soft glow, a subtle orange gradient fill underneath, and minimal grid lines. Provide a Week, Month, and Year period selector.
+
+### Recent Transactions
+
+Stack transactions vertically in subtle dark-grey containers. Each row includes a circular orange-tinted category icon, transaction name, category or merchant, date, and right-aligned amount. Make incoming and outgoing amounts easy to distinguish while keeping the rows visually quiet.
+
+Example transactions include Salary, Groceries, Food & Dining, Transportation, Shopping, and Subscription.
+
+### Bottom Navigation
+
+Use a native-feeling iOS tab bar with five destinations in this order:
+
+1. Home
+2. Statistics
+3. Cards
+4. Transactions
+5. Profile
+
+Use minimalist outline icons and highlight the selected destination with the primary orange accent.
+
+## 5. Component Styling
+
+| Component | Styling |
+| --- | --- |
+| Buttons | Rounded corners, white labels, subtle pressed states, and orange gradients for primary actions. |
+| Cards | Dark elevated surfaces, subtle borders, consistent padding, and corner radii of 18–24 pt. |
+| Charts | Smooth curves, orange gradient area fills, and minimal visual clutter. |
+| Icons | Consistent thin-line style with orange for selected or important actions. |
+| Typography | SF Pro-style type, large bold financial figures, semibold section headings, and small muted supporting labels. |
+
+## 6. iOS Design Requirements
+
+Design specifically for iPhone. Respect safe areas, use a native-feeling status bar and tab bar, and follow iOS spacing conventions. Keep text readable and use consistent spacing and corner radii. Make the dashboard vertically scrollable and avoid desktop-style layouts.
+
+## 7. Design Constraints
+
+- Keep the interface predominantly black and charcoal, with orange as the signature accent. Avoid blue, purple, green, and unrelated accent colours.
+- Reserve the strongest glass treatment for bank cards and selected highlights. Keep ambient glow subtle and avoid neon effects.
+- Keep the layout original and prioritise readability and a clear financial hierarchy.
+
+## Final Design Goal
+
+Create an elegant, immersive expense tracker with dimensional frosted-glass bank cards, a minimalist orange-accented dashboard, and an unmistakably native iPhone feel.

@@ -68,11 +68,11 @@ private struct AutomationSetupView: View {
                     .padding(.top, 24)
 
                 Text("Notification Logging")
-                    .font(.title2.bold())
+                    .font(Theme.font(.title2, weight: .bold))
                     .foregroundStyle(Theme.text)
 
                 Text("Automatically log expenses when you get payment notifications from your bank apps.")
-                    .font(.subheadline)
+                    .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
@@ -82,7 +82,7 @@ private struct AutomationSetupView: View {
                     showShare = true
                 } label: {
                     Label("Install Shortcut", systemImage: "square.and.arrow.down")
-                        .font(.headline)
+                        .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Theme.amber, in: .rect(cornerRadius: 14))
@@ -111,7 +111,7 @@ private struct AutomationSetupView: View {
                     }
                 } label: {
                     Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
-                        .font(.headline)
+                        .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Theme.card, in: .rect(cornerRadius: 14))
@@ -128,12 +128,12 @@ private struct AutomationSetupView: View {
     private func stepCard(_ n: Int, title: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(n)")
-                .font(.headline).foregroundStyle(Theme.amber)
+                .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.amber)
                 .frame(width: 32, height: 32)
                 .background(Theme.amberWash, in: .circle)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline).foregroundStyle(Theme.text)
-                Text(text).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(text).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
         }
@@ -155,11 +155,11 @@ private struct ApplePaySetupView: View {
                     .padding(.top, 24)
 
                 Text("Apple Pay Logging")
-                    .font(.title2.bold())
+                    .font(Theme.font(.title2, weight: .bold))
                     .foregroundStyle(Theme.text)
 
                 Text("Automatically log expenses when you pay with Apple Pay using your cards.")
-                    .font(.subheadline)
+                    .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
@@ -168,7 +168,7 @@ private struct ApplePaySetupView: View {
                     showShare = true
                 } label: {
                     Label("Install Shortcut", systemImage: "square.and.arrow.down")
-                        .font(.headline)
+                        .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Theme.amber, in: .rect(cornerRadius: 14))
@@ -197,7 +197,7 @@ private struct ApplePaySetupView: View {
                     }
                 } label: {
                     Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
-                        .font(.headline)
+                        .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Theme.card, in: .rect(cornerRadius: 14))
@@ -214,12 +214,12 @@ private struct ApplePaySetupView: View {
     private func stepCard(_ n: Int, title: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(n)")
-                .font(.headline).foregroundStyle(Theme.amber)
+                .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.amber)
                 .frame(width: 32, height: 32)
                 .background(Theme.amberWash, in: .circle)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline).foregroundStyle(Theme.text)
-                Text(text).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(text).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
         }

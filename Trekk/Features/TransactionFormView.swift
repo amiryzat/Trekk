@@ -48,10 +48,10 @@ struct TransactionFormView: View {
                 .listRowBackground(Theme.card)
                 Section("Amount (RM)") {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("RM").font(.title2.weight(.semibold)).foregroundStyle(Theme.amber)
+                        Text("RM").font(Theme.font(.title2, weight: .semibold)).foregroundStyle(Theme.amber)
                             .accessibilityHidden(true)
                         TextField("0.00", text: $amountText)
-                            .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
+                            .font(Theme.font(.largeTitle, weight: .semibold))
                             .keyboardType(.decimalPad)
                             .onChange(of: amountText) { _, new in
                                 let limited = Money.limitDecimals(new)
@@ -62,7 +62,7 @@ struct TransactionFormView: View {
                     // Hide the hint while the user is mid-entry ("12." is still being typed).
                     if !amountText.isEmpty, !amountText.hasSuffix("."),
                        case .failure(let e) = Money.parse(amountText) {
-                        Text(message(for: e)).font(.caption).foregroundStyle(.red)
+                        Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(.red)
                     }
                 }
                 .listRowBackground(Theme.card)
