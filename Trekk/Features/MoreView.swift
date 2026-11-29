@@ -2,16 +2,38 @@ import AppIntents
 import SwiftUI
 
 struct MoreView: View {
+    let repository: Repository
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink {
+                        AccountsView(repository: repository)
+                    } label: {
+                        CardRow(symbol: "building.columns", highlighted: false,
+                                title: "Accounts",
+                                subtitle: "Manage your accounts")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
                     NavigationLink {
                         AutomationSetupView()
                     } label: {
                         CardRow(symbol: "bolt.fill", highlighted: true,
                                 title: "Set Up Notifications",
                                 subtitle: "Auto-log bank payments")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
+                    NavigationLink {
+                        ApplePaySetupView()
+                    } label: {
+                        CardRow(symbol: "creditcard.fill", highlighted: true,
+                                title: "Set Up Apple Pay",
+                                subtitle: "Auto-log card payments")
                     }
                     .buttonStyle(.plain)
                     .cardListRow()
@@ -90,6 +112,92 @@ private struct AutomationSetupView: View {
             }
         }
         .navigationTitle("Setup")
+        .themedScroll()
+    }
+
+    private func stepCard(_ n: Int, title: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text("\(n)")
+                .font(.headline).foregroundStyle(Theme.amber)
+                .frame(width: 32, height: 32)
+                .background(Theme.amberWash, in: .circle)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline).foregroundStyle(Theme.text)
+                Text(text).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .card()
+        .padding(.horizontal, 20)
+    }
+}
+
+private struct ApplePaySetupView: View {
+    @State private var showShare = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                Image(systemName: "creditcard.fill")
+                    .font(.system(size: 48))
+                    .foregroundStyle(Theme.amber)
+                    .padding(.top, 24)
+
+                Text("Apple Pay Logging")
+                    .font(.title2.bold())
+                    .foregroundStyle(Theme.text)
+
+                Text("Automatically log expenses when you pay with Apple Pay using your cards.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+
+                Button {
+                    showShare = true
+                } label: {
+                    Label("Install Shortcut", systemImage: "square.and.arrow.down")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Theme.amber, in: .rect(cornerRadius: 14))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 20)
+                .sheet(isPresented: $showShare) {
+                    if let url = Bundle.main.url(forResource: "LogApplePay", withExtension: "shortcut") {
+                        ShareSheet(items: [url])
+                            .presentationDetents([.medium])
+                    }
+                }
+
+                VStack(spacing: 16) {
+                    stepCard(1, title: "Install the automation",
+                             text: "Tap the button above → \"Add Automation\". The Wallet trigger and action are pre-configured.")
+                    stepCard(2, title: "Select your cards",
+                             text: "Tap the Wallet trigger → pick the payment cards you use with Apple Pay.")
+                    stepCard(3, title: "Done",
+                             text: "Payments are logged automatically when you tap to pay.")
+                }
+
+                Button {
+                    if let url = URL(string: "shortcuts://") {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Theme.card, in: .rect(cornerRadius: 14))
+                        .foregroundStyle(Theme.text)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
+            }
+        }
+        .navigationTitle("Apple Pay")
         .themedScroll()
     }
 

@@ -4,21 +4,26 @@ import SwiftUI
 struct NameFormView: View {
     let title: String
     let showsProvider: Bool
+    let showsBalance: Bool
     /// Throws a `RepositoryError` to show a message and keep the sheet open.
-    let save: (String, Provider?) throws -> Void
+    let save: (String, Provider?, Int?) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var provider: Provider
+    @State private var balanceText: String
     @State private var errorMessage: String?
 
     init(title: String, initialName: String, initialProvider: Provider?, showsProvider: Bool,
-         save: @escaping (String, Provider?) throws -> Void) {
+         initialBalanceSen: Int? = nil,
+         save: @escaping (String, Provider?, Int?) throws -> Void) {
         self.title = title
         self.showsProvider = showsProvider
+        self.showsBalance = initialBalanceSen != nil
         self.save = save
         _name = State(initialValue: initialName)
         _provider = State(initialValue: initialProvider ?? .other)
+        _balanceText = State(initialValue: initialBalanceSen.map { Money.format($0) } ?? "")
     }
 
     var body: some View {
@@ -30,6 +35,10 @@ struct NameFormView: View {
                         Picker("Provider", selection: $provider) {
                             ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }
+                    }
+                    if showsBalance {
+                        TextField("Starting Balance (RM)", text: $balanceText)
+                            .keyboardType(.decimalPad)
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -47,7 +56,21 @@ struct NameFormView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         do {
-                            try save(name, showsProvider ? provider : nil)
+                            var parsedBalance: Int? = nil
+                            if showsBalance {
+                                let cleaned = balanceText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !cleaned.isEmpty {
+                                    switch Money.parse(cleaned) {
+                                    case .success(let sen): parsedBalance = sen
+                                    case .failure:
+                                        errorMessage = "Invalid balance amount."
+                                        return
+                                    }
+                                } else {
+                                    parsedBalance = 0
+                                }
+                            }
+                            try save(name, showsProvider ? provider : nil, parsedBalance)
                             dismiss()
                         } catch {
                             errorMessage = userMessage(for: error)

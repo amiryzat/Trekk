@@ -8,17 +8,19 @@ import SwiftData
     @Attribute(.unique) var id: UUID
     var name: String
     var providerRaw: String
+    var startingBalanceSen: Int = 0
     var createdAt: Date
     var updatedAt: Date
 
     init(_ a: Account) {
         id = a.id; name = a.name; providerRaw = a.provider.rawValue
+        startingBalanceSen = a.startingBalanceSen
         createdAt = a.createdAt; updatedAt = a.updatedAt
     }
 
     var value: Account {
         Account(id: id, name: name, provider: Provider(rawValue: providerRaw) ?? .other,
-                createdAt: createdAt, updatedAt: updatedAt)
+                startingBalanceSen: startingBalanceSen, createdAt: createdAt, updatedAt: updatedAt)
     }
 }
 

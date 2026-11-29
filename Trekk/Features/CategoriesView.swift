@@ -51,10 +51,10 @@ struct CategoriesView: View {
             }
             .sheet(item: $form) { target in
                 switch target {
-                case .add: NameFormView(title: "New category", initialName: "", initialProvider: nil, showsProvider: false) { name, _ in
+                case .add: NameFormView(title: "New category", initialName: "", initialProvider: nil, showsProvider: false) { name, _, _ in
                     try repository.createCategory(name: name)
                 }
-                case .edit(let c): NameFormView(title: "Edit category", initialName: c.name, initialProvider: nil, showsProvider: false) { name, _ in
+                case .edit(let c): NameFormView(title: "Edit category", initialName: c.name, initialProvider: nil, showsProvider: false) { name, _, _ in
                     try repository.updateCategory(id: c.id, name: name)
                 }
                 }

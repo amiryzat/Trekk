@@ -13,6 +13,12 @@ struct DayGroup: Identifiable, Equatable, Sendable {
     var id: Date { day }
 }
 
+struct CategorySpend: Identifiable, Equatable, Sendable {
+    var name: String
+    var amountSen: Int
+    var id: String { name }
+}
+
 enum Ledger {
     static let timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur")!
 
@@ -53,5 +59,79 @@ enum Ledger {
                 DayGroup(day: day, transactions: items.sorted { $0.1 > $1.1 }.map(\.0))
             }
             .sorted { $0.day > $1.day }
+    }
+
+    /// Filters confirmed transactions by optional KL date range (inclusive of both endpoints' days) and search query.
+    static func filter(
+        _ transactions: [Transaction],
+        query: String,
+        dateRange: ClosedRange<Date>?,
+        accounts: [Account],
+        categories: [Category]
+    ) -> [Transaction] {
+        var result = transactions.filter { $0.status == .confirmed }
+        if let dateRange {
+            let start = calendar.startOfDay(for: dateRange.lowerBound)
+            let endDayStart = calendar.startOfDay(for: dateRange.upperBound)
+            let end = calendar.date(byAdding: .day, value: 1, to: endDayStart) ?? dateRange.upperBound
+            result = result.filter { t in
+                guard let when = t.occurredAt else { return false }
+                return when >= start && when < end
+            }
+        }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !q.isEmpty {
+            let accountNames = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name.lowercased()) })
+            let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name.lowercased()) })
+            result = result.filter { t in
+                (t.merchant?.lowercased().contains(q) ?? false) ||
+                (t.note?.lowercased().contains(q) ?? false) ||
+                (t.categoryID.flatMap { categoryNames[$0]?.contains(q) } ?? false) ||
+                (t.accountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||
+                (t.destinationAccountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||
+                (t.type?.rawValue.lowercased().contains(q) ?? false) ||
+                (t.amountSen.map { Money.plain($0).contains(q) } ?? false)
+            }
+        }
+        return result
+    }
+
+    /// Net spending (expenses minus refunds) broken down by category, grouped to top 5 + Other when > 6 categories.
+    static func categorySpending(
+        for transactions: [Transaction],
+        categories: [Category]
+    ) -> (slices: [CategorySpend], totalNetSen: Int) {
+        let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+        var byCategory: [String: Int] = [:]
+        var totalNet = 0
+
+        for t in transactions where t.status == .confirmed {
+            guard let amount = t.amountSen else { continue }
+            let delta: Int
+            switch t.type {
+            case .expense: delta = amount
+            case .refund: delta = -amount
+            case .income, .transfer, nil: continue
+            }
+            totalNet += delta
+            let name = t.categoryID.flatMap { categoryNames[$0] } ?? "Uncategorised"
+            byCategory[name, default: 0] += delta
+        }
+
+        let positive = byCategory
+            .filter { $0.value > 0 }
+            .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+            .map { CategorySpend(name: $0.key, amountSen: $0.value) }
+
+        guard positive.count > 6 else { return (positive, totalNet) }
+
+        var top = Array(positive.prefix(5))
+        let restSum = positive.dropFirst(5).reduce(0) { $0 + $1.amountSen }
+        if let existingOtherIdx = top.firstIndex(where: { $0.name == "Other" }) {
+            top[existingOtherIdx].amountSen += restSum
+        } else {
+            top.append(CategorySpend(name: "Other", amountSen: restSum))
+        }
+        return (top, totalNet)
     }
 }

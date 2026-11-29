@@ -188,3 +188,54 @@ struct AccountCard: View {
         }
     }
 }
+
+/// Shared transaction list row used on Home and Transactions.
+struct TransactionRow: View {
+    let transaction: Transaction
+    let accounts: [Account]
+    let categories: [Category]
+    var showDate = false
+
+    var body: some View {
+        let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
+        let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
+        let category = categories.first { $0.id == transaction.categoryID }?.name
+        let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
+        let title = transaction.merchant ?? category ?? typeName
+        let time = transaction.occurredAt?.formatted(
+            Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
+        let detail = transaction.type == .transfer
+            ? "\(account) → \(destination ?? "Unknown account")"
+            : category ?? typeName
+        let incoming = transaction.type == .income || transaction.type == .refund
+        let subtitle = [detail == title ? nil : detail, time].compactMap { $0 }.joined(separator: " · ")
+
+        return CardRow(
+            symbol: symbol(type: transaction.type, category: category),
+            highlighted: incoming,
+            title: title,
+            subtitle: subtitle,
+            amount: amountText(transaction),
+            amountColor: incoming ? Theme.apricot : transaction.type == .transfer ? Theme.muted : Theme.text,
+            caption: transaction.type == .transfer ? "Transfer" : account
+        )
+    }
+
+    private func symbol(type: TransactionType?, category: String?) -> String {
+        switch type {
+        case .transfer: "arrow.left.arrow.right"
+        case .income: "building.columns"
+        case .refund: "arrow.uturn.backward"
+        default: categorySymbol(category)
+        }
+    }
+
+    private func amountText(_ t: Transaction) -> String {
+        guard let sen = t.amountSen else { return "—" }
+        switch t.type {
+        case .expense: return "-" + Money.format(sen)
+        case .income, .refund: return "+" + Money.format(sen)
+        default: return Money.format(sen)
+        }
+    }
+}

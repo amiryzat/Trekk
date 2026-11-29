@@ -50,7 +50,7 @@ Suggested folders: `App/`, `Features/`, `Domain/`, `Data/`, `Capture/Parsers/`, 
 
 ## 6. Data model
 
-**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, other), `createdAt`, `updatedAt`.
+**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
 
 **Category:** `id: UUID`, `name`, `createdAt`, `updatedAt`. Defaults: Food, Groceries, Transport, Bills, Shopping, Entertainment, Health, Other.
 
@@ -96,13 +96,14 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 **Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.
 
 ### FR2: Auto-logging (Phase 2)
-- A "Log Transaction" App Intent accepts the provider and notification text. Wallet payments pass merchant and amount.
+- A "Log Bank Alert" App Intent accepts the app name and notification body. A "Log Expense" App Intent accepts amount, merchant and card name for Wallet (Apple Pay) payments.
+- Both intents post a local push notification confirming what was logged.
 - It should work without opening the app. Verify locked-phone behaviour on a real device.
-- The user creates the Shortcuts automation. The app provides a setup guide.
+- The app bundles signed `.shortcut` automation files (notification trigger and Wallet trigger) and provides setup guides in the More tab.
 - Each provider has an isolated parser with its own tests.
 - Parser formats come only from real, anonymised samples. **Never guess a format.**
 
-**Accept when:** supported samples parse correctly and unrecognised payment messages create a review item with no invented values.
+**Accept when:** supported samples parse correctly, unrecognised payment messages create a review item with no invented values, and a confirmation notification appears after each auto-logged transaction.
 
 ### FR3: Duplicates and transfers (Phase 3)
 - The same provider reference on the same account and transaction type marks a repeat.

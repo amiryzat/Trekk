@@ -31,6 +31,7 @@ struct Account: Identifiable, Equatable, Sendable {
     var id: UUID
     var name: String
     var provider: Provider
+    var startingBalanceSen: Int
     var createdAt: Date
     var updatedAt: Date
 }

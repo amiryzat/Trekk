@@ -1,63 +1,164 @@
 import AppIntents
 import SwiftData
+import UserNotifications
 
 struct LogTransactionIntent: AppIntent {
     static let title: LocalizedStringResource = "Log Bank Alert"
     static let description = IntentDescription("Log a bank notification as a transaction in Trekk.")
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Log bank alert from \(\.$appName)")
+        Summary("Log \(\.$notificationText) from \(\.$appName)")
     }
 
-    @Parameter(title: "App")
+    @Parameter(title: "App", default: "")
     var appName: String
 
-    @Parameter(title: "Notification Text")
+    @Parameter(title: "Notification Text", default: "")
     var notificationText: String
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        if NotificationFilter.isOTP(notificationText) {
-            return .result(value: "Discarded: OTP/verification message")
+        let result = try await MainActor.run {
+            let repo = Repository(context: Store.shared.mainContext)
+            return try LogTransactionHandler.handle(
+                appName: appName,
+                notificationText: notificationText,
+                repository: repo
+            )
+        }
+        return .result(value: result)
+    }
+}
+
+@MainActor
+enum LogTransactionHandler {
+    static func handle(
+        appName: String,
+        notificationText: String,
+        repository: Repository,
+        now: Date = Date()
+    ) throws -> String {
+        let receivedApp = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let receivedText = notificationText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Security gate: always check for OTP/TAC before any parsing, logging, or error output.
+        if !receivedText.isEmpty && NotificationFilter.isOTP(receivedText) {
+            return "Discarded: OTP/verification message"
         }
 
-        guard let provider = Provider(appName: appName) else {
-            return .result(value: "Unknown app: \(appName)")
+        if receivedText.isEmpty {
+            return "No notification text received."
         }
 
-        let parseResult = NotificationParser.parse(provider: provider, text: notificationText)
+        let provider: Provider
+        if let fromApp = Provider.from(appName: receivedApp) {
+            provider = fromApp
+        } else if receivedApp.isEmpty, let inferred = Provider.infer(fromNotificationText: receivedText) {
+            provider = inferred
+        } else {
+            return receivedApp.isEmpty ? "Unknown bank app." : "Unknown app: \(receivedApp)"
+        }
 
-        switch parseResult {
+        let accounts = try repository.accounts()
+        guard let account = accounts.first(where: { $0.provider == provider })
+                ?? accounts.first(where: { Provider.from(appName: $0.name) == provider }) else {
+            return "No \(provider.displayName) account in Trekk. Create one first."
+        }
+
+        switch NotificationParser.parse(provider: provider, text: receivedText) {
         case .skip:
-            return .result(value: "Skipped: not a transaction")
+            return "Skipped: not a transaction"
 
         case .unrecognised:
-            let msg = try await MainActor.run {
-                let repo = Repository(context: Store.shared.mainContext)
-                guard let account = try repo.accounts().first(where: { $0.provider == provider }) else {
-                    return "No \(provider.displayName) account in Trekk. Create one first."
-                }
-                try repo.addReviewItem(
-                    accountID: account.id, source: .notification,
-                    reason: "Unrecognised \(provider.displayName) notification")
-                return "Logged for review (\(provider.displayName))"
-            }
-            return .result(value: msg)
+            try repository.addReviewItem(
+                accountID: account.id, source: .notification,
+                reason: "Unrecognised \(provider.displayName) notification")
+            return "Logged for review (\(provider.displayName))"
 
         case .parsed(let parsed):
-            let msg = try await MainActor.run {
-                let repo = Repository(context: Store.shared.mainContext)
-                guard let account = try repo.accounts().first(where: { $0.provider == provider }) else {
-                    return "No \(provider.displayName) account in Trekk. Create one first."
-                }
-                let draft = TransactionDraft(
-                    type: parsed.type, amountSen: parsed.amountSen,
-                    occurredAt: Date(), accountID: account.id,
-                    merchant: parsed.merchant, source: .notification)
-                try repo.addTransaction(draft)
-                return "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
-            }
-            return .result(value: msg)
+            let draft = TransactionDraft(
+                type: parsed.type, amountSen: parsed.amountSen,
+                occurredAt: now, accountID: account.id,
+                merchant: parsed.merchant, source: .notification)
+            try repository.addTransaction(draft)
+            let msg = "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
+            TrekkNotification.post(msg)
+            return msg
         }
+    }
+}
+
+enum TrekkNotification {
+    static func post(_ body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "Trekk"
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    static func requestPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+}
+
+struct LogApplePayIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Expense"
+    static let description = IntentDescription("Log an Apple Pay expense in Trekk.")
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log expense of RM \(\.$amount) at \(\.$merchant)")
+    }
+
+    @Parameter(title: "Amount (RM)", default: "")
+    var amount: String
+
+    @Parameter(title: "Name / Shop", default: "")
+    var merchant: String
+
+    @Parameter(title: "Card", default: "")
+    var card: String
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let result = try await MainActor.run {
+            let repo = Repository(context: Store.shared.mainContext)
+            return try handleApplePay(amount: amount, merchant: merchant, card: card, repository: repo)
+        }
+        return .result(value: result)
+    }
+
+    @MainActor
+    private func handleApplePay(amount: String, merchant: String, card: String, repository: Repository) throws -> String {
+        let trimmedAmount = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedMerchant = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !trimmedAmount.isEmpty else { return "No amount received." }
+
+        guard case .success(let sen) = Money.parse(trimmedAmount), sen > 0 else {
+            return "Could not parse amount: \(trimmedAmount)"
+        }
+
+        let accounts = try repository.accounts()
+        let account: Account
+        let trimmedCard = card.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedCard.isEmpty,
+           let matched = accounts.first(where: { trimmedCard.localizedCaseInsensitiveContains($0.name) }) {
+            account = matched
+        } else if let first = accounts.first {
+            account = first
+        } else {
+            return "No account in Trekk. Create one first."
+        }
+
+        let draft = TransactionDraft(
+            type: .expense, amountSen: sen,
+            occurredAt: Date(), accountID: account.id,
+            merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
+            source: .wallet)
+        try repository.addTransaction(draft)
+        let msg = "Logged \(Money.format(sen)) — \(trimmedMerchant.isEmpty ? account.name : trimmedMerchant)"
+        TrekkNotification.post(msg)
+        return msg
     }
 }
 
@@ -69,17 +170,11 @@ struct TrekkShortcuts: AppShortcutsProvider {
             shortTitle: "Log Bank Alert",
             systemImageName: "bell.badge"
         )
-    }
-}
-
-private extension Provider {
-    init?(appName: String) {
-        let lower = appName.lowercased()
-        if lower.contains("ryt") { self = .ryt }
-        else if lower.contains("gxbank") || lower.contains("gx bank") { self = .gxbank }
-        else if lower.contains("touch") && lower.contains("go") { self = .tng }
-        else if lower.contains("tng") { self = .tng }
-        else if lower.contains("mae") || lower.contains("maybank") { self = .maybank }
-        else { return nil }
+        AppShortcut(
+            intent: LogApplePayIntent(),
+            phrases: ["Log expense in \(.applicationName)"],
+            shortTitle: "Log Expense",
+            systemImageName: "creditcard"
+        )
     }
 }

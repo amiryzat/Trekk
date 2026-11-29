@@ -76,4 +76,67 @@ struct LedgerTests {
         #expect(groups[1].transactions.map(\.id) == [c.id])
         #expect(groups[0].day == Ledger.calendar.startOfDay(for: b.occurredAt!))
     }
+
+    @Test func filterByQueryAndDateRange() {
+        let acct = Account(id: UUID(), name: "Maybank MAE", provider: .maybank, startingBalanceSen: 0, createdAt: nov, updatedAt: nov)
+        let food = Category(id: UUID(), name: "Food", createdAt: nov, updatedAt: nov)
+        let d1 = Self.kl(2026, 11, 10, 9, 0)
+        let d2 = Self.kl(2026, 11, 15, 14, 0)
+        let d3 = Self.kl(2026, 11, 20, 23, 59)
+
+        var t1 = tx(.expense, 1250, d1)
+        t1.merchant = "Kopi Shop"
+        t1.accountID = acct.id
+        t1.categoryID = food.id
+
+        var t2 = tx(.expense, 5000, d2)
+        t2.merchant = "Bookstore"
+        t2.accountID = acct.id
+
+        var t3 = tx(.expense, 900, d3)
+        t3.merchant = "Kopi Night"
+        t3.accountID = acct.id
+
+        let draft = tx(.expense, 1250, d2, status: .needsReview)
+
+        let byQuery = Ledger.filter([t1, t2, t3, draft], query: "kopi", dateRange: nil, accounts: [acct], categories: [food])
+        #expect(byQuery.map(\.id) == [t1.id, t3.id])
+
+        let byCategory = Ledger.filter([t1, t2], query: "food", dateRange: nil, accounts: [acct], categories: [food])
+        #expect(byCategory.map(\.id) == [t1.id])
+
+        let byRange = Ledger.filter([t1, t2, t3], query: "", dateRange: Self.kl(2026, 11, 12)...Self.kl(2026, 11, 20), accounts: [acct], categories: [food])
+        #expect(byRange.map(\.id) == [t2.id, t3.id])
+    }
+
+    @Test func categorySpendingNetAndGrouping() {
+        let cats = (1...6).map { Category(id: UUID(), name: "Cat\($0)", createdAt: nov, updatedAt: nov) }
+        let other = Category(id: UUID(), name: "Other", createdAt: nov, updatedAt: nov)
+        let allCats = cats + [other]
+
+        var txs: [Transaction] = []
+        for (i, c) in cats.enumerated() {
+            var t = tx(.expense, (7 - i) * 1000, nov)
+            t.categoryID = c.id
+            txs.append(t)
+        }
+        var tOther = tx(.expense, 5000, nov)
+        tOther.categoryID = other.id
+        txs.append(tOther)
+
+        // Refund reduces Cat1 (7000 - 1500 = 5500); transfer and income are excluded.
+        var refund = tx(.refund, 1500, nov)
+        refund.categoryID = cats[0].id
+        txs.append(refund)
+        txs.append(tx(.transfer, 9999, nov))
+        txs.append(tx(.income, 8888, nov))
+
+        let summary = Ledger.categorySpending(for: txs, categories: allCats)
+        #expect(summary.totalNetSen == 7000 + 6000 + 5000 + 4000 + 3000 + 2000 + 5000 - 1500)
+        // Top 5 are Cat2(6000), Cat1(5500), Cat3(5000), Other(5000), Cat4(4000); Cat5(3000) + Cat6(2000) merge into Other(10000) -> 5 slices total
+        #expect(summary.slices.count == 5)
+        #expect(summary.slices.filter { $0.name == "Other" }.count == 1)
+        #expect(summary.slices.first(where: { $0.name == "Other" })?.amountSen == 10000)
+        #expect(summary.slices.first(where: { $0.name == "Cat1" })?.amountSen == 5500)
+    }
 }
