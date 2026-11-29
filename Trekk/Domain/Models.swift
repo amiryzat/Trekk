@@ -1,0 +1,78 @@
+import Foundation
+
+enum TransactionType: String, Codable, CaseIterable, Sendable {
+    case expense, income, transfer, refund
+}
+
+enum Provider: String, Codable, CaseIterable, Sendable {
+    case maybank, gxbank, ryt, tng, cash, other
+
+    var displayName: String {
+        switch self {
+        case .maybank: "Maybank"
+        case .gxbank: "GXBank"
+        case .ryt: "Ryt Bank"
+        case .tng: "Touch 'n Go"
+        case .cash: "Cash"
+        case .other: "Other"
+        }
+    }
+}
+
+enum TransactionSource: String, Codable, CaseIterable, Sendable {
+    case manual, notification, wallet, receipt, screenshot
+}
+
+enum TransactionStatus: String, Codable, CaseIterable, Sendable {
+    case confirmed, needsReview, discarded
+}
+
+struct Account: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var name: String
+    var provider: Provider
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+struct Category: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var name: String
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+/// A saved transaction. Optional fields exist so later phases can store incomplete review items;
+/// Phase 1 only writes confirmed manual rows.
+struct Transaction: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var type: TransactionType?
+    var amountSen: Int?
+    var occurredAt: Date?
+    var accountID: UUID?
+    var destinationAccountID: UUID?
+    var categoryID: UUID?
+    var merchant: String?
+    var note: String?
+    var source: TransactionSource
+    var status: TransactionStatus
+    var reviewReason: String?
+    var providerReference: String?
+    var linkedTransactionID: UUID?
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+/// Output of any capture source (Phase 1: the manual form). Fields may be missing.
+struct TransactionDraft: Equatable, Sendable {
+    var type: TransactionType?
+    var amountSen: Int?
+    var occurredAt: Date?
+    var accountID: UUID?
+    var destinationAccountID: UUID?
+    var categoryID: UUID?
+    var merchant: String?
+    var note: String?
+    var source: TransactionSource = .manual
+    var linkedTransactionID: UUID?
+}

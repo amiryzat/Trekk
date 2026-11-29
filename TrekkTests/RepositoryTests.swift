@@ -1,0 +1,257 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Trekk
+
+/// All data here is synthetic.
+@MainActor
+@Suite("Repository")
+struct RepositoryTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func makeRepo() throws -> Repository {
+        let container = try Store.container(inMemory: true)
+        let suite = "trekk.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        // Keep the container alive for the repo's lifetime.
+        retained.append(container)
+        return Repository(context: container.mainContext, now: { [now] in now }, defaults: defaults)
+    }
+
+    func expense(_ account: UUID, sen: Int = 1200, category: UUID? = nil) -> TransactionDraft {
+        TransactionDraft(type: .expense, amountSen: sen, occurredAt: now, accountID: account, categoryID: category)
+    }
+
+    // MARK: seeding
+
+    @Test func seedsDefaultsOnceEvenAfterDeletingAll() throws {
+        let repo = try makeRepo()
+        try repo.seedDefaultCategoriesIfNeeded()
+        try repo.seedDefaultCategoriesIfNeeded()
+        let cats = try repo.categories()
+        #expect(Set(cats.map(\.name)) == Set(Repository.defaultCategoryNames))
+        #expect(cats.count == Repository.defaultCategoryNames.count)
+        for c in cats { try repo.deleteCategory(id: c.id) }
+        try repo.seedDefaultCategoriesIfNeeded()
+        #expect(try repo.categories().isEmpty)
+    }
+
+    // MARK: names
+
+    @Test func accountNameRules() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "  Maybank  ", provider: .maybank)
+        #expect(a.name == "Maybank")
+        #expect(throws: RepositoryError.invalidName(.duplicate)) { try repo.createAccount(name: "maybank", provider: .other) }
+        #expect(throws: RepositoryError.invalidName(.empty)) { try repo.createAccount(name: " ", provider: .other) }
+        try repo.updateAccount(id: a.id, name: "MAYBANK", provider: .cash)  // own name is not a duplicate
+        #expect(try repo.accounts().first?.provider == .cash)
+        #expect(throws: RepositoryError.notFound) { try repo.updateAccount(id: UUID(), name: "x", provider: .other) }
+    }
+
+    @Test func categoryNameRules() throws {
+        let repo = try makeRepo()
+        let c = try repo.createCategory(name: "Food")
+        #expect(throws: RepositoryError.invalidName(.duplicate)) { try repo.createCategory(name: "food") }
+        try repo.updateCategory(id: c.id, name: "FOOD")
+        #expect(try repo.categories().first?.name == "FOOD")
+    }
+
+    // MARK: transactions
+
+    @Test func addsAndReadsBackExactly() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .tng)
+        var d = expense(a.id, sen: 1250)
+        d.merchant = "  Kopi  "
+        d.note = "   "
+        let tx = try repo.addTransaction(d)
+        let read = try #require(try repo.transactions().first)
+        #expect(read == tx)
+        #expect(read.amountSen == 1250)
+        #expect(read.merchant == "Kopi")
+        #expect(read.note == nil)
+        #expect(read.status == .confirmed)
+        #expect(read.source == .manual)
+    }
+
+    @Test func rejectsInvalidAndDanglingDrafts() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        #expect(throws: RepositoryError.invalid([.amountNotPositive])) { try repo.addTransaction(expense(a.id, sen: 0)) }
+        #expect(throws: RepositoryError.missingReference) { try repo.addTransaction(expense(UUID())) }
+        #expect(throws: RepositoryError.missingReference) { try repo.addTransaction(expense(a.id, category: UUID())) }
+        var t = expense(a.id)
+        t.type = .transfer
+        t.destinationAccountID = UUID()
+        #expect(throws: RepositoryError.missingReference) { try repo.addTransaction(t) }
+        #expect(try repo.transactions().isEmpty)
+    }
+
+    @Test func updatesAndDeletes() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        let b = try repo.createAccount(name: "B", provider: .cash)
+        let tx = try repo.addTransaction(expense(a.id))
+        var edit = expense(a.id, sen: 999)
+        edit.type = .transfer
+        edit.destinationAccountID = b.id
+        try repo.updateTransaction(id: tx.id, edit)
+        let read = try #require(try repo.transactions().first)
+        #expect(read.type == .transfer && read.amountSen == 999 && read.destinationAccountID == b.id)
+        #expect(read.createdAt == tx.createdAt)
+        #expect(throws: RepositoryError.invalid([.sameAccount])) {
+            var bad = edit; bad.destinationAccountID = a.id
+            try repo.updateTransaction(id: tx.id, bad)
+        }
+        #expect(try repo.transactions().first?.destinationAccountID == b.id)  // failed edit changed nothing
+        try repo.deleteTransaction(id: tx.id)
+        #expect(try repo.transactions().isEmpty)
+        #expect(throws: RepositoryError.notFound) { try repo.deleteTransaction(id: tx.id) }
+    }
+
+    // MARK: delete rules
+
+    @Test func accountInUseNeedsReassignment() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        let b = try repo.createAccount(name: "B", provider: .cash)
+        try repo.addTransaction(expense(a.id))
+        try repo.addTransaction(expense(a.id))
+        #expect(throws: RepositoryError.inUse(2)) { try repo.deleteAccount(id: a.id) }
+        #expect(throws: RepositoryError.invalidReassignment) { try repo.deleteAccount(id: a.id, reassignTo: a.id) }
+        #expect(throws: RepositoryError.invalidReassignment) { try repo.deleteAccount(id: a.id, reassignTo: UUID()) }
+        try repo.deleteAccount(id: a.id, reassignTo: b.id)
+        #expect(try repo.accounts().map(\.id) == [b.id])
+        #expect(try repo.transactions().allSatisfy { $0.accountID == b.id })
+    }
+
+    @Test func accountUsedAsTransferDestinationIsReassigned() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        let b = try repo.createAccount(name: "B", provider: .cash)
+        let c = try repo.createAccount(name: "C", provider: .cash)
+        var t = expense(a.id); t.type = .transfer; t.destinationAccountID = b.id
+        try repo.addTransaction(t)
+        #expect(throws: RepositoryError.inUse(1)) { try repo.deleteAccount(id: b.id) }
+        try repo.deleteAccount(id: b.id, reassignTo: c.id)
+        #expect(try repo.transactions().first?.destinationAccountID == c.id)
+    }
+
+    @Test func reassignThatMakesSelfTransferIsBlockedAndChangesNothing() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        let b = try repo.createAccount(name: "B", provider: .cash)
+        try repo.addTransaction(expense(a.id))
+        var t = expense(a.id); t.type = .transfer; t.destinationAccountID = b.id
+        try repo.addTransaction(t)
+        #expect(throws: RepositoryError.wouldCreateSelfTransfer) { try repo.deleteAccount(id: a.id, reassignTo: b.id) }
+        #expect(try repo.accounts().count == 2)
+        #expect(try repo.transactions().filter { $0.accountID == a.id }.count == 2)
+    }
+
+    @Test func unusedAccountDeletes() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        try repo.deleteAccount(id: a.id)
+        #expect(try repo.accounts().isEmpty)
+        #expect(throws: RepositoryError.notFound) { try repo.deleteAccount(id: a.id) }
+    }
+
+    @Test func categoryInUseNeedsReassignment() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        let food = try repo.createCategory(name: "Food")
+        let other = try repo.createCategory(name: "Other")
+        try repo.addTransaction(expense(a.id, category: food.id))
+        #expect(throws: RepositoryError.inUse(1)) { try repo.deleteCategory(id: food.id) }
+        #expect(throws: RepositoryError.invalidReassignment) { try repo.deleteCategory(id: food.id, reassignment: .to(food.id)) }
+        try repo.deleteCategory(id: food.id, reassignment: .to(other.id))
+        #expect(try repo.transactions().first?.categoryID == other.id)
+        try repo.deleteCategory(id: other.id, reassignment: .uncategorised)
+        #expect(try repo.transactions().first?.categoryID == nil)
+        #expect(try repo.categories().isEmpty)
+    }
+
+    @Test func linkedRefundBlocksDeletingOriginal() throws {
+        let repo = try makeRepo()
+        let a = try repo.createAccount(name: "A", provider: .cash)
+        let original = try repo.addTransaction(expense(a.id))
+        var refund = expense(a.id, sen: 500); refund.type = .refund; refund.linkedTransactionID = original.id
+        let r = try repo.addTransaction(refund)
+        #expect(throws: RepositoryError.hasLinkedRefunds) { try repo.deleteTransaction(id: original.id) }
+        var notRefund = expense(a.id); notRefund.linkedTransactionID = original.id
+        #expect(throws: RepositoryError.invalidLink) { try repo.addTransaction(notRefund) }
+        var dangling = refund; dangling.linkedTransactionID = UUID()
+        #expect(throws: RepositoryError.missingReference) { try repo.addTransaction(dangling) }
+        try repo.deleteTransaction(id: r.id)
+        try repo.deleteTransaction(id: original.id)
+        #expect(try repo.transactions().isEmpty)
+    }
+
+    // MARK: acceptance
+
+    @Test func transferThenPaymentShowsOnlyPaymentAsSpending() throws {
+        let repo = try makeRepo()
+        let maybank = try repo.createAccount(name: "Maybank", provider: .maybank)
+        let tng = try repo.createAccount(name: "TNG", provider: .tng)
+        var t = expense(maybank.id, sen: 5000); t.type = .transfer; t.destinationAccountID = tng.id
+        try repo.addTransaction(t)
+        try repo.addTransaction(expense(tng.id, sen: 1200))
+        let totals = Ledger.totals(for: try repo.transactions(), inMonthOf: now)
+        #expect(totals == MonthTotals(spendingSen: 1200, incomeSen: 0))
+    }
+
+    // MARK: persistence
+
+    @Test func dataSurvivesClosingAndReopeningTheStore() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("trekk-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("store.sqlite")
+        let suite = "trekk.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let saved: Transaction = try {
+            let container = try Store.container(url: url)
+            let repo = Repository(context: container.mainContext, now: { [now] in now }, defaults: defaults)
+            let a = try repo.createAccount(name: "Maybank", provider: .maybank)
+            let c = try repo.createCategory(name: "Food")
+            var d = expense(a.id, sen: 123_456, category: c.id)
+            d.merchant = "Synthetic Cafe"
+            return try repo.addTransaction(d)
+        }()
+
+        let reopened = try Store.container(url: url)
+        let repo = Repository(context: reopened.mainContext, now: { [now] in now }, defaults: defaults)
+        #expect(try repo.transactions() == [saved])
+        #expect(try repo.accounts().map(\.name) == ["Maybank"])
+        #expect(try repo.categories().map(\.name) == ["Food"])
+    }
+
+    // MARK: Review items
+
+    @Test func addReviewItemCreatesNeedsReviewTransaction() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "TNG Test", provider: .tng)
+        let tx = try repo.addReviewItem(accountID: acct.id, source: .notification, reason: "Unrecognised TNG notification")
+        #expect(tx.status == .needsReview)
+        #expect(tx.source == .notification)
+        #expect(tx.accountID == acct.id)
+        #expect(tx.type == nil)
+        #expect(tx.amountSen == nil)
+        #expect(tx.reviewReason == "Unrecognised TNG notification")
+        #expect(try repo.transactions().count == 1)
+    }
+
+    @Test func addReviewItemRejectsMissingAccount() throws {
+        let repo = try makeRepo()
+        #expect(throws: RepositoryError.missingReference) {
+            try repo.addReviewItem(accountID: UUID(), source: .notification, reason: "bogus")
+        }
+    }
+}
+
+@MainActor private var retained: [ModelContainer] = []
