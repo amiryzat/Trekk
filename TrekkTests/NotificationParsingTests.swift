@@ -1,0 +1,194 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Trekk
+
+// All notification text below is synthetic test data, not from real notifications.
+// Patterns are based on real anonymised samples but names and amounts are fictional.
+
+@Suite("Ryt Bank Parser")
+struct RytBankParserTests {
+    @Test func sentTransfer() {
+        let result = RytBankParser.parse(
+            "You've sent RM25.00 to ALI BIN ABU on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 2500, merchant: "ALI BIN ABU")))
+    }
+
+    @Test func payment() {
+        let result = RytBankParser.parse(
+            "You've paid RM8.00 to Kedai Makan Test on 01/01/2026, 10:30 AM (GMT+8) using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 800, merchant: "Kedai Makan Test")))
+    }
+
+    @Test func cardPayment() {
+        let result = RytBankParser.parse(
+            "RM6.47 paid at STATION UJIAN using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 647, merchant: "STATION UJIAN")))
+    }
+
+    @Test func received() {
+        let result = RytBankParser.parse(
+            "You've received RM100.00 from AHMAD BIN TESTING on 01/01/2026, 2:00 PM (GMT+8).")
+        #expect(result == .parsed(.init(type: .income, amountSen: 10000, merchant: "AHMAD BIN TESTING")))
+    }
+
+    @Test func largeAmount() {
+        let result = RytBankParser.parse(
+            "You've sent RM1,250.50 to SITI BINTI TEST on 15/06/2026, 3:45 PM (GMT+8) using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 125050, merchant: "SITI BINTI TEST")))
+    }
+
+    @Test func dailyInterestSkipped() {
+        #expect(RytBankParser.parse("Check your account to see your new balance!") == .skip)
+    }
+
+    @Test func cashInInterestSkipped() {
+        #expect(RytBankParser.parse("Cash in! Your daily interest is here! Check your account to see your new balance!") == .skip)
+    }
+
+    @Test func onHoldSkipped() {
+        #expect(RytBankParser.parse("RM50.00 is on hold with KEDAI TEST from your Main Account.") == .skip)
+    }
+
+    @Test func unknownFormat() {
+        #expect(RytBankParser.parse("Some completely unknown notification.") == .unrecognised)
+    }
+
+    @Test func titlePrependedStillParses() {
+        let result = RytBankParser.parse(
+            "Nice! Payment successful! You've paid RM12.00 to Kedai Test on 01/01/2026, 5:00 PM (GMT+8) using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 1200, merchant: "Kedai Test")))
+    }
+}
+
+@Suite("GXBank Parser")
+struct GXBankParserTests {
+    @Test func received() {
+        let result = GXBankParser.parse("You've received RM1.00 from AHMAD BIN TESTING.")
+        #expect(result == .parsed(.init(type: .income, amountSen: 100, merchant: "AHMAD BIN TESTING")))
+    }
+
+    @Test func unknownFormat() {
+        #expect(GXBankParser.parse("Some unknown GXBank notification.") == .unrecognised)
+    }
+}
+
+@Suite("Notification Parser")
+struct NotificationParserTests {
+    @Test func amountExtraction() {
+        #expect(NotificationParser.extractAmountSen(from: "You paid RM12.50 at shop") == 1250)
+        #expect(NotificationParser.extractAmountSen(from: "RM1,250.00 sent") == 125000)
+        #expect(NotificationParser.extractAmountSen(from: "No amount here") == nil)
+    }
+
+    @Test func dispatchesToRyt() {
+        let result = NotificationParser.parse(provider: .ryt,
+            text: "You've sent RM10.00 to TEST PERSON on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 1000, merchant: "TEST PERSON")))
+    }
+
+    @Test func unsupportedProviderReturnsUnrecognised() {
+        #expect(NotificationParser.parse(provider: .tng, text: "Some text") == .unrecognised)
+    }
+
+    @Test func curlyApostropheAndSpaceAfterRM() {
+        let result = RytBankParser.parse(
+            "You\u{2019}ve paid RM 15.00 to Kedai Kopi Test on 01/01/2026, 10:30 AM (GMT+8) using your Main Account.")
+        #expect(result == .parsed(.init(type: .expense, amountSen: 1500, merchant: "Kedai Kopi Test")))
+    }
+
+    @Test func providerDetection() {
+        #expect(Provider.from(appName: "Ryt Bank") == .ryt)
+        #expect(Provider.from(appName: "Touch 'n Go eWallet") == .tng)
+        #expect(Provider.from(appName: "MAE") == .maybank)
+        #expect(Provider.from(appName: "GXBank") == .gxbank)
+        #expect(Provider.infer(fromNotificationText: "Your GXBank transfer...") == .gxbank)
+    }
+}
+
+@MainActor
+@Suite("Auto-Logging Handler")
+struct LogTransactionHandlerTests {
+    func makeRepo() throws -> Repository {
+        let container = try Store.container(inMemory: true)
+        let suite = "trekk.intent.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        retainedIntentContainers.append(container)
+        return Repository(context: container.mainContext, defaults: defaults)
+    }
+
+    @Test func otpIsDiscardedBeforeAnyLogging() throws {
+        let repo = try makeRepo()
+        _ = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let msg = try LogTransactionHandler.handle(
+            appName: "",
+            notificationText: "Your OTP code is 123456. Do not share.",
+            repository: repo
+        )
+        #expect(msg == "Discarded: OTP/verification message")
+        #expect(try repo.transactions().isEmpty)
+    }
+
+    @Test func parsedRytNotificationCreatesConfirmedTransaction() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "My Ryt", provider: .ryt)
+        let msg = try LogTransactionHandler.handle(
+            appName: "Ryt Bank",
+            notificationText: "You've paid RM12.50 to Kedai Test on 01/01/2026, 10:30 AM (GMT+8) using your Main Account.",
+            repository: repo
+        )
+        #expect(msg.contains("RM12.50"))
+        let txs = try repo.transactions()
+        #expect(txs.count == 1)
+        #expect(txs[0].status == .confirmed)
+        #expect(txs[0].source == .notification)
+        #expect(txs[0].accountID == acct.id)
+        #expect(txs[0].amountSen == 1250)
+        #expect(txs[0].merchant == "Kedai Test")
+    }
+
+    @Test func fallsBackToAccountNameWhenProviderLeftAsOther() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "GXBank", provider: .other)
+        let msg = try LogTransactionHandler.handle(
+            appName: "GXBank",
+            notificationText: "You've received RM10.00 from TEST SENDER.",
+            repository: repo
+        )
+        #expect(msg.contains("RM10.00"))
+        let txs = try repo.transactions()
+        #expect(txs.count == 1)
+        #expect(txs[0].accountID == acct.id)
+        #expect(txs[0].type == .income)
+    }
+
+    @Test func unrecognisedNotificationCreatesReviewItem() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "TNG", provider: .tng)
+        let msg = try LogTransactionHandler.handle(
+            appName: "Touch 'n Go eWallet",
+            notificationText: "Paid RM9.90 at Merchant Test",
+            repository: repo
+        )
+        #expect(msg == "Logged for review (Touch 'n Go)")
+        let txs = try repo.transactions()
+        #expect(txs.count == 1)
+        #expect(txs[0].status == .needsReview)
+        #expect(txs[0].accountID == acct.id)
+    }
+
+    @Test func skippedNotificationLogsNothing() throws {
+        let repo = try makeRepo()
+        _ = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let msg = try LogTransactionHandler.handle(
+            appName: "Ryt Bank",
+            notificationText: "Check your account to see your new balance!",
+            repository: repo
+        )
+        #expect(msg == "Skipped: not a transaction")
+        #expect(try repo.transactions().isEmpty)
+    }
+}
+
+@MainActor private var retainedIntentContainers: [ModelContainer] = []

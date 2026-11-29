@@ -10,7 +10,8 @@ final class AddTransactionUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        app.tabBars.buttons["Accounts"].tap()
+        app.tabBars.buttons["More"].tap()
+        app.buttons["Accounts, Manage your accounts"].tap()
         for name in ["Maybank", "TNG"] {
             app.buttons["Add account"].tap()
             let nameField = app.textFields["Name"]
@@ -18,10 +19,12 @@ final class AddTransactionUITests: XCTestCase {
             nameField.tap()
             nameField.typeText(name)
             app.buttons["Save"].tap()
+            XCTAssertTrue(app.navigationBars["New account"].waitForNonExistence(timeout: 5), "account sheet did not close for \(name)")
             XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5), "account \(name) not listed")
         }
 
-        app.tabBars.buttons["Transactions"].tap()
+        app.tabBars.buttons["Home"].tap()
+        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 5), "Home tab did not appear")
         for amount in ["12.5", "50", "12.00"] {
             app.tabBars.buttons["Add"].tap()
             let field = app.textFields["Amount in ringgit"]

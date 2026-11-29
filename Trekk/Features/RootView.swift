@@ -2,14 +2,14 @@ import SwiftData
 import SwiftUI
 
 private enum AppTab: Hashable {
-    case transactions, accounts, add, categories, more
+    case home, transactions, add, categories, more
 }
 
 struct RootView: View {
     let repository: Repository
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
-    @State private var selection: AppTab = .transactions
+    @State private var selection: AppTab = .home
     @State private var showingAdd = false
     @State private var errorMessage: String?
 
@@ -18,11 +18,11 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $selection) {
+            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+                HomeView(repository: repository, onSeeAll: { selection = .transactions })
+            }
             Tab("Transactions", systemImage: "list.bullet.rectangle", value: AppTab.transactions) {
                 TransactionsView(repository: repository)
-            }
-            Tab("Accounts", systemImage: "building.columns", value: AppTab.accounts) {
-                AccountsView(repository: repository)
             }
             // Centre "+" tab: selecting it opens the add form and returns to the previous tab.
             Tab("Add", systemImage: "plus", value: AppTab.add) {
@@ -32,13 +32,13 @@ struct RootView: View {
                 CategoriesView(repository: repository)
             }
             Tab("More", systemImage: "ellipsis", value: AppTab.more) {
-                MoreView()
+                MoreView(repository: repository)
             }
         }
         .onChange(of: selection) { old, new in
             guard new == .add else { return }
             selection = old
-            // Add needs an account; the Transactions tab already explains this when there are none.
+            // Add needs an account; the Home tab already explains this when there are none.
             if !accounts.isEmpty { showingAdd = true }
         }
         .sheet(isPresented: $showingAdd) {

@@ -37,7 +37,7 @@ struct AccountsView: View {
                 ForEach(accounts) { a in
                     Button { form = .edit(a) } label: {
                         CardRow(symbol: a.provider == .cash ? "banknote" : "building.columns",
-                                title: a.name, subtitle: a.provider.displayName)
+                                title: a.name, subtitle: balanceLabel(for: a))
                     }
                     .buttonStyle(.plain)
                     .cardListRow()
@@ -54,11 +54,11 @@ struct AccountsView: View {
             }
             .sheet(item: $form) { target in
                 switch target {
-                case .add: NameFormView(title: "New account", initialName: "", initialProvider: .cash, showsProvider: true) { name, provider in
-                    try repository.createAccount(name: name, provider: provider ?? .other)
+                case .add: NameFormView(title: "New account", initialName: "", initialProvider: .cash, showsProvider: true, initialBalanceSen: 0) { name, provider, balance in
+                    try repository.createAccount(name: name, provider: provider ?? .other, startingBalanceSen: balance ?? 0)
                 }
-                case .edit(let a): NameFormView(title: "Edit account", initialName: a.name, initialProvider: a.provider, showsProvider: true) { name, provider in
-                    try repository.updateAccount(id: a.id, name: name, provider: provider ?? a.provider)
+                case .edit(let a): NameFormView(title: "Edit account", initialName: a.name, initialProvider: a.provider, showsProvider: true, initialBalanceSen: a.startingBalanceSen) { name, provider, balance in
+                    try repository.updateAccount(id: a.id, name: name, provider: provider ?? a.provider, startingBalanceSen: balance)
                 }
                 }
             }
@@ -80,6 +80,11 @@ struct AccountsView: View {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    private func balanceLabel(for account: Account) -> String {
+        let bal = (try? repository.balanceSen(for: account.id)) ?? account.startingBalanceSen
+        return "\(account.provider.displayName) · \(Money.format(bal))"
     }
 
     private func delete(_ account: Account) { delete(account, reassignTo: nil) }

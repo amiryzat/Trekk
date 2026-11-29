@@ -8,6 +8,7 @@ import SwiftUI
     init() {
         container = Store.shared
         repository = Repository(context: container.mainContext)
+        TrekkNotification.requestPermission()
     }
 
     var body: some Scene {

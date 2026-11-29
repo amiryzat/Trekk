@@ -68,22 +68,52 @@ final class Repository {
     // MARK: Accounts
 
     @discardableResult
-    func createAccount(name: String, provider: Provider) throws -> Account {
+    func createAccount(name: String, provider: Provider, startingBalanceSen: Int = 0) throws -> Account {
         let clean = try validName(name, existing: accountModels().map(\.name))
         let t = now()
-        let account = Account(id: UUID(), name: clean, provider: provider, createdAt: t, updatedAt: t)
+        let account = Account(id: UUID(), name: clean, provider: provider,
+                              startingBalanceSen: startingBalanceSen, createdAt: t, updatedAt: t)
         context.insert(AccountModel(account))
         try commit()
         return account
     }
 
-    func updateAccount(id: UUID, name: String, provider: Provider) throws {
+    func updateAccount(id: UUID, name: String, provider: Provider, startingBalanceSen: Int? = nil) throws {
         guard let model = try accountModel(id) else { throw RepositoryError.notFound }
         let others = try accountModels().filter { $0.id != id }.map(\.name)
         model.name = try validName(name, existing: others)
         model.providerRaw = provider.rawValue
+        if let bal = startingBalanceSen { model.startingBalanceSen = bal }
         model.updatedAt = now()
         try commit()
+    }
+
+    func balanceSen(for accountID: UUID) throws -> Int {
+        guard let model = try accountModel(accountID) else { throw RepositoryError.notFound }
+        let txs = try allTransactionModels().filter {
+            $0.statusRaw == TransactionStatus.confirmed.rawValue && $0.accountID == accountID
+        }
+        var balance = model.startingBalanceSen
+        for tx in txs {
+            guard let sen = tx.amountSen, let typeRaw = tx.typeRaw,
+                  let type = TransactionType(rawValue: typeRaw) else { continue }
+            switch type {
+            case .expense: balance -= sen
+            case .income: balance += sen
+            case .transfer: balance -= sen
+            case .refund: balance += sen
+            }
+        }
+        // Add incoming transfers
+        let incoming = try allTransactionModels().filter {
+            $0.statusRaw == TransactionStatus.confirmed.rawValue &&
+            $0.destinationAccountID == accountID &&
+            $0.typeRaw == TransactionType.transfer.rawValue
+        }
+        for tx in incoming {
+            if let sen = tx.amountSen { balance += sen }
+        }
+        return balance
     }
 
     /// If transactions use the account, `reassignTo` must name another account; otherwise throws `.inUse`.
