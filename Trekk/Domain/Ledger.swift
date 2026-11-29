@@ -19,10 +19,15 @@ struct CategorySpend: Identifiable, Equatable, Sendable {
     var id: String { name }
 }
 
+/// One chart point. `day` is the start of the bucket: a KL day, or a KL month for `TrendRange.year`.
 struct DailySpend: Identifiable, Equatable, Sendable {
     var day: Date
     var amountSen: Int
     var id: Date { day }
+}
+
+enum TrendRange: CaseIterable, Sendable {
+    case week, month, year
 }
 
 enum Ledger {
@@ -31,6 +36,7 @@ enum Ledger {
     static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = timeZone
+        c.firstWeekday = 2  // weeks run Monday to Sunday, independent of device locale
         return c
     }()
 
@@ -56,14 +62,46 @@ enum Ledger {
         return MonthTotals(spendingSen: spending, incomeSen: income)
     }
 
-    /// Net spending by KL calendar day for the month containing `date`.
+    /// Net spending by KL calendar day for the month containing `date`. Days without spending are omitted.
     static func dailySpending(for transactions: [Transaction], inMonthOf date: Date) -> [DailySpend] {
         guard let month = calendar.dateInterval(of: .month, for: date) else { return [] }
-        var totals: [Date: Int] = [:]
+        return dailyNet(transactions, in: month)
+            .map { DailySpend(day: $0.key, amountSen: $0.value) }
+            .sorted { $0.day < $1.day }
+    }
 
+    /// The KL week (Mon-Sun), month or year containing `date`.
+    static func period(for range: TrendRange, containing date: Date) -> DateInterval? {
+        switch range {
+        case .week: calendar.dateInterval(of: .weekOfYear, for: date)
+        case .month: calendar.dateInterval(of: .month, for: date)
+        case .year: calendar.dateInterval(of: .year, for: date)
+        }
+    }
+
+    /// Net spending per bucket (day for week and month, month for year) from the start of the period
+    /// through the bucket containing `date`. Empty buckets are 0, so the line shows real dips.
+    static func spendingTrend(for transactions: [Transaction], range: TrendRange, containing date: Date) -> [DailySpend] {
+        let step: Calendar.Component = range == .year ? .month : .day
+        guard let period = period(for: range, containing: date),
+              let last = calendar.dateInterval(of: step, for: date)?.start else { return [] }
+        let net = dailyNet(transactions, in: period)
+        var points: [DailySpend] = []
+        var bucket = period.start
+        while bucket <= last, let next = calendar.date(byAdding: step, value: 1, to: bucket) {
+            let sum = net.reduce(0) { $1.key >= bucket && $1.key < next ? $0 + $1.value : $0 }
+            points.append(DailySpend(day: bucket, amountSen: sum))
+            bucket = next
+        }
+        return points
+    }
+
+    /// Net spending (expenses minus refunds) by KL day for confirmed transactions inside `interval`.
+    private static func dailyNet(_ transactions: [Transaction], in interval: DateInterval) -> [Date: Int] {
+        var totals: [Date: Int] = [:]
         for transaction in transactions where transaction.status == .confirmed {
             guard let amount = transaction.amountSen, let occurredAt = transaction.occurredAt,
-                  occurredAt >= month.start, occurredAt < month.end else { continue }
+                  occurredAt >= interval.start, occurredAt < interval.end else { continue }
             let delta: Int
             switch transaction.type {
             case .expense: delta = amount
@@ -72,10 +110,7 @@ enum Ledger {
             }
             totals[calendar.startOfDay(for: occurredAt), default: 0] += delta
         }
-
         return totals
-            .map { DailySpend(day: $0.key, amountSen: $0.value) }
-            .sorted { $0.day < $1.day }
     }
 
     /// Transactions with a date, grouped by KL day, newest day first, newest transaction first within a day.

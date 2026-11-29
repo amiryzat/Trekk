@@ -47,6 +47,16 @@ enum Theme {
         )
     }
 
+    /// Calmer tint for the spending trend card so the line stays the focus.
+    static let trendGradient = LinearGradient(
+        stops: [
+            .init(color: Theme.raised.opacity(0.6), location: 0),
+            .init(color: Theme.burntOrange.opacity(0.10), location: 0.7),
+            .init(color: Theme.amber.opacity(0.22), location: 1)
+        ],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+
     static let allAccountsGradient = LinearGradient(
         stops: [
             .init(color: Theme.raised.opacity(0.6), location: 0),
@@ -69,6 +79,33 @@ extension View {
     func card(radius: CGFloat = 16) -> some View {
         background(Theme.card, in: .rect(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.hairline))
+    }
+
+    /// Frosted-glass card: dark base, tint gradient, soft sheen, edge highlight and an amber glow.
+    func glassCard(radius: CGFloat = 24, tint: LinearGradient) -> some View {
+        background {
+            ZStack {
+                Theme.secondaryBackground
+                tint
+                LinearGradient(
+                    colors: [.white.opacity(0.09), .clear, .black.opacity(0.18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+            .clipShape(.rect(cornerRadius: radius))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: radius)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.24), .white.opacity(0.04), Theme.apricot.opacity(0.22)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.8
+                )
+        }
+        .shadow(color: Theme.amber.opacity(0.16), radius: 24, y: 12)
     }
 
     /// A List row that draws its own card, so it slides with swipe-to-delete.
@@ -249,29 +286,7 @@ struct AccountCard: View {
         .padding(20)
         .frame(maxWidth: .infinity)
         .frame(height: 204)
-        .background {
-            ZStack {
-                Theme.secondaryBackground
-                gradient
-                LinearGradient(
-                    colors: [.white.opacity(0.09), .clear, .black.opacity(0.18)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-            .clipShape(.rect(cornerRadius: 24))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 24)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(0.24), .white.opacity(0.04), Theme.apricot.opacity(0.22)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.8
-                )
-        }
-        .shadow(color: Theme.amber.opacity(0.16), radius: 24, y: 12)
+        .glassCard(tint: gradient)
     }
 }
 

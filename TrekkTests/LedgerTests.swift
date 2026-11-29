@@ -82,6 +82,30 @@ struct LedgerTests {
         ])
     }
 
+    @Test func spendingTrendFillsEmptyBucketsUpToNow() {
+        // 2026-11-04 is a Wednesday; the KL week starts Monday 2026-11-02.
+        let now = Self.kl(2026, 11, 4, 12)
+        let transactions = [
+            tx(.expense, 1_000, Self.kl(2026, 11, 2, 9)),
+            tx(.refund, 200, Self.kl(2026, 11, 2, 10)),
+            tx(.expense, 500, Self.kl(2026, 11, 4, 8)),
+            tx(.expense, 9_999, Self.kl(2026, 11, 1, 8)),  // Sunday before: outside the week
+            tx(.expense, 7_000, Self.kl(2026, 10, 30, 8)),
+        ]
+        let week = Ledger.spendingTrend(for: transactions, range: .week, containing: now)
+        #expect(week.map(\.amountSen) == [800, 0, 500])
+        #expect(week.first?.day == Ledger.calendar.startOfDay(for: Self.kl(2026, 11, 2, 9)))
+
+        let month = Ledger.spendingTrend(for: transactions, range: .month, containing: now)
+        #expect(month.map(\.amountSen) == [9_999, 800, 0, 500])
+
+        let year = Ledger.spendingTrend(for: transactions, range: .year, containing: now)
+        #expect(year.count == 11)  // Jan...Nov
+        #expect(year[9].amountSen == 7_000)  // Oct
+        #expect(year[10].amountSen == 11_299)  // Nov
+        #expect(year[0].amountSen == 0)
+    }
+
     @Test func groupsByKLDayNewestFirst() {
         let a = tx(.expense, 1, Self.kl(2026, 11, 2, 0, 5))
         let b = tx(.expense, 2, Self.kl(2026, 11, 2, 23, 55))

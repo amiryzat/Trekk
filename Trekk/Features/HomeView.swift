@@ -17,6 +17,7 @@ struct HomeView: View {
     @State private var form: HomeFormTarget?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
+    @State private var trendRange: TrendRange = .month
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
@@ -24,7 +25,7 @@ struct HomeView: View {
     private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
     private var monthTotals: MonthTotals { Ledger.totals(for: confirmedTransactions, inMonthOf: .now) }
-    private var dailySpending: [DailySpend] { Ledger.dailySpending(for: confirmedTransactions, inMonthOf: .now) }
+    private var trend: [DailySpend] { Ledger.spendingTrend(for: confirmedTransactions, range: trendRange, containing: .now) }
 
     private var totalBalanceSen: Int {
         accounts.reduce(0) { $0 + balance(for: $1) }
@@ -242,75 +243,120 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var spendingTrend: some View {
+        let points = trend
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Spending Trend")
                         .font(Theme.font(.title2, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                    Text(Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))
+                    Text(trendSubtitle)
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Text("MONTH")
-                    .font(Theme.font(.caption2, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundStyle(Theme.amber)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Theme.amberWash, in: .capsule)
+                TrendRangePicker(selection: $trendRange)
             }
 
-            if dailySpending.isEmpty {
+            if points.allSatisfy({ $0.amountSen == 0 }) {
                 ContentUnavailableView(
-                    "No spending this month",
+                    "No spending this \(trendRangeNoun)",
                     systemImage: "chart.xyaxis.line",
-                    description: Text("Your monthly trend will appear here."))
+                    description: Text("Your \(trendRangeNoun)ly trend will appear here."))
                 .frame(maxWidth: .infinity, minHeight: 160)
             } else {
-                Chart(dailySpending) { point in
-                    AreaMark(
-                        x: .value("Day", point.day),
-                        y: .value("Spent", point.amountSen)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
-                            startPoint: .top,
-                            endPoint: .bottom
+                Chart {
+                    ForEach(points) { point in
+                        AreaMark(
+                            x: .value("Day", point.day),
+                            y: .value("Spent", point.amountSen)
                         )
-                    )
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
 
-                    LineMark(
-                        x: .value("Day", point.day),
-                        y: .value("Spent", point.amountSen)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Theme.amber, Theme.apricot],
-                            startPoint: .leading,
-                            endPoint: .trailing
+                        LineMark(
+                            x: .value("Day", point.day),
+                            y: .value("Spent", point.amountSen)
                         )
-                    )
-                    .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                    .shadow(color: Theme.amber.opacity(0.45), radius: 6)
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Theme.amber, Theme.apricot],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        .shadow(color: Theme.amber.opacity(0.45), radius: 6)
+                    }
+                    // Marks "now"; also draws something when only one bucket exists.
+                    if let last = points.last {
+                        PointMark(x: .value("Day", last.day), y: .value("Spent", last.amountSen))
+                            .symbolSize(70)
+                            .foregroundStyle(Theme.apricot)
+                    }
                 }
+                .chartYScale(domain: .automatic(includesZero: true))
+                .chartXScale(domain: trendDomain)
                 .chartYAxis(.hidden)
                 .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                        AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                        AxisValueLabel(format: .dateTime.day())
-                            .foregroundStyle(Theme.muted)
+                    switch trendRange {
+                    case .week:
+                        AxisMarks(values: .stride(by: .day)) { _ in
+                            AxisGridLine().foregroundStyle(.white.opacity(0.05))
+                            AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true)
+                                .foregroundStyle(Theme.muted)
+                        }
+                    case .month:
+                        AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                            AxisGridLine().foregroundStyle(.white.opacity(0.05))
+                            AxisValueLabel(format: .dateTime.day())
+                                .foregroundStyle(Theme.muted)
+                        }
+                    case .year:
+                        AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                            AxisGridLine().foregroundStyle(.white.opacity(0.05))
+                            AxisValueLabel(format: .dateTime.month(.abbreviated))
+                                .foregroundStyle(Theme.muted)
+                        }
                     }
                 }
                 .frame(height: 190)
             }
         }
         .padding(20)
-        .card(radius: 24)
+        .glassCard(tint: Theme.trendGradient)
+    }
+
+    private var trendRangeNoun: String {
+        switch trendRange {
+        case .week: "week"
+        case .month: "month"
+        case .year: "year"
+        }
+    }
+
+    private var trendDomain: ClosedRange<Date> {
+        let period = Ledger.period(for: trendRange, containing: .now)
+        return (period?.start ?? .now)...(period?.end ?? .now)
+    }
+
+    private var trendSubtitle: String {
+        let style = Date.FormatStyle(timeZone: Ledger.timeZone)
+        guard let period = Ledger.period(for: trendRange, containing: .now) else { return "" }
+        switch trendRange {
+        case .week:
+            let last = period.end.addingTimeInterval(-1)
+            return "\(period.start.formatted(style.day().month(.abbreviated))) – \(last.formatted(style.day().month(.abbreviated).year()))"
+        case .month: return period.start.formatted(style.month(.wide).year())
+        case .year: return period.start.formatted(style.year())
+        }
     }
 
     private var reviewSection: some View {
@@ -393,5 +439,50 @@ private struct MetricCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(radius: 18)
+    }
+}
+
+/// W / M / Y switch: amber capsule on the selected range.
+private struct TrendRangePicker: View {
+    @Binding var selection: TrendRange
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(TrendRange.allCases, id: \.self) { range in
+                Button {
+                    withAnimation(.snappy) { selection = range }
+                } label: {
+                    Text(letter(range))
+                        .font(Theme.font(.caption, weight: .bold))
+                        .foregroundStyle(selection == range ? Theme.background : Theme.muted)
+                        .frame(width: 36, height: 30)
+                        .background {
+                            if selection == range { Capsule().fill(Theme.amber) }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(name(range))
+                .accessibilityAddTraits(selection == range ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(.white.opacity(0.06), in: .capsule)
+        .overlay(Capsule().strokeBorder(Theme.hairline))
+    }
+
+    private func letter(_ range: TrendRange) -> String {
+        switch range {
+        case .week: "W"
+        case .month: "M"
+        case .year: "Y"
+        }
+    }
+
+    private func name(_ range: TrendRange) -> String {
+        switch range {
+        case .week: "Week"
+        case .month: "Month"
+        case .year: "Year"
+        }
     }
 }
