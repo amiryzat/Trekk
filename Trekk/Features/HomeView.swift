@@ -302,8 +302,8 @@ struct HomeView: View {
                             .foregroundStyle(Theme.apricot)
                     }
                 }
-                .chartYScale(domain: .automatic(includesZero: true))
-                .chartXScale(domain: trendDomain)
+                .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(padding: 8))
+                .chartXScale(domain: trendDomain, range: .plotDimension(padding: 8))
                 .chartYAxis(.hidden)
                 .chartXAxis {
                     switch trendRange {
@@ -328,9 +328,11 @@ struct HomeView: View {
                     }
                 }
                 .frame(height: 190)
+                .clipped()  // marks and labels fly across while the range changes; keep them in the chart
             }
         }
         .padding(20)
+        .clipShape(.rect(cornerRadius: 24))  // ...and never outside the card
         .glassCard(tint: Theme.trendGradient)
     }
 
