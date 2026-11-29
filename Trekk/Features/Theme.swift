@@ -1,49 +1,11 @@
 import SwiftUI
 import UIKit
-import CoreText
 
 /// Colors and shared pieces from the Stitch "Obsidian Amber" design.
 enum Theme {
-    enum FontWeight {
-        case regular, medium, semibold, bold
-
-        var name: String {
-            switch self {
-            case .regular: "Montserrat-Regular"
-            case .medium: "Montserrat-Medium"
-            case .semibold: "Montserrat-SemiBold"
-            case .bold: "Montserrat-Bold"
-            }
-        }
-    }
-
-    private static let fontSizes: [Font.TextStyle: CGFloat] = [
-        .largeTitle: 34, .title: 28, .title2: 22, .title3: 20,
-        .headline: 17, .body: 17, .callout: 16, .subheadline: 15,
-        .footnote: 13, .caption: 12, .caption2: 11,
-    ]
-
-    static func font(_ style: Font.TextStyle, weight: FontWeight = .regular) -> Font {
-        .custom(weight.name, size: fontSizes[style] ?? 17, relativeTo: style)
-    }
-
-    static func registerFonts() {
-        guard let url = Bundle.main.url(forResource: "Montserrat", withExtension: "ttf") else { return }
-        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-    }
-
-    @MainActor
-    static func configureTypography() {
-        let font: (FontWeight, CGFloat) -> UIFont = { weight, size in
-            UIFont(name: weight.name, size: size) ?? .systemFont(ofSize: size)
-        }
-        UINavigationBar.appearance().largeTitleTextAttributes = [.font: font(.bold, 34)]
-        UINavigationBar.appearance().titleTextAttributes = [.font: font(.semibold, 17)]
-        UIBarButtonItem.appearance().setTitleTextAttributes([.font: font(.medium, 17)], for: .normal)
-        UITabBarItem.appearance().setTitleTextAttributes([.font: font(.medium, 10)], for: .normal)
-        UISegmentedControl.appearance().setTitleTextAttributes([.font: font(.medium, 13)], for: .normal)
-        UITextField.appearance().font = font(.regular, 17)
-        UITextView.appearance().font = font(.regular, 17)
+    /// System (San Francisco) font; scales with Dynamic Type.
+    static func font(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+        .system(style, weight: weight)
     }
 
     static let background = Color(hex: 0x080808)

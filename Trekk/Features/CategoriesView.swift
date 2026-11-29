@@ -96,6 +96,7 @@ func categorySymbol(_ name: String?) -> String {
     case "groceries": "cart"
     case "transport": "car"
     case "bills": "doc.text"
+    case "subscriptions": "arrow.triangle.2.circlepath"
     case "shopping": "bag"
     case "entertainment": "film"
     case "health": "heart"

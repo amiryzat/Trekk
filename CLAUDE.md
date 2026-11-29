@@ -52,9 +52,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 ## Typography
 
-- App text and numeric values use the bundled Montserrat variable font from Google Fonts (`Trekk/Fonts/Montserrat.ttf`). The font is registered at launch in `Theme.registerFonts()` and accessed through `Theme.font(_:weight:)`.
-- The app uses regular, medium, semibold, and bold named instances. SF Symbols retain their system icon rendering.
-- `Trekk/Fonts/Montserrat-OFL.txt` contains the required SIL Open Font License and copyright notice. Keep it with the font when redistributing the app.
+- App text uses the system font (San Francisco). No bundled fonts. Access it through `Theme.font(_:weight:)`.
 - When adding UI text, use `Theme.font(_:weight:)` so typography stays consistent and scales with its text style.
 
 ## Rules

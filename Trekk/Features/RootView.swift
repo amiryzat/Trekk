@@ -18,25 +18,35 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+            Tab(value: AppTab.home) {
                 HomeView(
                     repository: repository,
                     onSeeAll: { selection = .transactions },
                     onProfile: { selection = .more }
                 )
+            } label: {
+                Label("Home", systemImage: "house.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
-            Tab("Transactions", systemImage: "list.bullet.rectangle", value: AppTab.transactions) {
+            Tab(value: AppTab.transactions) {
                 TransactionsView(repository: repository)
+            } label: {
+                Label("Transactions", systemImage: "list.bullet.rectangle").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             // Centre "+" tab: selecting it opens the add form and returns to the previous tab.
-            Tab("Add", systemImage: "plus", value: AppTab.add) {
+            Tab(value: AppTab.add) {
                 Color.clear
+            } label: {
+                Label("Add", systemImage: "plus").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
-            Tab("Categories", systemImage: "tag", value: AppTab.categories) {
+            Tab(value: AppTab.categories) {
                 CategoriesView(repository: repository)
+            } label: {
+                Label("Categories", systemImage: "tag").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
-            Tab("More", systemImage: "ellipsis", value: AppTab.more) {
+            Tab(value: AppTab.more) {
                 MoreView(repository: repository)
+            } label: {
+                Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
         }
         .font(Theme.font(.body))

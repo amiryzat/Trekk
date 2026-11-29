@@ -22,8 +22,9 @@ enum CategoryReassignment: Equatable {
 /// The only place that writes. Reads return Domain values.
 @MainActor
 final class Repository {
-    static let defaultCategoryNames = ["Food", "Groceries", "Transport", "Bills", "Shopping", "Entertainment", "Health", "Other"]
+    static let defaultCategoryNames = ["Food", "Groceries", "Transport", "Bills", "Subscriptions", "Shopping", "Entertainment", "Health", "Other"]
     static let seededKey = "trekk.didSeedDefaultCategories"
+    static let subscriptionsKey = "trekk.didAddSubscriptionsCategory"
 
     private let context: ModelContext
     private let now: () -> Date
@@ -54,15 +55,26 @@ final class Repository {
 
     /// Inserts default categories once per install, even if the user later deletes them.
     func seedDefaultCategoriesIfNeeded() throws {
-        guard !defaults.bool(forKey: Self.seededKey) else { return }
-        if try categoryModels().isEmpty {
-            let t = now()
-            for name in Self.defaultCategoryNames {
-                context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
+        if !defaults.bool(forKey: Self.seededKey) {
+            if try categoryModels().isEmpty {
+                let t = now()
+                for name in Self.defaultCategoryNames {
+                    context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
+                }
+                try commit()
             }
-            try commit()
+            defaults.set(true, forKey: Self.seededKey)
         }
-        defaults.set(true, forKey: Self.seededKey)
+        // One-time add of "Subscriptions" for installs seeded before it was a default.
+        if !defaults.bool(forKey: Self.subscriptionsKey) {
+            let name = "Subscriptions"
+            if try !categoryModels().contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                let t = now()
+                context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
+                try commit()
+            }
+            defaults.set(true, forKey: Self.subscriptionsKey)
+        }
     }
 
     // MARK: Accounts

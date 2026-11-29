@@ -37,6 +37,17 @@ struct RepositoryTests {
         #expect(try repo.categories().isEmpty)
     }
 
+    @Test func addsSubscriptionsOnceToExistingInstall() throws {
+        let repo = try makeRepo()
+        try repo.createCategory(name: "Food")  // an install that already has categories
+        try repo.seedDefaultCategoriesIfNeeded()
+        let subs = try repo.categories().filter { $0.name == "Subscriptions" }
+        #expect(subs.count == 1)
+        try repo.deleteCategory(id: subs[0].id)
+        try repo.seedDefaultCategoriesIfNeeded()
+        #expect(try repo.categories().filter { $0.name == "Subscriptions" }.isEmpty)
+    }
+
     // MARK: names
 
     @Test func accountNameRules() throws {

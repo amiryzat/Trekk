@@ -6,8 +6,6 @@ import SwiftUI
     private let repository: Repository
 
     init() {
-        Theme.registerFonts()
-        Theme.configureTypography()
         container = Store.shared
         repository = Repository(context: container.mainContext)
         TrekkNotification.requestPermission()
