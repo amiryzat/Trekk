@@ -156,7 +156,7 @@ TestFlight requires the paid Apple Developer Program.
 
 - No transfer is counted as spending in test cases or daily use.
 - Totals match account histories for the tested period, allowing for entries added manually.
-- No OTP or raw notification text is stored.
+- No OTP is stored. Raw notification text is stored only in review items for parser development.
 
 ## 12. Open questions
 
