@@ -252,6 +252,33 @@ struct RepositoryTests {
             try repo.addReviewItem(accountID: UUID(), source: .notification, reason: "bogus")
         }
     }
+
+    @Test func reviewItemStoresRawText() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "Ryt Test", provider: .ryt)
+        let raw = "Synthetic test notification body RM99.00"
+        let tx = try repo.addReviewItem(accountID: acct.id, source: .notification, reason: "Unrecognised", rawText: raw)
+        #expect(tx.rawNotificationText == raw)
+        #expect(tx.status == .needsReview)
+    }
+
+    @Test func discardReviewItemSetsStatusDiscarded() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "Ryt Test", provider: .ryt)
+        let tx = try repo.addReviewItem(accountID: acct.id, source: .notification, reason: "Noise")
+        try repo.discardReviewItem(id: tx.id)
+        let all = try repo.transactions()
+        #expect(all.first { $0.id == tx.id }?.status == .discarded)
+    }
+
+    @Test func reviewItemsReturnsOnlyNeedsReview() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "Ryt Test", provider: .ryt)
+        _ = try repo.addReviewItem(accountID: acct.id, source: .notification, reason: "A")
+        let tx2 = try repo.addReviewItem(accountID: acct.id, source: .notification, reason: "B")
+        try repo.discardReviewItem(id: tx2.id)
+        #expect(try repo.reviewItems().count == 1)
+    }
 }
 
 @MainActor private var retained: [ModelContainer] = []

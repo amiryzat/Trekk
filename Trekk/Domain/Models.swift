@@ -70,6 +70,7 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var source: TransactionSource
     var status: TransactionStatus
     var paymentMethod: PaymentMethod?
+    var rawNotificationText: String?
     var reviewReason: String?
     var providerReference: String?
     var linkedTransactionID: UUID?

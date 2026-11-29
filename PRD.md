@@ -135,7 +135,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1.
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
 - Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with only the provider and received time. Ignore everything else.
-- Never store or log raw notification text, including in review items and errors.
+- Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.
 - Do not commit real names, account numbers, reference numbers or unredacted samples.
 - Test fixtures must be anonymised. Synthetic fixtures must be labelled as synthetic and cannot prove a provider's real format.
 

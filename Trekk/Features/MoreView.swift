@@ -9,6 +9,16 @@ struct MoreView: View {
             List {
                 Section {
                     NavigationLink {
+                        ReviewInboxView(repository: repository)
+                    } label: {
+                        CardRow(symbol: "exclamationmark.triangle", highlighted: true,
+                                title: "Review Inbox",
+                                subtitle: "Unrecognised notifications")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
+                    NavigationLink {
                         AccountsView(repository: repository)
                     } label: {
                         CardRow(symbol: "building.columns", highlighted: false,

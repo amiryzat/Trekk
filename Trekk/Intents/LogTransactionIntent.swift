@@ -75,7 +75,8 @@ enum LogTransactionHandler {
         case .unrecognised:
             try repository.addReviewItem(
                 accountID: account.id, source: .notification,
-                reason: "Unrecognised \(provider.displayName) notification")
+                reason: "Unrecognised \(provider.displayName) notification",
+                rawText: receivedText)
             return "Logged for review (\(provider.displayName))"
 
         case .parsed(let parsed):

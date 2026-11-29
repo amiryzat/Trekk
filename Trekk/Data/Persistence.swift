@@ -50,6 +50,7 @@ import SwiftData
     var sourceRaw: String
     var statusRaw: String
     var paymentMethodRaw: String?
+    var rawNotificationText: String?
     var reviewReason: String?
     var providerReference: String?
     var linkedTransactionID: UUID?
@@ -61,6 +62,7 @@ import SwiftData
         accountID = t.accountID; destinationAccountID = t.destinationAccountID; categoryID = t.categoryID
         merchant = t.merchant; note = t.note; sourceRaw = t.source.rawValue; statusRaw = t.status.rawValue
         paymentMethodRaw = t.paymentMethod?.rawValue
+        rawNotificationText = t.rawNotificationText
         reviewReason = t.reviewReason; providerReference = t.providerReference
         linkedTransactionID = t.linkedTransactionID; createdAt = t.createdAt; updatedAt = t.updatedAt
     }
@@ -73,6 +75,7 @@ import SwiftData
             source: TransactionSource(rawValue: sourceRaw) ?? .manual,
             status: TransactionStatus(rawValue: statusRaw) ?? .needsReview,
             paymentMethod: paymentMethodRaw.flatMap(PaymentMethod.init(rawValue:)),
+            rawNotificationText: rawNotificationText,
             reviewReason: reviewReason, providerReference: providerReference,
             linkedTransactionID: linkedTransactionID, createdAt: createdAt, updatedAt: updatedAt)
     }

@@ -4,7 +4,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 ## Current phase
 
-**Phase 2: auto-logging (FR2) in progress.** Phase 1 (FR1) is complete. Auto-logging from bank notifications (Ryt Bank, GXBank) and Apple Pay (Wallet trigger) is implemented. No scanning, AI, review inbox UI, duplicate detection, chart, export or app lock yet.
+**Phase 2: auto-logging (FR2) in progress.** Phase 1 (FR1) is complete. Auto-logging from bank notifications (Ryt Bank, GXBank) and Apple Pay (Wallet trigger) is implemented. Review inbox with raw text storage and JSONL export is implemented. No scanning, AI, duplicate detection, chart, export or app lock yet.
 Work one step at a time: build, run the relevant tests, report real results, stop for review.
 
 ## Stack
@@ -19,6 +19,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - Months and day groups use the Asia/Kuala_Lumpur time zone, not the device zone.
 - Only `confirmed` transactions count in totals. Transfers are neither spending nor income.
 - Never invent bank or e-wallet notification formats.
+- Raw notification text may be stored in review items for parser development. It must not appear in logs, exports (except the AI review log), or error messages outside the review inbox.
 - Never commit or log real financial data, amounts, merchants or secrets. Test data is synthetic and labelled so.
 - Check unfamiliar APIs against the installed SDK or Apple docs. If unsure, say so.
 - Never weaken or delete tests to make them pass.

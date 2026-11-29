@@ -232,17 +232,31 @@ final class Repository {
     /// Create an incomplete transaction for the review inbox. Bypasses draft validation because
     /// review items are intentionally incomplete (no type, amount, etc.).
     @discardableResult
-    func addReviewItem(accountID: UUID, source: TransactionSource, reason: String) throws -> Transaction {
+    func addReviewItem(accountID: UUID, source: TransactionSource, reason: String, rawText: String? = nil) throws -> Transaction {
         guard try accountModel(accountID) != nil else { throw RepositoryError.missingReference }
         let t = now()
         let tx = Transaction(
             id: UUID(), type: nil, amountSen: nil, occurredAt: t,
             accountID: accountID, destinationAccountID: nil, categoryID: nil,
             merchant: nil, note: nil, source: source, status: .needsReview, paymentMethod: nil,
+            rawNotificationText: rawText,
             reviewReason: reason, createdAt: t, updatedAt: t)
         context.insert(TransactionModel(tx))
         try commit()
         return tx
+    }
+
+    func discardReviewItem(id: UUID) throws {
+        guard let model = try transactionModel(id) else { throw RepositoryError.notFound }
+        model.statusRaw = TransactionStatus.discarded.rawValue
+        model.updatedAt = now()
+        try commit()
+    }
+
+    func reviewItems() throws -> [Transaction] {
+        try allTransactionModels()
+            .filter { $0.statusRaw == TransactionStatus.needsReview.rawValue }
+            .map(\.value)
     }
 
     // MARK: Helpers
