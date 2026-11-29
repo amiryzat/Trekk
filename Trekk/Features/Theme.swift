@@ -17,6 +17,7 @@ enum Theme {
     static let amber = Color(hex: 0xFF7938)
     static let apricot = Color(hex: 0xFFAA70)
     static let burntOrange = Color(hex: 0xE95D20)
+    static let income = Color(hex: 0x4ADE80)
     static let amberWash = amber.opacity(0.14)
     static let hairline = Color.white.opacity(0.10)
     /// Soft card edge: faint at the top, almost gone at the bottom.
@@ -226,6 +227,8 @@ struct CardRow: View {
     var amountColor = Theme.text
     var caption: String?
     var drawsCard = true
+    /// Tighter vertical padding and no side padding, for rows that sit inside another card.
+    var compact = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -237,6 +240,7 @@ struct CardRow: View {
                 }
             }
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             Spacer(minLength: 8)
             if let amount {
                 VStack(alignment: .trailing, spacing: 3) {
@@ -251,7 +255,7 @@ struct CardRow: View {
                 .layoutPriority(1)
             }
         }
-        .padding(14)
+        .padding(compact ? EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
         .glassEffect(drawsCard ? .regular : .identity, in: .rect(cornerRadius: 16))
         .overlay {
             if drawsCard {
@@ -329,6 +333,8 @@ struct TransactionRow: View {
     let categories: [Category]
     var showDate = false
     var grouped = false
+    /// Home "Recent Activity" card: no year in the date, income in green, tight padding.
+    var homeCard = false
 
     var body: some View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
@@ -336,8 +342,11 @@ struct TransactionRow: View {
         let category = categories.first { $0.id == transaction.categoryID }?.name
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
         let title = transaction.merchant ?? category ?? typeName
-        let time = transaction.occurredAt?.formatted(
-            Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
+        let time = transaction.occurredAt.map { date -> String in
+            let zone = Date.FormatStyle(timeZone: Ledger.timeZone)
+            if homeCard { return date.formatted(zone.day().month(.abbreviated)) + " · " + date.formatted(zone.hour().minute()) }
+            return date.formatted(Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
+        }
         let detail = transaction.type == .transfer
             ? "\(account) → \(destination ?? "Unknown account")"
             : category ?? typeName
@@ -350,9 +359,10 @@ struct TransactionRow: View {
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),
-            amountColor: incoming ? Theme.apricot : transaction.type == .transfer ? Theme.muted : Theme.text,
+            amountColor: incoming ? (homeCard ? Theme.income : Theme.apricot) : transaction.type == .transfer ? Theme.muted : Theme.text,
             caption: transaction.type == .transfer ? "Transfer" : account,
-            drawsCard: !grouped
+            drawsCard: !grouped,
+            compact: homeCard
         )
     }
 

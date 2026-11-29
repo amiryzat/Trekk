@@ -82,43 +82,8 @@ struct HomeView: View {
                 }
 
                 if !recentTransactions.isEmpty {
-                    Section {
-                        ForEach(Array(recentTransactions.enumerated()), id: \.element.id) { index, transaction in
-                            Button { form = HomeFormTarget(transaction: transaction) } label: {
-                                TransactionRow(
-                                    transaction: transaction,
-                                    accounts: accounts,
-                                    categories: categories,
-                                    showDate: true,
-                                    grouped: true
-                                )
-                                .groupedCard(position: .at(index, count: recentTransactions.count))
-                            }
-                            .buttonStyle(.plain)
-                            .groupedCardListRow()
-                        }
-                        .onDelete { offsets in delete(offsets.map { recentTransactions[$0] }) }
-                    } header: {
-                        HStack {
-                            Text("Recent Activity")
-                                .font(Theme.font(.title2, weight: .semibold))
-                                .foregroundStyle(Theme.text)
-                            Spacer()
-                            Button(action: onSeeAll) {
-                                HStack(spacing: 4) {
-                                    Text("View")
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                }
-                                .font(Theme.font(.subheadline, weight: .semibold))
-                                .foregroundStyle(Theme.apricot)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("View history")
-                        }
-                        .textCase(nil)
-                        .cardAlignedHeader()
-                    }
+                    recentActivityCard
+                        .cardListRow()
                 }
             }
             .listStyle(.plain)
@@ -360,6 +325,50 @@ struct HomeView: View {
         case .month: return period.start.formatted(style.month(.wide).year())
         case .year: return period.start.formatted(style.year())
         }
+    }
+
+    private var recentActivityCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Recent Activity")
+                    .font(Theme.font(.title3, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                Spacer()
+                Button(action: onSeeAll) {
+                    HStack(spacing: 4) {
+                        Text("View")
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .font(Theme.font(.subheadline, weight: .semibold))
+                    .foregroundStyle(Theme.apricot)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("View history")
+            }
+
+            VStack(spacing: 0) {
+                ForEach(recentTransactions) { transaction in
+                    Button { form = HomeFormTarget(transaction: transaction) } label: {
+                        TransactionRow(
+                            transaction: transaction,
+                            accounts: accounts,
+                            categories: categories,
+                            showDate: true,
+                            grouped: true,
+                            homeCard: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    // The card is one list row, so swipe-to-delete is gone; keep delete one long-press away.
+                    .contextMenu {
+                        Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .card(radius: 24)
     }
 
     private var reviewSection: some View {
