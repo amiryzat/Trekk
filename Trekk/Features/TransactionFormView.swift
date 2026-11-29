@@ -58,7 +58,9 @@ struct TransactionFormView: View {
                             }
                             .accessibilityLabel("Amount in ringgit")
                     }
-                    if !amountText.isEmpty, case .failure(let e) = Money.parse(amountText) {
+                    // Hide the hint while the user is mid-entry ("12." is still being typed).
+                    if !amountText.isEmpty, !amountText.hasSuffix("."),
+                       case .failure(let e) = Money.parse(amountText) {
                         Text(message(for: e)).font(.caption).foregroundStyle(.red)
                     }
                 }
