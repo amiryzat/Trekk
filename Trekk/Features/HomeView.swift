@@ -19,6 +19,8 @@ struct HomeView: View {
     @State private var showingReviewInbox = false
     @State private var trendRange: TrendRange = .month
     @State private var pagerProgress: CGFloat = 0
+    /// Page the carousel is on; setting it scrolls the carousel, swiping updates it.
+    @State private var page: Int? = 0
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
@@ -169,8 +171,9 @@ struct HomeView: View {
                     )
                     .padding(.horizontal, 20)
                     .containerRelativeFrame(.horizontal)
+                    .id(0)
 
-                    ForEach(accounts) { account in
+                    ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
                         let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
                         let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
                         AccountCard(
@@ -184,10 +187,12 @@ struct HomeView: View {
                         )
                         .padding(.horizontal, 20)
                         .containerRelativeFrame(.horizontal)
+                        .id(index + 1)
                     }
                 }
                 .scrollTargetLayout()
             }
+            .scrollPosition(id: $page)
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
             .scrollClipDisabled()  // keep the card's glow
@@ -200,7 +205,11 @@ struct HomeView: View {
             .frame(height: 204)
 
             if pageCount > 1 {
-                PagerIndicator(count: pageCount, progress: pagerProgress)
+                // One-way data flow: the pill only reads `pagerProgress` (from the scroll offset) and only
+                // writes `page`, so a swipe and a pill drag cannot feed back into each other.
+                PagerIndicator(count: pageCount, progress: pagerProgress) { target in
+                    withAnimation(.spring(duration: 0.4, bounce: 0.15)) { page = target }
+                }
             }
         }
         .padding(.vertical, 8)
@@ -521,12 +530,27 @@ private struct TrendRangePicker: View {
 
 /// Page dots in a pill. The active dot stretches into a capsule and hands over to the next one
 /// in step with the scroll position (`progress` is the fractional page index).
+enum PagerMath {
+    /// Page under a touch at `x` on a track `width` wide that is split evenly between `count` pages.
+    static func page(atX x: CGFloat, width: CGFloat, count: Int) -> Int {
+        guard count > 0, width > 0 else { return 0 }
+        let fraction = min(max(x / width, 0), 0.999_999)
+        return Int(fraction * CGFloat(count))
+    }
+}
+
 private struct PagerIndicator: View {
     let count: Int
     let progress: CGFloat
+    let onSelect: (Int) -> Void
 
     private let dot: CGFloat = 6
     private let stretch: CGFloat = 14
+    private let hPad: CGFloat = 12
+    @State private var trackWidth: CGFloat = 0
+    @State private var lastTouched: Int?
+
+    private var current: Int { min(max(Int(progress.rounded()), 0), count - 1) }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -539,12 +563,34 @@ private struct PagerIndicator: View {
                 .frame(width: dot + stretch * t, height: dot)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }
+        .padding(.horizontal, hPad)
+        .padding(.vertical, 11)  // ~28pt tall touch target
         .background(.white.opacity(0.06), in: .capsule)
         .overlay(Capsule().strokeBorder(Theme.softEdge, lineWidth: 0.5))
+        .contentShape(.capsule)
+        // Tap or scrub: whichever page is under the finger becomes the active one, so a short drag
+        // along the pill moves several cards.
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let target = PagerMath.page(atX: value.location.x - hPad, width: trackWidth, count: count)
+                    guard target != lastTouched else { return }
+                    lastTouched = target
+                    onSelect(target)
+                }
+                .onEnded { _ in lastTouched = nil }
+        )
+        .sensoryFeedback(.selection, trigger: current)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Card")
-        .accessibilityValue("\(Int(progress.rounded()) + 1) of \(count)")
+        .accessibilityValue("\(current + 1) of \(count)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onSelect(min(current + 1, count - 1))
+            case .decrement: onSelect(max(current - 1, 0))
+            @unknown default: break
+            }
+        }
     }
 }
