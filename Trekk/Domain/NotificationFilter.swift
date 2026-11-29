@@ -12,4 +12,11 @@ enum NotificationFilter {
         let lower = text.lowercased()
         return otpKeywords.contains { lower.contains($0) }
     }
+
+    /// True when the body is just a bare currency amount (e.g. "RM 11.80").
+    /// Apple Wallet fires this alongside the bank's own notification, causing duplicates.
+    static func isBareAmount(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .wholeMatch(of: /(?i)RM\s*\d[\d,]*(?:\.\d{1,2})?/) != nil
+    }
 }

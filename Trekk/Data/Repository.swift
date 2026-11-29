@@ -191,8 +191,8 @@ final class Repository {
             id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
             accountID: draft.accountID, destinationAccountID: draft.destinationAccountID,
             categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
-            source: draft.source, status: .confirmed, linkedTransactionID: draft.linkedTransactionID,
-            createdAt: t, updatedAt: t)
+            source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
+            linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t)
         context.insert(TransactionModel(tx))
         try commit()
         return tx
@@ -211,6 +211,7 @@ final class Repository {
         model.merchant = clean(draft.merchant)
         model.note = clean(draft.note)
         model.linkedTransactionID = draft.linkedTransactionID
+        model.paymentMethodRaw = draft.paymentMethod?.rawValue
         model.statusRaw = TransactionStatus.confirmed.rawValue
         model.reviewReason = nil
         model.updatedAt = now()
@@ -237,7 +238,7 @@ final class Repository {
         let tx = Transaction(
             id: UUID(), type: nil, amountSen: nil, occurredAt: t,
             accountID: accountID, destinationAccountID: nil, categoryID: nil,
-            merchant: nil, note: nil, source: source, status: .needsReview,
+            merchant: nil, note: nil, source: source, status: .needsReview, paymentMethod: nil,
             reviewReason: reason, createdAt: t, updatedAt: t)
         context.insert(TransactionModel(tx))
         try commit()

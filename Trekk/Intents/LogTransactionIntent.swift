@@ -49,6 +49,10 @@ enum LogTransactionHandler {
             return "No notification text received."
         }
 
+        if NotificationFilter.isBareAmount(receivedText) {
+            return "Skipped: Wallet duplicate"
+        }
+
         let provider: Provider
         if let fromApp = Provider.from(appName: receivedApp) {
             provider = fromApp
@@ -78,7 +82,8 @@ enum LogTransactionHandler {
             let draft = TransactionDraft(
                 type: parsed.type, amountSen: parsed.amountSen,
                 occurredAt: now, accountID: account.id,
-                merchant: parsed.merchant, source: .notification)
+                merchant: parsed.merchant, source: .notification,
+                paymentMethod: parsed.paymentMethod)
             try repository.addTransaction(draft)
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
             TrekkNotification.post(msg)

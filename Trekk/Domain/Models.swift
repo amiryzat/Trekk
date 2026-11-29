@@ -27,6 +27,18 @@ enum TransactionStatus: String, Codable, CaseIterable, Sendable {
     case confirmed, needsReview, discarded
 }
 
+enum PaymentMethod: String, Codable, CaseIterable, Sendable {
+    case card, qr, bankTransfer
+
+    var displayName: String {
+        switch self {
+        case .card: "Card"
+        case .qr: "QR"
+        case .bankTransfer: "Transfer"
+        }
+    }
+}
+
 struct Account: Identifiable, Equatable, Sendable {
     var id: UUID
     var name: String
@@ -57,6 +69,7 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var note: String?
     var source: TransactionSource
     var status: TransactionStatus
+    var paymentMethod: PaymentMethod?
     var reviewReason: String?
     var providerReference: String?
     var linkedTransactionID: UUID?
@@ -75,5 +88,6 @@ struct TransactionDraft: Equatable, Sendable {
     var merchant: String?
     var note: String?
     var source: TransactionSource = .manual
+    var paymentMethod: PaymentMethod?
     var linkedTransactionID: UUID?
 }

@@ -11,7 +11,7 @@ struct RytBankParserTests {
     @Test func sentTransfer() {
         let result = RytBankParser.parse(
             "You've sent RM25.00 to ALI BIN ABU on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.")
-        #expect(result == .parsed(.init(type: .expense, amountSen: 2500, merchant: "ALI BIN ABU")))
+        #expect(result == .parsed(.init(type: .expense, amountSen: 2500, merchant: "ALI BIN ABU", paymentMethod: .bankTransfer)))
     }
 
     @Test func payment() {
@@ -23,19 +23,19 @@ struct RytBankParserTests {
     @Test func cardPayment() {
         let result = RytBankParser.parse(
             "RM6.47 paid at STATION UJIAN using your Main Account.")
-        #expect(result == .parsed(.init(type: .expense, amountSen: 647, merchant: "STATION UJIAN")))
+        #expect(result == .parsed(.init(type: .expense, amountSen: 647, merchant: "STATION UJIAN", paymentMethod: .card)))
     }
 
     @Test func received() {
         let result = RytBankParser.parse(
             "You've received RM100.00 from AHMAD BIN TESTING on 01/01/2026, 2:00 PM (GMT+8).")
-        #expect(result == .parsed(.init(type: .income, amountSen: 10000, merchant: "AHMAD BIN TESTING")))
+        #expect(result == .parsed(.init(type: .income, amountSen: 10000, merchant: "AHMAD BIN TESTING", paymentMethod: .bankTransfer)))
     }
 
     @Test func largeAmount() {
         let result = RytBankParser.parse(
             "You've sent RM1,250.50 to SITI BINTI TEST on 15/06/2026, 3:45 PM (GMT+8) using your Main Account.")
-        #expect(result == .parsed(.init(type: .expense, amountSen: 125050, merchant: "SITI BINTI TEST")))
+        #expect(result == .parsed(.init(type: .expense, amountSen: 125050, merchant: "SITI BINTI TEST", paymentMethod: .bankTransfer)))
     }
 
     @Test func dailyInterestSkipped() {
@@ -84,7 +84,7 @@ struct NotificationParserTests {
     @Test func dispatchesToRyt() {
         let result = NotificationParser.parse(provider: .ryt,
             text: "You've sent RM10.00 to TEST PERSON on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.")
-        #expect(result == .parsed(.init(type: .expense, amountSen: 1000, merchant: "TEST PERSON")))
+        #expect(result == .parsed(.init(type: .expense, amountSen: 1000, merchant: "TEST PERSON", paymentMethod: .bankTransfer)))
     }
 
     @Test func unsupportedProviderReturnsUnrecognised() {
@@ -103,6 +103,46 @@ struct NotificationParserTests {
         #expect(Provider.from(appName: "MAE") == .maybank)
         #expect(Provider.from(appName: "GXBank") == .gxbank)
         #expect(Provider.infer(fromNotificationText: "Your GXBank transfer...") == .gxbank)
+    }
+}
+
+@Suite("Bare Amount Filter")
+struct BareAmountFilterTests {
+    @Test func bareAmountIsDetected() {
+        #expect(NotificationFilter.isBareAmount("RM 11.80"))
+        #expect(NotificationFilter.isBareAmount("RM11.80"))
+        #expect(NotificationFilter.isBareAmount("RM1,250.00"))
+        #expect(NotificationFilter.isBareAmount("  RM 5.00  "))
+    }
+
+    @Test func nonBareAmountPassesThrough() {
+        #expect(!NotificationFilter.isBareAmount("RM11.80 paid at 99 SPEEDMART using your Main Account."))
+        #expect(!NotificationFilter.isBareAmount("You've sent RM25.00 to ALI on 01/01/2026"))
+        #expect(!NotificationFilter.isBareAmount(""))
+        #expect(!NotificationFilter.isBareAmount("No amount here"))
+    }
+}
+
+@Suite("Payment Method Detection")
+struct PaymentMethodDetectorTests {
+    @Test func cardDetected() {
+        #expect(PaymentMethodDetector.detect("RM11.80 paid at 99 SPEEDMART using your Main Account.") == .card)
+        #expect(PaymentMethodDetector.detect("Card payment completed") == .card)
+    }
+
+    @Test func qrDetected() {
+        #expect(PaymentMethodDetector.detect("DuitNow QR payment RM5.00 to Kedai Test") == .qr)
+        #expect(PaymentMethodDetector.detect("QR payment successful") == .qr)
+    }
+
+    @Test func bankTransferDetected() {
+        #expect(PaymentMethodDetector.detect("DuitNow Transfer RM100.00 to Ali") == .bankTransfer)
+        #expect(PaymentMethodDetector.detect("Instant Transfer completed") == .bankTransfer)
+        #expect(PaymentMethodDetector.detect("Fund transfer to savings") == .bankTransfer)
+    }
+
+    @Test func unknownReturnsNil() {
+        #expect(PaymentMethodDetector.detect("You've paid RM8.00 to Kedai Test on 01/01/2026") == nil)
     }
 }
 
@@ -130,6 +170,18 @@ struct LogTransactionHandlerTests {
         #expect(try repo.transactions().isEmpty)
     }
 
+    @Test func bareAmountIsSkipped() throws {
+        let repo = try makeRepo()
+        _ = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let msg = try LogTransactionHandler.handle(
+            appName: "Ryt Bank",
+            notificationText: "RM 11.80",
+            repository: repo
+        )
+        #expect(msg == "Skipped: Wallet duplicate")
+        #expect(try repo.transactions().isEmpty)
+    }
+
     @Test func parsedRytNotificationCreatesConfirmedTransaction() throws {
         let repo = try makeRepo()
         let acct = try repo.createAccount(name: "My Ryt", provider: .ryt)
@@ -146,6 +198,20 @@ struct LogTransactionHandlerTests {
         #expect(txs[0].accountID == acct.id)
         #expect(txs[0].amountSen == 1250)
         #expect(txs[0].merchant == "Kedai Test")
+    }
+
+    @Test func cardPaymentHasPaymentMethod() throws {
+        let repo = try makeRepo()
+        _ = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let msg = try LogTransactionHandler.handle(
+            appName: "Ryt Bank",
+            notificationText: "RM11.80 paid at 99 SPEEDMART-2027 using your Main Account.",
+            repository: repo
+        )
+        #expect(msg.contains("RM11.80"))
+        let txs = try repo.transactions()
+        #expect(txs.count == 1)
+        #expect(txs[0].paymentMethod == .card)
     }
 
     @Test func fallsBackToAccountNameWhenProviderLeftAsOther() throws {

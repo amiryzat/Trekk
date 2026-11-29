@@ -12,6 +12,7 @@ struct ParsedNotification: Equatable, Sendable {
     var type: TransactionType
     var amountSen: Int
     var merchant: String?
+    var paymentMethod: PaymentMethod?
 }
 
 // MARK: - Provider Detection
@@ -73,17 +74,19 @@ enum RytBankParser {
 
         guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
 
+        let method = PaymentMethodDetector.detect(normalized)
+
         if let m = normalized.firstMatch(of: /You've sent (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? to (.+?) on \d/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1)))
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method ?? .bankTransfer))
         }
         if let m = normalized.firstMatch(of: /You've paid (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? to (.+?) on \d/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1)))
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method))
         }
         if let m = normalized.firstMatch(of: /(?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? paid at (.+?) using/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1)))
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method ?? .card))
         }
         if let m = normalized.firstMatch(of: /You've received (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? from (.+?) on \d/) {
-            return .parsed(.init(type: .income, amountSen: sen, merchant: trimmed(m.1)))
+            return .parsed(.init(type: .income, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method ?? .bankTransfer))
         }
 
         return .unrecognised
@@ -126,6 +129,17 @@ enum MaybankParser {
 }
 
 // MARK: - Helpers
+
+enum PaymentMethodDetector {
+    static func detect(_ text: String) -> PaymentMethod? {
+        let lower = text.lowercased()
+        if lower.contains("paid at") && lower.contains("using") { return .card }
+        if lower.contains("card payment") { return .card }
+        if lower.contains("duitnow qr") || lower.contains("qr payment") { return .qr }
+        if lower.contains("duitnow transfer") || lower.contains("instant transfer") || lower.contains("fund transfer") { return .bankTransfer }
+        return nil
+    }
+}
 
 private func trimmed(_ s: Substring) -> String {
     String(s).trimmingCharacters(in: .whitespacesAndNewlines)
