@@ -65,6 +65,23 @@ struct LedgerTests {
         #expect(Ledger.totals(for: t, inMonthOf: nov).spendingSen == 100)
     }
 
+    @Test func dailySpendingNetsRefundsAndIgnoresNonSpending() {
+        let first = Self.kl(2026, 11, 1, 10)
+        let second = Self.kl(2026, 11, 2, 18)
+        let transactions = [
+            tx(.expense, 2_000, first),
+            tx(.refund, 500, first),
+            tx(.expense, 750, second),
+            tx(.income, 99_000, second),
+            tx(.expense, 1_000, second, status: .needsReview),
+        ]
+
+        #expect(Ledger.dailySpending(for: transactions, inMonthOf: nov) == [
+            DailySpend(day: Ledger.calendar.startOfDay(for: first), amountSen: 1_500),
+            DailySpend(day: Ledger.calendar.startOfDay(for: second), amountSen: 750),
+        ])
+    }
+
     @Test func groupsByKLDayNewestFirst() {
         let a = tx(.expense, 1, Self.kl(2026, 11, 2, 0, 5))
         let b = tx(.expense, 2, Self.kl(2026, 11, 2, 23, 55))

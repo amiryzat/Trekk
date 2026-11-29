@@ -19,6 +19,12 @@ struct CategorySpend: Identifiable, Equatable, Sendable {
     var id: String { name }
 }
 
+struct DailySpend: Identifiable, Equatable, Sendable {
+    var day: Date
+    var amountSen: Int
+    var id: Date { day }
+}
+
 enum Ledger {
     static let timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur")!
 
@@ -48,6 +54,28 @@ enum Ledger {
             }
         }
         return MonthTotals(spendingSen: spending, incomeSen: income)
+    }
+
+    /// Net spending by KL calendar day for the month containing `date`.
+    static func dailySpending(for transactions: [Transaction], inMonthOf date: Date) -> [DailySpend] {
+        guard let month = calendar.dateInterval(of: .month, for: date) else { return [] }
+        var totals: [Date: Int] = [:]
+
+        for transaction in transactions where transaction.status == .confirmed {
+            guard let amount = transaction.amountSen, let occurredAt = transaction.occurredAt,
+                  occurredAt >= month.start, occurredAt < month.end else { continue }
+            let delta: Int
+            switch transaction.type {
+            case .expense: delta = amount
+            case .refund: delta = -amount
+            case .income, .transfer, nil: continue
+            }
+            totals[calendar.startOfDay(for: occurredAt), default: 0] += delta
+        }
+
+        return totals
+            .map { DailySpend(day: $0.key, amountSen: $0.value) }
+            .sorted { $0.day < $1.day }
     }
 
     /// Transactions with a date, grouped by KL day, newest day first, newest transaction first within a day.

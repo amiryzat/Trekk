@@ -3,30 +3,32 @@ import SwiftUI
 /// Colors and shared pieces from the Stitch "Obsidian Amber" design.
 /// ponytail: system fonts stand in for Plus Jakarta Sans / Inter / JetBrains Mono, which would need bundling.
 enum Theme {
-    static let background = Color(hex: 0x131313)
-    static let card = Color(hex: 0x1F1F1F)
-    static let raised = Color(hex: 0x353534)
-    static let text = Color(hex: 0xE5E2E1)
-    static let muted = Color(hex: 0xA78B80)
+    static let background = Color(hex: 0x080808)
+    static let secondaryBackground = Color(hex: 0x111111)
+    static let card = Color(hex: 0x191919)
+    static let raised = Color(hex: 0x242424)
+    static let text = Color.white
+    static let muted = Color(hex: 0xA1A1A1)
     static let amber = Color(hex: 0xFF7938)
-    static let apricot = Color(hex: 0xFFB596)
-    static let amberWash = Color(hex: 0x422712)
-    static let hairline = Color.white.opacity(0.08)
+    static let apricot = Color(hex: 0xFFAA70)
+    static let burntOrange = Color(hex: 0xE95D20)
+    static let amberWash = amber.opacity(0.14)
+    static let hairline = Color.white.opacity(0.10)
 
     static func providerGradient(_ provider: Provider) -> LinearGradient {
-        let colors: [Color] = switch provider {
-        case .tng:     [Color(hex: 0x1565C0), Color(hex: 0x0D47A1)]
-        case .ryt:     [Color(hex: 0x283593), Color(hex: 0x1A237E)]
-        case .maybank: [Color(hex: 0xF9A825), Color(hex: 0xF57F17)]
-        case .gxbank:  [Color(hex: 0x6A1B9A), Color(hex: 0x4A148C)]
-        case .cash:    [Color(hex: 0x2E7D32), Color(hex: 0x1B5E20)]
-        case .other:   [Color(hex: 0x424242), Color(hex: 0x212121)]
+        let strength: Double = switch provider {
+        case .maybank: 0.72
+        case .gxbank: 0.62
+        case .ryt: 0.54
+        case .tng: 0.66
+        case .cash: 0.46
+        case .other: 0.40
         }
         return LinearGradient(
             stops: [
-                .init(color: colors[0].opacity(0.5), location: 0),
-                .init(color: colors[1].opacity(0.25), location: 0.6),
-                .init(color: .clear, location: 1)
+                .init(color: Theme.raised.opacity(0.55), location: 0),
+                .init(color: Theme.burntOrange.opacity(strength * 0.45), location: 0.56),
+                .init(color: Theme.amber.opacity(strength), location: 1)
             ],
             startPoint: .topLeading, endPoint: .bottomTrailing
         )
@@ -34,9 +36,9 @@ enum Theme {
 
     static let allAccountsGradient = LinearGradient(
         stops: [
-            .init(color: Color(hex: 0xFF7938).opacity(0.3), location: 0),
-            .init(color: Color(hex: 0xFF7938).opacity(0.1), location: 0.6),
-            .init(color: .clear, location: 1)
+            .init(color: Theme.raised.opacity(0.6), location: 0),
+            .init(color: Theme.burntOrange.opacity(0.28), location: 0.62),
+            .init(color: Theme.amber.opacity(0.62), location: 1)
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
@@ -78,7 +80,7 @@ struct IconBadge: View {
         Image(systemName: symbol)
             .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(Theme.apricot)
-            .frame(width: 44, height: 44)
+            .frame(width: 40, height: 40)
             .background(highlighted ? Theme.amberWash : Theme.raised, in: .rect(cornerRadius: 12))
             .accessibilityHidden(true)
     }
@@ -130,6 +132,7 @@ struct AccountCard: View {
     let subtitle: String
     let icon: String
     let gradient: LinearGradient
+    let balance: Int
     let spending: Int
     let income: Int
 
@@ -137,55 +140,71 @@ struct AccountCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(.white.opacity(0.12), in: .rect(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(.white)
-                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.6))
-                }
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.apricot)
+                    .frame(width: 34, height: 34)
+                    .background(.white.opacity(0.08), in: .rect(cornerRadius: 10))
+                Text(subtitle.uppercased())
+                    .font(.caption.weight(.semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(.white.opacity(0.72))
                 Spacer()
+                Image(systemName: "wave.3.right")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.72))
             }
-            Spacer()
-            Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+
+            Spacer(minLength: 14)
+            Text("CURRENT BALANCE")
+                .font(.caption2.weight(.semibold))
+                .tracking(1)
+                .foregroundStyle(.white.opacity(0.56))
+            Text(Money.format(balance))
+                .font(.system(.title2, design: .monospaced, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+
+            Spacer(minLength: 14)
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Income").font(.caption2).foregroundStyle(.white.opacity(0.6))
-                    Text(Money.format(income))
-                        .font(.system(.subheadline, design: .monospaced, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineLimit(1)
                 Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("Spent").font(.caption2).foregroundStyle(.white.opacity(0.6))
-                    Text(Money.format(spending))
-                        .font(.system(.subheadline, design: .monospaced, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                Text("IN \(Money.format(income))  ·  OUT \(Money.format(spending))")
+                    .font(.system(.caption2, design: .monospaced, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
             }
-            .padding(.top, 12)
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .frame(height: 180)
+        .frame(height: 204)
         .background {
             ZStack {
-                Color(red: 0.06, green: 0.06, blue: 0.08)
+                Theme.secondaryBackground
                 gradient
+                LinearGradient(
+                    colors: [.white.opacity(0.09), .clear, .black.opacity(0.18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
             }
-            .clipShape(.rect(cornerRadius: 20))
+            .clipShape(.rect(cornerRadius: 24))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 20)
+            RoundedRectangle(cornerRadius: 24)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [.white.opacity(0.15), .white.opacity(0.03)],
+                        colors: [.white.opacity(0.24), .white.opacity(0.04), Theme.apricot.opacity(0.22)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ),
-                    lineWidth: 0.5
+                    lineWidth: 0.8
                 )
         }
+        .shadow(color: Theme.amber.opacity(0.16), radius: 24, y: 12)
     }
 }
 

@@ -19,7 +19,11 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $selection) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                HomeView(repository: repository, onSeeAll: { selection = .transactions })
+                HomeView(
+                    repository: repository,
+                    onSeeAll: { selection = .transactions },
+                    onProfile: { selection = .more }
+                )
             }
             Tab("Transactions", systemImage: "list.bullet.rectangle", value: AppTab.transactions) {
                 TransactionsView(repository: repository)
@@ -35,6 +39,9 @@ struct RootView: View {
                 MoreView(repository: repository)
             }
         }
+        .tint(Theme.amber)
+        .toolbarBackground(Theme.secondaryBackground, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: selection) { old, new in
             guard new == .add else { return }
             selection = old
