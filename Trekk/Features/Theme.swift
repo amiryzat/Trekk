@@ -19,6 +19,9 @@ enum Theme {
     static let burntOrange = Color(hex: 0xE95D20)
     static let amberWash = amber.opacity(0.14)
     static let hairline = Color.white.opacity(0.10)
+    /// Soft card edge: faint at the top, almost gone at the bottom.
+    static let softEdge = LinearGradient(
+        colors: [.white.opacity(0.12), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom)
     static let chartColors = [
         apricot,
         amber.opacity(0.82),
@@ -92,7 +95,7 @@ extension View {
     /// Liquid-glass card: refracts whatever is behind it.
     func card(radius: CGFloat = 16) -> some View {
         glassEffect(.regular, in: .rect(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.hairline))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.softEdge, lineWidth: 0.5))
     }
 
     /// Liquid-glass card over a colour wash: the glass refracts the wash and the screen behind it.
@@ -130,12 +133,30 @@ extension View {
             .listRowBackground(Color.clear)
     }
 
+    /// One row of a grouped list. Each row is real glass, but its glass is extended past the edges it shares
+    /// with a neighbour and clipped away, so the rim highlight does not draw hard lines between rows.
     func groupedCard(position: GroupedRowPosition) -> some View {
-        glassEffect(.regular, in: rowShape(position))
+        let shape = rowShape(position)
+        return background {
+            Color.clear
+                .glassEffect(.regular, in: shape)
+                .padding(.top, position.roundsTop ? 0 : -16)
+                .padding(.bottom, position.roundsBottom ? 0 : -16)
+        }
+        .clipShape(shape)
+            .overlay {
+                // Outer edge only: trim the 1pt strip on sides that touch a neighbouring row.
+                shape.strokeBorder(Theme.softEdge, lineWidth: 0.5)
+                    .mask {
+                        Rectangle()
+                            .padding(.top, position.roundsTop ? 0 : 1)
+                            .padding(.bottom, position.roundsBottom ? 0 : 1)
+                    }
+            }
             .overlay(alignment: .bottom) {
                 if position.showsDivider {
                     Rectangle()
-                        .fill(Theme.hairline)
+                        .fill(.white.opacity(0.06))
                         .frame(height: 0.5)
                         .padding(.leading, 66)
                         .padding(.trailing, 14)
@@ -229,7 +250,7 @@ struct CardRow: View {
         .glassEffect(drawsCard ? .regular : .identity, in: .rect(cornerRadius: 16))
         .overlay {
             if drawsCard {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.hairline)
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.softEdge, lineWidth: 0.5)
             }
         }
         .contentShape(Rectangle())
