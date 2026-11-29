@@ -18,6 +18,7 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var trendRange: TrendRange = .month
+    @State private var pagerProgress: CGFloat = 0
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
@@ -153,43 +154,61 @@ struct HomeView: View {
     private var cardCarousel: some View {
         let month = Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
         let totals = monthTotals
-        return TabView {
-            AccountCard(
-                title: "All Accounts",
-                subtitle: month,
-                icon: "wallet.bifold",
-                gradient: Theme.allAccountsGradient,
-                balance: totalBalanceSen,
-                spending: totals.spendingSen,
-                income: totals.incomeSen
-            )
-            .padding(.horizontal, 20)
+        let pageCount = accounts.count + 1
+        return VStack(spacing: 14) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    AccountCard(
+                        title: "All Accounts",
+                        subtitle: month,
+                        icon: "wallet.bifold",
+                        gradient: Theme.allAccountsGradient,
+                        balance: totalBalanceSen,
+                        spending: totals.spendingSen,
+                        income: totals.incomeSen
+                    )
+                    .padding(.horizontal, 20)
+                    .containerRelativeFrame(.horizontal)
 
-            ForEach(accounts) { account in
-                let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
-                let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
-                AccountCard(
-                    title: account.name,
-                    subtitle: account.provider.displayName,
-                    icon: account.provider == .cash ? "banknote" : "creditcard.fill",
-                    gradient: Theme.providerGradient(account.provider),
-                    balance: balance(for: account),
-                    spending: accountTotals.spendingSen,
-                    income: accountTotals.incomeSen
-                )
-                .padding(.horizontal, 20)
+                    ForEach(accounts) { account in
+                        let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
+                        let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
+                        AccountCard(
+                            title: account.name,
+                            subtitle: account.provider.displayName,
+                            icon: account.provider == .cash ? "banknote" : "creditcard.fill",
+                            gradient: Theme.providerGradient(account.provider),
+                            balance: balance(for: account),
+                            spending: accountTotals.spendingSen,
+                            income: accountTotals.incomeSen
+                        )
+                        .padding(.horizontal, 20)
+                        .containerRelativeFrame(.horizontal)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()  // keep the card's glow
+            // Fractional page index follows the finger, so the indicator morphs while dragging.
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
+            } action: { _, progress in
+                pagerProgress = progress
+            }
+            .frame(height: 204)
+
+            if pageCount > 1 {
+                PagerIndicator(count: pageCount, progress: pagerProgress)
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
-        .frame(height: 252)
+        .padding(.vertical, 8)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .onAppear {
-            UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.amber)
-            UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.muted.opacity(0.3))
-        }
     }
+
 
     private var overview: some View {
         HStack(spacing: 12) {
@@ -497,5 +516,35 @@ private struct TrendRangePicker: View {
         case .month: "Month"
         case .year: "Year"
         }
+    }
+}
+
+/// Page dots in a pill. The active dot stretches into a capsule and hands over to the next one
+/// in step with the scroll position (`progress` is the fractional page index).
+private struct PagerIndicator: View {
+    let count: Int
+    let progress: CGFloat
+
+    private let dot: CGFloat = 6
+    private let stretch: CGFloat = 14
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<count, id: \.self) { index in
+                let t = max(0, 1 - abs(min(max(progress, 0), CGFloat(count - 1)) - CGFloat(index)))
+                ZStack {
+                    Capsule().fill(Theme.muted.opacity(0.35))
+                    Capsule().fill(Theme.amber).opacity(t)
+                }
+                .frame(width: dot + stretch * t, height: dot)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.white.opacity(0.06), in: .capsule)
+        .overlay(Capsule().strokeBorder(Theme.softEdge, lineWidth: 0.5))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Card")
+        .accessibilityValue("\(Int(progress.rounded()) + 1) of \(count)")
     }
 }
