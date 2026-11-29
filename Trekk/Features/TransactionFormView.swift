@@ -52,6 +52,10 @@ struct TransactionFormView: View {
                         TextField("0.00", text: $amountText)
                             .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
                             .keyboardType(.decimalPad)
+                            .onChange(of: amountText) { _, new in
+                                let limited = Money.limitDecimals(new)
+                                if limited != new { amountText = limited }
+                            }
                             .accessibilityLabel("Amount in ringgit")
                     }
                     if !amountText.isEmpty, case .failure(let e) = Money.parse(amountText) {

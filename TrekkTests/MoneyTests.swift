@@ -25,6 +25,11 @@ struct MoneyTests {
         #expect(Money.parse(input) == .failure(error))
     }
 
+    @Test(arguments: [("12.345", "12.34"), ("12.3", "12.3"), ("12.34", "12.34"), ("12", "12"), ("1,250.999", "1,250.99"), ("12.", "12.")])
+    func limitsTypedDecimals(input: String, expected: String) {
+        #expect(Money.limitDecimals(input) == expected)
+    }
+
     @Test func formats() {
         #expect(Money.format(1250) == "RM12.50")
         #expect(Money.format(5) == "RM0.05")

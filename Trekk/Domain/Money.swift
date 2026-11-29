@@ -45,6 +45,14 @@ enum Money {
         return .success(sen)
     }
 
+    /// Typing guard for the amount field: drops anything after the second decimal place ("12.345" → "12.34").
+    /// `parse` still rejects such input, so pasted values can't slip through.
+    static func limitDecimals(_ input: String) -> String {
+        guard let dot = input.firstIndex(of: "."),
+              input[input.index(after: dot)...].count > 2 else { return input }
+        return String(input[..<input.index(dot, offsetBy: 3)])
+    }
+
     /// "RM1,250.50". Negative values (e.g. a net-negative month) print as "-RM12.00".
     static func format(_ sen: Int) -> String {
         (sen < 0 ? "-" : "") + "RM" + grouped(sen.magnitude)
