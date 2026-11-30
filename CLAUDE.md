@@ -24,6 +24,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 2 | Apple Wallet bare-amount duplicate filter | Done |
 | 2 | PaymentMethod detection (card, QR, bankTransfer) | Done |
 | 2 | Local push notification on successful auto-log | Done |
+| 2 | Belanje-style confirmation notifications (`Logged RM 8.00`; `Merchant · Account`) | Done |
 | 2 | Bundled signed `.shortcut` files (notification + Wallet triggers) | Done |
 | 2 | Setup guides in More tab (notification + Apple Pay) | Done |
 | 2 | Account `startingBalanceSen` with computed balance display | Done |

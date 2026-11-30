@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 2)
+- **Version:** 1.0 (build 3)
 - **Phase:** 3 in progress, notification-based internal transfer pairing
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 3), notification presentation
+
+- Auto-logged bank and Apple Pay confirmations use `Logged RM 8.00` as the title and `Merchant · Account` as the body.
 
 ### 1.0 (build 2), Phase 3 in progress
 

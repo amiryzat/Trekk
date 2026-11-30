@@ -90,17 +90,20 @@ enum LogTransactionHandler {
                 return "Logged for review (possible transfer)"
             }
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
-            TrekkNotification.post(msg)
+            TrekkNotification.post(
+                amountSen: parsed.amountSen,
+                counterparty: parsed.merchant ?? provider.displayName,
+                accountName: account.name)
             return msg
         }
     }
 }
 
 enum TrekkNotification {
-    static func post(_ body: String) {
+    static func post(amountSen: Int, counterparty: String, accountName: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Trekk"
-        content.body = body
+        content.title = "Logged RM \(Money.format(amountSen).dropFirst(2))"
+        content.body = "\(counterparty) · \(accountName)"
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -166,7 +169,10 @@ struct LogApplePayIntent: AppIntent {
             source: .wallet)
         try repository.addTransaction(draft)
         let msg = "Logged \(Money.format(sen)) — \(trimmedMerchant.isEmpty ? account.name : trimmedMerchant)"
-        TrekkNotification.post(msg)
+        TrekkNotification.post(
+            amountSen: sen,
+            counterparty: trimmedMerchant.isEmpty ? account.name : trimmedMerchant,
+            accountName: account.name)
         return msg
     }
 }
