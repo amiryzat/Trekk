@@ -23,22 +23,50 @@ struct NameFormView: View {
         self.save = save
         _name = State(initialValue: initialName)
         _provider = State(initialValue: initialProvider ?? .other)
-        _balanceText = State(initialValue: initialBalanceSen.map { Money.format($0) } ?? "")
+        _balanceText = State(initialValue: initialBalanceSen == 0 ? "" : initialBalanceSen.map(Money.plain) ?? "")
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $name)
+                    HStack {
+                        TextField("Name", text: $name)
+                        if !name.isEmpty {
+                            Button { name = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear name")
+                        }
+                    }
                     if showsProvider {
                         Picker("Provider", selection: $provider) {
                             ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }
                     }
                     if showsBalance {
-                        TextField("Starting Balance (RM)", text: $balanceText)
-                            .keyboardType(.decimalPad)
+                        HStack(spacing: 8) {
+                            Text("RM")
+                                .foregroundStyle(Theme.amber)
+                                .accessibilityHidden(true)
+                            TextField("0.00", text: $balanceText)
+                                .keyboardType(.numbersAndPunctuation)
+                                .onChange(of: balanceText) { _, new in
+                                    let limited = Money.limitDecimals(new)
+                                    if limited != new { balanceText = limited }
+                                }
+                                .accessibilityLabel("Opening balance in ringgit")
+                            if !balanceText.isEmpty {
+                                Button { balanceText = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Clear opening balance")
+                            }
+                        }
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -60,7 +88,7 @@ struct NameFormView: View {
                             if showsBalance {
                                 let cleaned = balanceText.trimmingCharacters(in: .whitespacesAndNewlines)
                                 if !cleaned.isEmpty {
-                                    switch Money.parse(cleaned) {
+                                    switch Money.parseBalance(cleaned) {
                                     case .success(let sen): parsedBalance = sen
                                     case .failure:
                                         errorMessage = "Invalid balance amount."

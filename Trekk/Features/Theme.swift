@@ -130,6 +130,7 @@ struct AccountCard: View {
     let subtitle: String
     let icon: String
     let gradient: LinearGradient
+    let balance: Int
     let spending: Int
     let income: Int
 
@@ -147,6 +148,14 @@ struct AccountCard: View {
                 }
                 Spacer()
             }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Current balance")
+                    .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                Text(Money.format(balance))
+                    .font(.system(.title2, design: .monospaced, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .padding(.top, 14)
             Spacer()
             Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
             HStack {
@@ -168,7 +177,7 @@ struct AccountCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .frame(height: 180)
+        .frame(height: 210)
         .background {
             ZStack {
                 Color(red: 0.06, green: 0.06, blue: 0.08)
@@ -200,14 +209,15 @@ struct TransactionRow: View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
         let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
         let category = categories.first { $0.id == transaction.categoryID }?.name
+        let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
-        let title = transaction.merchant ?? category ?? typeName
+        let title = isAdjustment ? "Balance adjustment" : transaction.merchant ?? category ?? typeName
         let time = transaction.occurredAt?.formatted(
             Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
-        let detail = transaction.type == .transfer
+        let detail = isAdjustment ? (transaction.note ?? account) : transaction.type == .transfer
             ? "\(account) → \(destination ?? "Unknown account")"
             : category ?? typeName
-        let incoming = transaction.type == .income || transaction.type == .refund
+        let incoming = transaction.type == .income || transaction.type == .refund || transaction.type == .balanceIncrease
         let subtitle = [detail == title ? nil : detail, time].compactMap { $0 }.joined(separator: " · ")
 
         return CardRow(
@@ -226,6 +236,7 @@ struct TransactionRow: View {
         case .transfer: "arrow.left.arrow.right"
         case .income: "building.columns"
         case .refund: "arrow.uturn.backward"
+        case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
         default: categorySymbol(category)
         }
     }
@@ -234,7 +245,8 @@ struct TransactionRow: View {
         guard let sen = t.amountSen else { return "—" }
         switch t.type {
         case .expense: return "-" + Money.format(sen)
-        case .income, .refund: return "+" + Money.format(sen)
+        case .income, .refund, .balanceIncrease: return "+" + Money.format(sen)
+        case .balanceDecrease: return "-" + Money.format(sen)
         default: return Money.format(sen)
         }
     }

@@ -44,10 +44,28 @@ enum Ledger {
             case .expense: spending += amount
             case .refund: spending -= amount
             case .income: income += amount
-            case .transfer, nil: break
+            case .transfer, .balanceIncrease, .balanceDecrease, nil: break
             }
         }
         return MonthTotals(spendingSen: spending, incomeSen: income)
+    }
+
+    /// Current account balance, including incoming transfers and recorded balance adjustments.
+    static func balanceSen(for account: Account, transactions: [Transaction]) -> Int {
+        var balance = account.startingBalanceSen
+        for t in transactions where t.status == .confirmed {
+            guard let amount = t.amountSen else { continue }
+            if t.accountID == account.id {
+                switch t.type {
+                case .expense, .transfer, .balanceDecrease: balance -= amount
+                case .income, .refund, .balanceIncrease: balance += amount
+                case nil: break
+                }
+            } else if t.destinationAccountID == account.id, t.type == .transfer {
+                balance += amount
+            }
+        }
+        return balance
     }
 
     /// Transactions with a date, grouped by KL day, newest day first, newest transaction first within a day.
@@ -111,7 +129,7 @@ enum Ledger {
             switch t.type {
             case .expense: delta = amount
             case .refund: delta = -amount
-            case .income, .transfer, nil: continue
+            case .income, .transfer, .balanceIncrease, .balanceDecrease, nil: continue
             }
             totalNet += delta
             let name = t.categoryID.flatMap { categoryNames[$0] } ?? "Uncategorised"

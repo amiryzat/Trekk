@@ -45,6 +45,18 @@ enum Money {
         return .success(sen)
     }
 
+    /// Parses a balance, which may be zero or negative. Transaction amounts remain positive.
+    static func parseBalance(_ input: String) -> Result<Int, MoneyParseError> {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let negative = text.hasPrefix("-")
+        let magnitude = negative ? String(text.dropFirst()) : text
+        switch parse(magnitude) {
+        case .success(let sen): return .success(negative ? -sen : sen)
+        case .failure(.notPositive): return .success(0)
+        case .failure(let error): return .failure(error)
+        }
+    }
+
     /// Typing guard for the amount field: drops anything after the second decimal place ("12.345" → "12.34").
     /// `parse` still rejects such input, so pasted values can't slip through.
     static func limitDecimals(_ input: String) -> String {

@@ -78,7 +78,11 @@ struct HomeView: View {
             .themedScroll()
             .navigationTitle("Home")
             .sheet(item: $form) { target in
-                TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
+                if target.transaction.type?.isBalanceAdjustment == true {
+                    BalanceAdjustmentDetailView(transaction: target.transaction, accounts: accounts)
+                } else {
+                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
+                }
             }
             .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -93,11 +97,14 @@ struct HomeView: View {
     private var cardCarousel: some View {
         let month = Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
         let totals = Ledger.totals(for: confirmedTransactions, inMonthOf: .now)
+        let totalBalance = accounts.reduce(0) {
+            $0 + Ledger.balanceSen(for: $1, transactions: confirmedTransactions)
+        }
         return TabView {
             AccountCard(
                 title: "All Accounts", subtitle: month,
                 icon: "wallet.bifold", gradient: Theme.allAccountsGradient,
-                spending: totals.spendingSen, income: totals.incomeSen
+                balance: totalBalance, spending: totals.spendingSen, income: totals.incomeSen
             ).padding(.horizontal, 20)
 
             ForEach(accounts) { account in
@@ -107,12 +114,13 @@ struct HomeView: View {
                     title: account.name, subtitle: account.provider.displayName,
                     icon: account.provider == .cash ? "banknote" : "building.columns",
                     gradient: Theme.providerGradient(account.provider),
+                    balance: Ledger.balanceSen(for: account, transactions: confirmedTransactions),
                     spending: t.spendingSen, income: t.incomeSen
                 ).padding(.horizontal, 20)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .always))
-        .frame(height: 220)
+        .frame(height: 250)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)

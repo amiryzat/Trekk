@@ -25,7 +25,7 @@ struct MoneyTests {
         #expect(Money.parse(input) == .failure(error))
     }
 
-    @Test(arguments: [("12.345", "12.34"), ("12.3", "12.3"), ("12.34", "12.34"), ("12", "12"), ("1,250.999", "1,250.99"), ("12.", "12.")])
+    @Test(arguments: [("12.345", "12.34"), ("12.3", "12.3"), ("12.34", "12.34"), ("12", "12"), ("1,250.999", "1,250.99"), ("-12.345", "-12.34"), ("12.", "12.")])
     func limitsTypedDecimals(input: String, expected: String) {
         #expect(Money.limitDecimals(input) == expected)
     }
@@ -44,5 +44,13 @@ struct MoneyTests {
         for sen in [1, 50, 100, 1250, 123_456_789, Money.maxSen] {
             #expect(Money.parse(Money.plain(sen)) == .success(sen))
         }
+    }
+
+    @Test func balancesAllowZeroAndNegativeValues() {
+        #expect(Money.parseBalance("RM0.00") == .success(0))
+        #expect(Money.parseBalance("-RM90.14") == .success(-9014))
+        #expect(Money.parseBalance("RM101.00") == .success(10100))
+        #expect(Money.parseBalance("-RM10,000,000.01") == .failure(.tooLarge))
+        #expect(Money.parse("-RM90.14") == .failure(.invalid))
     }
 }

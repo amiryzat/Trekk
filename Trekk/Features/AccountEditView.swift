@@ -1,0 +1,261 @@
+import SwiftData
+import SwiftUI
+
+private enum BalanceAction: Hashable, Identifiable {
+    case opening, adjustment
+    var id: Self { self }
+}
+
+struct AccountEditView: View {
+    let repository: Repository
+    let account: Account
+
+    @Environment(\.dismiss) private var dismiss
+    @Query private var accountModels: [AccountModel]
+    @Query private var transactionModels: [TransactionModel]
+    @State private var name: String
+    @State private var provider: Provider
+    @State private var balanceAction: BalanceAction?
+    @State private var errorMessage: String?
+
+    init(repository: Repository, account: Account) {
+        self.repository = repository
+        self.account = account
+        _name = State(initialValue: account.name)
+        _provider = State(initialValue: account.provider)
+    }
+
+    private var latestAccount: Account {
+        accountModels.first { $0.id == account.id }?.value ?? account
+    }
+
+    private var currentBalanceSen: Int {
+        Ledger.balanceSen(for: latestAccount, transactions: transactionModels.map(\.value))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(Money.format(currentBalanceSen))
+                        .font(.system(.largeTitle, design: .monospaced, weight: .bold))
+                        .foregroundStyle(Theme.text)
+                } header: {
+                    Text("Current balance")
+                } footer: {
+                    Text("Opening balance plus recorded transactions and adjustments.")
+                }
+                .listRowBackground(Theme.card)
+
+                Section("Account details") {
+                    TextField("Name", text: $name)
+                    Picker("Provider", selection: $provider) {
+                        ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                }
+                .listRowBackground(Theme.card)
+
+                Section {
+                    LabeledContent("Opening balance", value: Money.format(latestAccount.startingBalanceSen))
+                    Button("Change Opening Balance") { balanceAction = .opening }
+                    Button("Adjust Balance With Record") { balanceAction = .adjustment }
+                } header: {
+                    Text("Balance")
+                } footer: {
+                    Text("Changing the opening balance rewrites the baseline. A recorded adjustment adds a dated entry to transaction history.")
+                }
+                .listRowBackground(Theme.card)
+
+                if let errorMessage {
+                    Section { Text(errorMessage).foregroundStyle(.red) }
+                        .listRowBackground(Theme.card)
+                }
+            }
+            .tint(Theme.amber)
+            .themedScroll()
+            .navigationTitle("Edit account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        do {
+                            try repository.updateAccount(id: account.id, name: name, provider: provider)
+                            dismiss()
+                        } catch {
+                            errorMessage = userMessage(for: error)
+                        }
+                    }
+                }
+            }
+            .sheet(item: $balanceAction) { action in
+                switch action {
+                case .opening:
+                    OpeningBalanceFormView(repository: repository, account: latestAccount)
+                case .adjustment:
+                    BalanceAdjustmentFormView(repository: repository, account: latestAccount,
+                                              currentBalanceSen: currentBalanceSen)
+                }
+            }
+        }
+    }
+}
+
+private struct OpeningBalanceFormView: View {
+    let repository: Repository
+    let account: Account
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var amountText: String
+    @State private var errorMessage: String?
+
+    init(repository: Repository, account: Account) {
+        self.repository = repository
+        self.account = account
+        _amountText = State(initialValue: Money.format(account.startingBalanceSen))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Amount (RM)", text: $amountText)
+                        .keyboardType(.numbersAndPunctuation)
+                } header: {
+                    Text("Opening balance")
+                } footer: {
+                    Text("This changes the baseline for the account. It does not add a transaction.")
+                }
+                .listRowBackground(Theme.card)
+                if let errorMessage {
+                    Section { Text(errorMessage).foregroundStyle(.red) }
+                        .listRowBackground(Theme.card)
+                }
+            }
+            .tint(Theme.amber)
+            .themedScroll()
+            .navigationTitle("Change opening balance")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        switch Money.parseBalance(amountText) {
+                        case .failure(let error): errorMessage = message(for: error)
+                        case .success(let sen):
+                            do {
+                                try repository.setOpeningBalance(accountID: account.id, to: sen)
+                                dismiss()
+                            } catch { errorMessage = userMessage(for: error) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct BalanceAdjustmentFormView: View {
+    let repository: Repository
+    let account: Account
+    let currentBalanceSen: Int
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var targetText: String
+    @State private var reason = ""
+    @State private var errorMessage: String?
+
+    init(repository: Repository, account: Account, currentBalanceSen: Int) {
+        self.repository = repository
+        self.account = account
+        self.currentBalanceSen = currentBalanceSen
+        _targetText = State(initialValue: Money.format(currentBalanceSen))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Balance change") {
+                    LabeledContent("Current balance", value: Money.format(currentBalanceSen))
+                    TextField("New balance (RM)", text: $targetText)
+                        .keyboardType(.numbersAndPunctuation)
+                    if case .success(let target) = Money.parseBalance(targetText) {
+                        let (difference, overflow) = target.subtractingReportingOverflow(currentBalanceSen)
+                        if !overflow, difference.magnitude <= UInt(Money.maxSen) {
+                            LabeledContent("Recorded change", value: difference > 0
+                                ? "+" + Money.format(difference) : Money.format(difference))
+                        }
+                    }
+                }
+                .listRowBackground(Theme.card)
+                Section {
+                    TextField("Why is the balance changing?", text: $reason, axis: .vertical)
+                        .lineLimit(2...4)
+                } header: {
+                    Text("Reason")
+                } footer: {
+                    Text("The change, date, and reason will appear in transaction history. Spending and income totals are unaffected.")
+                }
+                .listRowBackground(Theme.card)
+                if let errorMessage {
+                    Section { Text(errorMessage).foregroundStyle(.red) }
+                        .listRowBackground(Theme.card)
+                }
+            }
+            .tint(Theme.amber)
+            .themedScroll()
+            .navigationTitle("Adjust balance")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        switch Money.parseBalance(targetText) {
+                        case .failure(let error): errorMessage = message(for: error)
+                        case .success(let sen):
+                            do {
+                                try repository.adjustBalance(accountID: account.id, to: sen, reason: reason)
+                                dismiss()
+                            } catch { errorMessage = userMessage(for: error) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct BalanceAdjustmentDetailView: View {
+    let transaction: Transaction
+    let accounts: [Account]
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Balance adjustment") {
+                    if let amount = transaction.amountSen {
+                        LabeledContent("Change", value: transaction.type == .balanceIncrease
+                            ? "+" + Money.format(amount) : "-" + Money.format(amount))
+                    }
+                    LabeledContent("Account", value: accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account")
+                    if let date = transaction.occurredAt {
+                        LabeledContent("Recorded", value: date.formatted(
+                            Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone)))
+                    }
+                    if let note = transaction.note {
+                        LabeledContent("Reason", value: note)
+                    }
+                }
+                .listRowBackground(Theme.card)
+            }
+            .themedScroll()
+            .navigationTitle("Balance adjustment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            }
+        }
+    }
+}

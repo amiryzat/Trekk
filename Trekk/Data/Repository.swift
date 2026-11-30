@@ -12,6 +12,10 @@ enum RepositoryError: Error, Equatable {
     case wouldCreateSelfTransfer
     case hasLinkedRefunds
     case invalidLink
+    case balanceOutOfRange
+    case noBalanceChange
+    case adjustmentReasonRequired
+    case adjustmentOnlyViaAccount
 }
 
 enum CategoryReassignment: Equatable {
@@ -78,42 +82,49 @@ final class Repository {
         return account
     }
 
-    func updateAccount(id: UUID, name: String, provider: Provider, startingBalanceSen: Int? = nil) throws {
+    func updateAccount(id: UUID, name: String, provider: Provider) throws {
         guard let model = try accountModel(id) else { throw RepositoryError.notFound }
         let others = try accountModels().filter { $0.id != id }.map(\.name)
         model.name = try validName(name, existing: others)
         model.providerRaw = provider.rawValue
-        if let bal = startingBalanceSen { model.startingBalanceSen = bal }
+        model.updatedAt = now()
+        try commit()
+    }
+
+    /// Changes the baseline without adding a transaction to history.
+    func setOpeningBalance(accountID: UUID, to balanceSen: Int) throws {
+        guard balanceSen.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
+        guard let model = try accountModel(accountID) else { throw RepositoryError.notFound }
+        model.startingBalanceSen = balanceSen
         model.updatedAt = now()
         try commit()
     }
 
     func balanceSen(for accountID: UUID) throws -> Int {
         guard let model = try accountModel(accountID) else { throw RepositoryError.notFound }
-        let txs = try allTransactionModels().filter {
-            $0.statusRaw == TransactionStatus.confirmed.rawValue && $0.accountID == accountID
-        }
-        var balance = model.startingBalanceSen
-        for tx in txs {
-            guard let sen = tx.amountSen, let typeRaw = tx.typeRaw,
-                  let type = TransactionType(rawValue: typeRaw) else { continue }
-            switch type {
-            case .expense: balance -= sen
-            case .income: balance += sen
-            case .transfer: balance -= sen
-            case .refund: balance += sen
-            }
-        }
-        // Add incoming transfers
-        let incoming = try allTransactionModels().filter {
-            $0.statusRaw == TransactionStatus.confirmed.rawValue &&
-            $0.destinationAccountID == accountID &&
-            $0.typeRaw == TransactionType.transfer.rawValue
-        }
-        for tx in incoming {
-            if let sen = tx.amountSen { balance += sen }
-        }
-        return balance
+        return Ledger.balanceSen(for: model.value, transactions: try transactions())
+    }
+
+    /// Sets a target current balance and records the signed difference as an auditable transaction.
+    @discardableResult
+    func adjustBalance(accountID: UUID, to targetSen: Int, reason: String) throws -> Transaction {
+        guard targetSen.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
+        guard try accountModel(accountID) != nil else { throw RepositoryError.notFound }
+        let note = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty else { throw RepositoryError.adjustmentReasonRequired }
+        let (difference, overflow) = targetSen.subtractingReportingOverflow(try balanceSen(for: accountID))
+        guard !overflow, difference.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
+        guard difference != 0 else { throw RepositoryError.noBalanceChange }
+
+        let stamp = now()
+        let transaction = Transaction(
+            id: UUID(), type: difference > 0 ? .balanceIncrease : .balanceDecrease,
+            amountSen: Int(difference.magnitude), occurredAt: stamp, accountID: accountID,
+            merchant: nil, note: note, source: .manual, status: .confirmed,
+            createdAt: stamp, updatedAt: stamp)
+        context.insert(TransactionModel(transaction))
+        try commit()
+        return transaction
     }
 
     /// If transactions use the account, `reassignTo` must name another account; otherwise throws `.inUse`.
@@ -185,6 +196,7 @@ final class Repository {
 
     @discardableResult
     func addTransaction(_ draft: TransactionDraft) throws -> Transaction {
+        if draft.type?.isBalanceAdjustment == true { throw RepositoryError.adjustmentOnlyViaAccount }
         try checkDraft(draft)
         let t = now()
         let tx = Transaction(
@@ -201,6 +213,11 @@ final class Repository {
     /// Saving an edit confirms the transaction.
     func updateTransaction(id: UUID, _ draft: TransactionDraft) throws {
         guard let model = try transactionModel(id) else { throw RepositoryError.notFound }
+        if model.typeRaw == TransactionType.balanceIncrease.rawValue ||
+            model.typeRaw == TransactionType.balanceDecrease.rawValue ||
+            draft.type?.isBalanceAdjustment == true {
+            throw RepositoryError.adjustmentOnlyViaAccount
+        }
         try checkDraft(draft, editing: id)
         model.typeRaw = draft.type?.rawValue
         model.amountSen = draft.amountSen

@@ -139,4 +139,21 @@ struct LedgerTests {
         #expect(summary.slices.first(where: { $0.name == "Other" })?.amountSen == 10000)
         #expect(summary.slices.first(where: { $0.name == "Cat1" })?.amountSen == 5500)
     }
+
+    @Test func balanceAdjustmentsChangeBalanceButNotSpendingOrIncome() {
+        let account = Account(id: UUID(), name: "Test", provider: .cash,
+                              startingBalanceSen: 10_000, createdAt: nov, updatedAt: nov)
+        var expense = tx(.expense, 2_500, nov)
+        expense.accountID = account.id
+        var increase = tx(.balanceIncrease, 400, nov)
+        increase.accountID = account.id
+        var decrease = tx(.balanceDecrease, 1_000, nov)
+        decrease.accountID = account.id
+        let transactions = [expense, increase, decrease]
+
+        #expect(Ledger.balanceSen(for: account, transactions: transactions) == 6_900)
+        #expect(Ledger.totals(for: transactions, inMonthOf: nov) ==
+                MonthTotals(spendingSen: 2_500, incomeSen: 0))
+        #expect(Ledger.categorySpending(for: transactions, categories: []).totalNetSen == 2_500)
+    }
 }
