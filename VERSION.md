@@ -15,6 +15,10 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ### UI polish on top of build 5 (not bumped)
 
+- Spending Trend: scrub readout with curve-aware placement; marks, gridlines and labels share one x position
+- Spending Trend plots through future-dated expenses
+- Transactions can be dated any day (no one-day-ahead limit)
+- Transaction rows use the category's real icon; OpenAI/ChatGPT and similar merchants are auto-categorised as Subscriptions
 - Goal cards: `+ Add` button adds to the saved amount
 - RM prefix and clear (×) button on all money and text form fields
 - Transactions: search bar with the date filter beside it, shorter hint

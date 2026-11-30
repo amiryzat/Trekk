@@ -94,6 +94,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") with the date-range calendar button beside it. No `.searchable`. Sort stays in the toolbar.
 - **Glow strength:** `AppBackground` glow was dimmed (opacities 0.55 / 0.28). Keep it subtle.
+- **Trend chart scrubbing:** touching the chart (`chartXSelection`) shows a guide line, a dot and a plain-text readout (no background) with the day (W, M) or month (Y) and its spend. Marks, gridlines, labels and the scrub line all sit at the bucket midpoint (`center(_:)` in HomeView) so a point is exactly over its label. `TrendGeometry` samples the drawn curve and places the readout in open space at least 8pt from the curve and the dot.
+- **Category icons:** always draw a category through `Category.displaySymbol`, never `symbolName` directly. `CategoryRules` maps known subscription merchants (OpenAI/ChatGPT etc.) to the Subscriptions default category when a notification or Apple Pay expense is logged.
 - **Section headers** use `cardAlignedHeader()` so they line up with the 20pt card inset.
 - **Tab bar** shows icons only; each tab keeps its name as the accessibility label.
 - **Trend chart:** `Ledger.spendingTrend(for:range:containing:)` returns net spending per bucket (day for week/month, month for year), zero-filled up to today. The chart and the card are clipped so marks never leave the card while the range changes; the plot has 8pt padding so edge points are not cut.
@@ -203,7 +205,7 @@ TrekkTests/
 
 - Transactions are hard-deleted. `discarded` is used for dismissed review items.
 - Refund type is supported; `linkedTransactionID` stays empty until Phase 3.
-- Validation: amount > 0 and <= RM 10,000,000.00; names trimmed, non-empty, <= 60 chars, unique ignoring case; transfers need two different accounts; date at most one day ahead.
+- Validation: amount > 0 and <= RM 10,000,000.00; names trimmed, non-empty, <= 60 chars, unique ignoring case; transfers need two different accounts; any past, present or future date is allowed (no date limit).
 - Amount input: optional `RM` prefix, optional `,` thousands separators, `.` decimal, at most 2 decimals (reject, never round).
 - Schema includes all PRD fields now; draft-only fields are optional in storage.
 - Unit tests are Swift Testing (`TrekkTests`). One XCUITest (`TrekkUITests`, XCTest) types into the transaction form; it writes to the app's real store, so run it only on the dedicated simulator "Trekk UITest" (id `5F4FD46D-AA18-44B3-B7AA-51B62F1E85EE`) with `-only-testing:TrekkUITests`.
