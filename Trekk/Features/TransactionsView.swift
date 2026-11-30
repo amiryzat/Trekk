@@ -7,6 +7,33 @@ private struct TxFormTarget: Identifiable {
     var id: UUID { transaction.id }
 }
 
+private struct TransactionActiveDateKey: PreferenceKey {
+    static var defaultValue: Date? { nil }
+
+    static func reduce(value: inout Date?, nextValue: () -> Date?) {
+        value = nextValue() ?? value
+    }
+}
+
+enum TransactionScrollDate {
+    static func containsTop(_ frame: CGRect) -> Bool {
+        frame.minY <= 0 && frame.maxY > 0
+    }
+}
+
+private struct TrackTransactionDate: ViewModifier {
+    let day: Date
+    @State private var containsTop = false
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: Bool.self) { geometry in
+                TransactionScrollDate.containsTop(geometry.frame(in: .named("transactionScroll")))
+            } action: { containsTop = $0 }
+            .preference(key: TransactionActiveDateKey.self, value: containsTop ? day : nil)
+    }
+}
+
 private enum TransactionSort: String, CaseIterable {
     case newest = "Newest first"
     case oldest = "Oldest first"
@@ -26,6 +53,7 @@ struct TransactionsView: View {
     @State private var categoriesExpanded = false
     @State private var remainingCategoriesHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var activeScrollDate: Date?
     @State private var sort: TransactionSort = .newest
 
     private var transactions: [Transaction] { txModels.map(\.value) }
@@ -41,14 +69,14 @@ struct TransactionsView: View {
         Ledger.filter(transactions, query: searchText, dateRange: activeRange, accounts: accounts, categories: categories)
     }
 
-    private var spendingSummary: (slices: [CategorySpend], totalNetSen: Int) {
-        Ledger.categorySpending(for: filteredTransactions, categories: categories)
-    }
-
     var body: some View {
+        let filtered = filteredTransactions
+        let summary = Ledger.categorySpending(for: filtered, categories: categories)
+        let cashflow = Ledger.cashflow(for: filtered)
+
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     searchRow
                         .padding(.horizontal, 20)
                         .padding(.top, 4)
@@ -62,20 +90,15 @@ struct TransactionsView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
-                    let summary = spendingSummary
-                    if !filteredTransactions.isEmpty {
-                        spendingCard(summary)
+                    if !filtered.isEmpty {
+                        spendingCard(summary, cashflow: cashflow)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 5)
                     }
 
                     // Day-grouped transaction list
-                    ForEach(Ledger.groupedByDay(filteredTransactions, newestFirst: sort == .newest)) { group in
-                        Section {
-                            dayCard(group)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 5)
-                        } header: {
+                    ForEach(Ledger.groupedByDay(filtered, newestFirst: sort == .newest)) { group in
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(group.day.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide)))
                                 .font(Theme.font(.headline, weight: .semibold))
                                 .foregroundStyle(Theme.text)
@@ -84,11 +107,15 @@ struct TransactionsView: View {
                                 .padding(.horizontal, 20)
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Theme.background)
+
+                            dayCard(group)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 5)
                         }
+                        .modifier(TrackTransactionDate(day: group.day))
                     }
 
-                    if filteredTransactions.isEmpty {
+                    if filtered.isEmpty {
                         ContentUnavailableView(
                             "No transactions found",
                             systemImage: "magnifyingglass",
@@ -100,6 +127,10 @@ struct TransactionsView: View {
                     }
                 }
             }
+            .coordinateSpace(name: "transactionScroll")
+            .onPreferenceChange(TransactionActiveDateKey.self) { date in
+                if activeScrollDate != date { activeScrollDate = date }
+            }
             .scrollDismissesKeyboard(.immediately)
             .simultaneousGesture(TapGesture().onEnded {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -107,6 +138,24 @@ struct TransactionsView: View {
             .themedScroll()
             .navigationTitle("Transactions")
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Text(activeScrollDate.map {
+                        $0.formatted(Date.FormatStyle(timeZone: Ledger.timeZone)
+                            .day().month(.abbreviated).locale(Locale(identifier: "en_MY")))
+                    } ?? "")
+                    .font(Theme.font(.caption, weight: .medium))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: 52, alignment: .trailing)
+                    .accessibilityLabel(activeScrollDate.map {
+                        $0.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide).year())
+                    } ?? "")
+                    .accessibilityHidden(activeScrollDate == nil)
+                    .transaction { $0.animation = nil }
+                }
+                .sharedBackgroundVisibility(.hidden)
+
                 ToolbarItem(placement: .secondaryAction) {
                     Menu {
                         Picker("Sort", selection: $sort) {
@@ -191,11 +240,10 @@ struct TransactionsView: View {
         .card(radius: 22)
     }
 
-    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int)) -> some View {
+    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int), cashflow: CashflowTotals) -> some View {
         let total = max(summary.slices.reduce(0) { $0 + $1.amountSen }, 1)
         let remaining = Array(summary.slices.dropFirst(4))
         let remainingSen = remaining.reduce(0) { $0 + $1.amountSen }
-        let cashflow = Ledger.cashflow(for: filteredTransactions)
 
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 20) {
@@ -329,7 +377,10 @@ struct TransactionsView: View {
 
     /// One glass card per day. Rows are separated by a faint inset line, not by stacked row backgrounds.
     private func dayCard(_ group: DayGroup) -> some View {
-        VStack(spacing: 0) {
+        let accounts = accounts
+        let categories = categories
+
+        return VStack(spacing: 0) {
             ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, transaction in
                 if index > 0 {
                     Rectangle()
@@ -339,7 +390,7 @@ struct TransactionsView: View {
                 }
                 Button { form = TxFormTarget(transaction: transaction) } label: {
                     TransactionRow(transaction: transaction, accounts: accounts, categories: categories,
-                                   grouped: true, compact: true)
+                                   grouped: true, compact: true, smallText: true)
                 }
                 .buttonStyle(.plain)
                 // Keep deletion one long-press away on each transaction.

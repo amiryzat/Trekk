@@ -204,14 +204,15 @@ struct CardRow: View {
     var drawsCard = true
     /// Tighter vertical padding and no side padding, for rows that sit inside another card.
     var compact = false
+    var smallText = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: smallText ? 10 : 12) {
             IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
                 if let subtitle {
-                    Text(subtitle).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
                 }
             }
             .lineLimit(1)
@@ -219,17 +220,17 @@ struct CardRow: View {
             if let amount {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(amount)
-                        .font(Theme.font(.callout, weight: .semibold))
+                        .font(Theme.font(smallText ? .footnote : .callout, weight: .semibold))
                         .foregroundStyle(amountColor)
                     if let caption {
-                        Text(caption).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        Text(caption).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
                     }
                 }
                 .lineLimit(1)
                 .layoutPriority(1)
             }
         }
-        .padding(compact ? EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
+        .padding(compact ? EdgeInsets(top: smallText ? 6 : 8, leading: 0, bottom: smallText ? 6 : 8, trailing: 0) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
         .glassEffect(drawsCard ? .regular : .identity, in: .rect(cornerRadius: 16))
         .overlay {
             if drawsCard {
@@ -309,6 +310,7 @@ struct TransactionRow: View {
     var grouped = false
     /// Row inside a card: tight padding, income in green, and (with `showDate`) a short date without the year.
     var compact = false
+    var smallText = false
 
     var body: some View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
@@ -317,7 +319,7 @@ struct TransactionRow: View {
         let category = categoryRecord?.name
         let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
-        let title = isAdjustment ? "Balance adjustment" : transaction.merchant ?? category ?? typeName
+        let title = transaction.rowTitle(categoryName: category)
         let time = transaction.occurredAt.map { date -> String in
             let zone = Date.FormatStyle(timeZone: Ledger.timeZone)
             if compact {
@@ -342,7 +344,8 @@ struct TransactionRow: View {
             amountColor: incoming ? (compact ? Theme.income : Theme.apricot) : transaction.type == .transfer ? Theme.muted : Theme.text,
             caption: transaction.type == .transfer ? "Transfer" : account,
             drawsCard: !grouped,
-            compact: compact
+            compact: compact,
+            smallText: smallText
         )
     }
 
