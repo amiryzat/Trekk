@@ -48,6 +48,7 @@ struct TransactionsView: View {
     @State private var errorMessage: String?
     @State private var searchText = ""
     @State private var showDateFilter = false
+    @State private var dateRangeHeight: CGFloat = 0
     @State private var filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
     @State private var filterEnd = Date.now
     @State private var categoriesExpanded = false
@@ -82,13 +83,16 @@ struct TransactionsView: View {
                         .padding(.top, 4)
                         .padding(.bottom, 8)
 
-                    // Date range filter, opened from the calendar button; pushes the rows below it down.
-                    if showDateFilter {
-                        dateRangeCard
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 5)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
+                    // Keep the controls mounted and reveal only their height below Search.
+                    dateRangeCard
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 5)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dateRangeHeight = $0 }
+                        .frame(height: showDateFilter ? dateRangeHeight : 0, alignment: .top)
+                        .clipped()
+                        .allowsHitTesting(showDateFilter)
+                        .accessibilityHidden(!showDateFilter)
 
                     if !filtered.isEmpty {
                         spendingCard(summary, cashflow: cashflow)
@@ -194,7 +198,7 @@ struct TransactionsView: View {
             .glassEffect(.regular, in: .capsule)
 
             Button {
-                withAnimation(.snappy) { showDateFilter.toggle() }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { showDateFilter.toggle() }
             } label: {
                 Image(systemName: showDateFilter ? "calendar.badge.checkmark" : "calendar")
                     .font(.body.weight(.medium))
@@ -216,7 +220,7 @@ struct TransactionsView: View {
                     .foregroundStyle(Theme.text)
                 Spacer()
                 Button("Clear") {
-                    withAnimation(.snappy) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
                         showDateFilter = false
                         filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
                         filterEnd = .now
@@ -414,18 +418,25 @@ private struct SpendingDonut: View, Equatable {
     let totalNetSen: Int
 
     var body: some View {
-        Chart {
-            ForEach(Array(slices.enumerated()), id: \.element.id) { index, item in
-                SectorMark(
-                    angle: .value("Amount", item.amountSen),
-                    innerRadius: .ratio(0.74),
-                    angularInset: 1.2
-                )
-                .foregroundStyle(Theme.chartColors[index % Theme.chartColors.count])
-                .cornerRadius(3)
+        ZStack {
+            Chart {
+                ForEach(Array(slices.enumerated()), id: \.element.id) { index, item in
+                    SectorMark(
+                        angle: .value("Amount", item.amountSen),
+                        innerRadius: .ratio(0.74),
+                        angularInset: 1.2
+                    )
+                    .foregroundStyle(Theme.chartColors[index % Theme.chartColors.count])
+                    .cornerRadius(3)
+                }
+            }
+            .chartLegend(.hidden)
+            // Freeze mark changes while the outer box follows the card's layout animation.
+            .transaction {
+                $0.animation = nil
+                $0.disablesAnimations = true
             }
         }
-        .chartLegend(.hidden)
         .background {
             if slices.isEmpty {
                 Circle().stroke(Theme.muted.opacity(0.2), lineWidth: 15).padding(8)
@@ -446,9 +457,6 @@ private struct SpendingDonut: View, Equatable {
         }
         .frame(width: 120, height: 120)
         .fixedSize()
-        .transaction {
-            $0.animation = nil
-            $0.disablesAnimations = true
-        }
+        .compositingGroup()
     }
 }

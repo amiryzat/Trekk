@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 14)
+- **Version:** 1.0 (build 15)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 15), synchronized Date Range layout animation
+
+- Date Range controls stay mounted and reveal from the top through a clipped height animation, replacing fade/move transitions.
+- Calendar toggling and Clear use matching non-bouncy ease-out timing and respect Reduce Motion.
+- Donut animation suppression applies to chart contents; its fixed outer box follows the parent card's layout movement.
+- Device build and installation succeeded; 16 Ledger and two scroll-date tests passed. On-device animation synchronization remains visually unverified.
 
 ### 1.0 (build 14), compact rows and scroll-synced dates
 
