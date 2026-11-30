@@ -169,6 +169,14 @@ TrekkTests/
 
 93 unit tests total across 15 suites. The 84 that existed before the transfer/TNG work passed on 2026-11-30; the 9 new transfer, TNG and GX outgoing tests are written but have not been run yet (run only when the user asks).
 
+## Open items (handoff)
+
+- Run the 9 new transfer/TNG/GX-outgoing unit tests. They were written but never run. Run only when the user asks.
+- Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
+- Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
+- Maybank parser is still a stub (no real samples).
+- The in-app Shortcuts setup depends on the user's automation including Ryt, GXBank and Touch 'n Go eWallet; if auto-log silently stops, check Shortcuts → Automation first.
+
 ## Key design patterns
 
 - **Transaction model**: optional fields allow incomplete review items. Confirmed transactions require type + amount + date + account. Review items can have nil type, amount, etc.
