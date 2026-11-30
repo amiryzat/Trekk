@@ -32,8 +32,9 @@ enum Theme {
         Color(hex: 0x625955),
     ]
 
-    static func providerGradient(_ provider: Provider) -> LinearGradient {
-        let strength: Double = switch provider {
+    /// How strongly a provider's bank card blooms (0...1).
+    static func providerBloom(_ provider: Provider) -> Double {
+        switch provider {
         case .maybank: 0.72
         case .gxbank: 0.62
         case .ryt: 0.54
@@ -41,14 +42,6 @@ enum Theme {
         case .cash: 0.46
         case .other: 0.40
         }
-        return LinearGradient(
-            stops: [
-                .init(color: Theme.raised.opacity(0.55), location: 0),
-                .init(color: Theme.burntOrange.opacity(strength * 0.45), location: 0.56),
-                .init(color: Theme.amber.opacity(strength), location: 1)
-            ],
-            startPoint: .topLeading, endPoint: .bottomTrailing
-        )
     }
 
     /// Calmer tint for the spending trend card so the line stays the focus.
@@ -61,14 +54,7 @@ enum Theme {
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
-    static let allAccountsGradient = LinearGradient(
-        stops: [
-            .init(color: Theme.raised.opacity(0.6), location: 0),
-            .init(color: Theme.burntOrange.opacity(0.28), location: 0.62),
-            .init(color: Theme.amber.opacity(0.62), location: 1)
-        ],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
+    static let allAccountsBloom = 0.62
 }
 
 /// App canvas: black with a soft orange glow in the top-right corner; glass cards refract it.
@@ -113,7 +99,50 @@ extension View {
                         lineWidth: 0.8
                     )
             }
-            .shadow(color: Theme.amber.opacity(0.16), radius: 24, y: 12)
+    }
+
+    /// Dark glass bank card. The colour lives inside the rounded edge only: a bloom along the bottom
+    /// and lower corners, a soft inner edge glow and a rim light. Nothing is drawn outside the card.
+    func bloomCard(strength: Double, radius: CGFloat = 24) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        let strength = min(strength * 1.35, 1)  // provider strength scales the bloom; 1 is the richest
+        return glassEffect(.regular, in: shape)
+            .background {
+                ZStack {
+                    Color.black.opacity(0.5)  // dark base
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.5),
+                            .init(color: Theme.burntOrange.opacity(0.38 * strength), location: 0.85),
+                            .init(color: Theme.amber.opacity(0.85 * strength), location: 1)
+                        ],
+                        startPoint: .top, endPoint: .bottom)
+                    RadialGradient(
+                        colors: [Theme.apricot.opacity(0.55 * strength), .clear],
+                        center: .bottom, startRadius: 0, endRadius: 150)
+                    RadialGradient(
+                        colors: [Theme.amber.opacity(0.5 * strength), .clear],
+                        center: .bottomLeading, startRadius: 0, endRadius: 130)
+                    RadialGradient(
+                        colors: [Theme.amber.opacity(0.5 * strength), .clear],
+                        center: .bottomTrailing, startRadius: 0, endRadius: 130)
+                }
+                .clipShape(shape)
+            }
+            .overlay {
+                // Inner edge glow, strongest at the bottom; clipped so it cannot leak outside.
+                shape.stroke(Theme.apricot.opacity(0.7 * strength), lineWidth: 5)
+                    .blur(radius: 7)
+                    .mask(LinearGradient(colors: [.clear, .black], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom))
+                    .clipShape(shape)
+            }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.22), .white.opacity(0.05), Theme.apricot.opacity(0.45 * strength)],
+                        startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.8)
+            }
     }
 
     /// Glass behind a Form/List row.
@@ -213,7 +242,7 @@ struct AccountCard: View {
     let title: String
     let subtitle: String
     let icon: String
-    let gradient: LinearGradient
+    let bloom: Double
     let balance: Int
     let spending: Int
     let income: Int
@@ -264,7 +293,7 @@ struct AccountCard: View {
         .padding(20)
         .frame(maxWidth: .infinity)
         .frame(height: 204)
-        .glassCard(tint: gradient)
+        .bloomCard(strength: bloom)
     }
 }
 

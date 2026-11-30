@@ -164,7 +164,7 @@ struct HomeView: View {
                         title: "All Accounts",
                         subtitle: month,
                         icon: "wallet.bifold",
-                        gradient: Theme.allAccountsGradient,
+                        bloom: Theme.allAccountsBloom,
                         balance: totalBalanceSen,
                         spending: totals.spendingSen,
                         income: totals.incomeSen
@@ -180,7 +180,7 @@ struct HomeView: View {
                             title: account.name,
                             subtitle: account.provider.displayName,
                             icon: account.provider == .cash ? "banknote" : "creditcard.fill",
-                            gradient: Theme.providerGradient(account.provider),
+                            bloom: Theme.providerBloom(account.provider),
                             balance: balance(for: account),
                             spending: accountTotals.spendingSen,
                             income: accountTotals.incomeSen
@@ -195,7 +195,6 @@ struct HomeView: View {
             .scrollPosition(id: $page)
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
-            .scrollClipDisabled()  // keep the card's glow
             // Fractional page index follows the finger, so the indicator morphs while dragging.
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
