@@ -6,6 +6,12 @@ struct MonthTotals: Equatable, Sendable {
     var incomeSen: Int
 }
 
+struct CashflowTotals: Equatable, Sendable {
+    var incomingSen: Int = 0
+    var outgoingSen: Int = 0
+    var netSen: Int { incomingSen - outgoingSen }
+}
+
 struct DayGroup: Identifiable, Equatable, Sendable {
     /// Start of the day in Asia/Kuala_Lumpur.
     var day: Date
@@ -186,7 +192,21 @@ enum Ledger {
         return result
     }
 
-    /// Net spending (expenses minus refunds) broken down by category, grouped to top 5 + Other when > 6 categories.
+    /// Cashflow for the supplied selection. Refunds are incoming; internal transfers and balance audits are excluded.
+    static func cashflow(for transactions: [Transaction]) -> CashflowTotals {
+        var totals = CashflowTotals()
+        for transaction in transactions where transaction.status == .confirmed {
+            guard let amount = transaction.amountSen, transaction.occurredAt != nil else { continue }
+            switch transaction.type {
+            case .income, .refund: totals.incomingSen += amount
+            case .expense: totals.outgoingSen += amount
+            case .transfer, .balanceIncrease, .balanceDecrease, nil: break
+            }
+        }
+        return totals
+    }
+
+    /// All positive category balances, sorted by net spending (expenses minus refunds).
     static func categorySpending(
         for transactions: [Transaction],
         categories: [Category]
@@ -213,15 +233,6 @@ enum Ledger {
             .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
             .map { CategorySpend(name: $0.key, amountSen: $0.value) }
 
-        guard positive.count > 6 else { return (positive, totalNet) }
-
-        var top = Array(positive.prefix(5))
-        let restSum = positive.dropFirst(5).reduce(0) { $0 + $1.amountSen }
-        if let existingOtherIdx = top.firstIndex(where: { $0.name == "Other" }) {
-            top[existingOtherIdx].amountSen += restSum
-        } else {
-            top.append(CategorySpend(name: "Other", amountSen: restSum))
-        }
-        return (top, totalNet)
+        return (positive, totalNet)
     }
 }
