@@ -33,7 +33,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 3 | Internal transfer pairing (matching amount across owned accounts within 10 minutes) | Done |
 | 3 | Ambiguous transfer matches routed to Review Inbox | Done |
 | 2 | TNG received-transfer parser | Done |
-| 2 | Outgoing transfer parsers: GXBank "Your transaction RM… is successful", TNG "You have successfully transferred…" (so GX/TNG → Ryt pairs) | Done, not run |
+| 2 | Outgoing transfer parsers: GXBank "Your transaction RM… is successful", TNG "You have successfully transferred…" (so GX/TNG → Ryt pairs) | Done, verified on the phone; unit tests not run |
 | UI | Spending trend with W / M / Y range switch (Mon–Sun weeks, KL time) | Done |
 | UI | Black canvas with top-right orange glow; liquid-glass cards | Done |
 | UI | Home "Recent Activity" as one card; Transactions tab as one card per day | Done |
@@ -157,7 +157,7 @@ Trekk/
   LogApplePay.shortcut            — signed shortcut for Wallet trigger automation
 TrekkTests/
   RepositoryTests.swift           — CRUD, seeding (incl. one-time Subscriptions add), reassignment, review items, raw text, discard
-  NotificationParsingTests.swift  — 26 tests: Ryt Bank, GXBank, TNG, parser dispatch, filters, payment methods, auto-logging handler
+  NotificationParsingTests.swift  — 35 tests: Ryt Bank, GXBank, TNG, parser dispatch, filters, payment methods, auto-logging handler
   NotificationFilterTests.swift   — 2 tests: OTP detection
   TransferMatchingTests.swift     — two-sided notification transfer matching and ambiguity rules
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
@@ -167,14 +167,14 @@ TrekkTests/
   SmokeTests.swift                — basic sanity checks
 ```
 
-87 unit tests total across 15 suites. The seven new transfer/TNG tests have not been run yet.
+93 unit tests total across 15 suites. The 84 that existed before the transfer/TNG work passed on 2026-11-30; the 9 new transfer, TNG and GX outgoing tests are written but have not been run yet (run only when the user asks).
 
 ## Key design patterns
 
 - **Transaction model**: optional fields allow incomplete review items. Confirmed transactions require type + amount + date + account. Review items can have nil type, amount, etc.
 - **Provider parsers**: each bank has its own `parse(_ text:) -> NotificationParseResult` returning `.parsed(...)`, `.skip`, or `.unrecognised`. Parsers are independent and tested individually.
 - **Notification flow**: OTP filter → bare-amount filter → provider resolution → parser → confirmed transaction or review item.
-- **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review.
+- **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review. Known limit: back-to-back transfers of the same amount to the same person can pair with the wrong leg if a notification arrives late (Shortcuts can delay runs by 1-2 minutes). A leg only pairs if the other app's automation also fires, so Ryt, GXBank and Touch 'n Go eWallet must all be in the notification automation.
 - **Review item flow**: unrecognised notification → `addReviewItem(rawText:)` → Review Inbox UI → user converts to transaction (edit form) or dismisses (status → `.discarded`).
 - **Balance**: `startingBalanceSen + income + refunds − expenses − outgoing transfers + incoming transfers`.
 

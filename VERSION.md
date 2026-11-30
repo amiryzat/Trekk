@@ -19,7 +19,8 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 - Pair unique opposite notification legs across owned accounts into one internal transfer.
 - Send ambiguous transfer matches to the Review Inbox.
 - Parse outgoing transfers from GXBank ("Your transaction RM… is successful") and Touch 'n Go ("You have successfully transferred…") so GX/TNG → Ryt pairs too.
-- Setup guide names Touch 'n Go eWallet as a notification source.
+- Setup guide names Touch 'n Go eWallet as a notification source; `SHORTCUTS_SETUP.md` rewritten to match the app.
+- Removed the old Codex branches and worktrees (balance-adjustment work was already merged; the Montserrat/old-UI branch was dropped).
 
 ### UI refresh (build number not bumped)
 
