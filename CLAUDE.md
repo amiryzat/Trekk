@@ -55,7 +55,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 2 | Maybank parser | Stub only — no real notification samples yet |
 | 3 | Duplicate detection (provider reference matching) | Not started |
 | 3 | Refund linking to original expense | `linkedTransactionID` field exists but unused |
-| 4 | Receipt/screenshot scanning (VisionKit + Vision) | Not started |
+| 4 | Receipt/screenshot scanning (VisionKit + Vision) | Implemented; receipt accuracy and phone verification pending |
 | 4 | AI extraction (Foundation Models) | Not started |
 | 4 | Monthly summary view | Not started |
 | 5 | CSV export | Not started |
@@ -186,6 +186,8 @@ TrekkTests/
 97 unit tests total across 16 suites. The 84 that existed before the transfer/TNG work passed on 2026-11-30; the 13 newer transfer, parser and basic-MVP tests are written but have not been run yet (run only when the user asks).
 
 ## Open items (handoff)
+
+- Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic and has not been run. Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.
 
 - Run the 13 newer transfer/parser/basic-MVP unit tests. They were written but never run. Run only when the user asks.
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.

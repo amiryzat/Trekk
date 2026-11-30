@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 5)
+- **Version:** 1.0 (build 6)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 6), receipt OCR
+
+- Added single-receipt document camera and receipt-image import under More.
+- On-device Vision OCR suggests merchant, labelled total and receipt date for user confirmation.
+- No image or extracted text persistence; nothing counts before the user saves the form.
 
 ### UI polish on top of build 5 (not bumped)
 
