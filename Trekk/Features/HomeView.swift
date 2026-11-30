@@ -18,6 +18,9 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var trendRange: TrendRange = .month
+    @State private var pagerProgress: CGFloat = 0
+    /// Page the carousel is on; setting it scrolls the carousel, swiping updates it.
+    @State private var page: Int? = 0
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
@@ -153,43 +156,67 @@ struct HomeView: View {
     private var cardCarousel: some View {
         let month = Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
         let totals = monthTotals
-        return TabView {
-            AccountCard(
-                title: "All Accounts",
-                subtitle: month,
-                icon: "wallet.bifold",
-                gradient: Theme.allAccountsGradient,
-                balance: totalBalanceSen,
-                spending: totals.spendingSen,
-                income: totals.incomeSen
-            )
-            .padding(.horizontal, 20)
+        let pageCount = accounts.count + 1
+        return VStack(spacing: 14) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    AccountCard(
+                        title: "All Accounts",
+                        subtitle: month,
+                        icon: "wallet.bifold",
+                        bloom: Theme.allAccountsBloom,
+                        balance: totalBalanceSen,
+                        spending: totals.spendingSen,
+                        income: totals.incomeSen
+                    )
+                    .padding(.horizontal, 20)
+                    .containerRelativeFrame(.horizontal)
+                    .id(0)
 
-            ForEach(accounts) { account in
-                let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
-                let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
-                AccountCard(
-                    title: account.name,
-                    subtitle: account.provider.displayName,
-                    icon: account.provider == .cash ? "banknote" : "creditcard.fill",
-                    gradient: Theme.providerGradient(account.provider),
-                    balance: balance(for: account),
-                    spending: accountTotals.spendingSen,
-                    income: accountTotals.incomeSen
-                )
-                .padding(.horizontal, 20)
+                    ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
+                        let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
+                        let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
+                        AccountCard(
+                            title: account.name,
+                            subtitle: account.provider.displayName,
+                            icon: account.provider == .cash ? "banknote" : "creditcard.fill",
+                            bloom: Theme.providerBloom(account.provider),
+                            balance: balance(for: account),
+                            spending: accountTotals.spendingSen,
+                            income: accountTotals.incomeSen
+                        )
+                        .padding(.horizontal, 20)
+                        .containerRelativeFrame(.horizontal)
+                        .id(index + 1)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollPosition(id: $page)
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            // Fractional page index follows the finger, so the indicator morphs while dragging.
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
+            } action: { _, progress in
+                pagerProgress = progress
+            }
+            .frame(height: 204)
+
+            if pageCount > 1 {
+                // One-way data flow: the pill only reads `pagerProgress` (from the scroll offset) and only
+                // writes `page`, so a swipe and a pill drag cannot feed back into each other.
+                PagerIndicator(count: pageCount, progress: pagerProgress) { target in
+                    withAnimation(.spring(duration: 0.4, bounce: 0.15)) { page = target }
+                }
             }
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
-        .frame(height: 252)
+        .padding(.vertical, 8)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .onAppear {
-            UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.amber)
-            UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.muted.opacity(0.3))
-        }
     }
+
 
     private var overview: some View {
         HStack(spacing: 12) {
@@ -496,6 +523,73 @@ private struct TrendRangePicker: View {
         case .week: "Week"
         case .month: "Month"
         case .year: "Year"
+        }
+    }
+}
+
+/// Page dots in a pill. The active dot stretches into a capsule and hands over to the next one
+/// in step with the scroll position (`progress` is the fractional page index).
+enum PagerMath {
+    /// Page under a touch at `x` on a track `width` wide that is split evenly between `count` pages.
+    static func page(atX x: CGFloat, width: CGFloat, count: Int) -> Int {
+        guard count > 0, width > 0 else { return 0 }
+        let fraction = min(max(x / width, 0), 0.999_999)
+        return Int(fraction * CGFloat(count))
+    }
+}
+
+private struct PagerIndicator: View {
+    let count: Int
+    let progress: CGFloat
+    let onSelect: (Int) -> Void
+
+    private let dot: CGFloat = 6
+    private let stretch: CGFloat = 14
+    private let hPad: CGFloat = 12
+    @State private var trackWidth: CGFloat = 0
+    @State private var lastTouched: Int?
+
+    private var current: Int { min(max(Int(progress.rounded()), 0), count - 1) }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<count, id: \.self) { index in
+                let t = max(0, 1 - abs(min(max(progress, 0), CGFloat(count - 1)) - CGFloat(index)))
+                ZStack {
+                    Capsule().fill(Theme.muted.opacity(0.35))
+                    Capsule().fill(Theme.amber).opacity(t)
+                }
+                .frame(width: dot + stretch * t, height: dot)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }
+        .padding(.horizontal, hPad)
+        .padding(.vertical, 11)  // ~28pt tall touch target
+        .background(.white.opacity(0.06), in: .capsule)
+        .overlay(Capsule().strokeBorder(Theme.softEdge, lineWidth: 0.5))
+        .contentShape(.capsule)
+        // Tap or scrub: whichever page is under the finger becomes the active one, so a short drag
+        // along the pill moves several cards.
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let target = PagerMath.page(atX: value.location.x - hPad, width: trackWidth, count: count)
+                    guard target != lastTouched else { return }
+                    lastTouched = target
+                    onSelect(target)
+                }
+                .onEnded { _ in lastTouched = nil }
+        )
+        .sensoryFeedback(.selection, trigger: current)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Card")
+        .accessibilityValue("\(current + 1) of \(count)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onSelect(min(current + 1, count - 1))
+            case .decrement: onSelect(max(current - 1, 0))
+            @unknown default: break
+            }
         }
     }
 }
