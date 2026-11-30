@@ -251,16 +251,22 @@ struct RepositoryTests {
         #expect(try repo.categories().map(\.name) == ["Food"])
     }
 
-    @Test func openingBalanceChangeRecalculatesWithoutCreatingTransaction() throws {
+    @Test func openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory() throws {
         let repo = try makeRepo()
         let account = try repo.createAccount(name: "Test", provider: .cash, startingBalanceSen: 1_000)
         try repo.addTransaction(expense(account.id, sen: 250))
         #expect(try repo.balanceSen(for: account.id) == 750)
 
+        // The balance is exactly what was entered; the earlier expense stays in history but is not applied again.
         try repo.setOpeningBalance(accountID: account.id, to: -500)
-        #expect(try repo.balanceSen(for: account.id) == -750)
+        #expect(try repo.balanceSen(for: account.id) == -500)
         #expect(try repo.accounts().first?.startingBalanceSen == -500)
         #expect(try repo.transactions().count == 1)
+
+        // Transactions recorded afterwards apply from the new balance.
+        try repo.addTransaction(expense(account.id, sen: 100))
+        #expect(try repo.balanceSen(for: account.id) == -600)
+        #expect(try repo.transactions().count == 2)
     }
 
     @Test func recordedAdjustmentSetsTargetAndKeepsHistory() throws {
@@ -284,9 +290,10 @@ struct RepositoryTests {
         #expect(throws: RepositoryError.noBalanceChange) {
             try repo.adjustBalance(accountID: account.id, to: 300, reason: "No change")
         }
-        #expect(throws: RepositoryError.adjustmentReasonRequired) {
-            try repo.adjustBalance(accountID: account.id, to: 400, reason: "   ")
-        }
+        // No reason is needed.
+        let noReason = try repo.adjustBalance(accountID: account.id, to: 400, reason: "   ")
+        #expect(noReason.note == nil)
+        #expect(try repo.balanceSen(for: account.id) == 400)
         #expect(throws: RepositoryError.adjustmentOnlyViaAccount) {
             var draft = expense(account.id)
             draft.type = .balanceIncrease

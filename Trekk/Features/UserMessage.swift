@@ -17,7 +17,6 @@ func userMessage(for error: Error) -> String {
     case .invalidLink: return "Only refunds can link to another transaction."
     case .balanceOutOfRange: return "Balance change is too large."
     case .noBalanceChange: return "Enter a balance different from the current balance."
-    case .adjustmentReasonRequired: return "Add a reason for this balance adjustment."
     case .adjustmentOnlyViaAccount: return "Change the balance from the account screen."
     }
 }

@@ -117,6 +117,22 @@ struct LedgerTests {
         #expect(week.map(\.amountSen) == [2_000, 500])
     }
 
+    @Test func balanceIgnoresTransactionsRecordedBeforeTheBaseline() {
+        let t0 = Self.kl(2026, 11, 30, 12)
+        var account = Account(id: UUID(), name: "Test", provider: .gxbank, startingBalanceSen: 9_801, createdAt: t0, updatedAt: t0)
+        let old = tx(.expense, 25_500, Self.kl(2026, 11, 30, 10))
+        // Dated in the future but recorded before the baseline: still already included.
+        var futureDated = tx(.expense, 7_000, Self.kl(2026, 12, 2, 10))
+        futureDated.createdAt = Self.kl(2026, 11, 30, 11)
+        let later = tx(.expense, 500, Self.kl(2026, 12, 1, 10))
+        var withAccount = [old, futureDated, later].map { t -> Transaction in var t = t; t.accountID = account.id; return t }
+        #expect(Ledger.balanceSen(for: account, transactions: withAccount) == 9_801 - 25_500 - 7_000 - 500)
+        account.balanceBaselineAt = Self.kl(2026, 11, 30, 12)
+        #expect(Ledger.balanceSen(for: account, transactions: withAccount) == 9_801 - 500)
+        withAccount.removeAll()
+        #expect(Ledger.balanceSen(for: account, transactions: withAccount) == 9_801)
+    }
+
     @Test func groupsByKLDayNewestFirst() {
         let a = tx(.expense, 1, Self.kl(2026, 11, 2, 0, 5))
         let b = tx(.expense, 2, Self.kl(2026, 11, 2, 23, 55))

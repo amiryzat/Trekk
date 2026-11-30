@@ -11,16 +11,19 @@ import SwiftData
     var startingBalanceSen: Int = 0
     var createdAt: Date
     var updatedAt: Date
+    var balanceBaselineAt: Date?
 
     init(_ a: Account) {
         id = a.id; name = a.name; providerRaw = a.provider.rawValue
         startingBalanceSen = a.startingBalanceSen
         createdAt = a.createdAt; updatedAt = a.updatedAt
+        balanceBaselineAt = a.balanceBaselineAt
     }
 
     var value: Account {
         Account(id: id, name: name, provider: Provider(rawValue: providerRaw) ?? .other,
-                startingBalanceSen: startingBalanceSen, createdAt: createdAt, updatedAt: updatedAt)
+                startingBalanceSen: startingBalanceSen, createdAt: createdAt, updatedAt: updatedAt,
+                balanceBaselineAt: balanceBaselineAt)
     }
 }
 

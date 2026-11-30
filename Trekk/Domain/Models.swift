@@ -51,6 +51,10 @@ struct Account: Identifiable, Equatable, Sendable {
     var startingBalanceSen: Int
     var createdAt: Date
     var updatedAt: Date
+    /// When the balance was last set directly (Change Opening Balance or Adjust Balance). Only transactions
+    /// recorded at or after this count towards the balance; earlier ones stay in history but are already part
+    /// of the amount the user entered, whatever their date. Nil = count all.
+    var balanceBaselineAt: Date? = nil
 }
 
 struct Category: Identifiable, Equatable, Sendable {

@@ -43,7 +43,7 @@ struct AccountEditView: View {
                 } header: {
                     Text("Current balance")
                 } footer: {
-                    Text("Opening balance plus recorded transactions and adjustments.")
+                    Text("Opening balance plus transactions dated after it was set.")
                 }
                 .listRowBackground(Theme.card)
 
@@ -62,7 +62,7 @@ struct AccountEditView: View {
                 } header: {
                     Text("Balance")
                 } footer: {
-                    Text("Changing the opening balance rewrites the baseline. A recorded adjustment adds a dated entry to transaction history.")
+                    Text("Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.")
                 }
                 .listRowBackground(Theme.card)
 
@@ -72,7 +72,7 @@ struct AccountEditView: View {
                 }
             }
             .tint(Theme.amber)
-            .themedScroll()
+            .themedForm()
             .navigationTitle("Edit account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -132,7 +132,7 @@ private struct OpeningBalanceFormView: View {
                 }
             }
             .tint(Theme.amber)
-            .themedScroll()
+            .themedForm()
             .navigationTitle("Change opening balance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -187,12 +187,12 @@ private struct BalanceAdjustmentFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    ClearableTextField(title: "Why is the balance changing?", text: $reason, axis: .vertical)
+                    ClearableTextField(title: "Reason (optional)", text: $reason, axis: .vertical)
                         .lineLimit(2...4)
                 } header: {
-                    Text("Reason")
+                    Text("Note")
                 } footer: {
-                    Text("The change, date, and reason will appear in transaction history. Spending and income totals are unaffected.")
+                    Text("The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.")
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
@@ -201,7 +201,7 @@ private struct BalanceAdjustmentFormView: View {
                 }
             }
             .tint(Theme.amber)
-            .themedScroll()
+            .themedForm()
             .navigationTitle("Adjust balance")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -248,7 +248,7 @@ struct BalanceAdjustmentDetailView: View {
                 }
                 .listRowBackground(Theme.card)
             }
-            .themedScroll()
+            .themedForm()
             .navigationTitle("Balance adjustment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
