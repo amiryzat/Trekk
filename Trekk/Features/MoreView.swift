@@ -29,6 +29,22 @@ struct MoreView: View {
                     .cardListRow()
 
                     NavigationLink {
+                        CategoriesView(repository: repository)
+                    } label: {
+                        CardRow(symbol: "tag", title: "Categories", subtitle: "Manage icons and colours")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
+                    NavigationLink {
+                        RecurringTransactionsView(repository: repository)
+                    } label: {
+                        CardRow(symbol: "calendar.badge.clock", title: "Recurring", subtitle: "Salary, subscriptions and bills")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
+                    NavigationLink {
                         AutomationSetupView()
                     } label: {
                         CardRow(symbol: "bolt.fill", highlighted: true,

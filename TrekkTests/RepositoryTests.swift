@@ -9,6 +9,15 @@ import Testing
 struct RepositoryTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    @Test func addToGoalAccumulatesAndRejectsBadAmounts() throws {
+        let repo = try makeRepo()
+        let goal = try repo.saveGoal(name: "Test goal", targetSen: 100_000, savedSen: 4_000)
+        #expect(try repo.addToGoal(id: goal.id, amountSen: 1_050).savedSen == 5_050)
+        #expect(throws: RepositoryError.self) { try repo.addToGoal(id: goal.id, amountSen: 0) }
+        #expect(throws: RepositoryError.self) { try repo.addToGoal(id: UUID(), amountSen: 100) }
+        #expect(try repo.goals().first?.savedSen == 5_050)
+    }
+
     func makeRepo() throws -> Repository {
         let container = try Store.container(inMemory: true)
         let suite = "trekk.tests.\(UUID().uuidString)"

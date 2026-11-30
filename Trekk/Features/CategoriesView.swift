@@ -35,7 +35,10 @@ struct CategoriesView: View {
                         .cardListRow()
                 }
                 ForEach(categories) { c in
-                    Button { form = .edit(c) } label: { CardRow(symbol: categorySymbol(c.name), title: c.name) }
+                    Button { form = .edit(c) } label: {
+                        CardRow(symbol: c.symbolName == "tag" ? categorySymbol(c.name) : c.symbolName,
+                                iconColor: Color(hex: UInt32(c.colorHex)), title: c.name)
+                    }
                         .buttonStyle(.plain)
                         .cardListRow()
                 }
@@ -51,12 +54,8 @@ struct CategoriesView: View {
             }
             .sheet(item: $form) { target in
                 switch target {
-                case .add: NameFormView(title: "New category", initialName: "", initialProvider: nil, showsProvider: false) { name, _, _ in
-                    try repository.createCategory(name: name)
-                }
-                case .edit(let c): NameFormView(title: "Edit category", initialName: c.name, initialProvider: nil, showsProvider: false) { name, _, _ in
-                    try repository.updateCategory(id: c.id, name: name)
-                }
+                case .add: CategoryFormView(repository: repository, category: nil)
+                case .edit(let c): CategoryFormView(repository: repository, category: c)
                 }
             }
             .confirmationDialog(
@@ -86,6 +85,71 @@ struct CategoriesView: View {
         } catch {
             errorMessage = userMessage(for: error)
         }
+    }
+}
+
+private struct CategoryFormView: View {
+    let repository: Repository
+    let category: Category?
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var symbol: String
+    @State private var colorHex: Int
+    @State private var errorMessage: String?
+
+    private let symbols = ["tag", "fork.knife", "cart", "car", "house", "doc.text", "bag", "film", "heart", "gift", "airplane", "graduationcap"]
+    private let colors = [0xFF7938, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE]
+
+    init(repository: Repository, category: Category?) {
+        self.repository = repository; self.category = category
+        _name = State(initialValue: category?.name ?? "")
+        _symbol = State(initialValue: category.map { $0.symbolName == "tag" ? categorySymbol($0.name) : $0.symbolName } ?? "tag")
+        _colorHex = State(initialValue: category?.colorHex ?? 0xFF7938)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") { ClearableTextField(title: "Category name", text: $name) }.listRowBackground(Theme.card)
+                Section("Icon") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
+                        ForEach(symbols, id: \.self) { item in
+                            Button { symbol = item } label: {
+                                Image(systemName: item).frame(width: 36, height: 36)
+                                    .foregroundStyle(symbol == item ? Color.white : Theme.muted)
+                                    .background(symbol == item ? Color(hex: UInt32(colorHex)) : Theme.raised, in: .circle)
+                            }.buttonStyle(.plain).accessibilityLabel(item)
+                        }
+                    }.padding(.vertical, 6)
+                }.listRowBackground(Theme.card)
+                Section("Colour") {
+                    HStack {
+                        ForEach(colors, id: \.self) { item in
+                            Button { colorHex = item } label: {
+                                Circle().fill(Color(hex: UInt32(item))).frame(width: 28, height: 28)
+                                    .overlay { if colorHex == item { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
+                            }.buttonStyle(.plain).accessibilityLabel("Category colour")
+                        }
+                    }
+                }.listRowBackground(Theme.card)
+                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
+            }
+            .themedForm().tint(Theme.amber)
+            .navigationTitle(category == nil ? "New category" : "Edit category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
+            }
+        }
+    }
+
+    private func save() {
+        do {
+            if let category { try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex) }
+            else { try repository.createCategory(name: name, symbolName: symbol, colorHex: colorHex) }
+            dismiss()
+        } catch { errorMessage = userMessage(for: error) }
     }
 }
 

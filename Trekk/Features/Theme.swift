@@ -40,6 +40,7 @@ enum Theme {
         case .ryt: 0.54
         case .tng: 0.66
         case .cash: 0.46
+        case .creditCard: 0.58
         case .other: 0.40
         }
     }
@@ -63,14 +64,14 @@ struct AppBackground: View {
         ZStack {
             Color.black
             RadialGradient(
-                colors: [Color(hex: 0xE8742E).opacity(0.85), Color(hex: 0x8A2A0C).opacity(0.45), .clear],
+                colors: [Color(hex: 0xE8742E).opacity(0.55), Color(hex: 0x8A2A0C).opacity(0.28), .clear],
                 center: .topTrailing, startRadius: 0, endRadius: 340)
         }
         .ignoresSafeArea()
     }
 }
 
-private extension Color {
+extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
@@ -178,11 +179,12 @@ extension View {
 struct IconBadge: View {
     let symbol: String
     var highlighted = false
+    var color = Theme.apricot
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Theme.apricot)
+            .foregroundStyle(color)
             .frame(width: 40, height: 40)
             .background(highlighted ? Theme.amberWash : Theme.raised, in: .rect(cornerRadius: 12))
             .accessibilityHidden(true)
@@ -193,6 +195,7 @@ struct IconBadge: View {
 struct CardRow: View {
     let symbol: String
     var highlighted = false
+    var iconColor = Theme.apricot
     let title: String
     var subtitle: String?
     var amount: String?
@@ -204,7 +207,7 @@ struct CardRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            IconBadge(symbol: symbol, highlighted: highlighted)
+            IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                 if let subtitle {
@@ -310,7 +313,8 @@ struct TransactionRow: View {
     var body: some View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
         let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
-        let category = categories.first { $0.id == transaction.categoryID }?.name
+        let categoryRecord = categories.first { $0.id == transaction.categoryID }
+        let category = categoryRecord?.name
         let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
         let title = isAdjustment ? "Balance adjustment" : transaction.merchant ?? category ?? typeName
@@ -329,8 +333,9 @@ struct TransactionRow: View {
         let subtitle = [detail == title ? nil : detail, time].compactMap { $0 }.joined(separator: " · ")
 
         return CardRow(
-            symbol: symbol(type: transaction.type, category: category),
+            symbol: symbol(type: transaction.type, category: categoryRecord),
             highlighted: incoming,
+            iconColor: categoryRecord.map { Color(hex: UInt32($0.colorHex)) } ?? Theme.apricot,
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),
@@ -341,13 +346,13 @@ struct TransactionRow: View {
         )
     }
 
-    private func symbol(type: TransactionType?, category: String?) -> String {
+    private func symbol(type: TransactionType?, category: Category?) -> String {
         switch type {
         case .transfer: "arrow.left.arrow.right"
         case .income: "building.columns"
         case .refund: "arrow.uturn.backward"
         case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
-        default: categorySymbol(category)
+        default: category?.symbolName ?? categorySymbol(nil)
         }
     }
 
@@ -358,6 +363,61 @@ struct TransactionRow: View {
         case .income, .refund, .balanceIncrease: return "+" + Money.format(sen)
         case .balanceDecrease: return "-" + Money.format(sen)
         default: return Money.format(sen)
+        }
+    }
+}
+
+// MARK: - Form fields
+
+/// Text field with a one-tap clear (×) button, shown while the field has text.
+struct ClearableTextField: View {
+    let title: String
+    @Binding var text: String
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField(title, text: $text, axis: axis)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear \(title)")
+            }
+        }
+    }
+}
+
+/// Money input: "RM" prefix, two-decimal typing guard and a clear (×) button.
+/// `allowsNegative` switches to the keyboard with a minus sign (opening balances, balance targets).
+struct MoneyField: View {
+    var title = "0.00"
+    @Binding var text: String
+    var allowsNegative = false
+    var large = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("RM")
+                .font(Theme.font(large ? .title2 : .body, weight: .semibold))
+                .foregroundStyle(Theme.amber)
+                .accessibilityHidden(true)
+            TextField(title, text: $text)
+                .font(large ? Theme.font(.largeTitle, weight: .semibold) : nil)
+                .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
+                .onChange(of: text) { _, new in
+                    let limited = Money.limitDecimals(new)
+                    if limited != new { text = limited }
+                }
+                .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear amount")
+            }
         }
     }
 }

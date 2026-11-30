@@ -55,6 +55,14 @@ final class Repository {
         try allTransactionModels().map(\.value)
     }
 
+    func budgets() throws -> [Budget] { try budgetModels().map(\.value) }
+
+    func goals() throws -> [SavingsGoal] { try goalModels().map(\.value).sorted { $0.name < $1.name } }
+
+    func recurringTransactions() throws -> [RecurringTransaction] {
+        try recurringModels().map(\.value).sorted { $0.nextDueDate < $1.nextDueDate }
+    }
+
     // MARK: Seeding
 
     /// Inserts default categories once per install, even if the user later deletes them.
@@ -143,8 +151,9 @@ final class Repository {
     func deleteAccount(id: UUID, reassignTo: UUID? = nil) throws {
         guard let model = try accountModel(id) else { throw RepositoryError.notFound }
         let users = try allTransactionModels().filter { $0.accountID == id || $0.destinationAccountID == id }
-        if !users.isEmpty {
-            guard let target = reassignTo else { throw RepositoryError.inUse(users.count) }
+        let recurringUsers = try recurringModels().filter { $0.accountID == id }
+        if !users.isEmpty || !recurringUsers.isEmpty {
+            guard let target = reassignTo else { throw RepositoryError.inUse(users.count + recurringUsers.count) }
             guard target != id, try accountModel(target) != nil else { throw RepositoryError.invalidReassignment }
             // Check everything before changing anything.
             for t in users where t.typeRaw == TransactionType.transfer.rawValue {
@@ -158,6 +167,7 @@ final class Repository {
                 if t.destinationAccountID == id { t.destinationAccountID = target }
                 t.updatedAt = stamp
             }
+            for item in recurringUsers { item.accountID = target; item.updatedAt = stamp }
         }
         context.delete(model)
         try commit()
@@ -166,19 +176,21 @@ final class Repository {
     // MARK: Categories
 
     @discardableResult
-    func createCategory(name: String) throws -> Category {
+    func createCategory(name: String, symbolName: String = "tag", colorHex: Int = 0xE8742E) throws -> Category {
         let clean = try validName(name, existing: categoryModels().map(\.name))
         let t = now()
-        let category = Category(id: UUID(), name: clean, createdAt: t, updatedAt: t)
+        let category = Category(id: UUID(), name: clean, symbolName: symbolName, colorHex: colorHex, createdAt: t, updatedAt: t)
         context.insert(CategoryModel(category))
         try commit()
         return category
     }
 
-    func updateCategory(id: UUID, name: String) throws {
+    func updateCategory(id: UUID, name: String, symbolName: String? = nil, colorHex: Int? = nil) throws {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
         let others = try categoryModels().filter { $0.id != id }.map(\.name)
         model.name = try validName(name, existing: others)
+        if let symbolName { model.symbolName = symbolName }
+        if let colorHex { model.colorHex = colorHex }
         model.updatedAt = now()
         try commit()
     }
@@ -187,7 +199,8 @@ final class Repository {
     func deleteCategory(id: UUID, reassignment: CategoryReassignment? = nil) throws {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
         let users = try allTransactionModels().filter { $0.categoryID == id }
-        if !users.isEmpty {
+        let recurringUsers = try recurringModels().filter { $0.categoryID == id }
+        if !users.isEmpty || !recurringUsers.isEmpty {
             guard let reassignment else { throw RepositoryError.inUse(users.count) }
             var newID: UUID?
             if case .to(let target) = reassignment {
@@ -199,8 +212,111 @@ final class Repository {
                 t.categoryID = newID
                 t.updatedAt = stamp
             }
+            for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
         }
+        for budget in try budgetModels().filter({ $0.categoryID == id }) { context.delete(budget) }
         context.delete(model)
+        try commit()
+    }
+
+    // MARK: Budgets
+
+    @discardableResult
+    func setBudget(categoryID: UUID?, limitSen: Int) throws -> Budget {
+        guard limitSen > 0, limitSen <= Money.maxSen else { throw RepositoryError.balanceOutOfRange }
+        if let categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
+        let stamp = now()
+        if let model = try budgetModels().first(where: { $0.categoryID == categoryID }) {
+            model.limitSen = limitSen; model.updatedAt = stamp
+            try commit(); return model.value
+        }
+        let budget = Budget(id: UUID(), categoryID: categoryID, limitSen: limitSen, createdAt: stamp, updatedAt: stamp)
+        context.insert(BudgetModel(budget)); try commit(); return budget
+    }
+
+    func deleteBudget(id: UUID) throws {
+        guard let model = try budgetModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        context.delete(model); try commit()
+    }
+
+    // MARK: Savings goals
+
+    @discardableResult
+    func saveGoal(id: UUID? = nil, name: String, targetSen: Int, savedSen: Int) throws -> SavingsGoal {
+        guard targetSen > 0, targetSen <= Money.maxSen, savedSen >= 0, savedSen <= Money.maxSen else {
+            throw RepositoryError.balanceOutOfRange
+        }
+        let existing = try goalModels()
+        let cleanName = try validName(name, existing: existing.filter { $0.id != id }.map(\.name))
+        let stamp = now()
+        if let id {
+            guard let model = existing.first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+            model.name = cleanName; model.targetSen = targetSen; model.savedSen = savedSen; model.updatedAt = stamp
+            try commit(); return model.value
+        }
+        let goal = SavingsGoal(id: UUID(), name: cleanName, targetSen: targetSen, savedSen: savedSen,
+                               createdAt: stamp, updatedAt: stamp)
+        context.insert(SavingsGoalModel(goal)); try commit(); return goal
+    }
+
+    /// Adds `amountSen` to a goal's saved total, so the user does not retype the running total.
+    @discardableResult
+    func addToGoal(id: UUID, amountSen: Int) throws -> SavingsGoal {
+        guard let model = try goalModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        guard amountSen > 0, amountSen <= Money.maxSen, model.savedSen + amountSen <= Money.maxSen else {
+            throw RepositoryError.balanceOutOfRange
+        }
+        model.savedSen += amountSen; model.updatedAt = now()
+        try commit(); return model.value
+    }
+
+    func deleteGoal(id: UUID) throws {
+        guard let model = try goalModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        context.delete(model); try commit()
+    }
+
+    // MARK: Recurring transactions
+
+    @discardableResult
+    func createRecurringTransaction(type: TransactionType, amountSen: Int, accountID: UUID,
+                                    categoryID: UUID?, merchant: String?, note: String?, firstDueDate: Date) throws -> RecurringTransaction {
+        guard type == .expense || type == .income else { throw RepositoryError.invalidLink }
+        guard amountSen > 0, amountSen <= Money.maxSen else { throw RepositoryError.balanceOutOfRange }
+        guard try accountModel(accountID) != nil else { throw RepositoryError.missingReference }
+        if let categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
+        let stamp = now()
+        let item = RecurringTransaction(
+            id: UUID(), type: type, amountSen: amountSen, accountID: accountID, categoryID: categoryID,
+            merchant: clean(merchant), note: clean(note), dayOfMonth: Ledger.calendar.component(.day, from: firstDueDate),
+            nextDueDate: Ledger.calendar.startOfDay(for: firstDueDate), isActive: true,
+            createdAt: stamp, updatedAt: stamp)
+        context.insert(RecurringTransactionModel(item)); try commit(); return item
+    }
+
+    func deleteRecurringTransaction(id: UUID) throws {
+        guard let model = try recurringModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        context.delete(model); try commit()
+    }
+
+    /// Records every due monthly occurrence once, then advances the template beyond `now`.
+    func generateDueRecurringTransactions() throws {
+        let current = now()
+        for model in try recurringModels() where model.isActive && model.nextDueDate <= current {
+            while model.nextDueDate <= current {
+                let draft = TransactionDraft(type: TransactionType(rawValue: model.typeRaw) ?? .expense,
+                    amountSen: model.amountSen, occurredAt: model.nextDueDate, accountID: model.accountID,
+                    categoryID: model.categoryID, merchant: model.merchant, note: model.note, source: .manual)
+                try checkDraft(draft)
+                let stamp = now()
+                context.insert(TransactionModel(Transaction(
+                    id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
+                    accountID: draft.accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant),
+                    note: clean(draft.note), source: .manual, status: .confirmed,
+                    createdAt: stamp, updatedAt: stamp)))
+                model.nextDueDate = nextMonthlyDate(after: model.nextDueDate, day: model.dayOfMonth)
+                model.updatedAt = stamp
+            }
+        }
         try commit()
     }
 
@@ -357,8 +473,19 @@ final class Repository {
         }
     }
 
+    private func nextMonthlyDate(after date: Date, day: Int) -> Date {
+        let nextMonth = Ledger.calendar.date(byAdding: .month, value: 1, to: date) ?? date
+        let range = Ledger.calendar.range(of: .day, in: .month, for: nextMonth) ?? 1..<29
+        var parts = Ledger.calendar.dateComponents([.year, .month], from: nextMonth)
+        parts.day = min(day, range.count)
+        return Ledger.calendar.date(from: parts) ?? nextMonth
+    }
+
     private func accountModels() throws -> [AccountModel] { try context.fetch(FetchDescriptor<AccountModel>()) }
     private func categoryModels() throws -> [CategoryModel] { try context.fetch(FetchDescriptor<CategoryModel>()) }
+    private func budgetModels() throws -> [BudgetModel] { try context.fetch(FetchDescriptor<BudgetModel>()) }
+    private func goalModels() throws -> [SavingsGoalModel] { try context.fetch(FetchDescriptor<SavingsGoalModel>()) }
+    private func recurringModels() throws -> [RecurringTransactionModel] { try context.fetch(FetchDescriptor<RecurringTransactionModel>()) }
     private func allTransactionModels() throws -> [TransactionModel] {
         try context.fetch(FetchDescriptor<TransactionModel>(sortBy: [SortDescriptor(\.createdAt)]))
     }

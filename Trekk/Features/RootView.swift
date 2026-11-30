@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 private enum AppTab: Hashable {
-    case home, transactions, add, categories, more
+    case home, transactions, add, goals, more
 }
 
 struct RootView: View {
@@ -38,10 +38,10 @@ struct RootView: View {
             } label: {
                 Label("Add", systemImage: "plus").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
-            Tab(value: AppTab.categories) {
-                CategoriesView(repository: repository)
+            Tab(value: AppTab.goals) {
+                GoalsView(repository: repository)
             } label: {
-                Label("Categories", systemImage: "tag").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
+                Label("Goals", systemImage: "target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.more) {
                 MoreView(repository: repository)
@@ -62,7 +62,10 @@ struct RootView: View {
         }
         .preferredColorScheme(.dark)  // the design is dark only
         .task {
-            do { try repository.seedDefaultCategoriesIfNeeded() } catch { errorMessage = userMessage(for: error) }
+            do {
+                try repository.seedDefaultCategoriesIfNeeded()
+                try repository.generateDueRecurringTransactions()
+            } catch { errorMessage = userMessage(for: error) }
         }
         .alert("Couldn't set up", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
