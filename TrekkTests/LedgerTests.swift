@@ -106,6 +106,17 @@ struct LedgerTests {
         #expect(year[0].amountSen == 0)
     }
 
+    @Test func spendingTrendIncludesTomorrowWhenItHasSpending() {
+        // Monday 2026-11-30 is "now"; an expense dated Tuesday 2026-12-01 is allowed (any date is).
+        let now = Self.kl(2026, 11, 30, 16)
+        let transactions = [
+            tx(.expense, 2_000, Self.kl(2026, 11, 30, 16)),
+            tx(.expense, 500, Self.kl(2026, 12, 1, 16)),
+        ]
+        let week = Ledger.spendingTrend(for: transactions, range: .week, containing: now)
+        #expect(week.map(\.amountSen) == [2_000, 500])
+    }
+
     @Test func groupsByKLDayNewestFirst() {
         let a = tx(.expense, 1, Self.kl(2026, 11, 2, 0, 5))
         let b = tx(.expense, 2, Self.kl(2026, 11, 2, 23, 55))

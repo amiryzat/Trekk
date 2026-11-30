@@ -19,6 +19,8 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var trendRange: TrendRange = .month
+    /// Where the finger is on the trend chart; nil when not touching.
+    @State private var trendSelection: Date?
     @State private var pagerProgress: CGFloat = 0
     /// Page the carousel is on; setting it scrolls the carousel, swiping updates it.
     @State private var page: Int? = 0
@@ -268,7 +270,7 @@ struct HomeView: View {
                 Chart {
                     ForEach(points) { point in
                         AreaMark(
-                            x: .value("Day", point.day),
+                            x: .value("Day", center(point.day)),
                             y: .value("Spent", point.amountSen)
                         )
                         .interpolationMethod(.monotone)
@@ -281,7 +283,7 @@ struct HomeView: View {
                         )
 
                         LineMark(
-                            x: .value("Day", point.day),
+                            x: .value("Day", center(point.day)),
                             y: .value("Spent", point.amountSen)
                         )
                         .interpolationMethod(.monotone)
@@ -295,38 +297,34 @@ struct HomeView: View {
                         .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                         .shadow(color: Theme.amber.opacity(0.45), radius: 6)
                     }
+                    // While touching or dragging: a guide line and the snapped point. The readout is `trendReadout`.
+                    if let picked = selectedTrendPoint(in: points) {
+                        RuleMark(x: .value("Day", center(picked.day)))
+                            .foregroundStyle(.white.opacity(0.28))
+                            .lineStyle(StrokeStyle(lineWidth: 1))
+                        PointMark(x: .value("Day", center(picked.day)), y: .value("Spent", picked.amountSen))
+                            .symbolSize(90)
+                            .foregroundStyle(Theme.text)
+                    }
                     // Marks "now"; also draws something when only one bucket exists.
                     if let last = points.last {
-                        PointMark(x: .value("Day", last.day), y: .value("Spent", last.amountSen))
+                        PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
                             .symbolSize(70)
                             .foregroundStyle(Theme.apricot)
                     }
                 }
+                .chartXSelection(value: $trendSelection)
+                .onChange(of: trendRange) { _, _ in trendSelection = nil }
                 .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(padding: 8))
                 .chartXScale(domain: trendDomain, range: .plotDimension(padding: 8))
                 .chartYAxis(.hidden)
                 .chartXAxis {
-                    switch trendRange {
-                    case .week:
-                        AxisMarks(values: .stride(by: .day)) { _ in
-                            AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                            AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true)
-                                .foregroundStyle(Theme.muted)
-                        }
-                    case .month:
-                        AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                            AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                            AxisValueLabel(format: .dateTime.day())
-                                .foregroundStyle(Theme.muted)
-                        }
-                    case .year:
-                        AxisMarks(values: .stride(by: .month, count: 2)) { _ in
-                            AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                            AxisValueLabel(format: .dateTime.month(.abbreviated))
-                                .foregroundStyle(Theme.muted)
-                        }
+                    AxisMarks(values: trendAxisDates) { _ in
+                        AxisGridLine().foregroundStyle(.white.opacity(0.05))
+                        AxisValueLabel(format: trendAxisFormat).foregroundStyle(Theme.muted)
                     }
                 }
+                .chartOverlay { proxy in trendReadout(proxy: proxy, points: points) }
                 .frame(height: 190)
                 .clipped()  // marks and labels fly across while the range changes; keep them in the chart
             }
@@ -342,6 +340,74 @@ struct HomeView: View {
         case .month: "month"
         case .year: "year"
         }
+    }
+
+    /// The data point nearest the finger, or nil when the user is not touching the chart.
+    private func selectedTrendPoint(in points: [DailySpend]) -> DailySpend? {
+        guard let touched = trendSelection else { return nil }
+        return points.min { abs(center($0.day).timeIntervalSince(touched)) < abs(center($1.day).timeIntervalSince(touched)) }
+    }
+
+    private var trendStep: Calendar.Component { trendRange == .year ? .month : .day }
+
+    /// Middle of a bucket (day for W and M, month for Y). Marks, gridlines, labels and the scrub line all use
+    /// this one x position, so a point sits exactly on its label.
+    private func center(_ bucket: Date) -> Date {
+        Ledger.calendar.dateInterval(of: trendStep, for: bucket)
+            .map { $0.start.addingTimeInterval($0.duration / 2) } ?? bucket
+    }
+
+    /// Axis ticks: every day of the week, every 7th day of the month, every 2nd month of the year.
+    private var trendAxisDates: [Date] {
+        guard let period = Ledger.period(for: trendRange, containing: .now) else { return [] }
+        var all: [Date] = []
+        var bucket = period.start
+        while bucket < period.end, let next = Ledger.calendar.date(byAdding: trendStep, value: 1, to: bucket) {
+            all.append(center(bucket)); bucket = next
+        }
+        let every = trendRange == .week ? 1 : trendRange == .month ? 7 : 2
+        return all.enumerated().filter { $0.offset % every == 0 }.map(\.element)
+    }
+
+    private var trendAxisFormat: Date.FormatStyle {
+        switch trendRange {
+        case .week: .dateTime.weekday(.abbreviated)
+        case .month: .dateTime.day()
+        case .year: .dateTime.month(.abbreviated)
+        }
+    }
+
+    /// Plain text beside the scrub line, placed by `TrendGeometry` in open space with clearance from the curve,
+    /// the active dot and the scrub line. No background.
+    /// W and M points are days, Y points are months, so the label follows the bucket size.
+    @ViewBuilder private func trendReadout(proxy: ChartProxy, points: [DailySpend]) -> some View {
+        GeometryReader { geo in
+            if let picked = selectedTrendPoint(in: points), let frame = proxy.plotFrame,
+               let x = proxy.position(forX: center(picked.day)),
+               let y = proxy.position(forY: picked.amountSen) {
+                let plot = geo[frame]
+                let curve = TrendGeometry.curve(through: points.compactMap { p in
+                    guard let px = proxy.position(forX: center(p.day)), let py = proxy.position(forY: p.amountSen) else { return nil }
+                    return CGPoint(x: px, y: py)
+                })
+                let size = CGSize(width: 108, height: 40)
+                let rect = TrendGeometry.readoutRect(size: size, plot: plot.size, scrub: CGPoint(x: x, y: y), curve: curve)
+                let onRight = rect.minX > x
+                let style = Date.FormatStyle(timeZone: Ledger.timeZone)
+                let label = trendRange == .year
+                    ? picked.day.formatted(style.month(.wide).year())
+                    : picked.day.formatted(style.weekday(.abbreviated).day().month(.abbreviated))
+                VStack(alignment: onRight ? .leading : .trailing, spacing: 2) {
+                    Text(label).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(Money.format(picked.amountSen)).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                }
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .shadow(color: .black.opacity(0.7), radius: 3)
+                .frame(width: size.width, height: size.height, alignment: onRight ? .leading : .trailing)
+                .position(x: plot.minX + rect.midX, y: plot.minY + rect.midY)
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private var trendDomain: ClosedRange<Date> {

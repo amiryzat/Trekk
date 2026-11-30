@@ -80,12 +80,15 @@ enum Ledger {
     }
 
     /// Net spending per bucket (day for week and month, month for year) from the start of the period
-    /// through the bucket containing `date`. Empty buckets are 0, so the line shows real dips.
+    /// through the bucket containing `date`, or through the last bucket that has spending if that is later
+    /// (a transaction may be dated in the future). Empty buckets are 0, so the line shows real dips.
     static func spendingTrend(for transactions: [Transaction], range: TrendRange, containing date: Date) -> [DailySpend] {
         let step: Calendar.Component = range == .year ? .month : .day
         guard let period = period(for: range, containing: date),
-              let last = calendar.dateInterval(of: step, for: date)?.start else { return [] }
+              let current = calendar.dateInterval(of: step, for: date)?.start else { return [] }
         let net = dailyNet(transactions, in: period)
+        let latest = net.keys.max().flatMap { calendar.dateInterval(of: step, for: $0)?.start }
+        let last = max(current, latest ?? current)
         var points: [DailySpend] = []
         var bucket = period.start
         while bucket <= last, let next = calendar.date(byAdding: step, value: 1, to: bucket) {
