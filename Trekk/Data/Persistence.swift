@@ -127,7 +127,11 @@ import SwiftData
     var createdAt: Date
     var updatedAt: Date
 
+    var csvMetadata: String?
+    var csvImportKey: String?
+
     init(_ t: Transaction) {
+        csvMetadata = t.csvMetadata; csvImportKey = t.csvImportKey
         id = t.id; typeRaw = t.type?.rawValue; amountSen = t.amountSen; occurredAt = t.occurredAt
         accountID = t.accountID; destinationAccountID = t.destinationAccountID; categoryID = t.categoryID
         merchant = t.merchant; note = t.note; sourceRaw = t.source.rawValue; statusRaw = t.status.rawValue
@@ -147,7 +151,8 @@ import SwiftData
             paymentMethod: paymentMethodRaw.flatMap(PaymentMethod.init(rawValue:)),
             rawNotificationText: rawNotificationText,
             reviewReason: reviewReason, providerReference: providerReference,
-            linkedTransactionID: linkedTransactionID, createdAt: createdAt, updatedAt: updatedAt)
+            linkedTransactionID: linkedTransactionID, createdAt: createdAt, updatedAt: updatedAt,
+            csvMetadata: csvMetadata, csvImportKey: csvImportKey)
     }
 }
 

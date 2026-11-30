@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 7)
+- **Version:** 1.0 (build 9)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 9), Wallet CSV import and export
+
+- Added semicolon-delimited Wallet CSV import with preview, signed MYR amounts, Kuala Lumpur timestamps, and duplicate safeguards.
+- Missing accounts and categories are created automatically; notes, labels and Wallet payment details are preserved.
+- Added transaction CSV export and payment-method editing without losing imported labels.
+- Device build and installation succeeded; user confirmed the feature works on their phone. Automated tests were not run.
 
 ### 1.0 (build 7), review alerts in More
 

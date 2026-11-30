@@ -25,7 +25,7 @@ enum Provider: String, Codable, CaseIterable, Sendable {
 }
 
 enum TransactionSource: String, Codable, CaseIterable, Sendable {
-    case manual, notification, wallet, receipt, screenshot
+    case manual, notification, wallet, receipt, screenshot, csv
 }
 
 enum TransactionStatus: String, Codable, CaseIterable, Sendable {
@@ -33,13 +33,17 @@ enum TransactionStatus: String, Codable, CaseIterable, Sendable {
 }
 
 enum PaymentMethod: String, Codable, CaseIterable, Sendable {
-    case card, qr, bankTransfer
+    case card, qr, bankTransfer, debitCard, mobilePayment, webPayment, voucher
 
     var displayName: String {
         switch self {
+        case .debitCard: "Debit card"
+        case .mobilePayment: "Mobile payment"
+        case .webPayment: "Web payment"
+        case .voucher: "Voucher"
         case .card: "Card"
         case .qr: "QR"
-        case .bankTransfer: "Transfer"
+        case .bankTransfer: "Bank transfer"
         }
     }
 }
@@ -119,6 +123,8 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var linkedTransactionID: UUID?
     var createdAt: Date
     var updatedAt: Date
+    var csvMetadata: String? = nil
+    var csvImportKey: String? = nil
 }
 
 /// Output of any capture source (Phase 1: the manual form). Fields may be missing.
