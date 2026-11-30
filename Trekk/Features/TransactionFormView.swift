@@ -15,6 +15,7 @@ struct TransactionFormView: View {
     @State private var destinationID: UUID?
     @State private var categoryID: UUID?
     @State private var merchant: String
+    @State private var paymentMethod: PaymentMethod?
     @State private var note: String
     @State private var errorMessage: String?
     @State private var showDeleteConfirm = false
@@ -33,6 +34,7 @@ struct TransactionFormView: View {
         _categoryID = State(initialValue: editing?.categoryID)
         _merchant = State(initialValue: editing?.merchant ?? captureDraft?.merchant ?? "")
         _note = State(initialValue: editing?.note ?? "")
+        _paymentMethod = State(initialValue: editing?.paymentMethod ?? captureDraft?.paymentMethod)
     }
 
     var body: some View {
@@ -90,6 +92,17 @@ struct TransactionFormView: View {
                 Section("Details") {
                     ClearableTextField(title: "Merchant (optional)", text: $merchant)
                     ClearableTextField(title: "Note (optional)", text: $note)
+                    Picker("Payment method", selection: $paymentMethod) {
+                        Text("None").tag(PaymentMethod?.none)
+                        ForEach(PaymentMethod.allCases, id: \.self) { method in
+                            Text(method.displayName).tag(PaymentMethod?.some(method))
+                        }
+                    }
+                    if let metadata = editing?.csvMetadata?.data(using: .utf8),
+                       let fields = try? JSONDecoder().decode([String: String].self, from: metadata),
+                       let labels = fields["labels"], !labels.isEmpty {
+                        LabeledContent("Imported labels", value: labels)
+                    }
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
@@ -151,7 +164,7 @@ struct TransactionFormView: View {
                 destinationAccountID: type == .transfer ? destinationID : nil,
                 categoryID: type == .transfer ? nil : categoryID,
                 merchant: merchant, note: note, source: editing?.source ?? captureDraft?.source ?? .manual,
-                linkedTransactionID: editing?.linkedTransactionID)
+                paymentMethod: paymentMethod, linkedTransactionID: editing?.linkedTransactionID)
             do {
                 if let editing { try repository.updateTransaction(id: editing.id, draft) } else { try repository.addTransaction(draft) }
                 dismiss()

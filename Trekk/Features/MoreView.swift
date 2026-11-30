@@ -8,6 +8,12 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink { CSVTransferView(repository: repository) } label: {
+                        CardRow(symbol: "arrow.up.arrow.down.document", title: "CSV Import & Export", subtitle: "Wallet-compatible transactions")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
                     NavigationLink { ReceiptScanView(repository: repository) } label: {
                         CardRow(symbol: "doc.viewfinder", title: "Scan Receipt", subtitle: "Camera or receipt image")
                     }

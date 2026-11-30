@@ -403,6 +403,13 @@ final class Repository {
         model.merchant = clean(draft.merchant)
         model.note = clean(draft.note)
         model.linkedTransactionID = draft.linkedTransactionID
+        if model.paymentMethodRaw != draft.paymentMethod?.rawValue,
+           let data = model.csvMetadata?.data(using: .utf8),
+           var fields = try? JSONDecoder().decode([String: String].self, from: data) {
+            fields["payment_type"] = ""
+            fields["payment_type_local"] = ""
+            model.csvMetadata = String(decoding: try JSONEncoder().encode(fields), as: UTF8.self)
+        }
         model.paymentMethodRaw = draft.paymentMethod?.rawValue
         model.statusRaw = TransactionStatus.confirmed.rawValue
         model.reviewReason = nil
@@ -510,4 +517,96 @@ final class Repository {
     private func accountModel(_ id: UUID) throws -> AccountModel? { try accountModels().first { $0.id == id } }
     private func categoryModel(_ id: UUID) throws -> CategoryModel? { try categoryModels().first { $0.id == id } }
     private func transactionModel(_ id: UUID) throws -> TransactionModel? { try allTransactionModels().first { $0.id == id } }
+}
+
+struct CSVImportPreview {
+    var rows: [WalletCSVRow]
+    var skipped: Int
+    var newAccounts: [String]
+    var newCategories: [String]
+    var expensesSen: Int { rows.filter { $0.type == .expense }.reduce(0) { $0 + $1.amountSen } }
+    var incomeSen: Int { rows.filter { $0.type == .income }.reduce(0) { $0 + $1.amountSen } }
+}
+
+extension Repository {
+    func previewCSV(_ rows: [WalletCSVRow]) throws -> CSVImportPreview {
+        let accounts = try accounts()
+        let categories = try categories()
+        let names = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
+        var keys = Set<String>()
+        for t in try transactions() {
+            if let key = t.csvImportKey { keys.insert(key) }
+            if t.status == .confirmed, let id = t.accountID, let name = names[id],
+               let date = t.occurredAt, let amount = t.amountSen, let type = t.type {
+                keys.insert(WalletCSV.key(account: name, date: date, amount: amount, type: type,
+                                          note: t.note, payee: t.merchant))
+            }
+        }
+        var fresh: [WalletCSVRow] = []
+        for row in rows {
+            if keys.insert(row.key).inserted { fresh.append(row) }
+        }
+        func missing(_ requested: [String], existing: [String]) -> [String] {
+            var known = Set(existing.map(csvNameKey))
+            return requested.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
+                !$0.isEmpty && known.insert(csvNameKey($0)).inserted
+            }.sorted()
+        }
+        return CSVImportPreview(rows: fresh, skipped: rows.count - fresh.count,
+                                newAccounts: missing(fresh.flatMap { [$0.account, $0.destination] }, existing: accounts.map(\.name)),
+                                newCategories: missing(fresh.filter { $0.type != .transfer }.map(\.category), existing: categories.map(\.name)))
+    }
+
+    /// Rechecks duplicates at confirmation and saves the entire file as one operation.
+    func importCSV(_ rows: [WalletCSVRow]) throws -> CSVImportPreview {
+        let preview = try previewCSV(rows)
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+        do {
+            let t = now()
+            for name in preview.newAccounts {
+                _ = try validName(name, existing: accountModels().map(\.name))
+                let provider = Provider.allCases.first { $0.displayName.caseInsensitiveCompare(name) == .orderedSame } ?? .other
+                context.insert(AccountModel(Account(id: UUID(), name: name, provider: provider,
+                                                    startingBalanceSen: 0, createdAt: t, updatedAt: t)))
+            }
+            for name in preview.newCategories {
+                _ = try validName(name, existing: categoryModels().map(\.name))
+                context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
+            }
+            let accounts = Dictionary(uniqueKeysWithValues: try accounts().map { (csvNameKey($0.name), $0.id) })
+            let categories = Dictionary(uniqueKeysWithValues: try categories().map { (csvNameKey($0.name), $0.id) })
+            for row in preview.rows {
+                let draft = TransactionDraft(type: row.type, amountSen: row.amountSen, occurredAt: row.date,
+                    accountID: accounts[csvNameKey(row.account)],
+                    destinationAccountID: row.type == .transfer ? accounts[csvNameKey(row.destination)] : nil,
+                    categoryID: row.type == .transfer ? nil : categories[csvNameKey(row.category)],
+                    merchant: row.fields["payee"], note: row.fields["note"], source: .csv, paymentMethod: row.paymentMethod)
+                try checkDraft(draft)
+                let metadata = String(decoding: try JSONEncoder().encode(row.fields), as: UTF8.self)
+                let transaction = Transaction(id: UUID(), type: draft.type, amountSen: draft.amountSen,
+                    occurredAt: draft.occurredAt, accountID: draft.accountID,
+                    destinationAccountID: draft.destinationAccountID, categoryID: draft.categoryID,
+                    merchant: draft.merchant, note: draft.note, source: .csv, status: .confirmed,
+                    paymentMethod: draft.paymentMethod, createdAt: t, updatedAt: t,
+                    csvMetadata: metadata, csvImportKey: row.key)
+                context.insert(TransactionModel(transaction))
+            }
+            try commit()
+            return preview
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    func exportCSV() throws -> String {
+        try WalletCSV.export(transactions(), accounts: accounts(), categories: categories())
+    }
+
+    private func csvNameKey(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
 }
