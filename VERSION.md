@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 9)
+- **Version:** 1.0 (build 12)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 12), Smart Automation and category breakdown
+
+- Combined automation setup into Smart Automation with Apple Pay and Bank Login tabs; existing Shortcut flows are unchanged.
+- Added a top-four category legend, expandable remaining categories with exact amounts, and filtered In/Out/Net cashflow totals.
+- Replaced the category card's spring transition with a top-aligned clipped ease-out reveal and isolated the fixed-size donut from expansion animations.
+- Device build and installation succeeded. Automated tests and visual checks were not run.
 
 ### 1.0 (build 9), Wallet CSV import and export
 

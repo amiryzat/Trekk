@@ -57,21 +57,11 @@ struct MoreView: View {
                     .cardListRow()
 
                     NavigationLink {
-                        AutomationSetupView()
+                        SmartAutomationView()
                     } label: {
                         CardRow(symbol: "bolt.fill", highlighted: true,
-                                title: "Set Up Notifications",
-                                subtitle: "Auto-log bank payments")
-                    }
-                    .buttonStyle(.plain)
-                    .cardListRow()
-
-                    NavigationLink {
-                        ApplePaySetupView()
-                    } label: {
-                        CardRow(symbol: "creditcard.fill", highlighted: true,
-                                title: "Set Up Apple Pay",
-                                subtitle: "Auto-log card payments")
+                                title: "Smart Automation",
+                                subtitle: "Apple Pay and bank notifications")
                     }
                     .buttonStyle(.plain)
                     .cardListRow()
@@ -81,6 +71,33 @@ struct MoreView: View {
             .navigationTitle("More")
             .themedScroll()
         }
+    }
+}
+
+private struct SmartAutomationView: View {
+    @State private var applePaySelected = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Automation setup", selection: $applePaySelected) {
+                Text("Apple Pay").tag(true)
+                Text("Bank Login").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .font(Theme.font(.subheadline, weight: .semibold))
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+
+            if applePaySelected {
+                ApplePaySetupView()
+            } else {
+                AutomationSetupView()
+            }
+        }
+        .navigationTitle("Smart Automation")
+        .navigationBarTitleDisplayMode(.inline)
+        .themedScroll()
     }
 }
 
@@ -149,8 +166,6 @@ private struct AutomationSetupView: View {
                 .padding(.bottom, 32)
             }
         }
-        .navigationTitle("Setup")
-        .themedScroll()
     }
 
     private func stepCard(_ n: Int, title: String, text: String) -> some View {
@@ -235,8 +250,6 @@ private struct ApplePaySetupView: View {
                 .padding(.bottom, 32)
             }
         }
-        .navigationTitle("Apple Pay")
-        .themedScroll()
     }
 
     private func stepCard(_ n: Int, title: String, text: String) -> some View {
