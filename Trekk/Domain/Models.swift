@@ -127,6 +127,18 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var csvImportKey: String? = nil
 }
 
+extension Transaction {
+    func rowTitle(categoryName: String?) -> String {
+        if type?.isBalanceAdjustment == true { return "Balance adjustment" }
+        let fallback = [merchant, categoryName].compactMap { text -> String? in
+            guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+            return trimmed
+        }.first ?? type?.rawValue.capitalized ?? "Transaction"
+        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return fallback }
+        return "\(note) - \(fallback)"
+    }
+}
+
 /// Output of any capture source (Phase 1: the manual form). Fields may be missing.
 struct TransactionDraft: Equatable, Sendable {
     var type: TransactionType?

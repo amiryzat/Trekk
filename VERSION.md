@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 12)
+- **Version:** 1.0 (build 14)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 14), compact rows and scroll-synced dates
+
+- Removed pinned black date bars and added a compact active date beside the Transactions header menu.
+- Reduced Transactions row typography and padding; shared transaction titles prepend nonempty notes while preserving entered casing.
+- Replaced per-frame date geometry dictionaries with boundary-only updates and reused filtered selections within each screen update.
+- Device build and installation succeeded; all three focused title and scroll-boundary tests passed. Phone scrolling performance and visual alignment remain unverified.
 
 ### 1.0 (build 12), Smart Automation and category breakdown
 
