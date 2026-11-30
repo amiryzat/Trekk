@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 6)
+- **Version:** 1.0 (build 7)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 7), review alerts in More
+
+- Home no longer lists "Needs Review"; the items stay in More → Review Inbox (the Home bell opens it too).
+- Deleting a row that holds raw notification text now hides it and keeps the text.
 
 ### 1.0 (build 6), receipt OCR
 

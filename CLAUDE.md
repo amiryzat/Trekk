@@ -206,7 +206,8 @@ TrekkTests/
 
 ## Phase 1 decisions (approved defaults)
 
-- Transactions are hard-deleted. `discarded` is used for dismissed review items.
+- Transactions are hard-deleted, except rows holding raw notification text: `deleteTransaction` marks those `.discarded` so the text is never erased (kept as parser and training data). `discarded` is also used for dismissed review items.
+- The review list lives only in More → Review Inbox (the Home bell opens it too); Home shows no "Needs Review" section.
 - Refund type is supported; `linkedTransactionID` stays empty until Phase 3.
 - Validation: amount > 0 and <= RM 10,000,000.00; names trimmed, non-empty, <= 60 chars, unique ignoring case; transfers need two different accounts; any past, present or future date is allowed (no date limit).
 - Amount input: optional `RM` prefix, optional `,` thousands separators, `.` decimal, at most 2 decimals (reject, never round).

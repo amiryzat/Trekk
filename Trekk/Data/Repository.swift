@@ -415,7 +415,14 @@ final class Repository {
         if try allTransactionModels().contains(where: { $0.linkedTransactionID == id }) {
             throw RepositoryError.hasLinkedRefunds
         }
-        context.delete(model)
+        // Notification text is kept as parser and training data, so these rows are hidden, never erased.
+        if model.rawNotificationText != nil {
+            model.statusRaw = TransactionStatus.discarded.rawValue
+            model.linkedTransactionID = nil
+            model.updatedAt = now()
+        } else {
+            context.delete(model)
+        }
         try commit()
     }
 
