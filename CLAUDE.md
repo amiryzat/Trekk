@@ -52,6 +52,14 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 5 | CSV export | Not started |
 | 5 | App lock (Face ID + passcode) | Not started |
 
+## Git workflow (all agents: Claude Code, Codex, others)
+
+- **Work only in this folder** (`/Users/amirv/VsCode Project/Trekk`). Do not create git worktrees or copy the repo; changes made elsewhere do not show in the user's Source Control and drift from `main`.
+- **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
+- **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
+- **Leave changes uncommitted until the user has seen them** in Source Control, unless they asked you to commit. Merge to `main` only after the user confirms it works; do not rebase or force-push `main`.
+- **Installs on the phone come from `main` or the current feature branch in this folder**, never from another folder.
+
 ## Stack
 
 Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages, no backend, no network calls with financial data.
