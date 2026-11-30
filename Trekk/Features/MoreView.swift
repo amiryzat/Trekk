@@ -8,6 +8,12 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink { ReceiptScanView(repository: repository) } label: {
+                        CardRow(symbol: "doc.viewfinder", title: "Scan Receipt", subtitle: "Camera or receipt image")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
                     NavigationLink {
                         ReviewInboxView(repository: repository)
                     } label: {

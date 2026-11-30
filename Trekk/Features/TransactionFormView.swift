@@ -5,6 +5,7 @@ struct TransactionFormView: View {
     let accounts: [Account]
     let categories: [Category]
     let editing: Transaction?
+    private let captureDraft: TransactionDraft?
 
     @Environment(\.dismiss) private var dismiss
     @State private var type: TransactionType
@@ -18,24 +19,32 @@ struct TransactionFormView: View {
     @State private var errorMessage: String?
     @State private var showDeleteConfirm = false
 
-    init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?) {
+    init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil) {
         self.repository = repository
         self.accounts = accounts
         self.categories = categories
         self.editing = editing
+        self.captureDraft = captureDraft
         _type = State(initialValue: editing?.type ?? .expense)
-        _amountText = State(initialValue: editing?.amountSen.map(Money.plain) ?? "")
-        _date = State(initialValue: editing?.occurredAt ?? .now)
-        _accountID = State(initialValue: editing?.accountID ?? accounts.first?.id)
+        _amountText = State(initialValue: (editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "")
+        _date = State(initialValue: editing?.occurredAt ?? captureDraft?.occurredAt ?? .now)
+        _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accounts.first?.id : nil))
         _destinationID = State(initialValue: editing?.destinationAccountID)
         _categoryID = State(initialValue: editing?.categoryID)
-        _merchant = State(initialValue: editing?.merchant ?? "")
+        _merchant = State(initialValue: editing?.merchant ?? captureDraft?.merchant ?? "")
         _note = State(initialValue: editing?.note ?? "")
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                if captureDraft != nil {
+                    Section {
+                        Text("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save.")
+                        if captureDraft?.occurredAt == nil { Text("No receipt date was recognised. The date below defaults to today; change it if needed.") }
+                    }
+                        .listRowBackground(Theme.card)
+                }
                 Section {
                     Picker("Type", selection: $type) {
                         ForEach([TransactionType.expense, .income, .transfer, .refund], id: \.self) {
@@ -141,7 +150,7 @@ struct TransactionFormView: View {
                 type: type, amountSen: sen, occurredAt: date, accountID: accountID,
                 destinationAccountID: type == .transfer ? destinationID : nil,
                 categoryID: type == .transfer ? nil : categoryID,
-                merchant: merchant, note: note, source: editing?.source ?? .manual,
+                merchant: merchant, note: note, source: editing?.source ?? captureDraft?.source ?? .manual,
                 linkedTransactionID: editing?.linkedTransactionID)
             do {
                 if let editing { try repository.updateTransaction(id: editing.id, draft) } else { try repository.addTransaction(draft) }

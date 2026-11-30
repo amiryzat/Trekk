@@ -55,7 +55,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 2 | Maybank parser | Stub only — no real notification samples yet |
 | 3 | Duplicate detection (provider reference matching) | Not started |
 | 3 | Refund linking to original expense | `linkedTransactionID` field exists but unused |
-| 4 | Receipt/screenshot scanning (VisionKit + Vision) | Not started |
+| 4 | Receipt/screenshot scanning (VisionKit + Vision) | Implemented; receipt accuracy and phone verification pending |
 | 4 | AI extraction (Foundation Models) | Not started |
 | 4 | Monthly summary view | Not started |
 | 5 | CSV export | Not started |
@@ -187,6 +187,8 @@ TrekkTests/
 
 ## Open items (handoff)
 
+- Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic and has not been run. Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.
+
 - Run the 13 newer transfer/parser/basic-MVP unit tests. They were written but never run. Run only when the user asks.
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
@@ -204,7 +206,8 @@ TrekkTests/
 
 ## Phase 1 decisions (approved defaults)
 
-- Transactions are hard-deleted. `discarded` is used for dismissed review items.
+- Transactions are hard-deleted, except rows holding raw notification text: `deleteTransaction` marks those `.discarded` so the text is never erased (kept as parser and training data). `discarded` is also used for dismissed review items.
+- The review list lives only in More → Review Inbox (the Home bell opens it too); Home shows no "Needs Review" section.
 - Refund type is supported; `linkedTransactionID` stays empty until Phase 3.
 - Validation: amount > 0 and <= RM 10,000,000.00; names trimmed, non-empty, <= 60 chars, unique ignoring case; transfers need two different accounts; any past, present or future date is allowed (no date limit).
 - Amount input: optional `RM` prefix, optional `,` thousands separators, `.` decimal, at most 2 decimals (reject, never round).

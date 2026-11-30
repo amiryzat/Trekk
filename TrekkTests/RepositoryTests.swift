@@ -349,6 +349,18 @@ struct RepositoryTests {
         try repo.discardReviewItem(id: tx2.id)
         #expect(try repo.reviewItems().count == 1)
     }
+
+    @Test func deletingKeepsNotificationText() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "Ryt Test", provider: .ryt)
+        let raw = "Synthetic test notification body RM99.00"
+        let tx = try repo.addReviewItem(accountID: acct.id, source: .notification, reason: "Unrecognised", rawText: raw)
+        try repo.deleteTransaction(id: tx.id)
+        let kept = try repo.transactions().first { $0.id == tx.id }
+        #expect(kept?.rawNotificationText == raw)
+        #expect(kept?.status == .discarded)
+        #expect(try repo.reviewItems().isEmpty)
+    }
 }
 
 @MainActor private var retained: [ModelContainer] = []

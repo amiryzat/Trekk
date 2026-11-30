@@ -76,9 +76,7 @@ struct HomeView: View {
                 spendingTrend
                     .cardListRow()
 
-                if !reviewItems.isEmpty { reviewSection }
-
-                if confirmedTransactions.isEmpty && reviewItems.isEmpty {
+                if confirmedTransactions.isEmpty {
                     ContentUnavailableView(
                         accounts.isEmpty ? "Add an account first" : "No transactions yet",
                         systemImage: accounts.isEmpty ? "building.columns" : "tray",
@@ -469,40 +467,6 @@ struct HomeView: View {
         }
         .padding(20)
         .card(radius: 24)
-    }
-
-    private var reviewSection: some View {
-        Section {
-            ForEach(reviewItems) { transaction in
-                Button { form = HomeFormTarget(transaction: transaction) } label: { reviewRow(transaction) }
-                    .buttonStyle(.plain)
-                    .cardListRow()
-            }
-            .onDelete { offsets in delete(offsets.map { reviewItems[$0] }) }
-        } header: {
-            HStack {
-                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.amber)
-                Text("Needs Review").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.amber)
-                Spacer()
-                Text("\(reviewItems.count)").font(Theme.font(.caption, weight: .bold))
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Theme.amberWash, in: .capsule)
-                    .foregroundStyle(Theme.amber)
-            }
-            .textCase(nil)
-            .cardAlignedHeader()
-        }
-    }
-
-    private func reviewRow(_ transaction: Transaction) -> some View {
-        let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown"
-        let time = transaction.occurredAt?.formatted(
-            Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone))
-        return CardRow(
-            symbol: "exclamationmark.circle",
-            highlighted: true,
-            title: transaction.reviewReason ?? "Unrecognised notification",
-            subtitle: [account, time].compactMap { $0 }.joined(separator: " · "))
     }
 
     private var greeting: String {
