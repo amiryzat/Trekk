@@ -102,6 +102,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 
 - The canvas is black with a single orange glow in the top-right corner, not an all-over gradient. Orange stays an accent.
 - Cards use the system liquid-glass effect so they refract the canvas, with a soft gradient edge instead of a flat border.
+- Bank cards are dark glass with the orange bloom kept inside the rounded edge (bottom and lower corners, inner edge glow, rim light); no outer glow or shadow. A pill pager under the carousel replaces the system page dots.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Categories, More.
 - Home "Recent Activity" is one card with a `View >` link; the Transactions tab shows one card per day with faint inset dividers. Income is green.

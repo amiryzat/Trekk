@@ -15,6 +15,9 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ### UI refresh (build number not bumped)
 
+- `1def58d` Bank cards: dark glass with inner bloom, nothing drawn outside the card edge
+- `11c9888` Card pager pill is tappable and scrubbable, synced with the carousel
+- `75f822e` Scroll-linked pill pager replaces the system page dots
 - `27f0316` Forms (transaction, account, category) keep the original solid style
 - `1acb6e7` Transactions tab: one glass card per day with inset dividers
 - `e838c35` Home Recent Activity as one glass card with a `View >` link
