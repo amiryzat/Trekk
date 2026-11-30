@@ -1,0 +1,80 @@
+import CoreGraphics
+
+/// Screen-space geometry for the Spending Trend scrub readout: where the plotted curve runs, and where a
+/// text box can sit without touching it. Plain CoreGraphics, no SwiftUI.
+enum TrendGeometry {
+    /// Points along a monotone cubic curve through `points` (sorted by x), about `step` apart in x.
+    /// Same family of curve Swift Charts draws for `.monotone`, so the samples track the drawn line.
+    static func curve(through points: [CGPoint], step: CGFloat = 3) -> [CGPoint] {
+        guard points.count > 1 else { return points }
+        let n = points.count
+        let d = (0..<n - 1).map { (points[$0 + 1].y - points[$0].y) / max(points[$0 + 1].x - points[$0].x, .leastNonzeroMagnitude) }
+        var m = [CGFloat](repeating: 0, count: n)
+        m[0] = d[0]; m[n - 1] = d[n - 2]
+        for k in 1..<n - 1 { m[k] = d[k - 1] * d[k] <= 0 ? 0 : (d[k - 1] + d[k]) / 2 }
+        for k in 0..<n - 1 {  // Fritsch-Carlson: keep each segment monotone
+            if d[k] == 0 { m[k] = 0; m[k + 1] = 0; continue }
+            let a = m[k] / d[k], b = m[k + 1] / d[k], s = a * a + b * b
+            if s > 9 { let t = 3 / s.squareRoot(); m[k] = t * a * d[k]; m[k + 1] = t * b * d[k] }
+        }
+        var out: [CGPoint] = []
+        for k in 0..<n - 1 {
+            let p0 = points[k], p1 = points[k + 1], h = p1.x - p0.x
+            let steps = max(Int((h / step).rounded(.up)), 1)
+            for i in 0...steps {
+                let t = CGFloat(i) / CGFloat(steps)
+                let t2 = t * t, t3 = t2 * t
+                let y = (2 * t3 - 3 * t2 + 1) * p0.y + (t3 - 2 * t2 + t) * h * m[k]
+                    + (-2 * t3 + 3 * t2) * p1.y + (t3 - t2) * h * m[k + 1]
+                out.append(CGPoint(x: p0.x + h * t, y: y))
+            }
+        }
+        return out
+    }
+
+    /// Distance from `rect` to the nearest of `samples` (0 when one is inside).
+    static func clearance(of rect: CGRect, from samples: [CGPoint]) -> CGFloat {
+        samples.reduce(CGFloat.greatestFiniteMagnitude) { best, p in
+            let dx = max(rect.minX - p.x, 0, p.x - rect.maxX)
+            let dy = max(rect.minY - p.y, 0, p.y - rect.maxY)
+            return min(best, (dx * dx + dy * dy).squareRoot())
+        }
+    }
+
+    /// Where to put a `size` box near the vertical scrub line at `scrub`, inside `plot`, away from the curve.
+    /// Tries every spot on both sides of the line (at least `gap` from it), at every height and distance. Of the
+    /// spots at least `minClearance` from the curve and the active dot, takes the one nearest the dot, so a box
+    /// next to a steep slope slides to the open side instead of sitting on it. If the curve leaves no such spot,
+    /// takes the roomiest one.
+    static func readoutRect(
+        size: CGSize, plot: CGSize, scrub: CGPoint, curve: [CGPoint], gap: CGFloat = 12, minClearance: CGFloat = 8
+    ) -> CGRect {
+        let obstacles = curve + [scrub]
+        var best: (rect: CGRect, clearance: CGFloat, distance: CGFloat)?
+        let step: CGFloat = 4
+        for onRight in [true, false] {
+            let first = onRight ? scrub.x + gap : scrub.x - gap - size.width
+            let direction: CGFloat = onRight ? step : -step
+            var x = first
+            while x >= 0, x + size.width <= plot.width {
+                var y: CGFloat = 0
+                while y + size.height <= plot.height {
+                    let rect = CGRect(x: x, y: y, width: size.width, height: size.height)
+                    let clear = clearance(of: rect, from: obstacles)
+                    let distance = hypot(rect.midX - scrub.x, rect.midY - scrub.y)
+                    let better: Bool
+                    if let current = best {
+                        if clear >= minClearance, current.clearance >= minClearance { better = distance < current.distance }
+                        else if clear >= minClearance { better = true }
+                        else if current.clearance >= minClearance { better = false }
+                        else { better = clear > current.clearance }
+                    } else { better = true }
+                    if better { best = (rect, clear, distance) }
+                    y += step
+                }
+                x += direction
+            }
+        }
+        return best?.rect ?? CGRect(origin: .zero, size: size)
+    }
+}

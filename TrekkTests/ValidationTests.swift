@@ -30,12 +30,14 @@ struct ValidationTests {
         #expect(d.validate(now: now) == [.amountTooLarge])
     }
 
-    @Test func dateAtMostOneDayAhead() {
+    @Test func anyDateIsAllowed() {
         var d = expense()
-        d.occurredAt = now.addingTimeInterval(24 * 60 * 60)
+        d.occurredAt = now.addingTimeInterval(-5 * 365 * 24 * 60 * 60)
         #expect(d.validate(now: now).isEmpty)
-        d.occurredAt = now.addingTimeInterval(24 * 60 * 60 + 1)
-        #expect(d.validate(now: now) == [.dateTooFarAhead])
+        d.occurredAt = now.addingTimeInterval(400 * 24 * 60 * 60)
+        #expect(d.validate(now: now).isEmpty)
+        d.occurredAt = nil
+        #expect(d.validate(now: now) == [.missingDate])
     }
 
     @Test func transferRules() {

@@ -51,6 +51,12 @@ final class Repository {
         try context.fetch(FetchDescriptor<CategoryModel>(sortBy: [SortDescriptor(\.name)])).map(\.value)
     }
 
+    /// Category a merchant rule points at (see `CategoryRules`), if that category exists. Case-insensitive.
+    func categoryID(forMerchant merchant: String?) throws -> UUID? {
+        guard let name = CategoryRules.categoryName(forMerchant: merchant) else { return nil }
+        return try categories().first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
+    }
+
     func transactions() throws -> [Transaction] {
         try allTransactionModels().map(\.value)
     }

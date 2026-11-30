@@ -83,6 +83,7 @@ enum LogTransactionHandler {
             let draft = TransactionDraft(
                 type: parsed.type, amountSen: parsed.amountSen,
                 occurredAt: now, accountID: account.id,
+                categoryID: parsed.type == .expense ? try repository.categoryID(forMerchant: parsed.merchant) : nil,
                 merchant: parsed.merchant, source: .notification,
                 paymentMethod: parsed.paymentMethod)
             let transaction = try repository.addNotificationTransaction(draft, rawText: receivedText)
@@ -165,6 +166,7 @@ struct LogApplePayIntent: AppIntent {
         let draft = TransactionDraft(
             type: .expense, amountSen: sen,
             occurredAt: Date(), accountID: account.id,
+            categoryID: try repository.categoryID(forMerchant: trimmedMerchant),
             merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
             source: .wallet)
         try repository.addTransaction(draft)

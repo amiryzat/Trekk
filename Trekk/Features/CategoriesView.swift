@@ -36,7 +36,7 @@ struct CategoriesView: View {
                 }
                 ForEach(categories) { c in
                     Button { form = .edit(c) } label: {
-                        CardRow(symbol: c.symbolName == "tag" ? categorySymbol(c.name) : c.symbolName,
+                        CardRow(symbol: c.displaySymbol,
                                 iconColor: Color(hex: UInt32(c.colorHex)), title: c.name)
                     }
                         .buttonStyle(.plain)
@@ -103,7 +103,7 @@ private struct CategoryFormView: View {
     init(repository: Repository, category: Category?) {
         self.repository = repository; self.category = category
         _name = State(initialValue: category?.name ?? "")
-        _symbol = State(initialValue: category.map { $0.symbolName == "tag" ? categorySymbol($0.name) : $0.symbolName } ?? "tag")
+        _symbol = State(initialValue: category?.displaySymbol ?? "tag")
         _colorHex = State(initialValue: category?.colorHex ?? 0xFF7938)
     }
 
@@ -151,6 +151,12 @@ private struct CategoryFormView: View {
             dismiss()
         } catch { errorMessage = userMessage(for: error) }
     }
+}
+
+extension Category {
+    /// The icon to draw. "tag" is the stored default, so a default category (e.g. Subscriptions) created
+    /// before icons were stored still gets its own icon. Every place that draws a category uses this.
+    var displaySymbol: String { symbolName == "tag" ? categorySymbol(name) : symbolName }
 }
 
 /// Icons for the default categories; anything else gets a tag.
