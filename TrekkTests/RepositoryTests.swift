@@ -214,6 +214,29 @@ struct RepositoryTests {
         #expect(totals == MonthTotals(spendingSen: 1200, incomeSen: 0))
     }
 
+    @Test func repeatedProviderReferenceCreatesOneReviewItem() throws {
+        let repo = try makeRepo()
+        let account = try repo.createAccount(name: "Test Bank", provider: .other)
+        let raw = "Synthetic payment notification"
+        let draft = TransactionDraft(
+            type: .expense, amountSen: 1_200, occurredAt: now,
+            accountID: account.id, merchant: "Test Shop", source: .notification,
+            providerReference: "TEST-REF-123")
+
+        let confirmed = try repo.addCapturedTransaction(draft, rawText: raw)
+        let review = try repo.addCapturedTransaction(draft, rawText: raw)
+        let repeatedReview = try repo.addCapturedTransaction(draft, rawText: raw)
+
+        #expect(confirmed.status == .confirmed)
+        #expect(review.status == .needsReview)
+        #expect(review.reviewReason == "Repeated provider reference")
+        #expect(review.providerReference == "TEST-REF-123")
+        #expect(review.amountSen == 1_200 && review.merchant == "Test Shop")
+        #expect(review.rawNotificationText == raw)
+        #expect(repeatedReview.id == review.id)
+        #expect(try repo.transactions().count == 2)
+    }
+
     // MARK: persistence
 
     @Test func dataSurvivesClosingAndReopeningTheStore() throws {

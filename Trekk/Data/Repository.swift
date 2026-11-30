@@ -216,23 +216,33 @@ final class Repository {
             accountID: draft.accountID, destinationAccountID: draft.destinationAccountID,
             categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
             source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
+            providerReference: clean(draft.providerReference),
             linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t)
         context.insert(TransactionModel(tx))
         try commit()
         return tx
     }
 
-    /// Logs a parsed notification, merging a unique opposite leg into one internal transfer.
+    /// Logs an automated capture after duplicate checking, then pairs notification transfer legs.
     @discardableResult
-    func addNotificationTransaction(_ draft: TransactionDraft, rawText: String) throws -> Transaction {
+    func addCapturedTransaction(_ draft: TransactionDraft, rawText: String? = nil) throws -> Transaction {
+        switch DuplicateMatcher.match(draft, against: try transactions()) {
+        case .none:
+            break
+        case .exactReference(let existing):
+            if existing.status == .needsReview { return existing }
+            return try addReviewItem(from: draft, reason: "Repeated provider reference", rawText: rawText)
+        case .possible(let existing):
+            if existing.status == .needsReview { return existing }
+            return try addReviewItem(from: draft, reason: "Possible duplicate", rawText: rawText)
+        }
+
+        guard draft.source == .notification else { return try addTransaction(draft) }
         switch TransferMatcher.match(draft, against: try transactions()) {
         case .none:
             return try addTransaction(draft)
         case .ambiguous:
-            guard let accountID = draft.accountID else { throw RepositoryError.missingReference }
-            return try addReviewItem(
-                accountID: accountID, source: .notification,
-                reason: "Ambiguous internal transfer match", rawText: rawText)
+            return try addReviewItem(from: draft, reason: "Ambiguous internal transfer match", rawText: rawText)
         case .matched(let existing):
             guard let model = try transactionModel(existing.id) else { throw RepositoryError.notFound }
             let outgoing = draft.type == .expense
@@ -243,7 +253,8 @@ final class Repository {
                 occurredAt: outgoing ? draft.occurredAt : existing.occurredAt,
                 accountID: sourceID, destinationAccountID: destinationID,
                 merchant: outgoing ? clean(draft.merchant) : existing.merchant,
-                source: .notification, paymentMethod: .bankTransfer)
+                source: .notification, paymentMethod: .bankTransfer,
+                providerReference: outgoing ? draft.providerReference : existing.providerReference)
             try checkDraft(transfer, editing: existing.id)
             model.typeRaw = TransactionType.transfer.rawValue
             model.occurredAt = transfer.occurredAt
@@ -252,6 +263,7 @@ final class Repository {
             model.categoryID = nil
             model.merchant = transfer.merchant
             model.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
+            model.providerReference = clean(transfer.providerReference)
             model.updatedAt = now()
             try commit()
             return model.value
@@ -275,6 +287,7 @@ final class Repository {
         model.categoryID = draft.categoryID
         model.merchant = clean(draft.merchant)
         model.note = clean(draft.note)
+        model.providerReference = clean(draft.providerReference)
         model.linkedTransactionID = draft.linkedTransactionID
         model.paymentMethodRaw = draft.paymentMethod?.rawValue
         model.statusRaw = TransactionStatus.confirmed.rawValue
@@ -306,6 +319,22 @@ final class Repository {
             merchant: nil, note: nil, source: source, status: .needsReview, paymentMethod: nil,
             rawNotificationText: rawText,
             reviewReason: reason, createdAt: t, updatedAt: t)
+        context.insert(TransactionModel(tx))
+        try commit()
+        return tx
+    }
+
+    private func addReviewItem(from draft: TransactionDraft, reason: String, rawText: String?) throws -> Transaction {
+        try checkDraft(draft)
+        let t = now()
+        let tx = Transaction(
+            id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
+            accountID: draft.accountID, destinationAccountID: draft.destinationAccountID,
+            categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
+            source: draft.source, status: .needsReview, paymentMethod: draft.paymentMethod,
+            rawNotificationText: rawText, reviewReason: reason,
+            providerReference: clean(draft.providerReference), linkedTransactionID: draft.linkedTransactionID,
+            createdAt: t, updatedAt: t)
         context.insert(TransactionModel(tx))
         try commit()
         return tx

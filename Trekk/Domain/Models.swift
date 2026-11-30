@@ -94,5 +94,6 @@ struct TransactionDraft: Equatable, Sendable {
     var note: String?
     var source: TransactionSource = .manual
     var paymentMethod: PaymentMethod?
+    var providerReference: String?
     var linkedTransactionID: UUID?
 }

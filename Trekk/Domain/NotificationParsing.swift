@@ -13,6 +13,7 @@ struct ParsedNotification: Equatable, Sendable {
     var amountSen: Int
     var merchant: String?
     var paymentMethod: PaymentMethod?
+    var providerReference: String?
 }
 
 // MARK: - Provider Detection

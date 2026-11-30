@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 3)
-- **Phase:** 3 in progress, notification-based internal transfer pairing
+- **Version:** 1.0 (build 4)
+- **Phase:** 3 in progress, internal transfers and duplicate detection
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 4), Phase 3 duplicate detection
+
+- Exact provider-reference repeats and conservative reference-less matches go to Review Inbox instead of affecting totals twice.
+- Parsed duplicate review items retain their transaction details for confirmation or dismissal.
 
 ### 1.0 (build 3), notification presentation
 

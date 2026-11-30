@@ -309,6 +309,30 @@ struct LogTransactionHandlerTests {
         #expect(Ledger.balanceSen(for: tng, transactions: transactions) == 100)
         #expect(Ledger.totals(for: transactions, inMonthOf: first) == MonthTotals(spendingSen: 0, incomeSen: 0))
     }
+
+    @Test func repeatedReferenceLessNotificationGoesToReview() throws {
+        let repo = try makeRepo()
+        let account = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let first = Date(timeIntervalSince1970: 1_800_000_000)
+        let text = "You've paid RM12.00 to Test Shop on 01/01/2026, 12:00 PM (GMT+8) using your Main Account."
+
+        _ = try LogTransactionHandler.handle(
+            appName: "Ryt Bank", notificationText: text, repository: repo, now: first)
+        let result = try LogTransactionHandler.handle(
+            appName: "Ryt Bank", notificationText: text, repository: repo,
+            now: first.addingTimeInterval(30))
+
+        let transactions = try repo.transactions()
+        #expect(result == "Logged for review (Possible duplicate)")
+        #expect(transactions.count == 2)
+        #expect(transactions.filter { $0.status == .confirmed }.count == 1)
+        let review = try #require(transactions.first { $0.status == .needsReview })
+        #expect(review.reviewReason == "Possible duplicate")
+        #expect(review.amountSen == 1_200 && review.merchant == "Test Shop")
+        #expect(review.rawNotificationText == text)
+        #expect(Ledger.totals(for: transactions, inMonthOf: first).spendingSen == 1_200)
+        #expect(Ledger.balanceSen(for: account, transactions: transactions) == -1_200)
+    }
 }
 
 @MainActor private var retainedIntentContainers: [ModelContainer] = []

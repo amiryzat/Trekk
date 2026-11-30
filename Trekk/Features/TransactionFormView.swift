@@ -153,6 +153,8 @@ struct TransactionFormView: View {
                 destinationAccountID: type == .transfer ? destinationID : nil,
                 categoryID: type == .transfer ? nil : categoryID,
                 merchant: merchant, note: note, source: editing?.source ?? .manual,
+                paymentMethod: editing?.paymentMethod,
+                providerReference: editing?.providerReference,
                 linkedTransactionID: editing?.linkedTransactionID)
             do {
                 if let editing { try repository.updateTransaction(id: editing.id, draft) } else { try repository.addTransaction(draft) }

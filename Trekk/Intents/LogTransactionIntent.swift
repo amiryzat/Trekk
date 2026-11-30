@@ -84,10 +84,11 @@ enum LogTransactionHandler {
                 type: parsed.type, amountSen: parsed.amountSen,
                 occurredAt: now, accountID: account.id,
                 merchant: parsed.merchant, source: .notification,
-                paymentMethod: parsed.paymentMethod)
-            let transaction = try repository.addNotificationTransaction(draft, rawText: receivedText)
+                paymentMethod: parsed.paymentMethod,
+                providerReference: parsed.providerReference)
+            let transaction = try repository.addCapturedTransaction(draft, rawText: receivedText)
             if transaction.status == .needsReview {
-                return "Logged for review (possible transfer)"
+                return "Logged for review (\(transaction.reviewReason ?? "needs review"))"
             }
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
             TrekkNotification.post(
@@ -167,7 +168,10 @@ struct LogApplePayIntent: AppIntent {
             occurredAt: Date(), accountID: account.id,
             merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
             source: .wallet)
-        try repository.addTransaction(draft)
+        let transaction = try repository.addCapturedTransaction(draft)
+        if transaction.status == .needsReview {
+            return "Logged for review (\(transaction.reviewReason ?? "needs review"))"
+        }
         let msg = "Logged \(Money.format(sen)) — \(trimmedMerchant.isEmpty ? account.name : trimmedMerchant)"
         TrekkNotification.post(
             amountSen: sen,
