@@ -9,7 +9,7 @@ enum TransactionType: String, Codable, CaseIterable, Sendable {
 }
 
 enum Provider: String, Codable, CaseIterable, Sendable {
-    case maybank, gxbank, ryt, tng, cash, other
+    case maybank, gxbank, ryt, tng, cash, creditCard, other
 
     var displayName: String {
         switch self {
@@ -18,6 +18,7 @@ enum Provider: String, Codable, CaseIterable, Sendable {
         case .ryt: "Ryt Bank"
         case .tng: "Touch 'n Go"
         case .cash: "Cash"
+        case .creditCard: "Credit Card"
         case .other: "Other"
         }
     }
@@ -55,6 +56,40 @@ struct Account: Identifiable, Equatable, Sendable {
 struct Category: Identifiable, Equatable, Sendable {
     var id: UUID
     var name: String
+    var symbolName: String = "tag"
+    var colorHex: Int = 0xE8742E
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+struct Budget: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var categoryID: UUID?
+    var limitSen: Int
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+struct SavingsGoal: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var name: String
+    var targetSen: Int
+    var savedSen: Int
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+struct RecurringTransaction: Identifiable, Equatable, Sendable {
+    var id: UUID
+    var type: TransactionType
+    var amountSen: Int
+    var accountID: UUID
+    var categoryID: UUID?
+    var merchant: String?
+    var note: String?
+    var dayOfMonth: Int
+    var nextDueDate: Date
+    var isActive: Bool
     var createdAt: Date
     var updatedAt: Date
 }

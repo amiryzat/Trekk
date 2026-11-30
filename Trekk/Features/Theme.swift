@@ -40,6 +40,7 @@ enum Theme {
         case .ryt: 0.54
         case .tng: 0.66
         case .cash: 0.46
+        case .creditCard: 0.58
         case .other: 0.40
         }
     }
@@ -70,7 +71,7 @@ struct AppBackground: View {
     }
 }
 
-private extension Color {
+extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
@@ -178,11 +179,12 @@ extension View {
 struct IconBadge: View {
     let symbol: String
     var highlighted = false
+    var color = Theme.apricot
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Theme.apricot)
+            .foregroundStyle(color)
             .frame(width: 40, height: 40)
             .background(highlighted ? Theme.amberWash : Theme.raised, in: .rect(cornerRadius: 12))
             .accessibilityHidden(true)
@@ -193,6 +195,7 @@ struct IconBadge: View {
 struct CardRow: View {
     let symbol: String
     var highlighted = false
+    var iconColor = Theme.apricot
     let title: String
     var subtitle: String?
     var amount: String?
@@ -204,7 +207,7 @@ struct CardRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            IconBadge(symbol: symbol, highlighted: highlighted)
+            IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                 if let subtitle {
@@ -310,7 +313,8 @@ struct TransactionRow: View {
     var body: some View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
         let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
-        let category = categories.first { $0.id == transaction.categoryID }?.name
+        let categoryRecord = categories.first { $0.id == transaction.categoryID }
+        let category = categoryRecord?.name
         let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
         let title = isAdjustment ? "Balance adjustment" : transaction.merchant ?? category ?? typeName
@@ -329,8 +333,9 @@ struct TransactionRow: View {
         let subtitle = [detail == title ? nil : detail, time].compactMap { $0 }.joined(separator: " · ")
 
         return CardRow(
-            symbol: symbol(type: transaction.type, category: category),
+            symbol: symbol(type: transaction.type, category: categoryRecord),
             highlighted: incoming,
+            iconColor: categoryRecord.map { Color(hex: UInt32($0.colorHex)) } ?? Theme.apricot,
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),
@@ -341,13 +346,13 @@ struct TransactionRow: View {
         )
     }
 
-    private func symbol(type: TransactionType?, category: String?) -> String {
+    private func symbol(type: TransactionType?, category: Category?) -> String {
         switch type {
         case .transfer: "arrow.left.arrow.right"
         case .income: "building.columns"
         case .refund: "arrow.uturn.backward"
         case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
-        default: categorySymbol(category)
+        default: category?.symbolName ?? categorySymbol(nil)
         }
     }
 

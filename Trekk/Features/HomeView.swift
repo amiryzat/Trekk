@@ -14,6 +14,7 @@ struct HomeView: View {
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
+    @Query private var budgetModels: [BudgetModel]
     @State private var form: HomeFormTarget?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
@@ -29,6 +30,7 @@ struct HomeView: View {
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
     private var monthTotals: MonthTotals { Ledger.totals(for: confirmedTransactions, inMonthOf: .now) }
     private var trend: [DailySpend] { Ledger.spendingTrend(for: confirmedTransactions, range: trendRange, containing: .now) }
+    private var overallBudget: Budget? { budgetModels.map(\.value).first { $0.categoryID == nil } }
 
     private var totalBalanceSen: Int {
         accounts.reduce(0) { $0 + balance(for: $1) }
@@ -178,7 +180,7 @@ struct HomeView: View {
                         AccountCard(
                             title: account.name,
                             subtitle: account.provider.displayName,
-                            icon: account.provider == .cash ? "banknote" : "creditcard.fill",
+                            icon: account.provider == .cash ? "banknote" : account.provider == .creditCard ? "creditcard.fill" : "building.columns",
                             bloom: Theme.providerBloom(account.provider),
                             balance: balance(for: account),
                             spending: accountTotals.spendingSen,
@@ -218,19 +220,25 @@ struct HomeView: View {
 
 
     private var overview: some View {
-        HStack(spacing: 12) {
-            MetricCard(
-                title: "Total Income",
-                amount: monthTotals.incomeSen,
-                symbol: "arrow.down",
-                color: Theme.apricot
-            )
-            MetricCard(
-                title: "Expenses",
-                amount: monthTotals.spendingSen,
-                symbol: "arrow.up",
-                color: Theme.burntOrange
-            )
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                MetricCard(
+                    title: "Total Income",
+                    amount: monthTotals.incomeSen,
+                    symbol: "arrow.down",
+                    color: Theme.apricot
+                )
+                MetricCard(
+                    title: "Expenses",
+                    amount: monthTotals.spendingSen,
+                    symbol: "arrow.up",
+                    color: Theme.burntOrange
+                )
+            }
+            if let overallBudget {
+                MetricCard(title: "Budget Remaining", amount: overallBudget.limitSen - monthTotals.spendingSen,
+                           symbol: "gauge", color: Theme.income)
+            }
         }
     }
 

@@ -7,11 +7,23 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 3)
-- **Phase:** 3 in progress, notification-based internal transfer pairing
+- **Version:** 1.0 (build 5)
+- **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 5), Goals hub
+
+- Replaced the Categories tab with a Goals tab combining budgets and savings goals.
+- Moved category management into More.
+- Added animated live progress bars to budget and savings-goal cards.
+
+### 1.0 (build 4), basic MVP completion
+
+- Added overall and category monthly budgets with dashboard remaining budget.
+- Added monthly recurring expense and income generation when Trekk opens.
+- Added custom category icons and colours, credit-card accounts and transaction date sorting.
 
 ### 1.0 (build 3), notification presentation
 

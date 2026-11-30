@@ -27,14 +27,81 @@ import SwiftData
 @Model final class CategoryModel {
     @Attribute(.unique) var id: UUID
     var name: String
+    var symbolName: String = "tag"
+    var colorHex: Int = 0xE8742E
     var createdAt: Date
     var updatedAt: Date
 
     init(_ c: Category) {
-        id = c.id; name = c.name; createdAt = c.createdAt; updatedAt = c.updatedAt
+        id = c.id; name = c.name; symbolName = c.symbolName; colorHex = c.colorHex
+        createdAt = c.createdAt; updatedAt = c.updatedAt
     }
 
-    var value: Category { Category(id: id, name: name, createdAt: createdAt, updatedAt: updatedAt) }
+    var value: Category { Category(id: id, name: name, symbolName: symbolName, colorHex: colorHex, createdAt: createdAt, updatedAt: updatedAt) }
+}
+
+@Model final class BudgetModel {
+    @Attribute(.unique) var id: UUID
+    var categoryID: UUID?
+    var limitSen: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ budget: Budget) {
+        id = budget.id; categoryID = budget.categoryID; limitSen = budget.limitSen
+        createdAt = budget.createdAt; updatedAt = budget.updatedAt
+    }
+
+    var value: Budget { Budget(id: id, categoryID: categoryID, limitSen: limitSen, createdAt: createdAt, updatedAt: updatedAt) }
+}
+
+@Model final class SavingsGoalModel {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var targetSen: Int
+    var savedSen: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ goal: SavingsGoal) {
+        id = goal.id; name = goal.name; targetSen = goal.targetSen; savedSen = goal.savedSen
+        createdAt = goal.createdAt; updatedAt = goal.updatedAt
+    }
+
+    var value: SavingsGoal {
+        SavingsGoal(id: id, name: name, targetSen: targetSen, savedSen: savedSen,
+                    createdAt: createdAt, updatedAt: updatedAt)
+    }
+}
+
+@Model final class RecurringTransactionModel {
+    @Attribute(.unique) var id: UUID
+    var typeRaw: String
+    var amountSen: Int
+    var accountID: UUID
+    var categoryID: UUID?
+    var merchant: String?
+    var note: String?
+    var dayOfMonth: Int
+    var nextDueDate: Date
+    var isActive: Bool
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ item: RecurringTransaction) {
+        id = item.id; typeRaw = item.type.rawValue; amountSen = item.amountSen
+        accountID = item.accountID; categoryID = item.categoryID; merchant = item.merchant; note = item.note
+        dayOfMonth = item.dayOfMonth; nextDueDate = item.nextDueDate; isActive = item.isActive
+        createdAt = item.createdAt; updatedAt = item.updatedAt
+    }
+
+    var value: RecurringTransaction {
+        RecurringTransaction(id: id, type: TransactionType(rawValue: typeRaw) ?? .expense,
+                             amountSen: amountSen, accountID: accountID, categoryID: categoryID,
+                             merchant: merchant, note: note, dayOfMonth: dayOfMonth,
+                             nextDueDate: nextDueDate, isActive: isActive,
+                             createdAt: createdAt, updatedAt: updatedAt)
+    }
 }
 
 @Model final class TransactionModel {
@@ -82,7 +149,8 @@ import SwiftData
 }
 
 enum Store {
-    static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self])
+    static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self,
+                                BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self])
 
     /// Single container shared between the main app and App Intents.
     static let shared: ModelContainer = {

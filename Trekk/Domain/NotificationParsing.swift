@@ -49,7 +49,7 @@ enum NotificationParser {
         case .gxbank: return GXBankParser.parse(normalized)
         case .tng: return TNGParser.parse(normalized)
         case .maybank: return MaybankParser.parse(normalized)
-        case .cash, .other: return .unrecognised
+        case .cash, .creditCard, .other: return .unrecognised
         }
     }
 

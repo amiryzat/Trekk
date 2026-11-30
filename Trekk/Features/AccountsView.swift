@@ -37,7 +37,7 @@ struct AccountsView: View {
                 }
                 ForEach(accounts) { a in
                     Button { form = .edit(a) } label: {
-                        CardRow(symbol: a.provider == .cash ? "banknote" : "building.columns",
+                        CardRow(symbol: a.provider == .cash ? "banknote" : a.provider == .creditCard ? "creditcard.fill" : "building.columns",
                                 title: a.name, subtitle: balanceLabel(for: a))
                     }
                     .buttonStyle(.plain)

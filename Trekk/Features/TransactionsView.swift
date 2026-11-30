@@ -7,6 +7,11 @@ private struct TxFormTarget: Identifiable {
     var id: UUID { transaction.id }
 }
 
+private enum TransactionSort: String, CaseIterable {
+    case newest = "Newest first"
+    case oldest = "Oldest first"
+}
+
 struct TransactionsView: View {
     let repository: Repository
     @Query private var txModels: [TransactionModel]
@@ -18,6 +23,7 @@ struct TransactionsView: View {
     @State private var showDateFilter = false
     @State private var filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
     @State private var filterEnd = Date.now
+    @State private var sort: TransactionSort = .newest
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
@@ -75,7 +81,7 @@ struct TransactionsView: View {
                 }
 
                 // Day-grouped transaction list
-                ForEach(Ledger.groupedByDay(filteredTransactions)) { group in
+                ForEach(Ledger.groupedByDay(filteredTransactions, newestFirst: sort == .newest)) { group in
                     Section {
                         dayCard(group)
                             .cardListRow()
@@ -103,6 +109,13 @@ struct TransactionsView: View {
             .navigationTitle("Transactions")
             .searchable(text: $searchText, prompt: "Search merchant, note, category, amount…")
             .toolbar {
+                ToolbarItem(placement: .secondaryAction) {
+                    Menu {
+                        Picker("Sort", selection: $sort) {
+                            ForEach(TransactionSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                    } label: { Label("Sort transactions", systemImage: "arrow.up.arrow.down") }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         withAnimation { showDateFilter.toggle() }

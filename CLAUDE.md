@@ -4,7 +4,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 ## Current phase
 
-**Phase 2 is complete.** Phase 3 is in progress: notification-based internal transfer pairing is done; duplicate detection and refund linking have not started. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
+**The basic MVP is complete.** Phase 3 is in progress: notification-based internal transfer pairing is done; duplicate detection and refund linking have not started. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
 
 ### What is done
 
@@ -16,6 +16,12 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 1 | Search and date-range filter on transactions | Done |
 | 1 | Validation (amount, names, transfers, dates) | Done |
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
+| MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
+| MVP | Monthly recurring expenses and income generated when the app opens | Done |
+| MVP | Custom category icons and colours | Done |
+| MVP | Bank, cash, e-wallet and credit-card account types | Done |
+| MVP | Transaction history sorting (newest/oldest) | Done |
+| MVP | Goals tab with animated budget and savings-goal progress cards | Done |
 | 2 | `LogTransactionIntent` — bank notification → confirmed transaction | Done |
 | 2 | `LogApplePayIntent` — Wallet trigger → confirmed expense | Done |
 | 2 | Ryt Bank parser (sent, paid, card, received patterns) | Done |
@@ -130,8 +136,8 @@ xcrun devicectl device install app --device 00008150-00021CC836F3C01C <path-to-.
 Trekk/
   App/TrekkApp.swift              — entry point, requests notification permission
   Data/
-    Persistence.swift             — SwiftData @Model types (AccountModel, CategoryModel, TransactionModel), Store container
-    Repository.swift              — single write layer: CRUD, review items, balance, validation
+    Persistence.swift             — SwiftData models for accounts, categories, transactions, budgets, goals and recurring items
+    Repository.swift              — single write layer: CRUD, budgets, goals, recurring generation, review items, balance, validation
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
     Money.swift                   — integer-sen parsing, formatting, validation
@@ -141,12 +147,14 @@ Trekk/
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser (stub), PaymentMethodDetector
     TransferMatching.swift        — conservative two-sided internal transfer matching
   Features/
-    RootView.swift                — tab bar: Home, Transactions, +, Categories, More
+    RootView.swift                — tab bar: Home, Transactions, +, Goals, More
     HomeView.swift                — account carousel with pill pager, spending trend (W/M/Y), Recent Activity card
     TransactionsView.swift        — one glass card per day, search, date filter, spending-by-category chart
     TransactionFormView.swift     — add/edit transaction form
     AccountsView.swift            — account list with balance, add/edit forms
-    CategoriesView.swift          — category list, add/edit forms
+    CategoriesView.swift          — category list and custom appearance forms
+    BudgetsView.swift             — Goals tab: budget and savings-goal cards, progress and forms
+    RecurringTransactionsView.swift — monthly expense and income templates
     MoreView.swift                — links to Review Inbox, Accounts, notification setup, Apple Pay setup
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
@@ -168,11 +176,11 @@ TrekkTests/
   SmokeTests.swift                — basic sanity checks
 ```
 
-93 unit tests total across 15 suites. The 84 that existed before the transfer/TNG work passed on 2026-11-30; the 9 new transfer, TNG and GX outgoing tests are written but have not been run yet (run only when the user asks).
+97 unit tests total across 16 suites. The 84 that existed before the transfer/TNG work passed on 2026-11-30; the 13 newer transfer, parser and basic-MVP tests are written but have not been run yet (run only when the user asks).
 
 ## Open items (handoff)
 
-- Run the 9 new transfer/TNG/GX-outgoing unit tests. They were written but never run. Run only when the user asks.
+- Run the 13 newer transfer/parser/basic-MVP unit tests. They were written but never run. Run only when the user asks.
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
 - Maybank parser is still a stub (no real samples).

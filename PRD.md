@@ -16,9 +16,9 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 ## 3. Scope
 
-**Version 1:** manual entry, auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock.
+**Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock.
 
-**Not in version 1:** user accounts, backend, cloud sync, web dashboard, Android, bank statement import, Gemma 4, multiple currencies, budgets.
+**Not in version 1:** user accounts, backend, cloud sync, web dashboard, Android, bank statement import, Gemma 4 and multiple currencies.
 
 ## 4. Platform and stack
 
@@ -58,9 +58,15 @@ The app is for personal use first. It may later move to Android and public relea
 
 ## 6. Data model
 
-**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
+**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, creditCard, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
 
-**Category:** `id: UUID`, `name`, `createdAt`, `updatedAt`. Defaults: Food, Groceries, Transport, Bills, Shopping, Entertainment, Health, Other.
+**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults: Food, Groceries, Transport, Bills, Subscriptions, Shopping, Entertainment, Health, Other.
+
+**Budget:** `id: UUID`, optional `categoryID` (nil means the overall monthly budget), `limitSen`, `createdAt`, `updatedAt`.
+
+**Savings goal:** `id: UUID`, `name`, `targetSen`, `savedSen`, `createdAt`, `updatedAt`.
+
+**Recurring transaction:** `id: UUID`, transaction fields needed to create an expense or income, `dayOfMonth`, `nextDueDate`, `isActive`, `createdAt`, `updatedAt`. Due items are recorded when the app opens.
 
 **Transaction:**
 
@@ -102,6 +108,18 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Transaction list grouped by date, with the current month's spending.
 
 **Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.
+
+### FR1A: Basic MVP management
+- The dashboard shows total balance, current-month income and expenses, and remaining overall budget when configured.
+- Accounts cover banks, cash, e-wallets and credit cards.
+- Categories can be created with a user-selected icon and colour.
+- Transaction history can be searched, date-filtered and sorted newest or oldest.
+- The user can set one overall monthly budget and category-specific monthly limits.
+- A primary Goals tab combines animated budget progress cards and user-managed savings-goal cards. Category management lives under More.
+- Monthly recurring expenses and income are generated as confirmed transactions when Trekk opens and an item is due.
+- Spending analytics include a current filtered category breakdown and week/month/year trend.
+
+**Accept when:** a configured budget reports the current month's remaining amount and live progress, a savings goal preserves its target and saved amount, a due recurring item is recorded once, and custom category appearance persists across launches.
 
 ### FR2: Auto-logging (Phase 2)
 - A "Log Bank Alert" App Intent accepts the app name and notification body. A "Log Expense" App Intent accepts amount, merchant and card name for Wallet (Apple Pay) payments.

@@ -132,14 +132,14 @@ enum Ledger {
     }
 
     /// Transactions with a date, grouped by KL day, newest day first, newest transaction first within a day.
-    static func groupedByDay(_ transactions: [Transaction]) -> [DayGroup] {
+    static func groupedByDay(_ transactions: [Transaction], newestFirst: Bool = true) -> [DayGroup] {
         let dated = transactions.compactMap { t in t.occurredAt.map { (t, $0) } }
         let byDay = Dictionary(grouping: dated) { calendar.startOfDay(for: $0.1) }
         return byDay
             .map { day, items in
-                DayGroup(day: day, transactions: items.sorted { $0.1 > $1.1 }.map(\.0))
+                DayGroup(day: day, transactions: items.sorted { newestFirst ? $0.1 > $1.1 : $0.1 < $1.1 }.map(\.0))
             }
-            .sorted { $0.day > $1.day }
+            .sorted { newestFirst ? $0.day > $1.day : $0.day < $1.day }
     }
 
     /// Filters confirmed transactions by optional KL date range (inclusive of both endpoints' days) and search query.
