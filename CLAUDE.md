@@ -111,6 +111,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports (except the AI review log), or error messages outside the review inbox.
 - Never commit or log real financial data, amounts, merchants or secrets. Test data is synthetic and labelled so.
 - Check unfamiliar APIs against the installed SDK or Apple docs. If unsure, say so.
+- **User freedom:** the user decides what they record. Do not add required fields, date limits, amount caps beyond data integrity, or other restrictions on what they can log unless they ask for one. Prefer optional fields. (Integrity checks such as valid amounts, existing accounts and not mixing up records stay.)
 - Never weaken or delete tests to make them pass.
 - Never claim something works unless it was run. Give the user a manual checklist for what can't be run.
 - Commit or push only when asked.
@@ -199,7 +200,7 @@ TrekkTests/
 - **Notification flow**: OTP filter → bare-amount filter → provider resolution → parser → confirmed transaction or review item.
 - **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review. Known limit: back-to-back transfers of the same amount to the same person can pair with the wrong leg if a notification arrives late (Shortcuts can delay runs by 1-2 minutes). A leg only pairs if the other app's automation also fires, so Ryt, GXBank and Touch 'n Go eWallet must all be in the notification automation.
 - **Review item flow**: unrecognised notification → `addReviewItem(rawText:)` → Review Inbox UI → user converts to transaction (edit form) or dismisses (status → `.discarded`).
-- **Balance**: `startingBalanceSen + income + refunds − expenses − outgoing transfers + incoming transfers`.
+- **Balance**: `startingBalanceSen + income + refunds − expenses − outgoing transfers + incoming transfers`. Change Opening Balance and Adjust Balance With Record both set the balance exactly to the entered amount: they store it as `startingBalanceSen` and set `balanceBaselineAt`; only transactions recorded (`createdAt`) at or after that moment count, whatever their date. Older transactions stay in history. The adjustment's audit record is not applied again.
 
 ## Phase 1 decisions (approved defaults)
 

@@ -121,6 +121,12 @@ enum Ledger {
         var balance = account.startingBalanceSen
         for t in transactions where t.status == .confirmed {
             guard let amount = t.amountSen else { continue }
+            if let baseline = account.balanceBaselineAt {
+                // Recorded before the balance was set (any date, even a future one), or the audit record of
+                // an adjustment written with it: already part of the entered amount.
+                if t.createdAt < baseline { continue }
+                if t.createdAt == baseline, t.type?.isBalanceAdjustment == true { continue }
+            }
             if t.accountID == account.id {
                 switch t.type {
                 case .expense, .transfer, .balanceDecrease: balance -= amount

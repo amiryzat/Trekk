@@ -35,7 +35,7 @@ struct ReviewInboxView: View {
             }
         }
         .listStyle(.plain)
-        .themedScroll()
+        .themedForm()
         .navigationTitle("Review Inbox")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -199,7 +199,7 @@ private struct ReviewDetailView: View {
                 }
                 .padding(.top, 20)
             }
-            .background { AppBackground() }
+            .background(Theme.background)
             .navigationTitle("Review Item")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

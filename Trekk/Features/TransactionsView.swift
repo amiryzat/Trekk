@@ -50,39 +50,17 @@ struct TransactionsView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
+                // Date range filter, opened from the calendar button; pushes the rows below it down.
+                if showDateFilter {
+                    dateRangeCard
+                        .cardListRow()
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
                 let summary = spendingSummary
                 if !summary.slices.isEmpty {
                     spendingCard(summary)
                         .cardListRow()
-                }
-
-                // Date range filter (toggled from toolbar)
-                if showDateFilter {
-                    Section {
-                        DatePicker("From", selection: $filterStart, in: ...filterEnd, displayedComponents: .date)
-                            .environment(\.calendar, Ledger.calendar)
-                            .environment(\.timeZone, Ledger.timeZone)
-                        DatePicker("To", selection: $filterEnd, in: filterStart..., displayedComponents: .date)
-                            .environment(\.calendar, Ledger.calendar)
-                            .environment(\.timeZone, Ledger.timeZone)
-                    } header: {
-                        HStack {
-                            Text("Date Range")
-                                .font(Theme.font(.headline, weight: .semibold))
-                                .foregroundStyle(Theme.text)
-                            Spacer()
-                            Button("Clear") {
-                                withAnimation {
-                                    showDateFilter = false
-                                    filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
-                                    filterEnd = .now
-                                }
-                            }
-                            .font(Theme.font(.subheadline))
-                            .foregroundStyle(Theme.amber)
-                        }
-                    }
-                    .glassListRow()
                 }
 
                 // Day-grouped transaction list
@@ -110,6 +88,10 @@ struct TransactionsView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.immediately)
+            .simultaneousGesture(TapGesture().onEnded {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            })
             .themedScroll()
             .navigationTitle("Transactions")
             .toolbar {
@@ -151,7 +133,7 @@ struct TransactionsView: View {
             .glassEffect(.regular, in: .capsule)
 
             Button {
-                withAnimation { showDateFilter.toggle() }
+                withAnimation(.snappy) { showDateFilter.toggle() }
             } label: {
                 Image(systemName: showDateFilter ? "calendar.badge.checkmark" : "calendar")
                     .font(.body.weight(.medium))
@@ -162,6 +144,39 @@ struct TransactionsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(showDateFilter ? "Hide date filter" : "Filter by date")
         }
+    }
+
+    /// Same card as "Spending by Category": 18pt padding, 22pt radius, headline title.
+    private var dateRangeCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Date Range")
+                    .font(Theme.font(.headline, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                Spacer()
+                Button("Clear") {
+                    withAnimation(.snappy) {
+                        showDateFilter = false
+                        filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
+                        filterEnd = .now
+                    }
+                }
+                .buttonStyle(.plain)  // a default-style Button in a List row fires when the whole row is tapped
+                .font(Theme.font(.subheadline))
+                .foregroundStyle(Theme.amber)
+            }
+            VStack(spacing: 12) {
+                DatePicker("From", selection: $filterStart, in: ...filterEnd, displayedComponents: .date)
+                Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+                DatePicker("To", selection: $filterEnd, in: filterStart..., displayedComponents: .date)
+            }
+            .font(Theme.font(.subheadline))
+            .foregroundStyle(Theme.text)
+            .environment(\.calendar, Ledger.calendar)
+            .environment(\.timeZone, Ledger.timeZone)
+        }
+        .padding(18)
+        .card(radius: 22)
     }
 
     private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int)) -> some View {
@@ -185,6 +200,7 @@ struct TransactionsView: View {
                     }
                 }
                 .chartLegend(.hidden)
+                .transaction { $0.animation = nil }  // data and layout changes snap; no sector re-animation or flicker
                 .overlay {
                     VStack(spacing: 2) {
                         Text("Spent")

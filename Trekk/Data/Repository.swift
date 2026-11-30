@@ -14,7 +14,6 @@ enum RepositoryError: Error, Equatable {
     case invalidLink
     case balanceOutOfRange
     case noBalanceChange
-    case adjustmentReasonRequired
     case adjustmentOnlyViaAccount
 }
 
@@ -122,6 +121,7 @@ final class Repository {
         guard balanceSen.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
         guard let model = try accountModel(accountID) else { throw RepositoryError.notFound }
         model.startingBalanceSen = balanceSen
+        model.balanceBaselineAt = now()  // the balance is exactly this from now on; older history is kept
         model.updatedAt = now()
         try commit()
     }
@@ -133,20 +133,25 @@ final class Repository {
 
     /// Sets a target current balance and records the signed difference as an auditable transaction.
     @discardableResult
-    func adjustBalance(accountID: UUID, to targetSen: Int, reason: String) throws -> Transaction {
+    func adjustBalance(accountID: UUID, to targetSen: Int, reason: String = "") throws -> Transaction {
         guard targetSen.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
         guard try accountModel(accountID) != nil else { throw RepositoryError.notFound }
         let note = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !note.isEmpty else { throw RepositoryError.adjustmentReasonRequired }
         let (difference, overflow) = targetSen.subtractingReportingOverflow(try balanceSen(for: accountID))
         guard !overflow, difference.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
         guard difference != 0 else { throw RepositoryError.noBalanceChange }
 
         let stamp = now()
+        // The balance becomes exactly `targetSen`; the record below is history only and is not applied again.
+        if let model = try accountModel(accountID) {
+            model.startingBalanceSen = targetSen
+            model.balanceBaselineAt = stamp
+            model.updatedAt = stamp
+        }
         let transaction = Transaction(
             id: UUID(), type: difference > 0 ? .balanceIncrease : .balanceDecrease,
             amountSen: Int(difference.magnitude), occurredAt: stamp, accountID: accountID,
-            merchant: nil, note: note, source: .manual, status: .confirmed,
+            merchant: nil, note: note.isEmpty ? nil : note, source: .manual, status: .confirmed,
             createdAt: stamp, updatedAt: stamp)
         context.insert(TransactionModel(transaction))
         try commit()
