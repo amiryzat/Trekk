@@ -29,7 +29,6 @@ enum TransactionValidationError: Error, Equatable {
     case amountNotPositive
     case amountTooLarge
     case missingDate
-    case dateTooFarAhead
     case missingAccount
     case missingDestination
     case sameAccount
@@ -38,9 +37,6 @@ enum TransactionValidationError: Error, Equatable {
 }
 
 extension TransactionDraft {
-    /// A date may be at most one day after `now`.
-    static let maxDaysAhead: TimeInterval = 24 * 60 * 60
-
     /// Rules a confirmed transaction must meet. Empty array = valid.
     func validate(now: Date) -> [TransactionValidationError] {
         var errors: [TransactionValidationError] = []
@@ -51,11 +47,8 @@ extension TransactionDraft {
         } else {
             errors.append(.missingAmount)
         }
-        if let occurredAt {
-            if occurredAt > now.addingTimeInterval(Self.maxDaysAhead) { errors.append(.dateTooFarAhead) }
-        } else {
-            errors.append(.missingDate)
-        }
+        // Any past, present or future date is allowed (backdating, scheduled entries, test data).
+        if occurredAt == nil { errors.append(.missingDate) }
         if accountID == nil { errors.append(.missingAccount) }
         if type == .transfer {
             if let destinationAccountID {

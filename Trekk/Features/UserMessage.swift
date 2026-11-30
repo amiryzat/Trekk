@@ -29,7 +29,6 @@ func message(for problem: TransactionValidationError) -> String {
     case .amountNotPositive: "Amount must be above RM0.00."
     case .amountTooLarge: "Amount is too large."
     case .missingDate: "Choose a date."
-    case .dateTooFarAhead: "The date can be at most one day ahead."
     case .missingAccount: "Choose an account."
     case .missingDestination: "Choose the account the money goes to."
     case .sameAccount: "A transfer needs two different accounts."
