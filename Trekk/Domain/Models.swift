@@ -1,7 +1,11 @@
 import Foundation
 
 enum TransactionType: String, Codable, CaseIterable, Sendable {
-    case expense, income, transfer, refund
+    case expense, income, transfer, refund, balanceIncrease, balanceDecrease
+
+    var isBalanceAdjustment: Bool {
+        self == .balanceIncrease || self == .balanceDecrease
+    }
 }
 
 enum Provider: String, Codable, CaseIterable, Sendable {

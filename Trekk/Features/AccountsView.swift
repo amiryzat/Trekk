@@ -21,6 +21,7 @@ private struct PendingDelete: Identifiable {
 struct AccountsView: View {
     let repository: Repository
     @Query(sort: \AccountModel.name) private var models: [AccountModel]
+    @Query private var transactionModels: [TransactionModel]
     @State private var form: AccountForm?
     @State private var pending: PendingDelete?
     @State private var errorMessage: String?
@@ -57,9 +58,7 @@ struct AccountsView: View {
                 case .add: NameFormView(title: "New account", initialName: "", initialProvider: .cash, showsProvider: true, initialBalanceSen: 0) { name, provider, balance in
                     try repository.createAccount(name: name, provider: provider ?? .other, startingBalanceSen: balance ?? 0)
                 }
-                case .edit(let a): NameFormView(title: "Edit account", initialName: a.name, initialProvider: a.provider, showsProvider: true, initialBalanceSen: a.startingBalanceSen) { name, provider, balance in
-                    try repository.updateAccount(id: a.id, name: name, provider: provider ?? a.provider, startingBalanceSen: balance)
-                }
+                case .edit(let a): AccountEditView(repository: repository, account: a)
                 }
             }
             .confirmationDialog(
@@ -83,7 +82,7 @@ struct AccountsView: View {
     }
 
     private func balanceLabel(for account: Account) -> String {
-        let bal = (try? repository.balanceSen(for: account.id)) ?? account.startingBalanceSen
+        let bal = Ledger.balanceSen(for: account, transactions: transactionModels.map(\.value))
         return "\(account.provider.displayName) · \(Money.format(bal))"
     }
 

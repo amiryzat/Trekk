@@ -38,7 +38,9 @@ struct TransactionFormView: View {
             Form {
                 Section {
                     Picker("Type", selection: $type) {
-                        ForEach(TransactionType.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                        ForEach([TransactionType.expense, .income, .transfer, .refund], id: \.self) {
+                            Text($0.rawValue.capitalized).tag($0)
+                        }
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: type) { _, new in
@@ -126,6 +128,7 @@ struct TransactionFormView: View {
         case .transfer: "From account"
         case .expense: "Paid from"
         case .income, .refund: "Received in"
+        case .balanceIncrease, .balanceDecrease: "Account"
         }
     }
 

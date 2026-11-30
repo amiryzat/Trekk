@@ -104,12 +104,11 @@ struct HomeView: View {
                 }
             }
             .sheet(item: $form) { target in
-                TransactionFormView(
-                    repository: repository,
-                    accounts: accounts,
-                    categories: categories,
-                    editing: target.transaction
-                )
+                if target.transaction.type?.isBalanceAdjustment == true {
+                    BalanceAdjustmentDetailView(transaction: target.transaction, accounts: accounts)
+                } else {
+                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
+                }
             }
             .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

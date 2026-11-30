@@ -242,6 +242,49 @@ struct RepositoryTests {
         #expect(try repo.categories().map(\.name) == ["Food"])
     }
 
+    @Test func openingBalanceChangeRecalculatesWithoutCreatingTransaction() throws {
+        let repo = try makeRepo()
+        let account = try repo.createAccount(name: "Test", provider: .cash, startingBalanceSen: 1_000)
+        try repo.addTransaction(expense(account.id, sen: 250))
+        #expect(try repo.balanceSen(for: account.id) == 750)
+
+        try repo.setOpeningBalance(accountID: account.id, to: -500)
+        #expect(try repo.balanceSen(for: account.id) == -750)
+        #expect(try repo.accounts().first?.startingBalanceSen == -500)
+        #expect(try repo.transactions().count == 1)
+    }
+
+    @Test func recordedAdjustmentSetsTargetAndKeepsHistory() throws {
+        let repo = try makeRepo()
+        let account = try repo.createAccount(name: "Test", provider: .cash, startingBalanceSen: 1_000)
+        let decrease = try repo.adjustBalance(accountID: account.id, to: -200, reason: "  Bank statement correction  ")
+        #expect(decrease.type == .balanceDecrease)
+        #expect(decrease.amountSen == 1_200)
+        #expect(decrease.note == "Bank statement correction")
+        #expect(decrease.occurredAt == now)
+        #expect(try repo.balanceSen(for: account.id) == -200)
+
+        let increase = try repo.adjustBalance(accountID: account.id, to: 300, reason: "Cash count")
+        #expect(increase.type == .balanceIncrease)
+        #expect(increase.amountSen == 500)
+        #expect(try repo.balanceSen(for: account.id) == 300)
+        #expect(try repo.transactions().map(\.id) == [decrease.id, increase.id])
+        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: now) ==
+                MonthTotals(spendingSen: 0, incomeSen: 0))
+
+        #expect(throws: RepositoryError.noBalanceChange) {
+            try repo.adjustBalance(accountID: account.id, to: 300, reason: "No change")
+        }
+        #expect(throws: RepositoryError.adjustmentReasonRequired) {
+            try repo.adjustBalance(accountID: account.id, to: 400, reason: "   ")
+        }
+        #expect(throws: RepositoryError.adjustmentOnlyViaAccount) {
+            var draft = expense(account.id)
+            draft.type = .balanceIncrease
+            try repo.addTransaction(draft)
+        }
+    }
+
     // MARK: Review items
 
     @Test func addReviewItemCreatesNeedsReviewTransaction() throws {

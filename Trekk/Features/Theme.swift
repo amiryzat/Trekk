@@ -311,8 +311,9 @@ struct TransactionRow: View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
         let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
         let category = categories.first { $0.id == transaction.categoryID }?.name
+        let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
-        let title = transaction.merchant ?? category ?? typeName
+        let title = isAdjustment ? "Balance adjustment" : transaction.merchant ?? category ?? typeName
         let time = transaction.occurredAt.map { date -> String in
             let zone = Date.FormatStyle(timeZone: Ledger.timeZone)
             if compact {
@@ -321,10 +322,10 @@ struct TransactionRow: View {
             }
             return date.formatted(Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
         }
-        let detail = transaction.type == .transfer
+        let detail = isAdjustment ? (transaction.note ?? account) : transaction.type == .transfer
             ? "\(account) → \(destination ?? "Unknown account")"
             : category ?? typeName
-        let incoming = transaction.type == .income || transaction.type == .refund
+        let incoming = transaction.type == .income || transaction.type == .refund || transaction.type == .balanceIncrease
         let subtitle = [detail == title ? nil : detail, time].compactMap { $0 }.joined(separator: " · ")
 
         return CardRow(
@@ -345,6 +346,7 @@ struct TransactionRow: View {
         case .transfer: "arrow.left.arrow.right"
         case .income: "building.columns"
         case .refund: "arrow.uturn.backward"
+        case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
         default: categorySymbol(category)
         }
     }
@@ -353,7 +355,8 @@ struct TransactionRow: View {
         guard let sen = t.amountSen else { return "—" }
         switch t.type {
         case .expense: return "-" + Money.format(sen)
-        case .income, .refund: return "+" + Money.format(sen)
+        case .income, .refund, .balanceIncrease: return "+" + Money.format(sen)
+        case .balanceDecrease: return "-" + Money.format(sen)
         default: return Money.format(sen)
         }
     }
