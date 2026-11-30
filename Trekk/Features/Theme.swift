@@ -352,7 +352,7 @@ struct TransactionRow: View {
         case .income: "building.columns"
         case .refund: "arrow.uturn.backward"
         case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
-        default: category?.symbolName ?? categorySymbol(nil)
+        default: category?.displaySymbol ?? categorySymbol(nil)
         }
     }
 
