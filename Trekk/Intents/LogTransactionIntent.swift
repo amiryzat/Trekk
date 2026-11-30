@@ -85,7 +85,10 @@ enum LogTransactionHandler {
                 occurredAt: now, accountID: account.id,
                 merchant: parsed.merchant, source: .notification,
                 paymentMethod: parsed.paymentMethod)
-            try repository.addTransaction(draft)
+            let transaction = try repository.addNotificationTransaction(draft, rawText: receivedText)
+            if transaction.status == .needsReview {
+                return "Logged for review (possible transfer)"
+            }
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
             TrekkNotification.post(msg)
             return msg

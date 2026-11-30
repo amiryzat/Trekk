@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 1)
-- **Phase:** 1, core manual tracker (FR1)
+- **Version:** 1.0 (build 2)
+- **Phase:** 3 in progress, notification-based internal transfer pairing
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 2), Phase 3 in progress
+
+- Parse the supplied TNG received-transfer notification format.
+- Pair unique opposite notification legs across owned accounts into one internal transfer.
+- Send ambiguous transfer matches to the Review Inbox.
+- Parse outgoing transfers from GXBank ("Your transaction RM… is successful") and Touch 'n Go ("You have successfully transferred…") so GX/TNG → Ryt pairs too.
+- Setup guide names Touch 'n Go eWallet as a notification source.
 
 ### UI refresh (build number not bumped)
 

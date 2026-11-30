@@ -222,6 +222,42 @@ final class Repository {
         return tx
     }
 
+    /// Logs a parsed notification, merging a unique opposite leg into one internal transfer.
+    @discardableResult
+    func addNotificationTransaction(_ draft: TransactionDraft, rawText: String) throws -> Transaction {
+        switch TransferMatcher.match(draft, against: try transactions()) {
+        case .none:
+            return try addTransaction(draft)
+        case .ambiguous:
+            guard let accountID = draft.accountID else { throw RepositoryError.missingReference }
+            return try addReviewItem(
+                accountID: accountID, source: .notification,
+                reason: "Ambiguous internal transfer match", rawText: rawText)
+        case .matched(let existing):
+            guard let model = try transactionModel(existing.id) else { throw RepositoryError.notFound }
+            let outgoing = draft.type == .expense
+            let sourceID = outgoing ? draft.accountID : existing.accountID
+            let destinationID = outgoing ? existing.accountID : draft.accountID
+            let transfer = TransactionDraft(
+                type: .transfer, amountSen: draft.amountSen,
+                occurredAt: outgoing ? draft.occurredAt : existing.occurredAt,
+                accountID: sourceID, destinationAccountID: destinationID,
+                merchant: outgoing ? clean(draft.merchant) : existing.merchant,
+                source: .notification, paymentMethod: .bankTransfer)
+            try checkDraft(transfer, editing: existing.id)
+            model.typeRaw = TransactionType.transfer.rawValue
+            model.occurredAt = transfer.occurredAt
+            model.accountID = sourceID
+            model.destinationAccountID = destinationID
+            model.categoryID = nil
+            model.merchant = transfer.merchant
+            model.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
+            model.updatedAt = now()
+            try commit()
+            return model.value
+        }
+    }
+
     /// Saving an edit confirms the transaction.
     func updateTransaction(id: UUID, _ draft: TransactionDraft) throws {
         guard let model = try transactionModel(id) else { throw RepositoryError.notFound }

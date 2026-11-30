@@ -102,7 +102,14 @@ enum GXBankParser {
         guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
 
         if let m = normalized.firstMatch(of: /You've received (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? from (.+?)\./) {
-            return .parsed(.init(type: .income, amountSen: sen, merchant: trimmed(m.1)))
+            return .parsed(.init(
+                type: .income,
+                amountSen: sen,
+                merchant: trimmed(m.1),
+                paymentMethod: .bankTransfer))
+        }
+        if let m = normalized.firstMatch(of: /(?i)Your transaction RM\s*\d[\d,]*(?:\.\d{1,2})? to (.+?) is successful\.?\s*$/) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .bankTransfer))
         }
 
         return .unrecognised
@@ -110,12 +117,26 @@ enum GXBankParser {
 }
 
 // MARK: - Touch 'n Go
-// No real anonymised samples yet. Cannot invent formats (PRD §9, CLAUDE.md).
-// Unrecognised notifications create a review item so the user can confirm manually.
+// Patterns from real anonymised samples.
 
 enum TNGParser {
     static func parse(_ text: String) -> NotificationParseResult {
-        .unrecognised
+        let normalized = text.replacingOccurrences(of: "\u{2019}", with: "'")
+        guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
+
+        if let m = normalized.firstMatch(of: /(?i)(?:you've received money!\s*)?(.+?) has transferred rm\s*\d[\d,]*(?:\.\d{1,2})? to you\./) {
+            return .parsed(.init(
+                type: .income,
+                amountSen: sen,
+                merchant: trimmed(m.1),
+                paymentMethod: .bankTransfer))
+        }
+
+        if let m = normalized.firstMatch(of: /(?i)You have successfully transferred rm\s*\d[\d,]*(?:\.\d{1,2})? to (.+?)\.?\s*$/) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .bankTransfer))
+        }
+
+        return .unrecognised
     }
 }
 

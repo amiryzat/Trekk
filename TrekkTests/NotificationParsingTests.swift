@@ -65,11 +65,38 @@ struct RytBankParserTests {
 struct GXBankParserTests {
     @Test func received() {
         let result = GXBankParser.parse("You've received RM1.00 from AHMAD BIN TESTING.")
-        #expect(result == .parsed(.init(type: .income, amountSen: 100, merchant: "AHMAD BIN TESTING")))
+        #expect(result == .parsed(.init(
+            type: .income, amountSen: 100, merchant: "AHMAD BIN TESTING", paymentMethod: .bankTransfer)))
+    }
+
+    @Test func sentTransfer() {
+        let result = GXBankParser.parse("Your transaction RM3.00 to TEST USER is successful.")
+        #expect(result == .parsed(.init(
+            type: .expense, amountSen: 300, merchant: "TEST USER", paymentMethod: .bankTransfer)))
     }
 
     @Test func unknownFormat() {
         #expect(GXBankParser.parse("Some unknown GXBank notification.") == .unrecognised)
+    }
+}
+
+@Suite("Touch 'n Go Parser")
+struct TNGParserTests {
+    @Test func receivedTransfer() {
+        let result = TNGParser.parse(
+            "You've received money! TEST USER has transferred RM 1.00 to you. Tap here to check the transaction details.")
+        #expect(result == .parsed(.init(
+            type: .income, amountSen: 100, merchant: "TEST USER", paymentMethod: .bankTransfer)))
+    }
+
+    @Test func sentTransfer() {
+        let result = TNGParser.parse("You have successfully transferred RM 1.00 to TEST USER.")
+        #expect(result == .parsed(.init(
+            type: .expense, amountSen: 100, merchant: "TEST USER", paymentMethod: .bankTransfer)))
+    }
+
+    @Test func unknownFormat() {
+        #expect(TNGParser.parse("Some unknown TNG notification.") == .unrecognised)
     }
 }
 
@@ -254,6 +281,33 @@ struct LogTransactionHandlerTests {
         )
         #expect(msg == "Skipped: not a transaction")
         #expect(try repo.transactions().isEmpty)
+    }
+
+    @Test func oppositeNotificationLegsBecomeOneTransfer() throws {
+        let repo = try makeRepo()
+        let ryt = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let tng = try repo.createAccount(name: "TNG", provider: .tng)
+        let first = Date(timeIntervalSince1970: 1_800_000_000)
+
+        _ = try LogTransactionHandler.handle(
+            appName: "Ryt Bank",
+            notificationText: "You've sent RM1.00 to TEST USER on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.",
+            repository: repo,
+            now: first)
+        _ = try LogTransactionHandler.handle(
+            appName: "Touch 'n Go eWallet",
+            notificationText: "You've received money! TEST USER has transferred RM 1.00 to you. Tap here to check the transaction details.",
+            repository: repo,
+            now: first.addingTimeInterval(60))
+
+        let transactions = try repo.transactions()
+        #expect(transactions.count == 1)
+        #expect(transactions[0].type == .transfer)
+        #expect(transactions[0].accountID == ryt.id)
+        #expect(transactions[0].destinationAccountID == tng.id)
+        #expect(Ledger.balanceSen(for: ryt, transactions: transactions) == -100)
+        #expect(Ledger.balanceSen(for: tng, transactions: transactions) == 100)
+        #expect(Ledger.totals(for: transactions, inMonthOf: first) == MonthTotals(spendingSen: 0, incomeSen: 0))
     }
 }
 

@@ -100,7 +100,7 @@ private struct AutomationSetupView: View {
                     stepCard(1, title: "Install the automation",
                              text: "Tap the button above → \"Add Automation\". The notification trigger and action are pre-configured.")
                     stepCard(2, title: "Select your bank apps",
-                             text: "Tap the notification trigger → pick Ryt Bank, GXBank, or any bank app you use.")
+                             text: "Tap the notification trigger → pick Ryt Bank, GXBank, Touch 'n Go eWallet, or any bank app you use.")
                     stepCard(3, title: "Done",
                              text: "Payments are logged automatically when you get a notification.")
                 }
