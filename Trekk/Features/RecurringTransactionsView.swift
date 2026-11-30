@@ -66,8 +66,7 @@ private struct RecurringFormView: View {
                     Picker("Type", selection: $type) {
                         Text("Expense").tag(TransactionType.expense); Text("Income").tag(TransactionType.income)
                     }.pickerStyle(.segmented)
-                    TextField("Amount (RM)", text: $amountText).keyboardType(.decimalPad)
-                        .onChange(of: amountText) { _, value in let limited = Money.limitDecimals(value); if limited != value { amountText = limited } }
+                    MoneyField(title: "Amount", text: $amountText)
                     DatePicker("First date", selection: $firstDate,
                                in: Ledger.calendar.startOfDay(for: .now)..., displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
@@ -76,7 +75,7 @@ private struct RecurringFormView: View {
                         Text("None").tag(UUID?.none); ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
                     }
                 }.listRowBackground(Theme.card)
-                Section("Details") { TextField("Name", text: $merchant); TextField("Note (optional)", text: $note) }.listRowBackground(Theme.card)
+                Section("Details") { ClearableTextField(title: "Name", text: $merchant); ClearableTextField(title: "Note (optional)", text: $note) }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle("New recurring")
                 .navigationBarTitleDisplayMode(.inline)

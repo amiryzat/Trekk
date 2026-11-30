@@ -64,7 +64,7 @@ struct AppBackground: View {
         ZStack {
             Color.black
             RadialGradient(
-                colors: [Color(hex: 0xE8742E).opacity(0.85), Color(hex: 0x8A2A0C).opacity(0.45), .clear],
+                colors: [Color(hex: 0xE8742E).opacity(0.55), Color(hex: 0x8A2A0C).opacity(0.28), .clear],
                 center: .topTrailing, startRadius: 0, endRadius: 340)
         }
         .ignoresSafeArea()
@@ -363,6 +363,61 @@ struct TransactionRow: View {
         case .income, .refund, .balanceIncrease: return "+" + Money.format(sen)
         case .balanceDecrease: return "-" + Money.format(sen)
         default: return Money.format(sen)
+        }
+    }
+}
+
+// MARK: - Form fields
+
+/// Text field with a one-tap clear (×) button, shown while the field has text.
+struct ClearableTextField: View {
+    let title: String
+    @Binding var text: String
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField(title, text: $text, axis: axis)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear \(title)")
+            }
+        }
+    }
+}
+
+/// Money input: "RM" prefix, two-decimal typing guard and a clear (×) button.
+/// `allowsNegative` switches to the keyboard with a minus sign (opening balances, balance targets).
+struct MoneyField: View {
+    var title = "0.00"
+    @Binding var text: String
+    var allowsNegative = false
+    var large = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("RM")
+                .font(Theme.font(large ? .title2 : .body, weight: .semibold))
+                .foregroundStyle(Theme.amber)
+                .accessibilityHidden(true)
+            TextField(title, text: $text)
+                .font(large ? Theme.font(.largeTitle, weight: .semibold) : nil)
+                .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
+                .onChange(of: text) { _, new in
+                    let limited = Money.limitDecimals(new)
+                    if limited != new { text = limited }
+                }
+                .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear amount")
+            }
         }
     }
 }

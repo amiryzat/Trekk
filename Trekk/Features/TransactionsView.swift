@@ -45,6 +45,11 @@ struct TransactionsView: View {
     var body: some View {
         NavigationStack {
             List {
+                searchRow
+                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
                 let summary = spendingSummary
                 if !summary.slices.isEmpty {
                     spendingCard(summary)
@@ -107,7 +112,6 @@ struct TransactionsView: View {
             .listStyle(.plain)
             .themedScroll()
             .navigationTitle("Transactions")
-            .searchable(text: $searchText, prompt: "Search merchant, note, category, amount…")
             .toolbar {
                 ToolbarItem(placement: .secondaryAction) {
                     Menu {
@@ -115,16 +119,6 @@ struct TransactionsView: View {
                             ForEach(TransactionSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                     } label: { Label("Sort transactions", systemImage: "arrow.up.arrow.down") }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        withAnimation { showDateFilter.toggle() }
-                    } label: {
-                        Image(systemName: showDateFilter
-                            ? "line.3.horizontal.decrease.circle.fill"
-                            : "line.3.horizontal.decrease.circle")
-                    }
-                    .tint(Theme.amber)
                 }
             }
             .sheet(item: $form) { target in
@@ -139,6 +133,34 @@ struct TransactionsView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+        }
+    }
+
+    /// Search field with the date-range toggle beside it.
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                ClearableTextField(title: "Search", text: $searchText)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .glassEffect(.regular, in: .capsule)
+
+            Button {
+                withAnimation { showDateFilter.toggle() }
+            } label: {
+                Image(systemName: showDateFilter ? "calendar.badge.checkmark" : "calendar")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(showDateFilter ? Theme.amber : Theme.text)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showDateFilter ? "Hide date filter" : "Filter by date")
         }
     }
 

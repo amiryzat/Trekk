@@ -30,43 +30,14 @@ struct NameFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack {
-                        TextField("Name", text: $name)
-                        if !name.isEmpty {
-                            Button { name = "" } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Clear name")
-                        }
-                    }
+                    ClearableTextField(title: "Name", text: $name)
                     if showsProvider {
                         Picker("Provider", selection: $provider) {
                             ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }
                     }
                     if showsBalance {
-                        HStack(spacing: 8) {
-                            Text("RM")
-                                .foregroundStyle(Theme.amber)
-                                .accessibilityHidden(true)
-                            TextField("0.00", text: $balanceText)
-                                .keyboardType(.numbersAndPunctuation)
-                                .onChange(of: balanceText) { _, new in
-                                    let limited = Money.limitDecimals(new)
-                                    if limited != new { balanceText = limited }
-                                }
-                                .accessibilityLabel("Opening balance in ringgit")
-                            if !balanceText.isEmpty {
-                                Button { balanceText = "" } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Clear opening balance")
-                            }
-                        }
+                        MoneyField(text: $balanceText, allowsNegative: true)
                     }
                 }
                 .listRowBackground(Theme.card)

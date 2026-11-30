@@ -110,7 +110,7 @@ private struct CategoryFormView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") { TextField("Category name", text: $name) }.listRowBackground(Theme.card)
+                Section("Name") { ClearableTextField(title: "Category name", text: $name) }.listRowBackground(Theme.card)
                 Section("Icon") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                         ForEach(symbols, id: \.self) { item in

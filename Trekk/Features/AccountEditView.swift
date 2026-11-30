@@ -48,7 +48,7 @@ struct AccountEditView: View {
                 .listRowBackground(Theme.card)
 
                 Section("Account details") {
-                    TextField("Name", text: $name)
+                    ClearableTextField(title: "Name", text: $name)
                     Picker("Provider", selection: $provider) {
                         ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
@@ -119,8 +119,7 @@ private struct OpeningBalanceFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Amount (RM)", text: $amountText)
-                        .keyboardType(.numbersAndPunctuation)
+                    MoneyField(title: "Amount", text: $amountText, allowsNegative: true)
                 } header: {
                     Text("Opening balance")
                 } footer: {
@@ -177,8 +176,7 @@ private struct BalanceAdjustmentFormView: View {
             Form {
                 Section("Balance change") {
                     LabeledContent("Current balance", value: Money.format(currentBalanceSen))
-                    TextField("New balance (RM)", text: $targetText)
-                        .keyboardType(.numbersAndPunctuation)
+                    MoneyField(title: "New balance", text: $targetText, allowsNegative: true)
                     if case .success(let target) = Money.parseBalance(targetText) {
                         let (difference, overflow) = target.subtractingReportingOverflow(currentBalanceSen)
                         if !overflow, difference.magnitude <= UInt(Money.maxSen) {
@@ -189,7 +187,7 @@ private struct BalanceAdjustmentFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    TextField("Why is the balance changing?", text: $reason, axis: .vertical)
+                    ClearableTextField(title: "Why is the balance changing?", text: $reason, axis: .vertical)
                         .lineLimit(2...4)
                 } header: {
                     Text("Reason")

@@ -259,6 +259,17 @@ final class Repository {
         context.insert(SavingsGoalModel(goal)); try commit(); return goal
     }
 
+    /// Adds `amountSen` to a goal's saved total, so the user does not retype the running total.
+    @discardableResult
+    func addToGoal(id: UUID, amountSen: Int) throws -> SavingsGoal {
+        guard let model = try goalModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        guard amountSen > 0, amountSen <= Money.maxSen, model.savedSen + amountSen <= Money.maxSen else {
+            throw RepositoryError.balanceOutOfRange
+        }
+        model.savedSen += amountSen; model.updatedAt = now()
+        try commit(); return model.value
+    }
+
     func deleteGoal(id: UUID) throws {
         guard let model = try goalModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         context.delete(model); try commit()

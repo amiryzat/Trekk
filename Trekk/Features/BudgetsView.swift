@@ -11,6 +11,8 @@ struct GoalsView: View {
     @State private var editingGoal: SavingsGoal?
     @State private var showingAddBudget = false
     @State private var showingAddGoal = false
+    @State private var addingToGoal: SavingsGoal?
+    @State private var addAmountText = ""
     @State private var errorMessage: String?
 
     private var budgets: [Budget] { budgetModels.map(\.value).sorted { title(for: $0) < title(for: $1) } }
@@ -38,8 +40,11 @@ struct GoalsView: View {
                 if !goals.isEmpty {
                     Section("Savings Goals") {
                         ForEach(goals) { goal in
-                            Button { editingGoal = goal } label: { GoalProgressCard(goal: goal) }
-                                .buttonStyle(.plain).cardListRow()
+                            GoalProgressCard(goal: goal) { addAmountText = ""; addingToGoal = goal }
+                                .contentShape(Rectangle())
+                                .onTapGesture { editingGoal = goal }
+                                .accessibilityAddTraits(.isButton)
+                                .cardListRow()
                         }.onDelete(perform: deleteGoals)
                     }
                 }
@@ -57,6 +62,12 @@ struct GoalsView: View {
             .sheet(item: $editingBudget) { BudgetFormView(repository: repository, categories: categories, budget: $0) }
             .sheet(isPresented: $showingAddGoal) { GoalFormView(repository: repository, goal: nil) }
             .sheet(item: $editingGoal) { GoalFormView(repository: repository, goal: $0) }
+            .alert("Add to \(addingToGoal?.name ?? "goal")", isPresented: Binding(get: { addingToGoal != nil }, set: { if !$0 { addingToGoal = nil } })) {
+                TextField("Amount (RM)", text: $addAmountText).keyboardType(.decimalPad)
+                    .onChange(of: addAmountText) { _, value in let limited = Money.limitDecimals(value); if limited != value { addAmountText = limited } }
+                Button("Add") { addToGoal() }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("This is added to what you've already saved.") }
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
@@ -70,6 +81,15 @@ struct GoalsView: View {
     private func spent(for budget: Budget) -> Int {
         let scoped = budget.categoryID.map { id in transactions.filter { $0.categoryID == id } } ?? transactions
         return Ledger.totals(for: scoped, inMonthOf: .now).spendingSen
+    }
+
+    private func addToGoal() {
+        guard let goal = addingToGoal else { return }
+        switch Money.parse(addAmountText) {
+        case .failure(let error): errorMessage = message(for: error)
+        case .success(let sen):
+            do { try repository.addToGoal(id: goal.id, amountSen: sen) } catch { errorMessage = userMessage(for: error) }
+        }
     }
 
     private func deleteBudgets(_ offsets: IndexSet) {
@@ -112,6 +132,7 @@ private struct BudgetProgressCard: View {
 
 private struct GoalProgressCard: View {
     let goal: SavingsGoal
+    let onAdd: () -> Void
     private var percentage: Int { goal.savedSen * 100 / goal.targetSen }
     private var progress: CGFloat { min(max(CGFloat(goal.savedSen) / CGFloat(goal.targetSen), 0), 1) }
 
@@ -123,6 +144,12 @@ private struct GoalProgressCard: View {
                 Spacer()
                 Text("\(percentage)%")
                     .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.income)
+                Button(action: onAdd) {
+                    Label("Add", systemImage: "plus")
+                        .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Theme.raised, in: .capsule)
+                }.buttonStyle(.plain)
             }
             ProgressTrack(progress: progress, color: Theme.income)
                 .animation(.easeOut(duration: 0.4), value: goal.savedSen)
@@ -172,8 +199,7 @@ private struct BudgetFormView: View {
                         Text("All spending").tag(UUID?.none)
                         ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
                     }
-                    TextField("Monthly limit (RM)", text: $amountText).keyboardType(.decimalPad)
-                        .onChange(of: amountText) { _, value in let limited = Money.limitDecimals(value); if limited != value { amountText = limited } }
+                    MoneyField(title: "Monthly limit", text: $amountText)
                 }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
@@ -218,9 +244,9 @@ private struct GoalFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Goal name", text: $name)
-                    TextField("Target (RM)", text: $targetText).keyboardType(.decimalPad)
-                    TextField("Already saved (RM)", text: $savedText).keyboardType(.decimalPad)
+                    ClearableTextField(title: "Goal name", text: $name)
+                    MoneyField(title: "Target", text: $targetText)
+                    MoneyField(title: "Already saved", text: $savedText)
                 }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(goal == nil ? "New goal" : "Edit goal")

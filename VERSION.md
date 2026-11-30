@@ -13,6 +13,13 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## History
 
+### UI polish on top of build 5 (not bumped)
+
+- Goal cards: `+ Add` button adds to the saved amount
+- RM prefix and clear (×) button on all money and text form fields
+- Transactions: search bar with the date filter beside it, shorter hint
+- Dimmer orange canvas glow
+
 ### 1.0 (build 5), Goals hub
 
 - Replaced the Categories tab with a Goals tab combining budgets and savings goals.
