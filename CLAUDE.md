@@ -4,7 +4,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 ## Current phase
 
-**Phase 2 is complete.** Phase 3 (duplicates & transfers) has not started. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
+**Phase 2 is complete.** Phase 3 is in progress: notification-based internal transfer pairing is done; duplicate detection and refund linking have not started. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
 
 ### What is done
 
@@ -30,6 +30,10 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 2 | Review inbox UI (view raw text, convert to transaction, dismiss) | Done |
 | 2 | Raw notification text stored on review items | Done |
 | 2 | JSONL export of review log for parser development | Done |
+| 3 | Internal transfer pairing (matching amount across owned accounts within 10 minutes) | Done |
+| 3 | Ambiguous transfer matches routed to Review Inbox | Done |
+| 2 | TNG received-transfer parser | Done |
+| 2 | Outgoing transfer parsers: GXBank "Your transaction RM… is successful", TNG "You have successfully transferred…" (so GX/TNG → Ryt pairs) | Done, not run |
 | UI | Spending trend with W / M / Y range switch (Mon–Sun weeks, KL time) | Done |
 | UI | Black canvas with top-right orange glow; liquid-glass cards | Done |
 | UI | Home "Recent Activity" as one card; Transactions tab as one card per day | Done |
@@ -41,10 +45,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 | Phase | Feature | Notes |
 |-------|---------|-------|
-| 2 | TNG parser | Stub only — no real notification samples yet |
 | 2 | Maybank parser | Stub only — no real notification samples yet |
 | 3 | Duplicate detection (provider reference matching) | Not started |
-| 3 | Transfer detection (two-sided matching) | Not started |
 | 3 | Refund linking to original expense | `linkedTransactionID` field exists but unused |
 | 4 | Receipt/screenshot scanning (VisionKit + Vision) | Not started |
 | 4 | AI extraction (Foundation Models) | Not started |
@@ -135,7 +137,8 @@ Trekk/
     Ledger.swift                  — grouping, filtering, spending calculations, trend buckets (`TrendRange`, `spendingTrend`), Asia/Kuala_Lumpur calendar (weeks start Monday)
     Validation.swift              — draft validation, name rules
     NotificationFilter.swift      — OTP detection, bare-amount (Wallet duplicate) filter
-    NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser (stub), MaybankParser (stub), PaymentMethodDetector
+    NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser (stub), PaymentMethodDetector
+    TransferMatching.swift        — conservative two-sided internal transfer matching
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Categories, More
     HomeView.swift                — account carousel with pill pager, spending trend (W/M/Y), Recent Activity card
@@ -154,8 +157,9 @@ Trekk/
   LogApplePay.shortcut            — signed shortcut for Wallet trigger automation
 TrekkTests/
   RepositoryTests.swift           — CRUD, seeding (incl. one-time Subscriptions add), reassignment, review items, raw text, discard
-  NotificationParsingTests.swift  — 23 tests: Ryt Bank, GXBank, parser dispatch, provider detection, bare-amount filter, payment method detection, auto-logging handler
+  NotificationParsingTests.swift  — 26 tests: Ryt Bank, GXBank, TNG, parser dispatch, filters, payment methods, auto-logging handler
   NotificationFilterTests.swift   — 2 tests: OTP detection
+  TransferMatchingTests.swift     — two-sided notification transfer matching and ambiguity rules
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
@@ -163,13 +167,14 @@ TrekkTests/
   SmokeTests.swift                — basic sanity checks
 ```
 
-80 unit tests total across 13 suites. All pass.
+87 unit tests total across 15 suites. The seven new transfer/TNG tests have not been run yet.
 
 ## Key design patterns
 
 - **Transaction model**: optional fields allow incomplete review items. Confirmed transactions require type + amount + date + account. Review items can have nil type, amount, etc.
 - **Provider parsers**: each bank has its own `parse(_ text:) -> NotificationParseResult` returning `.parsed(...)`, `.skip`, or `.unrecognised`. Parsers are independent and tested individually.
 - **Notification flow**: OTP filter → bare-amount filter → provider resolution → parser → confirmed transaction or review item.
+- **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review.
 - **Review item flow**: unrecognised notification → `addReviewItem(rawText:)` → Review Inbox UI → user converts to transaction (edit form) or dismisses (status → `.discarded`).
 - **Balance**: `startingBalanceSen + income + refunds − expenses − outgoing transfers + incoming transfers`.
 
