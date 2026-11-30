@@ -58,7 +58,9 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 - **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
 - **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
 - **Leave changes uncommitted until the user has seen them** in Source Control, unless they asked you to commit. Merge to `main` only after the user confirms it works; do not rebase or force-push `main`.
-- **Installs on the phone come from `main` or the current feature branch in this folder**, never from another folder.
+- **Do not run tests unless the user asks in the current conversation.** That means no unit tests, no UI tests, and no launching the app in the simulator. The user tests on their own phone. You may add or update test files when a change needs them, but do not run them.
+- **Ship to the phone instead.** After a change, build for the device and install it (compile check only, not a test), using the "Physical device" commands below. Installs come from this folder (`main` or the current feature branch), never from another folder. If the build or install fails, fix or report it; if the phone is locked or offline, say so.
+- **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), and give a short checklist for the user to test by hand. State that nothing was tested. The rule "never claim something works unless it was run" still applies.
 
 ## Stack
 
@@ -109,7 +111,7 @@ xcodebuild build -project Trekk.xcodeproj -scheme Trekk -destination 'platform=i
 xcodebuild test  -project Trekk.xcodeproj -scheme Trekk -destination 'platform=iOS Simulator,id=D3C076D7-0323-4B71-B317-B757E9C992E6'
 ```
 
-Run one suite: add `-only-testing:TrekkTests/<SuiteName>`.
+Run one suite: add `-only-testing:TrekkTests/<SuiteName>`. Run tests only when the user asks (see "Git workflow").
 
 Build settings: iOS only, minimum 27.0, Swift language mode 6, default actor isolation `nonisolated` (so Domain is plain Swift; mark Data repository `@MainActor`; SwiftUI views are main-actor via `View`). Signing untouched (automatic, placeholder bundle ID `com.amiryzat.trekk`).
 
