@@ -34,6 +34,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | UI | Black canvas with top-right orange glow; liquid-glass cards | Done |
 | UI | Home "Recent Activity" as one card; Transactions tab as one card per day | Done |
 | UI | "Subscriptions" default category (one-time add on existing installs) | Done |
+| UI | Bank cards: dark glass with inner bloom (`bloomCard`), nothing drawn outside the edge | Done |
+| UI | Scroll-linked pill pager under the card carousel; tap or scrub to jump | Done |
 
 ### What is NOT done yet
 
@@ -67,6 +69,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
 - **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
+- **Bank cards:** `AccountCard` uses `.bloomCard(strength:)` (Theme.swift), not `glassCard`. It is dark glass with colour only inside the rounded edge: a bottom bloom, a clipped inner edge glow and a rim light. No outer shadow, and the carousel is clipped (no `scrollClipDisabled`). Per-provider intensity comes from `Theme.providerBloom(_:)` (0...1); "All Accounts" uses `Theme.allAccountsBloom`.
+- **Card pager:** the carousel has no system page dots. `PagerIndicator` (HomeView.swift) is a pill whose active dot stretches into a capsule in step with the scroll offset (`pagerProgress`). Tap or drag on the pill jumps to a page; the hit-test is `PagerMath.page(atX:width:count:)`. Data flows one way: the pill reads `pagerProgress` and only writes the selected page.
 - **Section headers** use `cardAlignedHeader()` so they line up with the 20pt card inset.
 - **Tab bar** shows icons only; each tab keeps its name as the accessibility label.
 - **Trend chart:** `Ledger.spendingTrend(for:range:containing:)` returns net spending per bucket (day for week/month, month for year), zero-filled up to today. The chart and the card are clipped so marks never leave the card while the range changes; the plot has 8pt padding so edge points are not cut.
@@ -124,7 +128,7 @@ Trekk/
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser (stub), MaybankParser (stub), PaymentMethodDetector
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Categories, More
-    HomeView.swift                — account carousel, spending trend (W/M/Y), Recent Activity card
+    HomeView.swift                — account carousel with pill pager, spending trend (W/M/Y), Recent Activity card
     TransactionsView.swift        — one glass card per day, search, date filter, spending-by-category chart
     TransactionFormView.swift     — add/edit transaction form
     AccountsView.swift            — account list with balance, add/edit forms
@@ -132,7 +136,7 @@ Trekk/
     MoreView.swift                — links to Review Inbox, Accounts, notification setup, Apple Pay setup
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
-    Theme.swift                   — colours, `Theme.font`, `AppBackground`, glass card modifiers, themedScroll/themedForm, shared card/row components
+    Theme.swift                   — colours, `Theme.font`, `AppBackground`, glass card and `bloomCard` modifiers, themedScroll/themedForm, shared card/row components
     UserMessage.swift             — error → user-facing message mapping
   Intents/
     LogTransactionIntent.swift    — LogTransactionIntent, LogApplePayIntent, TrekkNotification, TrekkShortcuts
@@ -145,10 +149,11 @@ TrekkTests/
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
+  PagerMathTests.swift            — pager tap/scrub position to page index
   SmokeTests.swift                — basic sanity checks
 ```
 
-78 unit tests total across 12 suites. All pass.
+80 unit tests total across 13 suites. All pass.
 
 ## Key design patterns
 
