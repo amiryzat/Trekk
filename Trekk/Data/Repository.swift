@@ -349,6 +349,11 @@ final class Repository {
         return tx
     }
 
+    /// True when an Apple Pay purchase and its bank notification would be logged twice.
+    func isDuplicateCardPayment(_ draft: TransactionDraft) throws -> Bool {
+        CardPaymentDuplicate.find(draft, in: try transactions()) != nil
+    }
+
     /// Logs a parsed notification, merging a unique opposite leg into one internal transfer.
     @discardableResult
     func addNotificationTransaction(_ draft: TransactionDraft, rawText: String) throws -> Transaction {

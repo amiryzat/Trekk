@@ -7,11 +7,41 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 15)
+- **Version:** 1.0 (build 20)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 20), no double log for Apple Pay + bank notification
+
+- One Apple Pay purchase on a bank card fired the Wallet automation and the bank's "card payment" notification; each logged its own expense. `CardPaymentDuplicate` now drops the second one when account and amount match, the two come from different channels (Wallet vs a bank card-payment notification) and they are within 5 minutes. Merchant spelling is ignored. Works whichever arrives first.
+- Same-channel repeats, bank transfers and purchases outside the window still log normally.
+- New tests compiled, not run. Device build and install only.
+
+### 1.0 (build 19), Date Range starts on the 1st
+
+- The Date Range filter's default From date (and the date Clear resets to) is the 1st of the current month in Kuala Lumpur time, instead of one month before today; To stays today. New `Ledger.startOfMonth(containing:)` with one test (compiled, not run).
+- Device build and install only; nothing tested.
+
+### 1.0 (build 18), fewer categories in the spending card
+
+- Spending by Category shows the top 4 categories by actual spend plus "Other" (all five show when there are only five). Ranking follows what was spent in the selected period, so it adapts to habits and date filters; no stored settings.
+- Updated the grouping test and added one ranking test (compiled with `build-for-testing`, not run).
+- Device build and install only; nothing tested.
+
+### 1.0 (build 17), back to the smooth Transactions animations
+
+- Removed the In / Out / Net footer and the expandable "X more" category list from Spending by Category; `Ledger.cashflow` is gone and `Ledger.categorySpending` groups to the top 5 plus Other again (Ledger and its tests restored from before build 12).
+- Date Range card and Spending by Category card use the original `.snappy` transition and the original donut (`.transaction { animation = nil }`) instead of the clipped height-reveal frames from builds 12 to 16, which made the screen feel heavy.
+- Kept: compact rows, `note - merchant` titles and the scroll-synced header date.
+- Nothing tested; device build only.
+
+### 1.0 (build 16), donut follows the card
+
+- Removed the donut's chart-specific animation override and `.compositingGroup()` from build 15. A simulator recording showed the ring separating from its centre label during the card's open/close animation; it now inherits the card's transaction.
+- Added `DateFilterAnimationUITests` (calendar open, Clear, repeated double-taps; the Spending summary returns to its original position). It passed on the dedicated "Trekk UITest" simulator.
+- Device build and installation succeeded. Smoothness on the phone remains unverified.
 
 ### 1.0 (build 15), synchronized Date Range layout animation
 

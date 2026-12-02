@@ -47,18 +47,23 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | UI | "Subscriptions" default category (one-time add on existing installs) | Done |
 | UI | Bank cards: dark glass with inner bloom (`bloomCard`), nothing drawn outside the edge | Done |
 | UI | Scroll-linked pill pager under the card carousel; tap or scrub to jump | Done |
+| 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9) |
+| 4 | Receipt scan (camera or photo import, Vision OCR) as form suggestions | Implemented; accuracy and phone check pending |
+| UI | Smart Automation: one More card with Apple Pay / Bank Login tabs | Done |
+| UI | Transactions header shows the date of the group at the top while scrolling; compact rows with `note - merchant` titles | Done |
+| 3 | Apple Pay + bank card-payment notification logged once (`CardPaymentDuplicate`: account + amount + different channel within 5 min; merchant ignored) | Done (build 20), not yet verified on the phone |
+| UI | Date Range card and Spending by Category card back on the original `.snappy` / opacity+move transition (build 17; build 18 shows top 4 categories + Other; not yet verified on the phone) | In progress |
 
 ### What is NOT done yet
 
 | Phase | Feature | Notes |
 |-------|---------|-------|
 | 2 | Maybank parser | Stub only — no real notification samples yet |
-| 3 | Duplicate detection (provider reference matching) | Not started |
+| 3 | Duplicate detection (provider reference matching) | Not on `main` (an unmerged `feature/duplicate-detection` branch exists) |
 | 3 | Refund linking to original expense | `linkedTransactionID` field exists but unused |
 | 4 | Receipt/screenshot scanning (VisionKit + Vision) | Implemented; receipt accuracy and phone verification pending |
 | 4 | AI extraction (Foundation Models) | Not started |
 | 4 | Monthly summary view | Not started |
-| 5 | CSV export | Not started |
 | 5 | App lock (Face ID + passcode) | Not started |
 
 ## Git workflow (all agents: Claude Code, Codex, others)
@@ -96,6 +101,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Glow strength:** `AppBackground` glow was dimmed (opacities 0.55 / 0.28). Keep it subtle.
 - **Trend chart scrubbing:** touching the chart (`chartXSelection`) shows a guide line, a dot and a plain-text readout (no background) with the day (W, M) or month (Y) and its spend. Marks, gridlines, labels and the scrub line all sit at the bucket midpoint (`center(_:)` in HomeView) so a point is exactly over its label. `TrendGeometry` samples the drawn curve and places the readout in open space at least 8pt from the curve and the dot.
 - **Category icons:** always draw a category through `Category.displaySymbol`, never `symbolName` directly. `CategoryRules` maps known subscription merchants (OpenAI/ChatGPT etc.) to the Subscriptions default category when a notification or Apple Pay expense is logged.
+- **Date Range filter and Spending by Category card (Transactions):** keep the original simple motion. The Date Range card is an `if showDateFilter` with `.transition(.opacity.combined(with: .move(edge: .top)))` toggled inside `withAnimation(.snappy)`. The spending card lists the top 4 categories by spend plus "Other" (`Ledger.visibleCategoryCount`; ranking follows spend in the selected period), with no expand/collapse row and no In/Out/Net footer. The donut chart has `.transaction { $0.animation = nil }` so it never re-animates. Do not add height-reveal frames, `onGeometryChange` feedback, `.compositingGroup()`, or an extracted `Equatable` donut: Codex's builds 12 to 16 did, and the screen felt heavy and janky. Do not add an In/Out/Net footer or "X more" dropdown unless the user asks.
+- **Transactions header date:** a transparent, non-sticky date label sits beside the header menu and changes at date-group boundaries (no per-frame geometry dictionaries). Day headers inside the list are plain text with no black bar.
 - **Section headers** use `cardAlignedHeader()` so they line up with the 20pt card inset.
 - **Tab bar** shows icons only; each tab keeps its name as the accessibility label.
 - **Trend chart:** `Ledger.spendingTrend(for:range:containing:)` returns net spending per bucket (day for week/month, month for year), zero-filled up to today. The chart and the card are clipped so marks never leave the card while the range changes; the plot has 8pt padding so edge points are not cut.
@@ -153,6 +160,10 @@ Trekk/
     NotificationFilter.swift      — OTP detection, bare-amount (Wallet duplicate) filter
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser (stub), PaymentMethodDetector
     TransferMatching.swift        — conservative two-sided internal transfer matching
+    CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
+    CategoryRules.swift           — maps known subscription merchants to the Subscriptions default category
+    ReceiptParsing.swift          — receipt OCR text → draft suggestions (ambiguous totals stay empty)
+    WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Goals, More
     HomeView.swift                — account carousel with pill pager, spending trend (W/M/Y), Recent Activity card
@@ -162,7 +173,11 @@ Trekk/
     CategoriesView.swift          — category list and custom appearance forms
     BudgetsView.swift             — Goals tab: budget and savings-goal cards, progress and forms
     RecurringTransactionsView.swift — monthly expense and income templates
-    MoreView.swift                — links to Review Inbox, Accounts, notification setup, Apple Pay setup
+    MoreView.swift                — links to CSV Import & Export, Scan Receipt, Review Inbox, Accounts, Categories, Recurring, Smart Automation (Apple Pay and Bank Login tabs)
+    CSVTransferView.swift         — Wallet CSV import preview/confirm and export
+    ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
+    AccountEditView.swift         — account edit form with opening balance and balance adjustment
+    TrendGeometry.swift           — plain CoreGraphics geometry for the trend scrub readout
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
     Theme.swift                   — colours, `Theme.font`, `AppBackground`, glass card and `bloomCard` modifiers, themedScroll/themedForm, shared card/row components
@@ -181,9 +196,14 @@ TrekkTests/
   ValidationTests.swift           — draft validation rules
   PagerMathTests.swift            — pager tap/scrub position to page index
   SmokeTests.swift                — basic sanity checks
+  BasicMVPTests, CategoryRulesTests, ReceiptParsingTests, TransactionRowTitleTests,
+  TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
+TrekkUITests/
+  AddTransactionUITests.swift     — types into the transaction form
+  DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (written by Codex against the old height-reveal; not re-run after build 17)
 ```
 
-97 unit tests total across 16 suites. The 84 that existed before the transfer/TNG work passed on 2026-11-30; the 13 newer transfer, parser and basic-MVP tests are written but have not been run yet (run only when the user asks).
+118 `@Test` functions across 16 test files (counted from source, not from a run). Last confirmed runs: the first 84 tests passed on 2026-11-30; per the Codex log, the Ledger suite (before the category/cashflow change was reverted in build 17) and the two scroll-date tests passed on 2026-12-01. The CSV, receipt, category-rule, trend-geometry and newer transfer/parser/basic-MVP tests are written but have not been run (run only when the user asks).
 
 ## Open items (handoff)
 

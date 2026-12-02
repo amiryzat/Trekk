@@ -185,6 +185,26 @@ struct LogTransactionHandlerTests {
         return Repository(context: container.mainContext, defaults: defaults)
     }
 
+    @Test func bankCardNotificationAfterApplePayLogIsSkipped() throws {
+        let repo = try makeRepo()
+        let acct = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try repo.addTransaction(TransactionDraft(
+            type: .expense, amountSen: 1500, occurredAt: at, accountID: acct.id,
+            merchant: "Test Shop Title Case", source: .wallet))
+        let text = "RM15.00 paid at TEST SHOP TITLE CASE using your Main Account."
+
+        let msg = try LogTransactionHandler.handle(appName: "Ryt Bank", notificationText: text,
+                                                   repository: repo, now: at.addingTimeInterval(30))
+        #expect(msg.hasPrefix("Skipped"))
+        #expect(try repo.transactions().count == 1)
+
+        // The same purchase repeated well outside the window is a new transaction.
+        _ = try LogTransactionHandler.handle(appName: "Ryt Bank", notificationText: text,
+                                             repository: repo, now: at.addingTimeInterval(3600))
+        #expect(try repo.transactions().count == 2)
+    }
+
     @Test func otpIsDiscardedBeforeAnyLogging() throws {
         let repo = try makeRepo()
         _ = try repo.createAccount(name: "Ryt", provider: .ryt)

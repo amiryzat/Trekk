@@ -48,12 +48,8 @@ struct TransactionsView: View {
     @State private var errorMessage: String?
     @State private var searchText = ""
     @State private var showDateFilter = false
-    @State private var dateRangeHeight: CGFloat = 0
-    @State private var filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
+    @State private var filterStart = Ledger.startOfMonth(containing: .now)
     @State private var filterEnd = Date.now
-    @State private var categoriesExpanded = false
-    @State private var remainingCategoriesHeight: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeScrollDate: Date?
     @State private var sort: TransactionSort = .newest
 
@@ -73,7 +69,6 @@ struct TransactionsView: View {
     var body: some View {
         let filtered = filteredTransactions
         let summary = Ledger.categorySpending(for: filtered, categories: categories)
-        let cashflow = Ledger.cashflow(for: filtered)
 
         NavigationStack {
             ScrollView {
@@ -83,19 +78,16 @@ struct TransactionsView: View {
                         .padding(.top, 4)
                         .padding(.bottom, 8)
 
-                    // Keep the controls mounted and reveal only their height below Search.
-                    dateRangeCard
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 5)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dateRangeHeight = $0 }
-                        .frame(height: showDateFilter ? dateRangeHeight : 0, alignment: .top)
-                        .clipped()
-                        .allowsHitTesting(showDateFilter)
-                        .accessibilityHidden(!showDateFilter)
+                    // Date range filter, opened from the calendar button; pushes the rows below it down.
+                    if showDateFilter {
+                        dateRangeCard
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 5)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
 
                     if !filtered.isEmpty {
-                        spendingCard(summary, cashflow: cashflow)
+                        spendingCard(summary)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 5)
                     }
@@ -198,7 +190,7 @@ struct TransactionsView: View {
             .glassEffect(.regular, in: .capsule)
 
             Button {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { showDateFilter.toggle() }
+                withAnimation(.snappy) { showDateFilter.toggle() }
             } label: {
                 Image(systemName: showDateFilter ? "calendar.badge.checkmark" : "calendar")
                     .font(.body.weight(.medium))
@@ -220,9 +212,9 @@ struct TransactionsView: View {
                     .foregroundStyle(Theme.text)
                 Spacer()
                 Button("Clear") {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
+                    withAnimation(.snappy) {
                         showDateFilter = false
-                        filterStart = Ledger.calendar.date(byAdding: .month, value: -1, to: .now) ?? .now
+                        filterStart = Ledger.startOfMonth(containing: .now)
                         filterEnd = .now
                     }
                 }
@@ -244,139 +236,64 @@ struct TransactionsView: View {
         .card(radius: 22)
     }
 
-    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int), cashflow: CashflowTotals) -> some View {
+    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int)) -> some View {
         let total = max(summary.slices.reduce(0) { $0 + $1.amountSen }, 1)
-        let remaining = Array(summary.slices.dropFirst(4))
-        let remainingSen = remaining.reduce(0) { $0 + $1.amountSen }
 
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Spending by Category")
-                    .font(Theme.font(.headline, weight: .semibold))
-                    .foregroundStyle(Theme.text)
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("Spending by Category")
+                .font(Theme.font(.headline, weight: .semibold))
+                .foregroundStyle(Theme.text)
 
-                HStack(alignment: .center, spacing: 16) {
-                    SpendingDonut(slices: summary.slices, totalNetSen: summary.totalNetSen)
-                        .equatable()
-
-                    VStack(spacing: 12) {
-                        ForEach(Array(summary.slices.prefix(4).enumerated()), id: \.element.id) { index, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                categoryDot(index)
-                                Text(item.name)
-                                    .font(Theme.font(.caption))
-                                    .foregroundStyle(Theme.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 2)
-                                Text(categoryPercentage(item.amountSen, total: total))
-                                    .font(Theme.font(.caption, weight: .medium))
-                                    .foregroundStyle(Theme.muted)
-                                    .fixedSize()
-                            }
-                        }
-                        if !remaining.isEmpty {
-                            Button {
-                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
-                                    categoriesExpanded.toggle()
-                                }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Circle().fill(Theme.muted).frame(width: 10, height: 10)
-                                    Text("\(remaining.count) more")
-                                    Image(systemName: "chevron.down")
-                                        .font(Theme.font(.caption2, weight: .semibold))
-                                        .rotationEffect(.degrees(categoriesExpanded ? 180 : 0))
-                                    Spacer(minLength: 2)
-                                    Text(categoryPercentage(remainingSen, total: total))
-                                        .foregroundStyle(Theme.muted)
-                                        .fixedSize()
-                                }
-                                .font(Theme.font(.caption, weight: .medium))
-                                .foregroundStyle(Theme.text)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(categoriesExpanded ? "Collapse" : "Expand") \(remaining.count) more categories")
-                            .accessibilityValue(categoriesExpanded ? "Expanded" : "Collapsed")
-                        }
+            HStack(spacing: 18) {
+                Chart {
+                    ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
+                        SectorMark(
+                            angle: .value("Amount", item.amountSen),
+                            innerRadius: .ratio(0.74),
+                            angularInset: 1.2
+                        )
+                        .foregroundStyle(Theme.chartColors[index % Theme.chartColors.count])
+                        .cornerRadius(3)
                     }
-                    .frame(maxWidth: .infinity)
                 }
-            }
+                .chartLegend(.hidden)
+                .transaction { $0.animation = nil }  // data and layout changes snap; no sector re-animation or flicker
+                .overlay {
+                    VStack(spacing: 2) {
+                        Text("Spent")
+                            .font(Theme.font(.caption2))
+                            .foregroundStyle(Theme.muted)
+                        Text(Money.format(summary.totalNetSen))
+                            .font(Theme.font(.caption, weight: .bold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                    .padding(8)
+                }
+                .frame(width: 126, height: 126)
 
-            if !remaining.isEmpty {
-                VStack(spacing: 16) {
-                    Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
-                    ForEach(Array(remaining.enumerated()), id: \.element.id) { index, item in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            categoryDot(index + 4)
+                VStack(spacing: 11) {
+                    ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Theme.chartColors[index % Theme.chartColors.count])
+                                .frame(width: 10, height: 10)
                             Text(item.name)
-                                .font(Theme.font(.subheadline))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 4)
-                            Text(Money.format(item.amountSen))
-                                .font(Theme.font(.subheadline, weight: .semibold))
-                                .monospacedDigit()
-                                .fixedSize()
-                            Text(categoryPercentage(item.amountSen, total: total))
                                 .font(Theme.font(.caption))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%")
+                                .font(Theme.font(.caption, weight: .medium))
                                 .foregroundStyle(Theme.muted)
-                                .frame(width: 38, alignment: .trailing)
                         }
-                        .foregroundStyle(Theme.text)
-                        .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(.top, 20)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { remainingCategoriesHeight = $0 }
-                .frame(height: categoriesExpanded ? remainingCategoriesHeight : 0, alignment: .top)
-                .clipped()
-                .allowsHitTesting(categoriesExpanded)
-                .accessibilityHidden(!categoriesExpanded)
             }
-
-            VStack(spacing: 20) {
-                Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
-                HStack(alignment: .top, spacing: 8) {
-                    cashflowColumn("In", amount: Money.format(cashflow.incomingSen), color: Theme.income)
-                    cashflowColumn("Out", amount: Money.format(cashflow.outgoingSen), color: .red)
-                    cashflowColumn("Net", amount: (cashflow.netSen >= 0 ? "+" : "") + Money.format(cashflow.netSen), color: Theme.text)
-                }
-            }
-            .padding(.top, 20)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(18)
-        .background { Color.clear.card(radius: 22) }
-        .clipShape(.rect(cornerRadius: 22))
-    }
-
-    private func categoryDot(_ index: Int) -> some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(Theme.chartColors[index % Theme.chartColors.count])
-            .frame(width: 10, height: 10)
-    }
-
-    private func categoryPercentage(_ amount: Int, total: Int) -> String {
-        "\((amount * 100 + total / 2) / total)%"
-    }
-
-    private func cashflowColumn(_ title: String, amount: String, color: Color) -> some View {
-        VStack(spacing: 6) {
-            Text(title)
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.muted)
-            Text(amount)
-                .font(Theme.font(.caption, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .card(radius: 22)
     }
 
     /// One glass card per day. Rows are separated by a faint inset line, not by stacked row backgrounds.
@@ -410,53 +327,5 @@ struct TransactionsView: View {
 
     private func delete(_ items: [Transaction]) {
         do { for t in items { try repository.deleteTransaction(id: t.id) } } catch { errorMessage = userMessage(for: error) }
-    }
-}
-
-private struct SpendingDonut: View, Equatable {
-    let slices: [CategorySpend]
-    let totalNetSen: Int
-
-    var body: some View {
-        ZStack {
-            Chart {
-                ForEach(Array(slices.enumerated()), id: \.element.id) { index, item in
-                    SectorMark(
-                        angle: .value("Amount", item.amountSen),
-                        innerRadius: .ratio(0.74),
-                        angularInset: 1.2
-                    )
-                    .foregroundStyle(Theme.chartColors[index % Theme.chartColors.count])
-                    .cornerRadius(3)
-                }
-            }
-            .chartLegend(.hidden)
-            // Freeze mark changes while the outer box follows the card's layout animation.
-            .transaction {
-                $0.animation = nil
-                $0.disablesAnimations = true
-            }
-        }
-        .background {
-            if slices.isEmpty {
-                Circle().stroke(Theme.muted.opacity(0.2), lineWidth: 15).padding(8)
-            }
-        }
-        .overlay {
-            VStack(spacing: 2) {
-                Text("Spent")
-                    .font(Theme.font(.caption2))
-                    .foregroundStyle(Theme.muted)
-                Text(Money.format(totalNetSen))
-                    .font(Theme.font(.caption, weight: .bold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-            }
-            .padding(8)
-        }
-        .frame(width: 120, height: 120)
-        .fixedSize()
-        .compositingGroup()
     }
 }

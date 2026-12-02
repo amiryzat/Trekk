@@ -86,6 +86,7 @@ enum LogTransactionHandler {
                 categoryID: parsed.type == .expense ? try repository.categoryID(forMerchant: parsed.merchant) : nil,
                 merchant: parsed.merchant, source: .notification,
                 paymentMethod: parsed.paymentMethod)
+            if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of an Apple Pay log" }
             let transaction = try repository.addNotificationTransaction(draft, rawText: receivedText)
             if transaction.status == .needsReview {
                 return "Logged for review (possible transfer)"
@@ -169,6 +170,7 @@ struct LogApplePayIntent: AppIntent {
             categoryID: try repository.categoryID(forMerchant: trimmedMerchant),
             merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
             source: .wallet)
+        if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of a bank notification" }
         try repository.addTransaction(draft)
         let msg = "Logged \(Money.format(sen)) — \(trimmedMerchant.isEmpty ? account.name : trimmedMerchant)"
         TrekkNotification.post(
