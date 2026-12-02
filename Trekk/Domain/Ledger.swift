@@ -6,12 +6,6 @@ struct MonthTotals: Equatable, Sendable {
     var incomeSen: Int
 }
 
-struct CashflowTotals: Equatable, Sendable {
-    var incomingSen: Int = 0
-    var outgoingSen: Int = 0
-    var netSen: Int { incomingSen - outgoingSen }
-}
-
 struct DayGroup: Identifiable, Equatable, Sendable {
     /// Start of the day in Asia/Kuala_Lumpur.
     var day: Date
@@ -48,6 +42,11 @@ enum Ledger {
 
     /// Totals for the calendar month (KL time) containing `date`. Only confirmed transactions count;
     /// transfers count as neither spending nor income.
+    /// First instant of the Asia/Kuala_Lumpur month containing `date` (default start of the date filter).
+    static func startOfMonth(containing date: Date) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? date
+    }
+
     static func totals(for transactions: [Transaction], inMonthOf date: Date) -> MonthTotals {
         guard let month = calendar.dateInterval(of: .month, for: date) else {
             return MonthTotals(spendingSen: 0, incomeSen: 0)
@@ -192,21 +191,12 @@ enum Ledger {
         return result
     }
 
-    /// Cashflow for the supplied selection. Refunds are incoming; internal transfers and balance audits are excluded.
-    static func cashflow(for transactions: [Transaction]) -> CashflowTotals {
-        var totals = CashflowTotals()
-        for transaction in transactions where transaction.status == .confirmed {
-            guard let amount = transaction.amountSen, transaction.occurredAt != nil else { continue }
-            switch transaction.type {
-            case .income, .refund: totals.incomingSen += amount
-            case .expense: totals.outgoingSen += amount
-            case .transfer, .balanceIncrease, .balanceDecrease, nil: break
-            }
-        }
-        return totals
-    }
+    /// Categories shown on their own in the spending card; the rest fold into "Other".
+    static let visibleCategoryCount = 4
 
-    /// All positive category balances, sorted by net spending (expenses minus refunds).
+    /// Net spending (expenses minus refunds) by category, ranked by what was actually spent in `transactions`
+    /// (so the order follows the user's habits and the selected period). Only the top `visibleCategoryCount`
+    /// stay separate; the rest merge into "Other" (one extra category is never hidden behind "Other").
     static func categorySpending(
         for transactions: [Transaction],
         categories: [Category]
@@ -233,6 +223,15 @@ enum Ledger {
             .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
             .map { CategorySpend(name: $0.key, amountSen: $0.value) }
 
-        return (positive, totalNet)
+        guard positive.count > visibleCategoryCount + 1 else { return (positive, totalNet) }
+
+        var top = Array(positive.prefix(visibleCategoryCount))
+        let restSum = positive.dropFirst(visibleCategoryCount).reduce(0) { $0 + $1.amountSen }
+        if let existingOtherIdx = top.firstIndex(where: { $0.name == "Other" }) {
+            top[existingOtherIdx].amountSen += restSum
+        } else {
+            top.append(CategorySpend(name: "Other", amountSen: restSum))
+        }
+        return (top, totalNet)
     }
 }

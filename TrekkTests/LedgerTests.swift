@@ -177,7 +177,7 @@ struct LedgerTests {
         #expect(byRange.map(\.id) == [t2.id, t3.id])
     }
 
-    @Test func categorySpendingRetainsEveryCategory() {
+    @Test func categorySpendingNetAndGrouping() {
         let cats = (1...6).map { Category(id: UUID(), name: "Cat\($0)", createdAt: nov, updatedAt: nov) }
         let other = Category(id: UUID(), name: "Other", createdAt: nov, updatedAt: nov)
         let allCats = cats + [other]
@@ -201,26 +201,30 @@ struct LedgerTests {
 
         let summary = Ledger.categorySpending(for: txs, categories: allCats)
         #expect(summary.totalNetSen == 7000 + 6000 + 5000 + 4000 + 3000 + 2000 + 5000 - 1500)
-        #expect(summary.slices.map(\.name) == ["Cat2", "Cat1", "Cat3", "Other", "Cat4", "Cat5", "Cat6"])
-        #expect(summary.slices.map(\.amountSen) == [6000, 5500, 5000, 5000, 4000, 3000, 2000])
+        // Top 4 are Cat2(6000), Cat1(5500), Cat3(5000), Other(5000); Cat4(4000) + Cat5(3000) + Cat6(2000) merge into Other(14000) -> 4 slices total
+        #expect(summary.slices.map(\.name) == ["Cat2", "Cat1", "Cat3", "Other"])
+        #expect(summary.slices.first(where: { $0.name == "Other" })?.amountSen == 14000)
+        #expect(summary.slices.first(where: { $0.name == "Cat1" })?.amountSen == 5500)
         #expect(summary.slices.reduce(0) { $0 + $1.amountSen } == summary.totalNetSen)
     }
 
-    @Test func cashflowUsesFilteredSelectionAndExcludesNonCashflowRecords() {
-        let transactions = [
-            tx(.income, 10_000, nov), tx(.expense, 3_000, nov), tx(.refund, 500, nov),
-            tx(.transfer, 8_000, nov), tx(.balanceIncrease, 9_000, nov), tx(.balanceDecrease, 1_000, nov),
-            tx(.income, 7_000, nov, status: .needsReview), tx(.expense, 4_000, nov, status: .discarded),
-            tx(.income, 6_000, Self.kl(2026, 12, 1)), tx(.expense, nil, nov), tx(.income, 100, nil),
-        ]
-        let selected = Ledger.filter(transactions, query: "", dateRange: nov...nov, accounts: [], categories: [])
-        let totals = Ledger.cashflow(for: selected)
-        #expect(totals.incomingSen == 10_500)
-        #expect(totals.outgoingSen == 3_000)
-        #expect(totals.netSen == 7_500)
-        #expect(Ledger.cashflow(for: [tx(.expense, 250, nov)]).netSen == -250)
-        #expect(Ledger.cashflow(for: []).netSen == 0)
-        #expect(Ledger.cashflow(for: transactions.filter { $0.status != .confirmed }).netSen == 0)
+    @Test func categorySpendingRanksBySpendAndKeepsFiveCategoriesSeparate() {
+        let cats = (1...5).map { Category(id: UUID(), name: "Cat\($0)", createdAt: nov, updatedAt: nov) }
+        // Cat5 spends the most, Cat1 the least: the order follows spending, not name or creation order.
+        let txs = cats.enumerated().map { i, c -> Transaction in
+            var t = tx(.expense, (i + 1) * 1000, nov)
+            t.categoryID = c.id
+            return t
+        }
+        let summary = Ledger.categorySpending(for: txs, categories: cats)
+        #expect(summary.slices.map(\.name) == ["Cat5", "Cat4", "Cat3", "Cat2", "Cat1"])  // 5 categories: no "Other"
+    }
+
+    @Test func startOfMonthUsesKualaLumpurFirstDay() {
+        // 2026-11-30 17:00 UTC is already 1 Dec in Kuala Lumpur.
+        let late = Date(timeIntervalSince1970: 1_796_058_000)
+        #expect(Ledger.startOfMonth(containing: late) == Self.kl(2026, 12, 1, 0))
+        #expect(Ledger.startOfMonth(containing: Self.kl(2026, 12, 3)) == Self.kl(2026, 12, 1, 0))
     }
 
     @Test func balanceAdjustmentsChangeBalanceButNotSpendingOrIncome() {
