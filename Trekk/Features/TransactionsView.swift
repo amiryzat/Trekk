@@ -187,7 +187,7 @@ struct TransactionsView: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 44)
-            .glassEffect(.regular, in: .capsule)
+            .background(Theme.card, in: .capsule)
 
             Button {
                 withAnimation(.snappy) { showDateFilter.toggle() }
@@ -196,7 +196,7 @@ struct TransactionsView: View {
                     .font(.body.weight(.medium))
                     .foregroundStyle(showDateFilter ? Theme.amber : Theme.text)
                     .frame(width: 44, height: 44)
-                    .glassEffect(.regular, in: .circle)
+                    .background(Theme.card, in: .circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(showDateFilter ? "Hide date filter" : "Filter by date")
@@ -296,7 +296,7 @@ struct TransactionsView: View {
         .card(radius: 22)
     }
 
-    /// One glass card per day. Rows are separated by a faint inset line, not by stacked row backgrounds.
+    /// One card per day, with faint inset dividers between rows.
     private func dayCard(_ group: DayGroup) -> some View {
         let accounts = accounts
         let categories = categories

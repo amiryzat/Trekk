@@ -97,13 +97,12 @@ private struct CategoryFormView: View {
     @State private var colorHex: Int
     @State private var errorMessage: String?
 
-    private let symbols = ["tag", "fork.knife", "cart", "car", "house", "doc.text", "bag", "film", "heart", "gift", "airplane", "graduationcap"]
     private let colors = [0xFF7938, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE]
 
     init(repository: Repository, category: Category?) {
         self.repository = repository; self.category = category
         _name = State(initialValue: category?.name ?? "")
-        _symbol = State(initialValue: category?.displaySymbol ?? "tag")
+        _symbol = State(initialValue: category?.symbolName ?? "tag")
         _colorHex = State(initialValue: category?.colorHex ?? 0xFF7938)
     }
 
@@ -112,8 +111,14 @@ private struct CategoryFormView: View {
             Form {
                 Section("Name") { ClearableTextField(title: "Category name", text: $name) }.listRowBackground(Theme.card)
                 Section("Icon") {
+                    Button { symbol = "tag" } label: {
+                        Label("Automatic", systemImage: CategoryRules.suggestedSymbol(for: name))
+                            .foregroundStyle(symbol == "tag" ? Theme.amber : Theme.text)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(symbol == "tag" ? .isSelected : [])
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
-                        ForEach(symbols, id: \.self) { item in
+                        ForEach(CategoryRules.symbols, id: \.self) { item in
                             Button { symbol = item } label: {
                                 Image(systemName: item).frame(width: 36, height: 36)
                                     .foregroundStyle(symbol == item ? Color.white : Theme.muted)
@@ -150,26 +155,5 @@ private struct CategoryFormView: View {
             else { try repository.createCategory(name: name, symbolName: symbol, colorHex: colorHex) }
             dismiss()
         } catch { errorMessage = userMessage(for: error) }
-    }
-}
-
-extension Category {
-    /// The icon to draw. "tag" is the stored default, so a default category (e.g. Subscriptions) created
-    /// before icons were stored still gets its own icon. Every place that draws a category uses this.
-    var displaySymbol: String { symbolName == "tag" ? categorySymbol(name) : symbolName }
-}
-
-/// Icons for the default categories; anything else gets a tag.
-func categorySymbol(_ name: String?) -> String {
-    switch name?.lowercased() {
-    case "food": "fork.knife"
-    case "groceries": "cart"
-    case "transport": "car"
-    case "bills": "doc.text"
-    case "subscriptions": "arrow.triangle.2.circlepath"
-    case "shopping": "bag"
-    case "entertainment": "film"
-    case "health": "heart"
-    default: "tag"
     }
 }

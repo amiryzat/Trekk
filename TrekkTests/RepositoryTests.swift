@@ -78,6 +78,31 @@ struct RepositoryTests {
         #expect(try repo.categories().first?.name == "FOOD")
     }
 
+    @Test func mergingLegacyCategoryPreservesReferencesAndHistory() throws {
+        let container = try Store.container(inMemory: true)
+        let context = container.mainContext
+        let repo = Repository(context: context, now: { [now] in now })
+        let health = try repo.createCategory(name: "Health")
+        let legacy = Category(id: UUID(), name: "Health & Beauty", createdAt: now, updatedAt: now)
+        context.insert(CategoryModel(legacy))
+        try context.save()
+        let account = try repo.createAccount(name: "Synthetic account", provider: .cash)
+        var draft = expense(account.id, category: legacy.id)
+        draft.note = "Synthetic expense"
+        let original = try repo.addTransaction(draft)
+        let budget = try repo.setBudget(categoryID: legacy.id, limitSen: 5_000)
+
+        try repo.mergeDuplicateCategories()
+        try repo.mergeDuplicateCategories()
+
+        var expected = original
+        expected.categoryID = health.id
+        #expect(try repo.categories().map(\.id) == [health.id])
+        #expect(try repo.transactions() == [expected])
+        #expect(try repo.budgets().first?.id == budget.id)
+        #expect(try repo.budgets().first?.categoryID == health.id)
+    }
+
     // MARK: transactions
 
     @Test func addsAndReadsBackExactly() throws {

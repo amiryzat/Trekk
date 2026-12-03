@@ -50,10 +50,12 @@ final class Repository {
         try context.fetch(FetchDescriptor<CategoryModel>(sortBy: [SortDescriptor(\.name)])).map(\.value)
     }
 
-    /// Category a merchant rule points at (see `CategoryRules`), if that category exists. Case-insensitive.
+    /// Category a merchant rule points at (see `CategoryRules`), if that category exists.
     func categoryID(forMerchant merchant: String?) throws -> UUID? {
         guard let name = CategoryRules.categoryName(forMerchant: merchant) else { return nil }
-        return try categories().first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
+        let key = CategoryRules.categoryKey(name)
+        return try categories().filter { CategoryRules.categoryKey($0.name) == key }
+            .min { CategoryRules.prefers($0, over: $1) }?.id
     }
 
     func transactions() throws -> [Transaction] {
@@ -85,7 +87,7 @@ final class Repository {
         // One-time add of "Subscriptions" for installs seeded before it was a default.
         if !defaults.bool(forKey: Self.subscriptionsKey) {
             let name = "Subscriptions"
-            if try !categoryModels().contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            if try !categoryModels().contains(where: { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(name) }) {
                 let t = now()
                 context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
                 try commit()
@@ -188,7 +190,7 @@ final class Repository {
 
     @discardableResult
     func createCategory(name: String, symbolName: String = "tag", colorHex: Int = 0xE8742E) throws -> Category {
-        let clean = try validName(name, existing: categoryModels().map(\.name))
+        let clean = try validCategoryName(name, existing: categoryModels())
         let t = now()
         let category = Category(id: UUID(), name: clean, symbolName: symbolName, colorHex: colorHex, createdAt: t, updatedAt: t)
         context.insert(CategoryModel(category))
@@ -198,11 +200,68 @@ final class Repository {
 
     func updateCategory(id: UUID, name: String, symbolName: String? = nil, colorHex: Int? = nil) throws {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
-        let others = try categoryModels().filter { $0.id != id }.map(\.name)
-        model.name = try validName(name, existing: others)
+        let others = try categoryModels().filter { $0.id != id }
+        model.name = try validCategoryName(name, existing: others)
         if let symbolName { model.symbolName = symbolName }
         if let colorHex { model.colorHex = colorHex }
         model.updatedAt = now()
+        try commit()
+    }
+
+    private func validCategoryName(_ name: String, existing: [CategoryModel]) throws -> String {
+        let clean = try validName(name, existing: [])
+        let key = CategoryRules.categoryKey(clean)
+        guard !existing.contains(where: { CategoryRules.categoryKey($0.name) == key }) else {
+            throw RepositoryError.invalidName(.duplicate)
+        }
+        return clean
+    }
+
+    /// Reassigns all category references before deleting duplicate records in one save.
+    func mergeDuplicateCategories() throws {
+        let groups = try Dictionary(grouping: categoryModels()) { CategoryRules.categoryKey($0.name) }
+            .values.filter { $0.count > 1 }
+        guard !groups.isEmpty else { return }
+
+        let budgets = try budgetModels()
+        let categoryBudgets = Dictionary(grouping: budgets.compactMap(\.categoryID), by: { $0 })
+        var duplicates: [CategoryModel] = []
+        var replacements: [UUID: UUID] = [:]
+        for group in groups {
+            // Each category can have one budget. Two existing limits need a user decision.
+            let budgetCount = group.reduce(0) { $0 + categoryBudgets[$1.id, default: []].count }
+            guard budgetCount < 2, let survivor = group.min(by: { CategoryRules.prefers($0.value, over: $1.value) }) else {
+                continue
+            }
+            for duplicate in group where duplicate.id != survivor.id {
+                replacements[duplicate.id] = survivor.id
+                duplicates.append(duplicate)
+            }
+        }
+        guard !duplicates.isEmpty else { return }
+
+        let transactions = try allTransactionModels()
+        let recurring = try recurringModels()
+        let stamp = now()
+        for transaction in transactions {
+            if let id = transaction.categoryID, let replacement = replacements[id] {
+                transaction.categoryID = replacement
+                transaction.updatedAt = stamp
+            }
+        }
+        for item in recurring {
+            if let id = item.categoryID, let replacement = replacements[id] {
+                item.categoryID = replacement
+                item.updatedAt = stamp
+            }
+        }
+        for budget in budgets {
+            if let id = budget.categoryID, let replacement = replacements[id] {
+                budget.categoryID = replacement
+                budget.updatedAt = stamp
+            }
+        }
+        for duplicate in duplicates { context.delete(duplicate) }
         try commit()
     }
 
@@ -551,15 +610,15 @@ extension Repository {
         for row in rows {
             if keys.insert(row.key).inserted { fresh.append(row) }
         }
-        func missing(_ requested: [String], existing: [String]) -> [String] {
-            var known = Set(existing.map(csvNameKey))
+        func missing(_ requested: [String], existing: [String], key: (String) -> String) -> [String] {
+            var known = Set(existing.map(key))
             return requested.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
-                !$0.isEmpty && known.insert(csvNameKey($0)).inserted
+                !$0.isEmpty && known.insert(key($0)).inserted
             }.sorted()
         }
         return CSVImportPreview(rows: fresh, skipped: rows.count - fresh.count,
-                                newAccounts: missing(fresh.flatMap { [$0.account, $0.destination] }, existing: accounts.map(\.name)),
-                                newCategories: missing(fresh.filter { $0.type != .transfer }.map(\.category), existing: categories.map(\.name)))
+                                newAccounts: missing(fresh.flatMap { [$0.account, $0.destination] }, existing: accounts.map(\.name), key: csvNameKey),
+                                newCategories: missing(fresh.filter { $0.type != .transfer }.map(\.category), existing: categories.map(\.name), key: CategoryRules.categoryKey))
     }
 
     /// Rechecks duplicates at confirmation and saves the entire file as one operation.
@@ -577,16 +636,20 @@ extension Repository {
                                                     startingBalanceSen: 0, createdAt: t, updatedAt: t)))
             }
             for name in preview.newCategories {
-                _ = try validName(name, existing: categoryModels().map(\.name))
+                _ = try validCategoryName(name, existing: categoryModels())
                 context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
             }
             let accounts = Dictionary(uniqueKeysWithValues: try accounts().map { (csvNameKey($0.name), $0.id) })
-            let categories = Dictionary(uniqueKeysWithValues: try categories().map { (csvNameKey($0.name), $0.id) })
+            let categories = Dictionary(
+                try categories().sorted { CategoryRules.prefers($0, over: $1) }
+                    .map { (CategoryRules.categoryKey($0.name), $0.id) },
+                uniquingKeysWith: { preferred, _ in preferred }
+            )
             for row in preview.rows {
                 let draft = TransactionDraft(type: row.type, amountSen: row.amountSen, occurredAt: row.date,
                     accountID: accounts[csvNameKey(row.account)],
                     destinationAccountID: row.type == .transfer ? accounts[csvNameKey(row.destination)] : nil,
-                    categoryID: row.type == .transfer ? nil : categories[csvNameKey(row.category)],
+                    categoryID: row.type == .transfer ? nil : categories[CategoryRules.categoryKey(row.category)],
                     merchant: row.fields["payee"], note: row.fields["note"], source: .csv, paymentMethod: row.paymentMethod)
                 try checkDraft(draft)
                 let metadata = String(decoding: try JSONEncoder().encode(row.fields), as: UTF8.self)

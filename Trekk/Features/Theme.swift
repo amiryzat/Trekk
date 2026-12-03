@@ -20,9 +20,6 @@ enum Theme {
     static let income = Color(hex: 0x4ADE80)
     static let amberWash = amber.opacity(0.14)
     static let hairline = Color.white.opacity(0.10)
-    /// Soft card edge: faint at the top, almost gone at the bottom.
-    static let softEdge = LinearGradient(
-        colors: [.white.opacity(0.12), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom)
     static let chartColors = [
         apricot,
         amber.opacity(0.82),
@@ -31,34 +28,9 @@ enum Theme {
         Color(hex: 0x92736A),
         Color(hex: 0x625955),
     ]
-
-    /// How strongly a provider's bank card blooms (0...1).
-    static func providerBloom(_ provider: Provider) -> Double {
-        switch provider {
-        case .maybank: 0.72
-        case .gxbank: 0.62
-        case .ryt: 0.54
-        case .tng: 0.66
-        case .cash: 0.46
-        case .creditCard: 0.58
-        case .other: 0.40
-        }
-    }
-
-    /// Calmer tint for the spending trend card so the line stays the focus.
-    static let trendGradient = LinearGradient(
-        stops: [
-            .init(color: Theme.raised.opacity(0.6), location: 0),
-            .init(color: Theme.burntOrange.opacity(0.10), location: 0.7),
-            .init(color: Theme.amber.opacity(0.22), location: 1)
-        ],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-
-    static let allAccountsBloom = 0.62
 }
 
-/// App canvas: black with a soft orange glow in the top-right corner; glass cards refract it.
+/// App canvas: black with a soft orange glow in the top-right corner.
 struct AppBackground: View {
     var body: some View {
         ZStack {
@@ -80,75 +52,15 @@ extension Color {
 }
 
 extension View {
-    /// Liquid-glass card: refracts whatever is behind it.
-    func card(radius: CGFloat = 16) -> some View {
-        glassEffect(.regular, in: .rect(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.softEdge, lineWidth: 0.5))
-    }
-
-    /// Liquid-glass card over a colour wash: the glass refracts the wash and the screen behind it.
-    func glassCard(radius: CGFloat = 24, tint: LinearGradient) -> some View {
-        glassEffect(.regular, in: .rect(cornerRadius: radius))
-            .background { tint.clipShape(.rect(cornerRadius: radius)) }
+    func card(radius: CGFloat = 16, visible: Bool = true) -> some View {
+        background(visible ? Theme.card : .clear, in: .rect(cornerRadius: radius))
             .overlay {
-                RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.24), .white.opacity(0.04), Theme.apricot.opacity(0.22)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.8
-                    )
-            }
-    }
-
-    /// Dark glass bank card. The colour lives inside the rounded edge only: a bloom along the bottom
-    /// and lower corners, a soft inner edge glow and a rim light. Nothing is drawn outside the card.
-    func bloomCard(strength: Double, radius: CGFloat = 24) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius)
-        let strength = min(strength * 1.35, 1)  // provider strength scales the bloom; 1 is the richest
-        return glassEffect(.regular, in: shape)
-            .background {
-                ZStack {
-                    Color.black.opacity(0.5)  // dark base
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.5),
-                            .init(color: Theme.burntOrange.opacity(0.38 * strength), location: 0.85),
-                            .init(color: Theme.amber.opacity(0.85 * strength), location: 1)
-                        ],
-                        startPoint: .top, endPoint: .bottom)
-                    RadialGradient(
-                        colors: [Theme.apricot.opacity(0.55 * strength), .clear],
-                        center: .bottom, startRadius: 0, endRadius: 150)
-                    RadialGradient(
-                        colors: [Theme.amber.opacity(0.5 * strength), .clear],
-                        center: .bottomLeading, startRadius: 0, endRadius: 130)
-                    RadialGradient(
-                        colors: [Theme.amber.opacity(0.5 * strength), .clear],
-                        center: .bottomTrailing, startRadius: 0, endRadius: 130)
+                if visible {
+                    RoundedRectangle(cornerRadius: radius)
+                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                        .allowsHitTesting(false)
                 }
-                .clipShape(shape)
             }
-            .overlay {
-                // Inner edge glow, strongest at the bottom; clipped so it cannot leak outside.
-                shape.stroke(Theme.apricot.opacity(0.7 * strength), lineWidth: 5)
-                    .blur(radius: 7)
-                    .mask(LinearGradient(colors: [.clear, .black], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom))
-                    .clipShape(shape)
-            }
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(0.22), .white.opacity(0.05), Theme.apricot.opacity(0.45 * strength)],
-                        startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.8)
-            }
-    }
-
-    /// Glass behind a Form/List row.
-    func glassListRow() -> some View {
-        listRowBackground(Color.clear.glassEffect(.regular, in: .rect))
     }
 
     /// A List row that draws its own card, so it slides with swipe-to-delete.
@@ -231,22 +143,18 @@ struct CardRow: View {
             }
         }
         .padding(compact ? EdgeInsets(top: smallText ? 6 : 8, leading: 0, bottom: smallText ? 6 : 8, trailing: 0) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
-        .glassEffect(drawsCard ? .regular : .identity, in: .rect(cornerRadius: 16))
-        .overlay {
-            if drawsCard {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.softEdge, lineWidth: 0.5)
-            }
-        }
+        .card(visible: drawsCard)
         .contentShape(Rectangle())
     }
 }
 
-/// Dark card with a frosted-glass gradient, used in the account carousel.
+/// Balance card used in the account carousel.
 struct AccountCard: View {
+    static let height: CGFloat = 204
+
     let title: String
     let subtitle: String
     let icon: String
-    let bloom: Double
     let balance: Int
     let spending: Int
     let income: Int
@@ -263,6 +171,8 @@ struct AccountCard: View {
                     .font(Theme.font(.caption, weight: .semibold))
                     .tracking(0.8)
                     .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                 Spacer()
                 Image(systemName: "wave.3.right")
                     .font(.callout.weight(.medium))
@@ -296,8 +206,8 @@ struct AccountCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .frame(height: 204)
-        .bloomCard(strength: bloom)
+        .frame(height: Self.height)
+        .card(radius: 24)
     }
 }
 
@@ -352,10 +262,10 @@ struct TransactionRow: View {
     private func symbol(type: TransactionType?, category: Category?) -> String {
         switch type {
         case .transfer: "arrow.left.arrow.right"
-        case .income: "building.columns"
-        case .refund: "arrow.uturn.backward"
+        case .income: category?.displaySymbol ?? "building.columns"
+        case .refund: category?.displaySymbol ?? "arrow.uturn.backward"
         case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
-        default: category?.displaySymbol ?? categorySymbol(nil)
+        default: category?.displaySymbol ?? "tag"
         }
     }
 

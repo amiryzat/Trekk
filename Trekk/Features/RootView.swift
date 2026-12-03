@@ -64,6 +64,7 @@ struct RootView: View {
         .task {
             do {
                 try repository.seedDefaultCategoriesIfNeeded()
+                try repository.mergeDuplicateCategories()
                 try repository.generateDueRecurringTransactions()
             } catch { errorMessage = userMessage(for: error) }
         }

@@ -21,9 +21,6 @@ struct HomeView: View {
     @State private var trendRange: TrendRange = .month
     /// Where the finger is on the trend chart; nil when not touching.
     @State private var trendSelection: Date?
-    @State private var pagerProgress: CGFloat = 0
-    /// Page the carousel is on; setting it scrolls the carousel, swiping updates it.
-    @State private var page: Int? = 0
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
@@ -33,10 +30,6 @@ struct HomeView: View {
     private var monthTotals: MonthTotals { Ledger.totals(for: confirmedTransactions, inMonthOf: .now) }
     private var trend: [DailySpend] { Ledger.spendingTrend(for: confirmedTransactions, range: trendRange, containing: .now) }
     private var overallBudget: Budget? { budgetModels.map(\.value).first { $0.categoryID == nil } }
-
-    private var totalBalanceSen: Int {
-        accounts.reduce(0) { $0 + balance(for: $1) }
-    }
 
     private var recentTransactions: [Transaction] {
         Array(confirmedTransactions
@@ -52,7 +45,11 @@ struct HomeView: View {
 
                 if !accounts.isEmpty {
                     Section {
-                        cardCarousel
+                        AccountCardDeck(cards: accountCards)
+                            .padding(.vertical, 8)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     } header: {
                         HStack {
                             Text("My Cards")
@@ -137,7 +134,7 @@ struct HomeView: View {
                     .font(.title3.weight(.medium))
                     .foregroundStyle(reviewItems.isEmpty ? Theme.text : Theme.amber)
                     .frame(width: 46, height: 46)
-                    .glassEffect(.regular, in: .circle)
+                    .background(Theme.card, in: .circle)
                     .overlay(Circle().strokeBorder(Theme.hairline))
             }
             .buttonStyle(.plain)
@@ -154,70 +151,32 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    private var cardCarousel: some View {
-        let month = Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
-        let totals = monthTotals
-        let pageCount = accounts.count + 1
-        return VStack(spacing: 14) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    AccountCard(
-                        title: "All Accounts",
-                        subtitle: month,
-                        icon: "wallet.bifold",
-                        bloom: Theme.allAccountsBloom,
-                        balance: totalBalanceSen,
-                        spending: totals.spendingSen,
-                        income: totals.incomeSen
-                    )
-                    .padding(.horizontal, 20)
-                    .containerRelativeFrame(.horizontal)
-                    .id(0)
-
-                    ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
-                        let accountTransactions = confirmedTransactions.filter { $0.accountID == account.id }
-                        let accountTotals = Ledger.totals(for: accountTransactions, inMonthOf: .now)
-                        AccountCard(
-                            title: account.name,
-                            subtitle: account.provider.displayName,
-                            icon: account.provider == .cash ? "banknote" : account.provider == .creditCard ? "creditcard.fill" : "building.columns",
-                            bloom: Theme.providerBloom(account.provider),
-                            balance: balance(for: account),
-                            spending: accountTotals.spendingSen,
-                            income: accountTotals.incomeSen
-                        )
-                        .padding(.horizontal, 20)
-                        .containerRelativeFrame(.horizontal)
-                        .id(index + 1)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollPosition(id: $page)
-            .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
-            // Fractional page index follows the finger, so the indicator morphs while dragging.
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
-            } action: { _, progress in
-                pagerProgress = progress
-            }
-            .frame(height: 204)
-
-            if pageCount > 1 {
-                // One-way data flow: the pill only reads `pagerProgress` (from the scroll offset) and only
-                // writes `page`, so a swipe and a pill drag cannot feed back into each other.
-                PagerIndicator(count: pageCount, progress: pagerProgress) { target in
-                    withAnimation(.spring(duration: 0.4, bounce: 0.15)) { page = target }
-                }
-            }
+    private var accountCards: [AccountCard] {
+        let now = Date.now
+        let month = now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
+        let transactions = confirmedTransactions
+        let byAccount = Dictionary(grouping: transactions, by: \.accountID)
+        let cards = accounts.map { account in
+            let totals = Ledger.totals(for: byAccount[account.id, default: []], inMonthOf: now)
+            return AccountCard(
+                title: account.name,
+                subtitle: "\(account.provider.displayName) · \(month)",
+                icon: account.provider == .cash ? "banknote" : account.provider == .creditCard ? "creditcard.fill" : "building.columns",
+                balance: Ledger.balanceSen(for: account, transactions: transactions),
+                spending: totals.spendingSen,
+                income: totals.incomeSen
+            )
         }
-        .padding(.vertical, 8)
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        let totals = Ledger.totals(for: transactions, inMonthOf: now)
+        return [AccountCard(
+            title: "All Accounts",
+            subtitle: month,
+            icon: "wallet.bifold",
+            balance: cards.reduce(0) { $0 + $1.balance },
+            spending: totals.spendingSen,
+            income: totals.incomeSen
+        )] + cards
     }
-
 
     private var overview: some View {
         VStack(spacing: 12) {
@@ -329,7 +288,7 @@ struct HomeView: View {
         }
         .padding(20)
         .clipShape(.rect(cornerRadius: 24))  // ...and never outside the card
-        .glassCard(tint: Theme.trendGradient)
+        .card(radius: 24)
     }
 
     private var trendRangeNoun: String {
@@ -477,10 +436,6 @@ struct HomeView: View {
         }
     }
 
-    private func balance(for account: Account) -> Int {
-        (try? repository.balanceSen(for: account.id)) ?? account.startingBalanceSen
-    }
-
     private func delete(_ items: [Transaction]) {
         do { for transaction in items { try repository.deleteTransaction(id: transaction.id) } }
         catch { errorMessage = userMessage(for: error) }
@@ -543,7 +498,7 @@ private struct TrendRangePicker: View {
             }
         }
         .padding(3)
-        .background(.white.opacity(0.06), in: .capsule)
+        .background(Theme.card, in: .capsule)
         .overlay(Capsule().strokeBorder(Theme.hairline))
     }
 
@@ -564,8 +519,110 @@ private struct TrendRangePicker: View {
     }
 }
 
-/// Page dots in a pill. The active dot stretches into a capsule and hands over to the next one
-/// in step with the scroll position (`progress` is the fractional page index).
+private struct AccountCardDeck: View {
+    let cards: [AccountCard]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var page = 0
+    @State private var drag: CGFloat = 0
+    @GestureState private var dragging = false
+
+    private let inset: CGFloat = 20
+    private let peek: CGFloat = 14
+    private var depth: Int { min(cards.count - 1, 2) }
+    private var peekWidth: CGFloat { CGFloat(depth) * peek }
+    private var current: Int { cardIndex(at: page) }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            GeometryReader { geometry in
+                let travel = geometry.size.width - inset
+                let cardWidth = max(1, travel - inset - peekWidth)
+                ZStack(alignment: .leading) {
+                    ForEach((page - 1)...(page + depth + 1), id: \.self) { slot in
+                        let distance = CGFloat(slot - page) - drag
+                        let layer = min(max(distance, 0), CGFloat(depth + 1))
+                        cards[cardIndex(at: slot)]
+                            .frame(width: cardWidth)
+                            .scaleEffect(x: 1, y: 1 - layer * peek / AccountCard.height)
+                            .offset(x: inset + (distance < 0 ? distance * travel : layer * peek))
+                            .opacity(min(1, max(0, CGFloat(depth + 1) - distance)))
+                            .zIndex(-Double(slot))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("active-account-card", isEnabled: slot == page)
+                            .accessibilityHidden(slot != page)
+                    }
+                }
+                .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Color.clear.contentShape(Rectangle()))
+                .simultaneousGesture(swipe(travel: travel))
+                .overlay(alignment: .trailing) {
+                    if depth > 0 {
+                        Button { move(to: page + 1) } label: {
+                            Color.clear
+                                .frame(width: peekWidth, height: AccountCard.height - peek)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, inset)
+                        .accessibilityLabel("Next account card")
+                    }
+                }
+                .clipped() // The full row reaches the screen edges, beyond the deck's resting inset.
+            }
+            .frame(height: AccountCard.height)
+
+            PagerIndicator(count: cards.count, current: current) { target in
+                let difference = target - current
+                if abs(difference) == 1 {
+                    move(to: page + difference)
+                } else {
+                    page += difference
+                }
+            }
+        }
+        .onChange(of: cards.count) {
+            page = 0
+            drag = 0
+        }
+        .onChange(of: dragging) {
+            if !dragging && drag != 0 { move(to: page) }
+        }
+    }
+
+    private func cardIndex(at slot: Int) -> Int {
+        // The exposed edge can cycle from the last card back to All Accounts.
+        (slot % cards.count + cards.count) % cards.count
+    }
+
+    private func swipe(travel: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($dragging) { _, dragging, _ in dragging = true }
+            .onChanged { value in
+                let x = value.translation.width
+                guard abs(x) > abs(value.translation.height), travel > 0 else { return }
+                let canMove = x < 0 ? current < cards.count - 1 : current > 0
+                let progress = min(abs(x) / travel, 1)
+                drag = canMove ? (x < 0 ? progress : -progress) : 0
+            }
+            .onEnded { value in
+                let x = value.translation.width
+                let direction = x < 0 ? 1 : -1
+                let shouldAdvance = abs(x) > abs(value.translation.height) && abs(x) > 18
+                    && max(abs(x), abs(value.predictedEndTranslation.width)) > travel * 0.26
+                    && cards.indices.contains(current + direction)
+                move(to: shouldAdvance ? page + direction : page)
+            }
+    }
+
+    private func move(to target: Int) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) {
+            page = target
+            drag = 0
+        }
+    }
+}
+
 enum PagerMath {
     /// Page under a touch at `x` on a track `width` wide that is split evenly between `count` pages.
     static func page(atX x: CGFloat, width: CGFloat, count: Int) -> Int {
@@ -577,7 +634,7 @@ enum PagerMath {
 
 private struct PagerIndicator: View {
     let count: Int
-    let progress: CGFloat
+    let current: Int
     let onSelect: (Int) -> Void
 
     private let dot: CGFloat = 6
@@ -586,24 +643,19 @@ private struct PagerIndicator: View {
     @State private var trackWidth: CGFloat = 0
     @State private var lastTouched: Int?
 
-    private var current: Int { min(max(Int(progress.rounded()), 0), count - 1) }
-
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<count, id: \.self) { index in
-                let t = max(0, 1 - abs(min(max(progress, 0), CGFloat(count - 1)) - CGFloat(index)))
-                ZStack {
-                    Capsule().fill(Theme.muted.opacity(0.35))
-                    Capsule().fill(Theme.amber).opacity(t)
-                }
-                .frame(width: dot + stretch * t, height: dot)
+                Capsule()
+                    .fill(index == current ? Theme.amber : Theme.muted.opacity(0.35))
+                    .frame(width: index == current ? dot + stretch : dot, height: dot)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }
         .padding(.horizontal, hPad)
-        .padding(.vertical, 11)  // ~28pt tall touch target
-        .background(.white.opacity(0.06), in: .capsule)
-        .overlay(Capsule().strokeBorder(Theme.softEdge, lineWidth: 0.5))
+        .frame(minHeight: 44)
+        .background(Theme.card, in: .capsule)
+        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
         .contentShape(.capsule)
         // Tap or scrub: whichever page is under the finger becomes the active one, so a short drag
         // along the pill moves several cards.

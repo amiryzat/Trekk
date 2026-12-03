@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 20)
+- **Version:** 1.0 (build 26)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 26), flat cards, account deck and category cleanup
+
+- Replaced custom liquid-glass surfaces with solid charcoal cards. My Cards now uses a right-peeking deck with swipe, edge-tap and pager navigation.
+- Categories with automatic icons now use contextual symbols across category management and transaction rows.
+- Consolidate recognized category aliases and spelling variants on launch, preserving transaction and recurring references and moving a lone category budget. Categories with separate budgets are left for review.
+- Build 26 compiled and was installed on Amvx. The final deck transition and category migration await phone verification.
 
 ### 1.0 (build 20), no double log for Apple Pay + bank notification
 
