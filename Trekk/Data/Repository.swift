@@ -50,12 +50,40 @@ final class Repository {
         try context.fetch(FetchDescriptor<CategoryModel>(sortBy: [SortDescriptor(\.name)])).map(\.value)
     }
 
-    /// Category a merchant rule points at (see `CategoryRules`), if that category exists.
-    func categoryID(forMerchant merchant: String?) throws -> UUID? {
-        guard let name = CategoryRules.categoryName(forMerchant: merchant) else { return nil }
-        let key = CategoryRules.categoryKey(name)
-        return try categories().filter { CategoryRules.categoryKey($0.name) == key }
-            .min { CategoryRules.prefers($0, over: $1) }?.id
+    func suggestedCategoryID(for merchant: String?, type: TransactionType?) throws -> UUID? {
+        guard let type, type != .transfer, !type.isBalanceAdjustment,
+              let merchantKey = CategoryRules.merchantKey(merchant) else { return nil }
+
+        let categories = try categories()
+        let categoriesByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
+        let confirmed = TransactionStatus.confirmed.rawValue
+        let history = try context.fetch(FetchDescriptor<TransactionModel>(
+            predicate: #Predicate { $0.statusRaw == confirmed && $0.categoryID != nil && $0.merchant != nil },
+            sortBy: [SortDescriptor(\.updatedAt, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]
+        ))
+        let keyword = CategoryRules.categoryName(forMerchant: merchant)
+        for transaction in history {
+            guard transaction.categoryIsAutomatic != true,
+                  CategoryRules.merchantKey(transaction.merchant) == merchantKey,
+                  let id = transaction.categoryID, let category = categoriesByID[id] else { continue }
+            // Older Wallet and bank logs only auto-assigned Subscriptions.
+            let source = TransactionSource(rawValue: transaction.sourceRaw)
+            if transaction.categoryIsAutomatic == nil && (source == .notification || source == .wallet)
+                && keyword == CategoryRules.subscriptions
+                && CategoryRules.categoryKey(category.name) == CategoryRules.categoryKey(CategoryRules.subscriptions) {
+                continue
+            }
+            return id
+        }
+
+        for name in [keyword, CategoryRules.other].compactMap({ $0 }) {
+            let key = CategoryRules.categoryKey(name)
+            if let category = categories.filter({ CategoryRules.categoryKey($0.name) == key })
+                .min(by: { CategoryRules.prefers($0, over: $1) }) {
+                return category.id
+            }
+        }
+        return nil
     }
 
     func transactions() throws -> [Transaction] {
@@ -280,6 +308,7 @@ final class Repository {
             let stamp = now()
             for t in users {
                 t.categoryID = newID
+                if newID == nil { t.categoryIsAutomatic = nil }
                 t.updatedAt = stamp
             }
             for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
@@ -393,16 +422,22 @@ final class Repository {
     // MARK: Transactions
 
     @discardableResult
-    func addTransaction(_ draft: TransactionDraft) throws -> Transaction {
+    func addTransaction(_ input: TransactionDraft, automaticallyCategorize: Bool = false) throws -> Transaction {
+        var draft = input
         if draft.type?.isBalanceAdjustment == true { throw RepositoryError.adjustmentOnlyViaAccount }
         try checkDraft(draft)
+        let needsSuggestion = automaticallyCategorize && draft.categoryID == nil
+        if needsSuggestion {
+            draft.categoryID = try suggestedCategoryID(for: draft.merchant, type: draft.type)
+        }
         let t = now()
         let tx = Transaction(
             id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
             accountID: draft.accountID, destinationAccountID: draft.destinationAccountID,
             categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
             source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
-            linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t)
+            linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t,
+            categoryIsAutomatic: draft.categoryID.map { _ in needsSuggestion })
         context.insert(TransactionModel(tx))
         try commit()
         return tx
@@ -418,7 +453,7 @@ final class Repository {
     func addNotificationTransaction(_ draft: TransactionDraft, rawText: String) throws -> Transaction {
         switch TransferMatcher.match(draft, against: try transactions()) {
         case .none:
-            return try addTransaction(draft)
+            return try addTransaction(draft, automaticallyCategorize: true)
         case .ambiguous:
             guard let accountID = draft.accountID else { throw RepositoryError.missingReference }
             return try addReviewItem(
@@ -441,6 +476,7 @@ final class Repository {
             model.accountID = sourceID
             model.destinationAccountID = destinationID
             model.categoryID = nil
+            model.categoryIsAutomatic = nil
             model.merchant = transfer.merchant
             model.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
             model.updatedAt = now()
@@ -464,6 +500,7 @@ final class Repository {
         model.accountID = draft.accountID
         model.destinationAccountID = draft.destinationAccountID
         model.categoryID = draft.categoryID
+        model.categoryIsAutomatic = draft.categoryID.map { _ in false }
         model.merchant = clean(draft.merchant)
         model.note = clean(draft.note)
         model.linkedTransactionID = draft.linkedTransactionID

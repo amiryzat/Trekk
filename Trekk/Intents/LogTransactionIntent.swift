@@ -83,7 +83,6 @@ enum LogTransactionHandler {
             let draft = TransactionDraft(
                 type: parsed.type, amountSen: parsed.amountSen,
                 occurredAt: now, accountID: account.id,
-                categoryID: parsed.type == .expense ? try repository.categoryID(forMerchant: parsed.merchant) : nil,
                 merchant: parsed.merchant, source: .notification,
                 paymentMethod: parsed.paymentMethod)
             if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of an Apple Pay log" }
@@ -167,11 +166,10 @@ struct LogApplePayIntent: AppIntent {
         let draft = TransactionDraft(
             type: .expense, amountSen: sen,
             occurredAt: Date(), accountID: account.id,
-            categoryID: try repository.categoryID(forMerchant: trimmedMerchant),
             merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
             source: .wallet)
         if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of a bank notification" }
-        try repository.addTransaction(draft)
+        try repository.addTransaction(draft, automaticallyCategorize: true)
         let msg = "Logged \(Money.format(sen)) — \(trimmedMerchant.isEmpty ? account.name : trimmedMerchant)"
         TrekkNotification.post(
             amountSen: sen,

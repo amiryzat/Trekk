@@ -1,15 +1,33 @@
 import Foundation
 
-/// Maps recurring-subscription merchants to the canonical "Subscriptions" default category.
 enum CategoryRules {
     static let subscriptions = "Subscriptions"
-    // ponytail: plain keyword list; grow it from real merchants in the user's history, not guesses.
-    private static let subscriptionKeywords = ["openai", "chatgpt", "netflix", "spotify", "icloud", "youtube premium"]
+    static let other = "Other"
 
-    /// Default-category name for a merchant, or nil when no rule applies.
+    private static let merchantRules: [(category: String, keywords: [String])] = [
+        (subscriptions, ["openai", "chatgpt", "netflix", "spotify", "icloud", "youtube premium"]),
+        ("Groceries", ["grocery", "groceries", "supermarket", "hypermarket"]),
+        ("Food", ["restaurant", "cafe", "coffee", "bakery", "kopitiam", "kedai makan", "restoran"]),
+        ("Transport", ["parking", "petrol", "fuel", "toll", "transit"]),
+        ("Bills", ["electricity", "water bill", "broadband", "internet bill"]),
+        ("Shopping", ["fashion", "clothing", "department store"]),
+        ("Entertainment", ["cinema", "movie theatre"]),
+        ("Health", ["clinic", "hospital", "pharmacy", "klinik", "farmasi"]),
+    ]
+
+    static func merchantKey(_ merchant: String?) -> String? {
+        guard let merchant else { return nil }
+        let key = normalizedName(merchant)
+        return key.isEmpty ? nil : key
+    }
+
+    /// Default category for a merchant, or nil when no keyword applies.
     static func categoryName(forMerchant merchant: String?) -> String? {
-        guard let merchant = merchant?.lowercased() else { return nil }
-        return subscriptionKeywords.contains { merchant.contains($0) } ? subscriptions : nil
+        guard let key = merchantKey(merchant) else { return nil }
+        let phrase = " \(key) "
+        return merchantRules.first { rule in
+            rule.keywords.contains { phrase.contains(" \($0) ") }
+        }?.category
     }
 
     private static let iconRules: [(symbol: String, words: [String])] = [

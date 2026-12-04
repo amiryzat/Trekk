@@ -14,6 +14,8 @@ struct TransactionFormView: View {
     @State private var accountID: UUID?
     @State private var destinationID: UUID?
     @State private var categoryID: UUID?
+    @State private var manuallyPickedCategory = false
+    @State private var showsAutomaticCategory: Bool
     @State private var merchant: String
     @State private var paymentMethod: PaymentMethod?
     @State private var note: String
@@ -31,7 +33,8 @@ struct TransactionFormView: View {
         _date = State(initialValue: editing?.occurredAt ?? captureDraft?.occurredAt ?? .now)
         _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accounts.first?.id : nil))
         _destinationID = State(initialValue: editing?.destinationAccountID)
-        _categoryID = State(initialValue: editing?.categoryID)
+        _categoryID = State(initialValue: editing?.categoryID ?? captureDraft?.categoryID)
+        _showsAutomaticCategory = State(initialValue: editing?.categoryIsAutomatic == true)
         _merchant = State(initialValue: editing?.merchant ?? captureDraft?.merchant ?? "")
         _note = State(initialValue: editing?.note ?? "")
         _paymentMethod = State(initialValue: editing?.paymentMethod ?? captureDraft?.paymentMethod)
@@ -55,7 +58,13 @@ struct TransactionFormView: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: type) { _, new in
-                        if new == .transfer { categoryID = nil } else { destinationID = nil }
+                        if new == .transfer {
+                            categoryID = nil
+                            showsAutomaticCategory = false
+                        } else {
+                            destinationID = nil
+                            suggestCategory()
+                        }
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -82,9 +91,14 @@ struct TransactionFormView: View {
                             ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
                         }
                     } else {
-                        Picker("Category", selection: $categoryID) {
+                        Picker("Category", selection: categorySelection) {
                             Text("None").tag(UUID?.none)
                             ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
+                        }
+                        if showsAutomaticCategory {
+                            Text("Auto · Save to confirm")
+                                .font(Theme.font(.caption))
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -117,6 +131,7 @@ struct TransactionFormView: View {
                     .listRowBackground(Theme.card)
                 }
             }
+            .onChange(of: merchant, initial: true) { suggestCategory() }
             .tint(Theme.amber)
             .themedForm()
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
@@ -132,6 +147,21 @@ struct TransactionFormView: View {
                 Text("This transaction will be permanently removed.")
             }
         }
+    }
+
+    private var categorySelection: Binding<UUID?> {
+        Binding(get: { categoryID }, set: { id in
+            categoryID = id
+            showsAutomaticCategory = false
+            manuallyPickedCategory = true
+        })
+    }
+
+    private func suggestCategory() {
+        guard !manuallyPickedCategory, editing == nil || editing?.status == .needsReview else { return }
+        if categoryID != nil && !showsAutomaticCategory { return }
+        categoryID = try? repository.suggestedCategoryID(for: merchant, type: type)
+        showsAutomaticCategory = categoryID != nil
     }
 
     private var accountLabel: String {

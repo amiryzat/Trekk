@@ -242,7 +242,8 @@ struct TransactionRow: View {
             ? "\(account) → \(destination ?? "Unknown account")"
             : category ?? typeName
         let incoming = transaction.type == .income || transaction.type == .refund || transaction.type == .balanceIncrease
-        let subtitle = [detail == title ? nil : detail, time].compactMap { $0 }.joined(separator: " · ")
+        let automatic = transaction.categoryIsAutomatic == true && category != nil ? "Auto" : nil
+        let subtitle = [detail == title ? nil : detail, automatic, time].compactMap { $0 }.joined(separator: " · ")
 
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord),

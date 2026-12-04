@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 26)
+- **Version:** 1.0 (build 27)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 27), merchant auto-categorisation
+
+- Suggest categories from the latest confirmed transaction for the same merchant, then from keyword rules and Other when available. Learning uses the on-device transaction history.
+- Show suggested categories in transaction forms and mark categories assigned by Apple Pay and bank alerts as Auto until confirmed or changed.
+- The iPhone build compiled and was installed on Amvx. No tests ran. First launch with an existing store and merchant learning await phone verification.
 
 ### 1.0 (build 26), flat cards, account deck and category cleanup
 

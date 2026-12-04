@@ -103,6 +103,35 @@ struct RepositoryTests {
         #expect(try repo.budgets().first?.categoryID == health.id)
     }
 
+    @Test func confirmedMerchantCategoryOverridesKeywordsAndIgnoresAutomaticHistory() throws {
+        let repo = try makeRepo()
+        let account = try repo.createAccount(name: "Synthetic account", provider: .cash)
+        let other = try repo.createCategory(name: "Other")
+        let custom = try repo.createCategory(name: "Synthetic category")
+        var draft = expense(account.id)
+        draft.merchant = "Synthétique Café"
+        draft.source = .wallet
+
+        let first = try repo.addTransaction(draft, automaticallyCategorize: true)
+        #expect(first.categoryID == other.id)
+        #expect(first.categoryIsAutomatic == true)
+        let food = try repo.createCategory(name: "Food")
+        #expect(try repo.suggestedCategoryID(for: draft.merchant, type: .expense) == food.id)
+
+        draft.categoryID = custom.id
+        try repo.updateTransaction(id: first.id, draft)
+        #expect(try repo.transactions().first?.categoryIsAutomatic == false)
+
+        draft.categoryID = nil
+        draft.merchant = "SYNTHETIQUE-CAFE"
+        let next = try repo.addTransaction(draft, automaticallyCategorize: true)
+        #expect(next.categoryID == custom.id)
+        #expect(next.categoryIsAutomatic == true)
+        #expect(try repo.suggestedCategoryID(for: "Synthetic unknown merchant", type: .expense) == other.id)
+        #expect(try repo.suggestedCategoryID(for: "Synthetic unknown merchant", type: .transfer) == nil)
+        #expect(try repo.suggestedCategoryID(for: " ", type: .expense) == nil)
+    }
+
     // MARK: transactions
 
     @Test func addsAndReadsBackExactly() throws {

@@ -125,6 +125,7 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var updatedAt: Date
     var csvMetadata: String? = nil
     var csvImportKey: String? = nil
+    var categoryIsAutomatic: Bool? = nil
 }
 
 extension Transaction {

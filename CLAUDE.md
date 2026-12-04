@@ -24,6 +24,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | MVP | Goals tab with animated budget and savings-goal progress cards | Done |
 | 2 | `LogTransactionIntent` — bank notification → confirmed transaction | Done |
 | 2 | `LogApplePayIntent` — Wallet trigger → confirmed expense | Done |
+| 2 | Merchant auto-categorisation | Implemented and installed on Amvx in build 27. Uses the most recent confirmed category, then keywords and Other when available. Phone verification of learning and opening an existing store is pending. |
 | 2 | Ryt Bank parser (sent, paid, card, received patterns) | Done |
 | 2 | GXBank parser (received pattern) | Done |
 | 2 | OTP/TAC filter (discards before any parsing) | Done |
@@ -60,7 +61,6 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 |-------|---------|-------|
 | 2 | Bank notification coverage | Ryt Bank, GXBank and Touch 'n Go log supported formats automatically. Unrecognised formats from a configured provider go to Review Inbox. Maybank is still a stub and needs real anonymised samples. |
 | 2 | Automatic account selection | Bank alerts use the first account matching the provider. Apple Pay falls back to the first Trekk account when the Wallet card name cannot be matched. Both can assign a transaction to the wrong account. |
-| 2 | Merchant category learning | Known subscription merchants have a rule. Learning from user-confirmed merchant categories, the general keyword fallback and the automatic category indicator are still pending. |
 | 3 | Transfer pairing edge cases | Pairing requires opposite alerts for the same amount across owned accounts within 10 minutes. A missing or late alert can leave a standalone expense or income. A late alert can also pair with the wrong leg of a back-to-back same-amount transfer. Ambiguous matches go to Review Inbox. |
 | 3 | General duplicate detection | Same-channel repeats can still log twice. The existing Apple Pay and bank card-alert check is cross-channel only and uses the same account and amount within 5 minutes. Provider-reference matching and review of suspected duplicates are pending on `main`. The `feature/duplicate-detection` branch is unmerged. |
 | 3 | Refund linking to original expense | Confirmed refunds already reduce spending. The data model supports a link, and the app still needs a way to select the original expense. |
