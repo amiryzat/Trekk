@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 27)
+- **Version:** 1.0 (build 29)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 29), Spending Trend alignment
+
+- Give the Monday and Sunday gridlines equal horizontal insets. Position labels with the same plot coordinates as gridlines and data points in all three ranges.
+- Scrubbing selects the day or month under the finger when that bucket has a plotted point.
+- Built and installed on Amvx. No tests ran. Visual alignment and scrubbing await phone verification.
 
 ### 1.0 (build 27), merchant auto-categorisation
 

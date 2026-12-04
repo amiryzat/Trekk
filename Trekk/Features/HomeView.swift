@@ -224,7 +224,14 @@ struct HomeView: View {
                     description: Text("Your \(trendRangeNoun)ly trend will appear here."))
                 .frame(maxWidth: .infinity, minHeight: 160)
             } else {
+                let axisDates = trendAxisDates
                 Chart {
+                    ForEach(axisDates, id: \.self) { date in
+                        RuleMark(x: .value("Day", date))
+                            .foregroundStyle(.white.opacity(0.05))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                            .accessibilityHidden(true)
+                    }
                     ForEach(points) { point in
                         AreaMark(
                             x: .value("Day", center(point.day)),
@@ -273,15 +280,14 @@ struct HomeView: View {
                 .chartXSelection(value: $trendSelection)
                 .onChange(of: trendRange) { _, _ in trendSelection = nil }
                 .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(padding: 8))
-                .chartXScale(domain: trendDomain, range: .plotDimension(padding: 8))
+                .chartXScale(domain: trendDomain, range: .plotDimension(padding: trendRange == .week ? 16 : 8))
                 .chartYAxis(.hidden)
-                .chartXAxis {
-                    AxisMarks(values: trendAxisDates) { _ in
-                        AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                        AxisValueLabel(format: trendAxisFormat).foregroundStyle(Theme.muted)
-                    }
+                .chartXAxis(.hidden)
+                .chartOverlay { proxy in
+                    trendLabels(proxy: proxy, dates: axisDates)
+                    trendReadout(proxy: proxy, points: points)
                 }
-                .chartOverlay { proxy in trendReadout(proxy: proxy, points: points) }
+                .padding(.bottom, 20)
                 .frame(height: 190)
                 .clipped()  // marks and labels fly across while the range changes; keep them in the chart
             }
@@ -299,10 +305,11 @@ struct HomeView: View {
         }
     }
 
-    /// The data point nearest the finger, or nil when the user is not touching the chart.
+    /// Future buckets have gridlines and labels until there is a point to select.
     private func selectedTrendPoint(in points: [DailySpend]) -> DailySpend? {
-        guard let touched = trendSelection else { return nil }
-        return points.min { abs(center($0.day).timeIntervalSince(touched)) < abs(center($1.day).timeIntervalSince(touched)) }
+        guard let touched = trendSelection,
+              let bucket = Ledger.calendar.dateInterval(of: trendStep, for: touched) else { return nil }
+        return points.first { $0.day == bucket.start }
     }
 
     private var trendStep: Calendar.Component { trendRange == .year ? .month : .day }
@@ -327,11 +334,32 @@ struct HomeView: View {
     }
 
     private var trendAxisFormat: Date.FormatStyle {
-        switch trendRange {
-        case .week: .dateTime.weekday(.abbreviated)
-        case .month: .dateTime.day()
-        case .year: .dateTime.month(.abbreviated)
+        let style = Date.FormatStyle(timeZone: Ledger.timeZone)
+        return switch trendRange {
+        case .week: style.weekday(.abbreviated)
+        case .month: style.day()
+        case .year: style.month(.abbreviated)
         }
+    }
+
+    private func trendLabels(proxy: ChartProxy, dates: [Date]) -> some View {
+        GeometryReader { geometry in
+            if let frame = proxy.plotFrame {
+                let plot = geometry[frame]
+                ForEach(dates, id: \.self) { date in
+                    if let x = proxy.position(forX: date) {
+                        Text(date.formatted(trendAxisFormat))
+                            .font(Theme.font(.caption2))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(width: 32)
+                            .position(x: plot.minX + x, y: plot.maxY + 10)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     /// Plain text beside the scrub line, placed by `TrendGeometry` in open space with clearance from the curve,
@@ -368,8 +396,13 @@ struct HomeView: View {
     }
 
     private var trendDomain: ClosedRange<Date> {
-        let period = Ledger.period(for: trendRange, containing: .now)
-        return (period?.start ?? .now)...(period?.end ?? .now)
+        let now = Date.now
+        guard let period = Ledger.period(for: trendRange, containing: now) else { return now...now }
+        // The first and last weekly points already have equal room from the scale padding.
+        if trendRange == .week {
+            return center(period.start)...center(period.end.addingTimeInterval(-1))
+        }
+        return period.start...period.end
     }
 
     private var trendSubtitle: String {
