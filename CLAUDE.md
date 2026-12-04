@@ -74,7 +74,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 - **Work only in this folder** (`/Users/amirv/VsCode Project/Trekk`). Do not create git worktrees or copy the repo; changes made elsewhere do not show in the user's Source Control and drift from `main`.
 - **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
 - **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
-- **Leave changes uncommitted until the user has seen them** in Source Control, unless they asked you to commit. Merge to `main` only after the user confirms it works; do not rebase or force-push `main`.
+- **Ship after phone confirmation.** Leave a feature or fix uncommitted for phone review unless the user asks you to commit. When the user confirms that it works on their phone, that confirmation is approval to update every relevant Markdown file (including `VERSION.md` and the project handoff), commit the changes, merge to `main` and push to `origin/main`. Do this without waiting for another request. Follow any explicit instructions to hold or push sooner. Never rebase or force-push `main`.
 - **Do not run tests unless the user asks in the current conversation.** That means no unit tests, no UI tests, and no launching the app in the simulator. The user tests on their own phone. You may add or update test files when a change needs them, but do not run them.
 - **Ship to the phone instead.** After a change, build for the device and install it (compile check only, not a test), using the "Physical device" commands below. Installs come from this folder (`main` or the current feature branch), never from another folder. If the build or install fails, fix or report it; if the phone is locked or offline, say so.
 - **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), and give a short checklist for the user to test by hand. State that nothing was tested. The rule "never claim something works unless it was run" still applies.
@@ -94,6 +94,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Glass:** `.card(radius:)` and `.glassCard(tint:)` use SwiftUI `glassEffect`, so cards refract the canvas. Cards use a soft gradient edge (`Theme.softEdge`), not a flat hairline.
 - **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" is one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, rows separated by a faint inset divider. Rows inside a card use `TransactionRow(compact: true)` (tight padding, green income, short date).
 - **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
+- **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
 - **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
 - **Bank cards:** `AccountCard` uses `.bloomCard(strength:)` (Theme.swift), not `glassCard`. It is dark glass with colour only inside the rounded edge: a bottom bloom, a clipped inner edge glow and a rim light. No outer shadow, and the carousel is clipped (no `scrollClipDisabled`). Per-provider intensity comes from `Theme.providerBloom(_:)` (0...1); "All Accounts" uses `Theme.allAccountsBloom`.
@@ -124,7 +125,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **User freedom:** the user decides what they record. Do not add required fields, date limits, amount caps beyond data integrity, or other restrictions on what they can log unless they ask for one. Prefer optional fields. (Integrity checks such as valid amounts, existing accounts and not mixing up records stay.)
 - Never weaken or delete tests to make them pass.
 - Never claim something works unless it was run. Give the user a manual checklist for what can't be run.
-- Commit or push only when asked.
+- Commit or push when the user asks or when their phone confirmation authorises it under Git workflow.
 
 ## Commands
 

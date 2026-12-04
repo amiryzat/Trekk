@@ -105,5 +105,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Bank cards are dark glass with the orange bloom kept inside the rounded edge (bottom and lower corners, inner edge glow, rim light); no outer glow or shadow. A pill pager under the carousel replaces the system page dots.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Categories, More.
-- Home "Recent Activity" is one card with a `View >` link; the Transactions tab shows one card per day with faint inset dividers. Income is green.
+- Home "Recent Activity" is one card with a `View >` link. It opens the Transactions tab with a full-width slide in from the right while Home shifts left slightly and dims underneath. The Transactions tab shows one card per day with faint inset dividers. Income is green.
 - The add/edit forms (transaction, account, category) keep a plain dark style with no glass.

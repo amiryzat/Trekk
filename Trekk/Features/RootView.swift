@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 private enum AppTab: Hashable {
     case home, transactions, add, goals, more
@@ -7,9 +8,13 @@ private enum AppTab: Hashable {
 
 struct RootView: View {
     let repository: Repository
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var selection: AppTab = .home
+    @State private var historySlide: CGFloat = 0
+    @State private var homeTransitionAnchor = UIView()
+    @State private var historyBackdrop: UIView?
     @State private var showingAdd = false
     @State private var errorMessage: String?
 
@@ -21,14 +26,44 @@ struct RootView: View {
             Tab(value: AppTab.home) {
                 HomeView(
                     repository: repository,
-                    onSeeAll: { selection = .transactions },
+                    onSeeAll: openHistory,
                     onProfile: { selection = .more }
                 )
+                .background {
+                    HistoryTransitionView(view: homeTransitionAnchor)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             } label: {
                 Label("Home", systemImage: "house.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.transactions) {
                 TransactionsView(repository: repository)
+                    .background { AppBackground() }
+                    .visualEffect { [historySlide] content, geometry in
+                        content.offset(x: historySlide * geometry.size.width)
+                    }
+                    .background {
+                        if let historyBackdrop {
+                            HistoryTransitionView(view: historyBackdrop)
+                                .id(ObjectIdentifier(historyBackdrop))
+                                .overlay { Color.black.opacity((1 - historySlide) * 0.14) }
+                                .offset(x: (historySlide - 1) * 20)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .task(id: selection) {
+                        guard selection == .transactions, historySlide != 0 else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled, selection == .transactions else { return }
+                        let backdrop = historyBackdrop
+                        withAnimation(.timingCurve(0.24, 0.12, 0.25, 1, duration: 0.27), completionCriteria: .removed) {
+                            historySlide = 0
+                        } completion: {
+                            if historyBackdrop === backdrop { historyBackdrop = nil }
+                        }
+                    }
             } label: {
                 Label("Transactions", systemImage: "list.bullet.rectangle").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -52,6 +87,10 @@ struct RootView: View {
         .font(Theme.font(.body))
         .tint(Theme.amber)
         .onChange(of: selection) { old, new in
+            if new != .transactions {
+                historySlide = 0
+                historyBackdrop = nil
+            }
             guard new == .add else { return }
             selection = old
             // Add needs an account; the Home tab already explains this when there are none.
@@ -74,4 +113,21 @@ struct RootView: View {
             Text(errorMessage ?? "")
         }
     }
+
+    private func openHistory() {
+        if !reduceMotion, let window = homeTransitionAnchor.window {
+            let bounds = homeTransitionAnchor.convert(homeTransitionAnchor.bounds, to: window)
+            // Keep the visible Home content behind the slide after switching the native tab.
+            historyBackdrop = window.resizableSnapshotView(from: bounds, afterScreenUpdates: false, withCapInsets: .zero)
+            historySlide = historyBackdrop == nil ? 0 : 1
+        }
+        selection = .transactions
+    }
+}
+
+private struct HistoryTransitionView: UIViewRepresentable {
+    let view: UIView
+
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }

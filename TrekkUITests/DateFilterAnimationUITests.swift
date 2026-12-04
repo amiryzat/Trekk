@@ -25,7 +25,11 @@ final class DateFilterAnimationUITests: XCTestCase {
         amount.typeText("12.34")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["New transaction"].waitForNonExistence(timeout: 5))
-        app.tabBars.buttons["Transactions"].tap()
+        app.tabBars.buttons["Home"].tap()
+        let viewHistory = app.buttons["View history"]
+        if !viewHistory.isHittable { app.swipeUp() }
+        viewHistory.tap()
+        XCTAssertTrue(app.tabBars.buttons["Transactions"].isSelected)
         let summary = app.staticTexts["Spending by Category"]
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         let collapsedY = summary.frame.minY

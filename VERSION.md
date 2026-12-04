@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 29)
+- **Version:** 1.0 (build 36)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 36), Recent Activity transition
+
+- Recent Activity's View link selects Transactions and slides it in from the right over Home. Home shifts left slightly and dims underneath. Direct tab taps and Reduce Motion use the usual tab switch.
+- Built, installed and confirmed by the user on Amvx. No automated tests ran.
 
 ### 1.0 (build 29), Spending Trend alignment
 
