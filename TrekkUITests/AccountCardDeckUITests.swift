@@ -55,6 +55,12 @@ final class AccountCardDeckUITests: XCTestCase {
         assertVisibleCard(names[0], in: deck)
         assertPage(2, of: 3, in: app)
 
+        let partialStart = deck.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        let partialEnd = deck.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.5))
+        partialStart.press(forDuration: 0.05, thenDragTo: partialEnd, withVelocity: .slow, thenHoldForDuration: 0.4)
+        assertVisibleCard(names[0], in: deck)
+        assertPage(2, of: 3, in: app)
+
         deck.swipeRight()
         assertVisibleCard("All Accounts", in: deck)
         assertPage(1, of: 3, in: app)

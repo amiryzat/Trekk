@@ -66,6 +66,7 @@ struct MoreView: View {
                     .buttonStyle(.plain)
                     .cardListRow()
                 }
+                .navigationLinkIndicatorVisibility(.hidden)
             }
             .listStyle(.plain)
             .navigationTitle("More")

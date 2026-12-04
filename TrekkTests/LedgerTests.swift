@@ -208,6 +208,19 @@ struct LedgerTests {
         #expect(summary.slices.reduce(0) { $0 + $1.amountSen } == summary.totalNetSen)
     }
 
+    @Test func categorySpendingMonthUsesKualaLumpurBoundaries() {
+        let previous = tx(.expense, 90_000, Self.kl(2026, 10, 31, 23, 59, 59))
+        let start = tx(.expense, 2_000, Self.kl(2026, 11, 1, 0))
+        let last = tx(.expense, 3_000, Self.kl(2026, 11, 30, 23, 59, 59))
+        let next = tx(.expense, 80_000, Self.kl(2026, 12, 1, 0))
+        let month = Ledger.categorySpending(for: [previous, start, last, next], categories: [], inMonthOf: nov)
+        #expect(month.totalNetSen == 5_000)
+        #expect(month.slices.map(\.amountSen) == [5_000])
+        let empty = Ledger.categorySpending(for: [previous, next], categories: [], inMonthOf: nov)
+        #expect(empty.totalNetSen == 0)
+        #expect(empty.slices.isEmpty)
+    }
+
     @Test func categorySpendingRanksBySpendAndKeepsFiveCategoriesSeparate() {
         let cats = (1...5).map { Category(id: UUID(), name: "Cat\($0)", createdAt: nov, updatedAt: nov) }
         // Cat5 spends the most, Cat1 the least: the order follows spending, not name or creation order.

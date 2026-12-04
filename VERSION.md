@@ -13,10 +13,12 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## History
 
-### 1.0 (build 36), Recent Activity transition
+### 1.0 (build 36), Recent Activity transition and UI refinements
 
 - Recent Activity's View link selects Transactions and slides it in from the right over Home. Home shifts left slightly and dims underneath. Direct tab taps and Reduce Motion use the usual tab switch.
-- Built, installed and confirmed by the user on Amvx. No automated tests ran.
+- The Transactions donut defaults to the current Kuala Lumpur calendar month and labels the active period. A custom range applies to the donut and list. Clear restores the monthly donut and full transaction history.
+- My Cards tracks horizontal drags, settles with a velocity-aware spring, and resists pulls past either end. The More menu cards hide their trailing chevrons.
+- Built and installed on Amvx. The user confirmed the Recent Activity transition. The chart default, card swipe and More menu changes have no recorded phone confirmation. No automated tests ran.
 
 ### 1.0 (build 29), Spending Trend alignment
 

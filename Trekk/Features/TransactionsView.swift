@@ -62,13 +62,12 @@ struct TransactionsView: View {
         return min(filterStart, filterEnd)...max(filterStart, filterEnd)
     }
 
-    private var filteredTransactions: [Transaction] {
-        Ledger.filter(transactions, query: searchText, dateRange: activeRange, accounts: accounts, categories: categories)
-    }
-
     var body: some View {
-        let filtered = filteredTransactions
-        let summary = Ledger.categorySpending(for: filtered, categories: categories)
+        let range = activeRange
+        let now = Date.now
+        let categories = categories
+        let filtered = Ledger.filter(transactions, query: searchText, dateRange: range, accounts: accounts, categories: categories)
+        let summary = Ledger.categorySpending(for: filtered, categories: categories, inMonthOf: range == nil ? now : nil)
 
         NavigationStack {
             ScrollView {
@@ -86,11 +85,9 @@ struct TransactionsView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
-                    if !filtered.isEmpty {
-                        spendingCard(summary)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 5)
-                    }
+                    spendingCard(summary, period: spendingPeriod(range: range, now: now))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 5)
 
                     // Day-grouped transaction list
                     ForEach(Ledger.groupedByDay(filtered, newestFirst: sort == .newest)) { group in
@@ -236,13 +233,25 @@ struct TransactionsView: View {
         .card(radius: 22)
     }
 
-    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int)) -> some View {
+    private func spendingPeriod(range: ClosedRange<Date>?, now: Date) -> String {
+        let style = Date.FormatStyle(timeZone: Ledger.timeZone)
+        guard let range else { return now.formatted(style.month(.wide).year()) }
+        let day = style.day().month(.abbreviated).year()
+        return "\(range.lowerBound.formatted(day)) – \(range.upperBound.formatted(day))"
+    }
+
+    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int), period: String) -> some View {
         let total = max(summary.slices.reduce(0) { $0 + $1.amountSen }, 1)
 
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Spending by Category")
-                .font(Theme.font(.headline, weight: .semibold))
-                .foregroundStyle(Theme.text)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Spending by Category")
+                    .font(Theme.font(.headline, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                Text(period)
+                    .font(Theme.font(.caption))
+                    .foregroundStyle(Theme.muted)
+            }
 
             HStack(spacing: 18) {
                 Chart {
@@ -259,6 +268,9 @@ struct TransactionsView: View {
                 .chartLegend(.hidden)
                 .transaction { $0.animation = nil }  // data and layout changes snap; no sector re-animation or flicker
                 .overlay {
+                    if summary.slices.isEmpty {
+                        Circle().strokeBorder(Theme.hairline, lineWidth: 12)
+                    }
                     VStack(spacing: 2) {
                         Text("Spent")
                             .font(Theme.font(.caption2))
@@ -273,7 +285,13 @@ struct TransactionsView: View {
                 }
                 .frame(width: 126, height: 126)
 
-                VStack(spacing: 11) {
+                VStack(alignment: .leading, spacing: 11) {
+                    if summary.slices.isEmpty {
+                        Text("No spending to show")
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
                         HStack(spacing: 8) {
                             RoundedRectangle(cornerRadius: 3)

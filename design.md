@@ -102,8 +102,10 @@ The brief above is the original direction. What shipped differs in these ways; `
 
 - The canvas is black with a single orange glow in the top-right corner, not an all-over gradient. Orange stays an accent.
 - Cards use the system liquid-glass effect so they refract the canvas, with a soft gradient edge instead of a flat border.
-- Bank cards are dark glass with the orange bloom kept inside the rounded edge (bottom and lower corners, inner edge glow, rim light); no outer glow or shadow. A pill pager under the carousel replaces the system page dots.
+- My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Categories, More.
 - Home "Recent Activity" is one card with a `View >` link. It opens the Transactions tab with a full-width slide in from the right while Home shifts left slightly and dims underneath. The Transactions tab shows one card per day with faint inset dividers. Income is green.
 - The add/edit forms (transaction, account, category) keep a plain dark style with no glass.
+- Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the custom Date Range while active.
+- More menu cards use the full row width and show the icon badge, title and subtitle.

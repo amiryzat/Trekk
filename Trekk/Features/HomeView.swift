@@ -557,6 +557,7 @@ private struct AccountCardDeck: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
     @State private var drag: CGFloat = 0
+    @State private var isHorizontalDrag: Bool?
     @GestureState private var dragging = false
 
     private let inset: CGFloat = 20
@@ -570,14 +571,20 @@ private struct AccountCardDeck: View {
             GeometryReader { geometry in
                 let travel = geometry.size.width - inset
                 let cardWidth = max(1, travel - inset - peekWidth)
+                let atBoundary = drag != 0 && !canSwipe(drag > 0 ? 1 : -1)
+                let progress = atBoundary ? 0 : drag
                 ZStack(alignment: .leading) {
                     ForEach((page - 1)...(page + depth + 1), id: \.self) { slot in
-                        let distance = CGFloat(slot - page) - drag
+                        let distance = CGFloat(slot - page) - progress
                         let layer = min(max(distance, 0), CGFloat(depth + 1))
+                        let followsFinger = slot == page && progress < 0
+                        let rubberBand = atBoundary && slot >= page ? -drag * travel : 0
+                        let x = followsFinger ? -drag * travel : (distance < 0 ? distance * travel : layer * peek)
                         cards[cardIndex(at: slot)]
                             .frame(width: cardWidth)
                             .scaleEffect(x: 1, y: 1 - layer * peek / AccountCard.height)
-                            .offset(x: inset + (distance < 0 ? distance * travel : layer * peek))
+                            .rotationEffect(.degrees(slot == page && !reduceMotion ? Double(-drag) * 2.5 : 0))
+                            .offset(x: inset + x + rubberBand)
                             .opacity(min(1, max(0, CGFloat(depth + 1) - distance)))
                             .zIndex(-Double(slot))
                             .accessibilityElement(children: .combine)
@@ -611,6 +618,7 @@ private struct AccountCardDeck: View {
                     move(to: page + difference)
                 } else {
                     page += difference
+                    drag = 0
                 }
             }
         }
@@ -619,7 +627,9 @@ private struct AccountCardDeck: View {
             drag = 0
         }
         .onChange(of: dragging) {
-            if !dragging && drag != 0 { move(to: page) }
+            guard !dragging else { return }
+            isHorizontalDrag = nil
+            if drag != 0 { move(to: page) }
         }
     }
 
@@ -628,28 +638,42 @@ private struct AccountCardDeck: View {
         (slot % cards.count + cards.count) % cards.count
     }
 
+    private func canSwipe(_ direction: Int) -> Bool {
+        cards.indices.contains(current + direction)
+    }
+
     private func swipe(travel: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
+        DragGesture(minimumDistance: 8)
             .updating($dragging) { _, dragging, _ in dragging = true }
             .onChanged { value in
                 let x = value.translation.width
-                guard abs(x) > abs(value.translation.height), travel > 0 else { return }
-                let canMove = x < 0 ? current < cards.count - 1 : current > 0
-                let progress = min(abs(x) / travel, 1)
-                drag = canMove ? (x < 0 ? progress : -progress) : 0
+                if isHorizontalDrag == nil {
+                    isHorizontalDrag = abs(x) > abs(value.translation.height)
+                }
+                guard isHorizontalDrag == true, travel > 0 else { return }
+                let progress = -x / travel
+                if canSwipe(progress > 0 ? 1 : -1) {
+                    drag = min(1, max(-1, progress))
+                } else {
+                    drag = 0.35 * progress / (1 + abs(progress))
+                }
             }
             .onEnded { value in
-                let x = value.translation.width
-                let direction = x < 0 ? 1 : -1
-                let shouldAdvance = abs(x) > abs(value.translation.height) && abs(x) > 18
-                    && max(abs(x), abs(value.predictedEndTranslation.width)) > travel * 0.26
-                    && cards.indices.contains(current + direction)
-                move(to: shouldAdvance ? page + direction : page)
+                guard isHorizontalDrag == true, travel > 0 else { return }
+                let progress = -value.translation.width / travel
+                let projected = -value.predictedEndTranslation.width / travel
+                let direction = progress > 0 ? 1 : -1
+                let projectedDistance = projected * CGFloat(direction)
+                let shouldAdvance = canSwipe(direction) && (abs(progress) > 0.26 || projectedDistance > 0.26)
+                move(to: shouldAdvance ? page + direction : page, velocity: -value.velocity.width / travel)
             }
     }
 
-    private func move(to target: Int) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) {
+    private func move(to target: Int, velocity: CGFloat = 0) {
+        let distance = CGFloat(target - page) - drag
+        let initialVelocity = abs(distance) > 0.02 ? min(4, max(-4, velocity / distance)) : 0
+        let spring = Animation.interpolatingSpring(duration: 0.4, bounce: 0.14, initialVelocity: Double(initialVelocity))
+        withAnimation(reduceMotion ? nil : spring) {
             page = target
             drag = 0
         }

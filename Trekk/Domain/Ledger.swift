@@ -199,13 +199,18 @@ enum Ledger {
     /// stay separate; the rest merge into "Other" (one extra category is never hidden behind "Other").
     static func categorySpending(
         for transactions: [Transaction],
-        categories: [Category]
+        categories: [Category],
+        inMonthOf date: Date? = nil
     ) -> (slices: [CategorySpend], totalNetSen: Int) {
+        let month = date.flatMap { calendar.dateInterval(of: .month, for: $0) }
         let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
         var byCategory: [String: Int] = [:]
         var totalNet = 0
 
         for t in transactions where t.status == .confirmed {
+            if let month {
+                guard let date = t.occurredAt, date >= month.start, date < month.end else { continue }
+            }
             guard let amount = t.amountSen else { continue }
             let delta: Int
             switch t.type {
