@@ -4,7 +4,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 ## Current phase
 
-**The basic MVP is complete.** Phase 3 is in progress: notification-based internal transfer pairing is done; duplicate detection and refund linking have not started. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
+**The basic MVP is complete.** Automatic transaction logging and notification-based internal transfer pairing are implemented. Phase 3 still has gaps in transfer matching, general duplicate detection and refund linking. A UI refresh (glass design, trend ranges) was done after Phase 2; see "UI decisions".
 
 ### What is done
 
@@ -58,9 +58,12 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 
 | Phase | Feature | Notes |
 |-------|---------|-------|
-| 2 | Maybank parser | Stub only — no real notification samples yet |
-| 3 | Duplicate detection (provider reference matching) | Not on `main` (an unmerged `feature/duplicate-detection` branch exists) |
-| 3 | Refund linking to original expense | `linkedTransactionID` field exists but unused |
+| 2 | Bank notification coverage | Ryt Bank, GXBank and Touch 'n Go log supported formats automatically. Unrecognised formats from a configured provider go to Review Inbox. Maybank is still a stub and needs real anonymised samples. |
+| 2 | Automatic account selection | Bank alerts use the first account matching the provider. Apple Pay falls back to the first Trekk account when the Wallet card name cannot be matched. Both can assign a transaction to the wrong account. |
+| 2 | Merchant category learning | Known subscription merchants have a rule. Learning from user-confirmed merchant categories, the general keyword fallback and the automatic category indicator are still pending. |
+| 3 | Transfer pairing edge cases | Pairing requires opposite alerts for the same amount across owned accounts within 10 minutes. A missing or late alert can leave a standalone expense or income. A late alert can also pair with the wrong leg of a back-to-back same-amount transfer. Ambiguous matches go to Review Inbox. |
+| 3 | General duplicate detection | Same-channel repeats can still log twice. The existing Apple Pay and bank card-alert check is cross-channel only and uses the same account and amount within 5 minutes. Provider-reference matching and review of suspected duplicates are pending on `main`. The `feature/duplicate-detection` branch is unmerged. |
+| 3 | Refund linking to original expense | Confirmed refunds already reduce spending. The data model supports a link, and the app still needs a way to select the original expense. |
 | 4 | Receipt/screenshot scanning (VisionKit + Vision) | Implemented; receipt accuracy and phone verification pending |
 | 4 | AI extraction (Foundation Models) | Not started |
 | 4 | Monthly summary view | Not started |
