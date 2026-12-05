@@ -18,7 +18,7 @@ struct HomeView: View {
     @State private var form: HomeFormTarget?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
-    @State private var trendRange: TrendRange = .month
+    @State private var trendRange: TrendRange = .week
     /// Where the finger is on the trend chart; nil when not touching.
     @State private var trendSelection: Date?
 
@@ -87,8 +87,6 @@ struct HomeView: View {
                     recentActivityCard
                         .cardListRow()
                 }
-
-                SubscriptionCards(repository: repository, accounts: accounts, categories: categories, billsOnly: true)
             }
             .listStyle(.plain)
             .listSectionSpacing(20)

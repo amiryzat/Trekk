@@ -44,6 +44,12 @@ enum SubscriptionPayment: String, CaseIterable, Sendable {
     }
 }
 
+struct SubscriptionPaymentLink: Equatable, Sendable {
+    let subscriptionID: UUID
+    let billingDate: Date
+    let previousPaymentID: UUID?
+}
+
 struct Subscription: Identifiable, Equatable, Sendable {
     var id = UUID()
     var name = ""
@@ -56,6 +62,7 @@ struct Subscription: Identifiable, Equatable, Sendable {
     var accountID: UUID?
     var paymentMethod: PaymentMethod?
     var categoryID: UUID?
+    var latestPaymentID: UUID? = nil
 
     static func monthlyTotal(for subscriptions: [Self]) -> Int {
         // Sum in yearly sen first, then round the monthly total once.

@@ -130,10 +130,16 @@ import SwiftData
     var csvMetadata: String?
     var csvImportKey: String?
     var categoryIsAutomatic: Bool?
+    var subscriptionID: UUID?
+    var subscriptionBillingDate: Date?
+    var previousSubscriptionPaymentID: UUID?
 
     init(_ t: Transaction) {
         csvMetadata = t.csvMetadata; csvImportKey = t.csvImportKey
         categoryIsAutomatic = t.categoryIsAutomatic
+        subscriptionID = t.subscriptionPayment?.subscriptionID
+        subscriptionBillingDate = t.subscriptionPayment?.billingDate
+        previousSubscriptionPaymentID = t.subscriptionPayment?.previousPaymentID
         id = t.id; typeRaw = t.type?.rawValue; amountSen = t.amountSen; occurredAt = t.occurredAt
         accountID = t.accountID; destinationAccountID = t.destinationAccountID; categoryID = t.categoryID
         merchant = t.merchant; note = t.note; sourceRaw = t.source.rawValue; statusRaw = t.status.rawValue
@@ -141,6 +147,12 @@ import SwiftData
         rawNotificationText = t.rawNotificationText
         reviewReason = t.reviewReason; providerReference = t.providerReference
         linkedTransactionID = t.linkedTransactionID; createdAt = t.createdAt; updatedAt = t.updatedAt
+    }
+
+    var subscriptionPayment: SubscriptionPaymentLink? {
+        guard let subscriptionID, let subscriptionBillingDate else { return nil }
+        return SubscriptionPaymentLink(subscriptionID: subscriptionID, billingDate: subscriptionBillingDate,
+                                       previousPaymentID: previousSubscriptionPaymentID)
     }
 
     var value: Transaction {
@@ -154,7 +166,8 @@ import SwiftData
             rawNotificationText: rawNotificationText,
             reviewReason: reviewReason, providerReference: providerReference,
             linkedTransactionID: linkedTransactionID, createdAt: createdAt, updatedAt: updatedAt,
-            csvMetadata: csvMetadata, csvImportKey: csvImportKey, categoryIsAutomatic: categoryIsAutomatic)
+            csvMetadata: csvMetadata, csvImportKey: csvImportKey, categoryIsAutomatic: categoryIsAutomatic,
+            subscriptionPayment: subscriptionPayment)
     }
 }
 
@@ -171,6 +184,7 @@ import SwiftData
     var accountID: UUID?
     var paymentMethodRaw: String?
     var categoryID: UUID?
+    var latestPaymentID: UUID?
 
     init(_ subscription: Subscription) {
         id = subscription.id
@@ -181,6 +195,7 @@ import SwiftData
     func update(from subscription: Subscription) {
         if nextBillingDate != subscription.nextBillingDate || cycleRaw != subscription.cycle.rawValue {
             billingDay = Ledger.calendar.component(.day, from: subscription.nextBillingDate)
+            latestPaymentID = nil
         }
         name = subscription.name
         amountSen = subscription.amountSen
@@ -199,7 +214,7 @@ import SwiftData
                      cycle: BillingCycle(rawValue: cycleRaw) ?? .monthly, nextBillingDate: nextBillingDate,
                      showsInBills: showsInBills, payment: SubscriptionPayment(rawValue: paymentRaw) ?? .reminder,
                      accountID: accountID, paymentMethod: paymentMethodRaw.flatMap(PaymentMethod.init(rawValue:)),
-                     categoryID: categoryID)
+                     categoryID: categoryID, latestPaymentID: latestPaymentID)
     }
 }
 

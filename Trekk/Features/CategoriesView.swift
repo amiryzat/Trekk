@@ -4,10 +4,13 @@ import SwiftUI
 private enum CategoryForm: Identifiable {
     case add
     case edit(Category)
+    case transfer(PendingCategoryDelete)
+
     var id: String {
         switch self {
         case .add: "add"
-        case .edit(let c): c.id.uuidString
+        case .edit(let c): "edit-\(c.id)"
+        case .transfer(let item): "transfer-\(item.id)"
         }
     }
 }
@@ -22,30 +25,37 @@ struct CategoriesView: View {
     let repository: Repository
     @Query(sort: \CategoryModel.name) private var models: [CategoryModel]
     @State private var form: CategoryForm?
-    @State private var pending: PendingCategoryDelete?
     @State private var errorMessage: String?
 
     private var categories: [Category] { models.map(\.value) }
 
     var body: some View {
+        let categories = categories
         NavigationStack {
             List {
-                if categories.isEmpty {
-                    ContentUnavailableView("No categories", systemImage: "tag", description: Text("Tap + to add one."))
-                        .cardListRow()
-                }
-                ForEach(categories) { c in
-                    Button { form = .edit(c) } label: {
-                        CardRow(symbol: c.displaySymbol,
-                                iconColor: Color(hex: UInt32(c.colorHex)), title: c.name)
+                ForEach(categories) { category in
+                    Button { form = .edit(category) } label: {
+                        CardRow(symbol: category.displaySymbol,
+                                iconColor: Color(hex: UInt32(category.colorHex)), title: category.name)
                     }
-                        .buttonStyle(.plain)
-                        .cardListRow()
+                    .buttonStyle(.plain)
+                    .cardListRow()
+                    .swipeActions(allowsFullSwipe: false) {
+                        // A destructive swipe button removes the row before reassignment is confirmed.
+                        Button { delete(category) } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .tint(.red)
+                    }
                 }
-                .onDelete { offsets in offsets.map { categories[$0] }.forEach { delete($0, reassignment: nil) } }
             }
             .listStyle(.plain)
             .themedScroll()
+            .overlay {
+                if categories.isEmpty {
+                    ContentUnavailableView("No categories", systemImage: "tag", description: Text("Tap + to add one."))
+                }
+            }
             .navigationTitle("Categories")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -54,20 +64,17 @@ struct CategoriesView: View {
             }
             .sheet(item: $form) { target in
                 switch target {
-                case .add: CategoryFormView(repository: repository, category: nil)
-                case .edit(let c): CategoryFormView(repository: repository, category: c)
+                case .add:
+                    CategoryFormView(repository: repository, category: nil)
+                case .edit(let category):
+                    CategoryFormView(repository: repository, category: category)
+                case .transfer(let item):
+                    CategoryTransferSheet(repository: repository, item: item,
+                                          targets: categories.filter { $0.id != item.id })
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                        .presentationBackground(Theme.background)
                 }
-            }
-            .confirmationDialog(
-                pending.map { "\($0.category.name) is used by \($0.count) transaction\($0.count == 1 ? "" : "s")" } ?? "",
-                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-                titleVisibility: .visible, presenting: pending
-            ) { p in
-                ForEach(categories.filter { $0.id != p.category.id }) { target in
-                    Button("Move them to \(target.name) and delete") { delete(p.category, reassignment: .to(target.id)) }
-                }
-                Button("Make them uncategorised and delete", role: .destructive) { delete(p.category, reassignment: .uncategorised) }
-                Button("Cancel", role: .cancel) {}
             }
             .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -77,11 +84,147 @@ struct CategoriesView: View {
         }
     }
 
-    private func delete(_ category: Category, reassignment: CategoryReassignment?) {
+    private func delete(_ category: Category) {
         do {
-            try repository.deleteCategory(id: category.id, reassignment: reassignment)
+            try repository.deleteCategory(id: category.id)
         } catch RepositoryError.inUse(let n) {
-            pending = PendingCategoryDelete(category: category, count: n)
+            form = .transfer(PendingCategoryDelete(category: category, count: n))
+        } catch {
+            errorMessage = userMessage(for: error)
+        }
+    }
+}
+
+private struct CategoryTransferSheet: View {
+    let repository: Repository
+    let item: PendingCategoryDelete
+    let targets: [Category]
+
+    @Environment(\.dismiss) private var dismiss
+    @Query private var budgets: [BudgetModel]
+    @State private var selection: CategoryReassignment?
+    @State private var errorMessage: String?
+
+    private var hasBudget: Bool { budgets.contains { $0.categoryID == item.id } }
+
+    private var target: Category? {
+        guard case .to(let id) = selection else { return nil }
+        return targets.first { $0.id == id }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(item.count == 0
+                     ? "Move linked items before deleting"
+                     : "Move \(item.count) transaction\(item.count == 1 ? "" : "s") before deleting")
+                    .font(Theme.font(.title3, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    fieldLabel("From")
+                    categoryLabel(item.category, fallback: "")
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(Theme.font(.footnote, weight: .semibold))
+                        .foregroundStyle(Theme.amber)
+                        .frame(width: 28, height: 28)
+                        .background(Theme.amberWash, in: .circle)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
+                    fieldLabel("To")
+                    Menu {
+                        ForEach(targets) { category in
+                            Button {
+                                selection = .to(category.id)
+                                errorMessage = nil
+                            } label: {
+                                Label(category.name, systemImage: category.displaySymbol)
+                            }
+                        }
+                        if !hasBudget {
+                            Button {
+                                selection = .uncategorised
+                                errorMessage = nil
+                            } label: {
+                                Label("Uncategorised", systemImage: "tag")
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            categoryLabel(target, fallback: selection == .uncategorised ? "Uncategorised" : "Choose category")
+                            Image(systemName: "chevron.down")
+                                .font(Theme.font(.caption, weight: .semibold))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        .padding(8)
+                        .background(Theme.raised, in: .rect(cornerRadius: 12))
+                    }
+                    .accessibilityLabel("Destination category")
+                    .accessibilityValue(target?.name ?? (selection == .uncategorised ? "Uncategorised" : "Choose category"))
+                    .disabled(hasBudget && targets.isEmpty)
+                }
+                .padding(14)
+                .card(radius: 18)
+
+                if hasBudget {
+                    Text(targets.isEmpty
+                         ? "Add a destination category or remove the budget in Goals."
+                         : "The category’s budget will move too.")
+                        .font(Theme.font(.caption))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 12)
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.muted)
+                Spacer()
+                Button("Move & Delete", role: .destructive, action: moveAndDelete)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.amber)
+                    .disabled(selection == nil)
+            }
+            .controlSize(.large)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .background(Theme.background)
+        }
+        .alert("Couldn't move category", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func fieldLabel(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.font(.caption, weight: .semibold))
+            .foregroundStyle(Theme.muted)
+    }
+
+    private func categoryLabel(_ category: Category?, fallback: String) -> some View {
+        HStack(spacing: 10) {
+            IconBadge(symbol: category?.displaySymbol ?? "tag",
+                      color: category.map { Color(hex: UInt32($0.colorHex)) } ?? Theme.apricot)
+            Text(category?.name ?? fallback)
+                .font(Theme.font(.subheadline, weight: .semibold))
+                .foregroundStyle(category == nil && selection == nil ? Theme.muted : Theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func moveAndDelete() {
+        guard let selection else { return }
+        do {
+            try repository.deleteCategory(id: item.id, reassignment: selection)
+            dismiss()
         } catch {
             errorMessage = userMessage(for: error)
         }

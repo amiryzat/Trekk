@@ -12,6 +12,8 @@ func userMessage(for error: Error) -> String {
     case .inUse(let n): return "Still used by \(n) transaction\(n == 1 ? "" : "s")."
     case .missingReference: return "A selected account or category no longer exists."
     case .invalidReassignment: return "Choose a different item to move the transactions to."
+    case .categoryBudgetNeedsDestination: return "Choose a category to move the budget to."
+    case .categoryBudgetConflict: return "Both categories have a budget. Choose another category or resolve the two budgets in Goals."
     case .wouldCreateSelfTransfer: return "That would make a transfer go from an account to itself. Edit or delete those transfers first."
     case .hasLinkedRefunds: return "A refund is linked to this transaction. Delete the refund first."
     case .invalidLink: return "Only refunds can link to another transaction."

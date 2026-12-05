@@ -88,6 +88,22 @@ extension View {
     }
 }
 
+struct AddPill: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Add", systemImage: "plus")
+                .font(Theme.font(.caption, weight: .semibold))
+                .foregroundStyle(Theme.apricot)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Theme.raised, in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct IconBadge: View {
     let symbol: String
     var highlighted = false

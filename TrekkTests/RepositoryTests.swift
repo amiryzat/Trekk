@@ -171,6 +171,66 @@ struct RepositoryTests {
         ]) == 633)
     }
 
+    @Test func movingCategoryPreservesItsBudgetAndRejectsConflictingLimits() throws {
+        let repo = try makeRepo()
+        let account = try repo.createAccount(name: "Synthetic account", provider: .cash)
+        let source = try repo.createCategory(name: "Synthetic source")
+        let target = try repo.createCategory(name: "Synthetic destination")
+        var draft = expense(account.id, category: source.id)
+        draft.note = "Synthetic note"
+        let transaction = try repo.addTransaction(draft)
+        let budget = try repo.setBudget(categoryID: source.id, limitSen: 5_000)
+        let conflict = try repo.setBudget(categoryID: target.id, limitSen: 9_000)
+
+        #expect(throws: RepositoryError.categoryBudgetConflict) {
+            try repo.deleteCategory(id: source.id, reassignment: .to(target.id))
+        }
+        #expect(try repo.transactions() == [transaction])
+        #expect(try repo.budgets().count == 2)
+
+        try repo.deleteBudget(id: conflict.id)
+        try repo.deleteCategory(id: source.id, reassignment: .to(target.id))
+        var expected = transaction
+        expected.categoryID = target.id
+        #expect(try repo.transactions() == [expected])
+        #expect(try repo.categories().map(\.id) == [target.id])
+        #expect(try repo.budgets().first?.id == budget.id)
+        #expect(try repo.budgets().first?.categoryID == target.id)
+        #expect(try repo.budgets().first?.limitSen == budget.limitSen)
+    }
+
+    @Test func deletingSubscriptionPaymentsReopensOnlyTheLatestCycle() throws {
+        let container = try Store.container(inMemory: true)
+        let context = container.mainContext
+        let repo = Repository(context: context, now: { [now] in now })
+        let account = try repo.createAccount(name: "Synthetic subscription account", provider: .cash)
+        let jan = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 1, day: 31)))
+        let feb = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 2, day: 28)))
+        let mar = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 3, day: 31)))
+        let subscription = Subscription(name: "Synthetic monthly service", amountSen: 1_200, nextBillingDate: jan,
+                                        showsInBills: true, payment: .onCheck, accountID: account.id)
+        try repo.saveSubscription(subscription)
+        let model = try #require(try context.fetch(FetchDescriptor<SubscriptionModel>()).first)
+
+        let accidental = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: jan))
+        #expect(accidental.subscriptionPayment?.billingDate == jan)
+        #expect(model.nextBillingDate == feb)
+        #expect(try repo.balanceSen(for: account.id) == -1_200)
+        try repo.deleteTransaction(id: accidental.id)
+        #expect(model.nextBillingDate == jan)
+        #expect(try repo.balanceSen(for: account.id) == 0)
+
+        let older = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: jan))
+        let latest = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: feb))
+        try repo.deleteTransaction(id: older.id)
+        #expect(model.nextBillingDate == mar)
+        #expect(model.latestPaymentID == latest.id)
+        try repo.deleteTransaction(id: latest.id)
+        #expect(model.nextBillingDate == feb)
+        #expect(model.latestPaymentID == nil)
+        #expect(try repo.balanceSen(for: account.id) == 0)
+    }
+
     // MARK: transactions
 
     @Test func addsAndReadsBackExactly() throws {

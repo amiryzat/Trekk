@@ -34,6 +34,6 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 - **A transfer shows as expense + income:** one app's notification did not reach Trekk. Check that app is in the automation.
 - Do not share real notification text. When sending samples for a new parser, replace names, amounts and reference numbers with fake values.
 
-## Subscriptions and Bills
+## Subscription payments
 
-If your bank notification or Apple Pay automation already logs a subscription charge, choose **Reminder only** for that subscription in Goals. Ticking it in Home → Bills then advances its billing date. **When I tick it** records an expense when you use the checklist.
+If your bank notification or Apple Pay automation already logs a subscription charge, choose **Reminder only** for that subscription in Goals. Ticking it in **Goals → Subscriptions** then advances its billing date. **When I tick it** records an expense when you tick the subscription row. To reverse a new payment, tap **Undo** in the card or delete the latest linked expense in Transactions to reopen its billing cycle.

@@ -146,12 +146,7 @@ private struct GoalProgressCard: View {
                 Spacer()
                 Text("\(percentage)%")
                     .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.income)
-                Button(action: onAdd) {
-                    Label("Add", systemImage: "plus")
-                        .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Theme.raised, in: .capsule)
-                }.buttonStyle(.plain)
+                AddPill(action: onAdd)
             }
             ProgressTrack(progress: progress, color: Theme.income)
                 .animation(.easeOut(duration: 0.4), value: goal.savedSen)

@@ -9,6 +9,8 @@ enum RepositoryError: Error, Equatable {
     case inUse(Int)
     case missingReference
     case invalidReassignment
+    case categoryBudgetNeedsDestination
+    case categoryBudgetConflict
     case wouldCreateSelfTransfer
     case hasLinkedRefunds
     case invalidLink
@@ -301,19 +303,27 @@ final class Repository {
         try commit()
     }
 
-    /// If transactions use the category, `reassignment` is required; otherwise throws `.inUse`.
+    /// Moves linked records and the source budget in one save before deleting the category.
     func deleteCategory(id: UUID, reassignment: CategoryReassignment? = nil) throws {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
         let users = try allTransactionModels().filter { $0.categoryID == id }
         let recurringUsers = try recurringModels().filter { $0.categoryID == id }
         let subscriptionUsers = try subscriptionModels().filter { $0.categoryID == id }
-        let budgets = try budgetModels().filter { $0.categoryID == id }
-        if !users.isEmpty || !recurringUsers.isEmpty || !subscriptionUsers.isEmpty {
-            guard let reassignment else { throw RepositoryError.inUse(users.count + subscriptionUsers.count) }
-            var newID: UUID?
-            if case .to(let target) = reassignment {
+        let budgets = try budgetModels()
+        let sourceBudgets = budgets.filter { $0.categoryID == id }
+        if !users.isEmpty || !recurringUsers.isEmpty || !subscriptionUsers.isEmpty || !sourceBudgets.isEmpty {
+            guard let reassignment else { throw RepositoryError.inUse(users.count) }
+            let newID: UUID?
+            switch reassignment {
+            case .to(let target):
                 guard target != id, try categoryModel(target) != nil else { throw RepositoryError.invalidReassignment }
+                if !sourceBudgets.isEmpty && budgets.contains(where: { $0.categoryID == target }) {
+                    throw RepositoryError.categoryBudgetConflict
+                }
                 newID = target
+            case .uncategorised:
+                guard sourceBudgets.isEmpty else { throw RepositoryError.categoryBudgetNeedsDestination }
+                newID = nil
             }
             let stamp = now()
             for t in users {
@@ -323,8 +333,8 @@ final class Repository {
             }
             for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
             for item in subscriptionUsers { item.categoryID = newID }
+            for budget in sourceBudgets { budget.categoryID = newID; budget.updatedAt = stamp }
         }
-        for budget in budgets { context.delete(budget) }
         context.delete(model)
         try commit()
     }
@@ -459,22 +469,28 @@ final class Repository {
         try commit()
     }
 
-    func tickSubscriptionBill(id: UUID, billingDate: Date) throws {
+    @discardableResult
+    func tickSubscriptionBill(id: UUID, billingDate: Date) throws -> Transaction? {
         guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         let subscription = model.value
-        guard subscription.showsInBills, subscription.nextBillingDate == billingDate else { return }
+        guard subscription.showsInBills, subscription.nextBillingDate == billingDate else { return nil }
         guard let next = subscription.cycle.nextDate(after: billingDate, billingDay: model.billingDay),
               next > billingDate else { throw RepositoryError.notFound }
 
+        var transaction: Transaction?
         if subscription.payment == .onCheck {
             let draft = TransactionDraft(type: .expense, amountSen: subscription.amountSen, occurredAt: now(),
                                          accountID: subscription.accountID, categoryID: subscription.categoryID,
                                          merchant: subscription.name, paymentMethod: subscription.paymentMethod)
             try checkDraft(draft)
-            insertConfirmedTransaction(draft)
+            let link = SubscriptionPaymentLink(subscriptionID: id, billingDate: billingDate,
+                                               previousPaymentID: model.latestPaymentID)
+            transaction = insertConfirmedTransaction(draft, subscriptionPayment: link)
         }
         model.nextBillingDate = next
+        model.latestPaymentID = transaction?.id
         try commit()
+        return transaction
     }
 
     // MARK: Transactions
@@ -493,8 +509,9 @@ final class Repository {
         return tx
     }
 
-    @discardableResult
-    private func insertConfirmedTransaction(_ draft: TransactionDraft, autoCategory: Bool = false) -> Transaction {
+    private func insertConfirmedTransaction(
+        _ draft: TransactionDraft, autoCategory: Bool = false, subscriptionPayment: SubscriptionPaymentLink? = nil
+    ) -> Transaction {
         let t = now()
         let tx = Transaction(
             id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
@@ -502,7 +519,7 @@ final class Repository {
             categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
             source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
             linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t,
-            categoryIsAutomatic: draft.categoryID.map { _ in autoCategory })
+            categoryIsAutomatic: draft.categoryID.map { _ in autoCategory }, subscriptionPayment: subscriptionPayment)
         context.insert(TransactionModel(tx))
         return tx
     }
@@ -583,9 +600,19 @@ final class Repository {
     }
 
     func deleteTransaction(id: UUID) throws {
-        guard let model = try transactionModel(id) else { throw RepositoryError.notFound }
-        if try allTransactionModels().contains(where: { $0.linkedTransactionID == id }) {
+        let transactions = try allTransactionModels()
+        guard let model = transactions.first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        if transactions.contains(where: { $0.linkedTransactionID == id }) {
             throw RepositoryError.hasLinkedRefunds
+        }
+        if let payment = model.subscriptionPayment,
+           let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }),
+           subscription.latestPaymentID == id {
+            subscription.nextBillingDate = payment.billingDate
+            subscription.latestPaymentID = transactions.first {
+                $0.id == payment.previousPaymentID && $0.subscriptionID == subscription.id
+                    && $0.statusRaw == TransactionStatus.confirmed.rawValue
+            }?.id
         }
         // Notification text is kept as parser and training data, so these rows are hidden, never erased.
         if model.rawNotificationText != nil {

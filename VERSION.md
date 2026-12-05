@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 38)
+- **Version:** 1.0 (build 44)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 44), Weekly trend, subscription payments and category transfer
+
+- Home Spending Trend opens in the current Monday–Sunday week. Month and year remain selectable.
+- Subscriptions uses the Goals section header and shared Add pill. Payment checkboxes now live inside subscription rows, with Undo for new logged expenses. Deleting the latest linked expense restores the exact due date.
+- Categories uses a From/To transfer sheet and an explicit swipe action to avoid the list update crash observed on build 40. Transfers can move a lone category budget. Two existing budgets require a different destination or a decision in Goals.
+- Built and installed on Amvx. No automated tests ran. The new rollback and category transfer flows still need phone verification.
 
 ### 1.0 (build 38), Subscriptions and Home Bills
 

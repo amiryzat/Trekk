@@ -7,85 +7,76 @@ struct SubscriptionCards: View {
     let repository: Repository
     let accounts: [Account]
     let categories: [Category]
-    var billsOnly = false
 
     @Query(sort: \SubscriptionModel.nextBillingDate) private var models: [SubscriptionModel]
     @State private var form: Subscription?
     @State private var editing = false
+    @State private var recentlyTicked: UUID?
+    @State private var recentPayment: Transaction?
     @State private var errorMessage: String?
 
     var body: some View {
         let subscriptions = models.map(\.value)
-        if billsOnly {
-            let bills = subscriptions.filter(\.showsInBills)
-            if !bills.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle("Bills")
-                    ForEach(bills) { bill in
-                        if bill.id != bills.first?.id { Divider().padding(.leading, 52) }
-                        Button {
-                            do { try repository.tickSubscriptionBill(id: bill.id, billingDate: bill.nextBillingDate) }
-                            catch { errorMessage = userMessage(for: error) }
-                        } label: {
-                            HStack(spacing: 11) {
-                                Image(systemName: "circle")
-                                    .foregroundStyle(Theme.amber)
-                                    .frame(width: 30, height: 44)
-                                subscriptionRow(bill, subtitle: bill.payment.title + " · " + billingDate(bill))
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(bill.payment == .onCheck
-                            ? "Records an expense and advances the billing date"
-                            : "Advances the billing date")
-                    }
-                }
-                .padding(16)
-                .card(radius: 22)
-                .cardListRow()
-                .alert("Couldn't update bill", isPresented: Binding(
-                    get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-                )) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text(errorMessage ?? "")
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
+        let hasPaymentControls = subscriptions.contains(where: \.showsInBills)
+        let undoablePayment = recentPayment.flatMap { payment in
+            subscriptions.contains { $0.latestPaymentID == payment.id } ? payment : nil
+        }
+        Section("Subscriptions") {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    sectionTitle("Subscriptions")
-                    Spacer(minLength: 4)
                     Text("\(Money.format(Subscription.monthlyTotal(for: subscriptions)))/mo")
-                        .font(Theme.font(.subheadline, weight: .semibold))
-                        .foregroundStyle(Theme.apricot)
+                        .font(Theme.font(.headline, weight: .semibold))
+                        .foregroundStyle(Theme.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    Button {
+                    Spacer(minLength: 4)
+                    AddPill {
                         editing = false
                         form = Subscription(categoryID: categories.first {
                             CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(CategoryRules.subscriptions)
                         }?.id)
-                    } label: {
-                        Label("Add Subscription", systemImage: "plus")
-                            .labelStyle(.iconOnly)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.amber)
+                    .accessibilityLabel("Add Subscription")
+                }
+
+                if let payment = undoablePayment {
+                    HStack {
+                        Text("Logged \(payment.merchant ?? "subscription")")
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button("Undo") { undo(payment) }
+                            .font(Theme.font(.subheadline, weight: .semibold))
+                            .foregroundStyle(Theme.apricot)
+                            .buttonStyle(.plain)
+                            .frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 12)
+                    .background(Theme.raised, in: .rect(cornerRadius: 12))
                 }
 
                 ForEach(subscriptions) { subscription in
-                    if subscription.id != subscriptions.first?.id { Divider().padding(.leading, 52) }
-                    Button {
-                        editing = true
-                        form = subscription
-                    } label: {
-                        subscriptionRow(subscription)
+                    if subscription.id != subscriptions.first?.id {
+                        Divider().padding(.leading, hasPaymentControls ? 102 : 52)
                     }
-                    .buttonStyle(.plain)
+                    HStack(spacing: 6) {
+                        if subscription.showsInBills {
+                            let payment = undoablePayment.flatMap {
+                                $0.subscriptionPayment?.subscriptionID == subscription.id ? $0 : nil
+                            }
+                            tickButton(for: subscription, undoablePayment: payment)
+                        } else if hasPaymentControls {
+                            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                        }
+                        Button {
+                            editing = true
+                            form = subscription
+                        } label: {
+                            subscriptionRow(subscription)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 if subscriptions.isEmpty {
                     Text("Add a subscription to track its monthly cost.")
@@ -94,21 +85,70 @@ struct SubscriptionCards: View {
                 }
             }
             .padding(16)
-            .card(radius: 22)
+            .card(radius: 18)
             .cardListRow()
             .sheet(item: $form) { subscription in
                 SubscriptionForm(repository: repository, accounts: accounts, categories: categories,
                                  subscription: subscription, editing: editing)
             }
         }
+        .alert("Couldn't update subscription", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .task(id: recentPayment?.id ?? recentlyTicked) {
+            guard let tick = recentPayment?.id ?? recentlyTicked else { return }
+            do { try await Task.sleep(for: .seconds(recentPayment == nil ? 1.2 : 6)) } catch { return }
+            guard !Task.isCancelled, (recentPayment?.id ?? recentlyTicked) == tick else { return }
+            recentlyTicked = nil
+            recentPayment = nil
+        }
     }
 
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(Theme.font(.caption, weight: .semibold))
-            .tracking(1)
-            .foregroundStyle(Theme.muted)
-            .accessibilityAddTraits(.isHeader)
+    private func tickButton(for subscription: Subscription, undoablePayment: Transaction?) -> some View {
+        let checked = undoablePayment != nil || (recentPayment == nil && recentlyTicked == subscription.id)
+        return Button {
+            if let undoablePayment {
+                undo(undoablePayment)
+                return
+            }
+            guard !checked else { return }
+            do {
+                recentPayment = try repository.tickSubscriptionBill(id: subscription.id, billingDate: subscription.nextBillingDate)
+                recentlyTicked = subscription.id
+            } catch {
+                errorMessage = userMessage(for: error)
+            }
+        } label: {
+            Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                .font(Theme.font(.title3))
+                .foregroundStyle(checked ? Theme.income : Theme.amber)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(checked && undoablePayment == nil)
+        .accessibilityLabel(undoablePayment != nil ? "Undo payment for \(subscription.name)"
+                            : checked ? "Completed" : "Tick \(subscription.name)")
+        .accessibilityHint(undoablePayment != nil ? "Removes the expense and restores the previous billing date"
+                           : subscription.payment == .onCheck ? "Records an expense and advances the billing date"
+                           : "Advances the billing date")
+    }
+
+    private func undo(_ payment: Transaction) {
+        do {
+            try repository.deleteTransaction(id: payment.id)
+            recentPayment = nil
+            recentlyTicked = nil
+        } catch RepositoryError.notFound {
+            recentPayment = nil
+            recentlyTicked = nil
+        } catch {
+            errorMessage = userMessage(for: error)
+        }
     }
 
     private func billingDate(_ subscription: Subscription) -> String {
@@ -117,7 +157,7 @@ struct SubscriptionCards: View {
         )
     }
 
-    private func subscriptionRow(_ subscription: Subscription, subtitle: String? = nil) -> some View {
+    private func subscriptionRow(_ subscription: Subscription) -> some View {
         HStack(spacing: 12) {
             SubscriptionLogo(data: subscription.logo)
                 .frame(width: 40, height: 40)
@@ -126,7 +166,7 @@ struct SubscriptionCards: View {
                 Text(subscription.name)
                     .font(Theme.font(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                Text(subtitle ?? "\(subscription.cycle.title) · \(billingDate(subscription))")
+                Text("\(subscription.cycle.title) · \(billingDate(subscription))")
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.muted)
             }
@@ -244,8 +284,8 @@ private struct SubscriptionForm: View {
                 Section {
                     Toggle(isOn: $subscription.showsInBills) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Show in Bills")
-                            Text("Track it in the Home Bills checklist.")
+                            Text("Show payment checkbox")
+                            Text("Tick each billing cycle in Subscriptions.")
                                 .font(Theme.font(.caption))
                                 .foregroundStyle(Theme.muted)
                         }
