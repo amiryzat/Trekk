@@ -33,3 +33,7 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 - **"Log Bank Alert" not found:** open Trekk once, then reopen Shortcuts.
 - **A transfer shows as expense + income:** one app's notification did not reach Trekk. Check that app is in the automation.
 - Do not share real notification text. When sending samples for a new parser, replace names, amounts and reference numbers with fake values.
+
+## Subscriptions and Bills
+
+If your bank notification or Apple Pay automation already logs a subscription charge, choose **Reminder only** for that subscription in Goals. Ticking it in Home → Bills then advances its billing date. **When I tick it** records an expense when you use the checklist.

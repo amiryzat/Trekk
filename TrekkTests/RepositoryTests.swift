@@ -132,6 +132,45 @@ struct RepositoryTests {
         #expect(try repo.suggestedCategoryID(for: " ", type: .expense) == nil)
     }
 
+    @Test func subscriptionTicksSaveOneExpenseAndKeepTheBillingDay() throws {
+        let container = try Store.container(inMemory: true)
+        let context = container.mainContext
+        let repo = Repository(context: context, now: { [now] in now })
+        let account = try repo.createAccount(name: "Synthetic account", provider: .cash)
+        let category = try repo.createCategory(name: "Subscriptions")
+        let jan = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 1, day: 31)))
+        let feb = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 2, day: 28)))
+        let mar = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 3, day: 31)))
+        var bill = Subscription(name: "Synthetic subscription", amountSen: 1_200, nextBillingDate: jan,
+                                showsInBills: true, payment: .onCheck, accountID: account.id,
+                                paymentMethod: .card, categoryID: category.id)
+
+        try repo.saveSubscription(bill)
+        try repo.tickSubscriptionBill(id: bill.id, billingDate: jan)
+        try repo.tickSubscriptionBill(id: bill.id, billingDate: jan)
+
+        let transactions = try repo.transactions()
+        #expect(transactions.count == 1)
+        #expect(transactions.first?.accountID == account.id)
+        #expect(transactions.first?.categoryID == category.id)
+        #expect(transactions.first?.paymentMethod == .card)
+        #expect(transactions.first?.amountSen == 1_200)
+        let model = try #require(try context.fetch(FetchDescriptor<SubscriptionModel>()).first)
+        #expect(model.nextBillingDate == feb)
+
+        bill = model.value
+        bill.payment = .reminder
+        try repo.saveSubscription(bill, editing: true)
+        try repo.tickSubscriptionBill(id: bill.id, billingDate: feb)
+        #expect(model.nextBillingDate == mar)
+        #expect(try repo.transactions().count == 1)
+        #expect(Subscription.monthlyTotal(for: [
+            Subscription(amountSen: 100, cycle: .weekly),
+            Subscription(amountSen: 300, cycle: .quarterly),
+            Subscription(amountSen: 1_200, cycle: .yearly),
+        ]) == 633)
+    }
+
     // MARK: transactions
 
     @Test func addsAndReadsBackExactly() throws {

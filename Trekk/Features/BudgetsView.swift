@@ -5,6 +5,7 @@ struct GoalsView: View {
     let repository: Repository
     @Query private var budgetModels: [BudgetModel]
     @Query private var goalModels: [SavingsGoalModel]
+    @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @Query private var transactionModels: [TransactionModel]
     @State private var editingBudget: Budget?
@@ -23,6 +24,7 @@ struct GoalsView: View {
     var body: some View {
         NavigationStack {
             List {
+                SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories)
                 if budgets.isEmpty && goals.isEmpty {
                     ContentUnavailableView("No budgets or goals", systemImage: "target",
                                            description: Text("Add a monthly budget or savings goal."))

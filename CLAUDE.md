@@ -18,6 +18,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
+| UI | Subscriptions in Goals and More → Recurring, with a Bills checklist on Home | Implemented and installed in build 38. First launch with existing data and bill ticking await phone verification. |
 | MVP | Custom category icons and colours | Done |
 | MVP | Bank, cash, e-wallet and credit-card account types | Done |
 | MVP | Transaction history sorting (newest/oldest) | Done |
@@ -100,6 +101,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Bank cards:** My Cards is a right-peeking stack of flat charcoal account cards. The front card tracks horizontal drags, the next card grows into place, and a velocity-aware spring settles completed and partial swipes. Outward pulls at either end meet resistance.
 - **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to All Accounts.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
+- **Subscriptions and Bills:** Goals shows Subscriptions above budgets and savings goals. More → Recurring also opens the subscription form. Home shows Bills when at least one subscription has Show in Bills enabled. Ticking a bill advances one billing cycle and records a confirmed expense only in When I tick it mode. Weekly, monthly, three-month, six-month and yearly costs are normalised to a monthly MYR amount using integer sen.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") with the date-range calendar button beside it. No `.searchable`. Sort stays in the toolbar.
 - **Glow strength:** `AppBackground` glow was dimmed (opacities 0.55 / 0.28). Keep it subtle.
@@ -155,8 +157,8 @@ xcrun devicectl device install app --device 00008150-00021CC836F3C01C <path-to-.
 Trekk/
   App/TrekkApp.swift              — entry point, requests notification permission
   Data/
-    Persistence.swift             — SwiftData models for accounts, categories, transactions, budgets, goals and recurring items
-    Repository.swift              — single write layer: CRUD, budgets, goals, recurring generation, review items, balance, validation
+    Persistence.swift             — SwiftData models for accounts, categories, transactions, budgets, goals, recurring items and subscriptions
+    Repository.swift              — single write layer: CRUD, budgets, goals, recurring generation, bill ticks, review items, balance, validation
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
     Money.swift                   — integer-sen parsing, formatting, validation
@@ -167,6 +169,7 @@ Trekk/
     TransferMatching.swift        — conservative two-sided internal transfer matching
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
     CategoryRules.swift           — maps known subscription merchants to the Subscriptions default category
+    Subscription.swift            — billing cycles, monthly equivalent and subscription values
     ReceiptParsing.swift          — receipt OCR text → draft suggestions (ambiguous totals stay empty)
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
@@ -176,8 +179,9 @@ Trekk/
     TransactionFormView.swift     — add/edit transaction form
     AccountsView.swift            — account list with balance, add/edit forms
     CategoriesView.swift          — category list and custom appearance forms
-    BudgetsView.swift             — Goals tab: budget and savings-goal cards, progress and forms
-    RecurringTransactionsView.swift — monthly expense and income templates
+    BudgetsView.swift             — Goals tab: subscriptions, budget and savings-goal cards
+    RecurringTransactionsView.swift — subscriptions and monthly expense and income templates
+    SubscriptionsView.swift       — subscription form, monthly total and Home Bills checklist
     MoreView.swift                — links to CSV Import & Export, Scan Receipt, Review Inbox, Accounts, Categories, Recurring, Smart Automation (Apple Pay and Bank Login tabs)
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions

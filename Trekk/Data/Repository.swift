@@ -193,8 +193,9 @@ final class Repository {
         guard let model = try accountModel(id) else { throw RepositoryError.notFound }
         let users = try allTransactionModels().filter { $0.accountID == id || $0.destinationAccountID == id }
         let recurringUsers = try recurringModels().filter { $0.accountID == id }
-        if !users.isEmpty || !recurringUsers.isEmpty {
-            guard let target = reassignTo else { throw RepositoryError.inUse(users.count + recurringUsers.count) }
+        let subscriptionUsers = try subscriptionModels().filter { $0.accountID == id }
+        if !users.isEmpty || !recurringUsers.isEmpty || !subscriptionUsers.isEmpty {
+            guard let target = reassignTo else { throw RepositoryError.inUse(users.count + recurringUsers.count + subscriptionUsers.count) }
             guard target != id, try accountModel(target) != nil else { throw RepositoryError.invalidReassignment }
             // Check everything before changing anything.
             for t in users where t.typeRaw == TransactionType.transfer.rawValue {
@@ -209,6 +210,7 @@ final class Repository {
                 t.updatedAt = stamp
             }
             for item in recurringUsers { item.accountID = target; item.updatedAt = stamp }
+            for item in subscriptionUsers { item.accountID = target }
         }
         context.delete(model)
         try commit()
@@ -270,6 +272,7 @@ final class Repository {
 
         let transactions = try allTransactionModels()
         let recurring = try recurringModels()
+        let subscriptions = try subscriptionModels()
         let stamp = now()
         for transaction in transactions {
             if let id = transaction.categoryID, let replacement = replacements[id] {
@@ -281,6 +284,11 @@ final class Repository {
             if let id = item.categoryID, let replacement = replacements[id] {
                 item.categoryID = replacement
                 item.updatedAt = stamp
+            }
+        }
+        for subscription in subscriptions {
+            if let id = subscription.categoryID, let replacement = replacements[id] {
+                subscription.categoryID = replacement
             }
         }
         for budget in budgets {
@@ -298,8 +306,10 @@ final class Repository {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
         let users = try allTransactionModels().filter { $0.categoryID == id }
         let recurringUsers = try recurringModels().filter { $0.categoryID == id }
-        if !users.isEmpty || !recurringUsers.isEmpty {
-            guard let reassignment else { throw RepositoryError.inUse(users.count) }
+        let subscriptionUsers = try subscriptionModels().filter { $0.categoryID == id }
+        let budgets = try budgetModels().filter { $0.categoryID == id }
+        if !users.isEmpty || !recurringUsers.isEmpty || !subscriptionUsers.isEmpty {
+            guard let reassignment else { throw RepositoryError.inUse(users.count + subscriptionUsers.count) }
             var newID: UUID?
             if case .to(let target) = reassignment {
                 guard target != id, try categoryModel(target) != nil else { throw RepositoryError.invalidReassignment }
@@ -312,8 +322,9 @@ final class Repository {
                 t.updatedAt = stamp
             }
             for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
+            for item in subscriptionUsers { item.categoryID = newID }
         }
-        for budget in try budgetModels().filter({ $0.categoryID == id }) { context.delete(budget) }
+        for budget in budgets { context.delete(budget) }
         context.delete(model)
         try commit()
     }
@@ -419,6 +430,53 @@ final class Repository {
         try commit()
     }
 
+    // MARK: Subscriptions
+
+    func saveSubscription(_ input: Subscription, editing: Bool = false) throws {
+        var subscription = input
+        subscription.name = try validName(subscription.name, existing: [])
+        guard subscription.amountSen > 0 else { throw RepositoryError.invalid([.amountNotPositive]) }
+        guard subscription.amountSen <= Money.maxSen else { throw RepositoryError.invalid([.amountTooLarge]) }
+        if subscription.showsInBills && subscription.payment == .onCheck && subscription.accountID == nil {
+            throw RepositoryError.invalid([.missingAccount])
+        }
+        if let accountID = subscription.accountID, try accountModel(accountID) == nil { throw RepositoryError.missingReference }
+        if let categoryID = subscription.categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
+        subscription.nextBillingDate = Ledger.calendar.startOfDay(for: subscription.nextBillingDate)
+        let existing = try subscriptionModels().first { $0.id == subscription.id }
+        if let existing {
+            existing.update(from: subscription)
+        } else {
+            guard !editing else { throw RepositoryError.notFound }
+            context.insert(SubscriptionModel(subscription))
+        }
+        try commit()
+    }
+
+    func deleteSubscription(id: UUID) throws {
+        guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        context.delete(model)
+        try commit()
+    }
+
+    func tickSubscriptionBill(id: UUID, billingDate: Date) throws {
+        guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        let subscription = model.value
+        guard subscription.showsInBills, subscription.nextBillingDate == billingDate else { return }
+        guard let next = subscription.cycle.nextDate(after: billingDate, billingDay: model.billingDay),
+              next > billingDate else { throw RepositoryError.notFound }
+
+        if subscription.payment == .onCheck {
+            let draft = TransactionDraft(type: .expense, amountSen: subscription.amountSen, occurredAt: now(),
+                                         accountID: subscription.accountID, categoryID: subscription.categoryID,
+                                         merchant: subscription.name, paymentMethod: subscription.paymentMethod)
+            try checkDraft(draft)
+            insertConfirmedTransaction(draft)
+        }
+        model.nextBillingDate = next
+        try commit()
+    }
+
     // MARK: Transactions
 
     @discardableResult
@@ -430,6 +488,13 @@ final class Repository {
         if needsSuggestion {
             draft.categoryID = try suggestedCategoryID(for: draft.merchant, type: draft.type)
         }
+        let tx = insertConfirmedTransaction(draft, autoCategory: needsSuggestion)
+        try commit()
+        return tx
+    }
+
+    @discardableResult
+    private func insertConfirmedTransaction(_ draft: TransactionDraft, autoCategory: Bool = false) -> Transaction {
         let t = now()
         let tx = Transaction(
             id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
@@ -437,9 +502,8 @@ final class Repository {
             categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
             source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
             linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t,
-            categoryIsAutomatic: draft.categoryID.map { _ in needsSuggestion })
+            categoryIsAutomatic: draft.categoryID.map { _ in autoCategory })
         context.insert(TransactionModel(tx))
-        try commit()
         return tx
     }
 
@@ -612,6 +676,7 @@ final class Repository {
     private func budgetModels() throws -> [BudgetModel] { try context.fetch(FetchDescriptor<BudgetModel>()) }
     private func goalModels() throws -> [SavingsGoalModel] { try context.fetch(FetchDescriptor<SavingsGoalModel>()) }
     private func recurringModels() throws -> [RecurringTransactionModel] { try context.fetch(FetchDescriptor<RecurringTransactionModel>()) }
+    private func subscriptionModels() throws -> [SubscriptionModel] { try context.fetch(FetchDescriptor<SubscriptionModel>()) }
     private func allTransactionModels() throws -> [TransactionModel] {
         try context.fetch(FetchDescriptor<TransactionModel>(sortBy: [SortDescriptor(\.createdAt)]))
     }

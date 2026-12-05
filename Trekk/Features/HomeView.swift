@@ -87,6 +87,8 @@ struct HomeView: View {
                     recentActivityCard
                         .cardListRow()
                 }
+
+                SubscriptionCards(repository: repository, accounts: accounts, categories: categories, billsOnly: true)
             }
             .listStyle(.plain)
             .listSectionSpacing(20)

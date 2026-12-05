@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 36)
+- **Version:** 1.0 (build 38)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 38), Subscriptions and Home Bills
+
+- Goals and More → Recurring show subscription service names, logos, next dates and billing amounts, with a monthly equivalent total in MYR. The form supports weekly, monthly, three-month, six-month and yearly cycles.
+- Home Bills advances the next billing date when ticked. When I tick it also records a confirmed expense on the chosen account with its category and payment method. Reminder only advances the date.
+- Built and installed on Amvx. First launch with existing data and bill ticking await phone verification. No automated tests ran.
 
 ### 1.0 (build 36), Recent Activity transition and UI refinements
 

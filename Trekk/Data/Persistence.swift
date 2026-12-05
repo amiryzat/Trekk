@@ -158,9 +158,54 @@ import SwiftData
     }
 }
 
+@Model final class SubscriptionModel {
+    @Attribute(.unique) var id: UUID
+    var name = ""
+    var amountSen = 0
+    @Attribute(.externalStorage) var logo: Data?
+    var cycleRaw = BillingCycle.monthly.rawValue
+    var nextBillingDate = Date.now
+    var billingDay = 1
+    var showsInBills = false
+    var paymentRaw = SubscriptionPayment.reminder.rawValue
+    var accountID: UUID?
+    var paymentMethodRaw: String?
+    var categoryID: UUID?
+
+    init(_ subscription: Subscription) {
+        id = subscription.id
+        update(from: subscription)
+        billingDay = Ledger.calendar.component(.day, from: subscription.nextBillingDate)
+    }
+
+    func update(from subscription: Subscription) {
+        if nextBillingDate != subscription.nextBillingDate || cycleRaw != subscription.cycle.rawValue {
+            billingDay = Ledger.calendar.component(.day, from: subscription.nextBillingDate)
+        }
+        name = subscription.name
+        amountSen = subscription.amountSen
+        logo = subscription.logo
+        cycleRaw = subscription.cycle.rawValue
+        nextBillingDate = subscription.nextBillingDate
+        showsInBills = subscription.showsInBills
+        paymentRaw = subscription.payment.rawValue
+        accountID = subscription.accountID
+        paymentMethodRaw = subscription.paymentMethod?.rawValue
+        categoryID = subscription.categoryID
+    }
+
+    var value: Subscription {
+        Subscription(id: id, name: name, amountSen: amountSen, logo: logo,
+                     cycle: BillingCycle(rawValue: cycleRaw) ?? .monthly, nextBillingDate: nextBillingDate,
+                     showsInBills: showsInBills, payment: SubscriptionPayment(rawValue: paymentRaw) ?? .reminder,
+                     accountID: accountID, paymentMethod: paymentMethodRaw.flatMap(PaymentMethod.init(rawValue:)),
+                     categoryID: categoryID)
+    }
+}
+
 enum Store {
     static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self,
-                                BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self])
+                                BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self, SubscriptionModel.self])
 
     /// Single container shared between the main app and App Intents.
     static let shared: ModelContainer = {

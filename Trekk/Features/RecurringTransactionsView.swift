@@ -15,8 +15,9 @@ struct RecurringTransactionsView: View {
 
     var body: some View {
         List {
+            SubscriptionCards(repository: repository, accounts: accounts, categories: categories)
             if items.isEmpty {
-                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock", description: Text("Add monthly salary, subscriptions or bills."))
+                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock", description: Text("Add monthly salary or other recurring transactions."))
                     .cardListRow()
             }
             ForEach(items) { item in
