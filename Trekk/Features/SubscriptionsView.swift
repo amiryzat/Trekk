@@ -11,16 +11,9 @@ struct SubscriptionCards: View {
     @Query(sort: \SubscriptionModel.nextBillingDate) private var models: [SubscriptionModel]
     @State private var form: Subscription?
     @State private var editing = false
-    @State private var recentlyTicked: UUID?
-    @State private var recentPayment: Transaction?
-    @State private var errorMessage: String?
 
     var body: some View {
         let subscriptions = models.map(\.value)
-        let hasPaymentControls = subscriptions.contains(where: \.showsInBills)
-        let undoablePayment = recentPayment.flatMap { payment in
-            subscriptions.contains { $0.latestPaymentID == payment.id } ? payment : nil
-        }
         Section("Subscriptions") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
@@ -32,51 +25,22 @@ struct SubscriptionCards: View {
                     Spacer(minLength: 4)
                     AddPill {
                         editing = false
-                        form = Subscription(categoryID: categories.first {
-                            CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(CategoryRules.subscriptions)
-                        }?.id)
+                        form = SubscriptionForm.newSubscription(categories: categories)
                     }
                     .accessibilityLabel("Add Subscription")
                 }
 
-                if let payment = undoablePayment {
-                    HStack {
-                        Text("Logged \(payment.merchant ?? "subscription")")
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(1)
-                        Spacer(minLength: 8)
-                        Button("Undo") { undo(payment) }
-                            .font(Theme.font(.subheadline, weight: .semibold))
-                            .foregroundStyle(Theme.apricot)
-                            .buttonStyle(.plain)
-                            .frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 12)
-                    .background(Theme.raised, in: .rect(cornerRadius: 12))
-                }
-
                 ForEach(subscriptions) { subscription in
                     if subscription.id != subscriptions.first?.id {
-                        Divider().padding(.leading, hasPaymentControls ? 102 : 52)
+                        Divider().padding(.leading, 52)
                     }
-                    HStack(spacing: 6) {
-                        if subscription.showsInBills {
-                            let payment = undoablePayment.flatMap {
-                                $0.subscriptionPayment?.subscriptionID == subscription.id ? $0 : nil
-                            }
-                            tickButton(for: subscription, undoablePayment: payment)
-                        } else if hasPaymentControls {
-                            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
-                        }
-                        Button {
-                            editing = true
-                            form = subscription
-                        } label: {
-                            subscriptionRow(subscription)
-                        }
-                        .buttonStyle(.plain)
+                    Button {
+                        editing = true
+                        form = subscription
+                    } label: {
+                        subscriptionRow(subscription)
                     }
+                    .buttonStyle(.plain)
                 }
                 if subscriptions.isEmpty {
                     Text("Add a subscription to track its monthly cost.")
@@ -91,63 +55,6 @@ struct SubscriptionCards: View {
                 SubscriptionForm(repository: repository, accounts: accounts, categories: categories,
                                  subscription: subscription, editing: editing)
             }
-        }
-        .alert("Couldn't update subscription", isPresented: Binding(
-            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .task(id: recentPayment?.id ?? recentlyTicked) {
-            guard let tick = recentPayment?.id ?? recentlyTicked else { return }
-            do { try await Task.sleep(for: .seconds(recentPayment == nil ? 1.2 : 6)) } catch { return }
-            guard !Task.isCancelled, (recentPayment?.id ?? recentlyTicked) == tick else { return }
-            recentlyTicked = nil
-            recentPayment = nil
-        }
-    }
-
-    private func tickButton(for subscription: Subscription, undoablePayment: Transaction?) -> some View {
-        let checked = undoablePayment != nil || (recentPayment == nil && recentlyTicked == subscription.id)
-        return Button {
-            if let undoablePayment {
-                undo(undoablePayment)
-                return
-            }
-            guard !checked else { return }
-            do {
-                recentPayment = try repository.tickSubscriptionBill(id: subscription.id, billingDate: subscription.nextBillingDate)
-                recentlyTicked = subscription.id
-            } catch {
-                errorMessage = userMessage(for: error)
-            }
-        } label: {
-            Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                .font(Theme.font(.title3))
-                .foregroundStyle(checked ? Theme.income : Theme.amber)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(checked && undoablePayment == nil)
-        .accessibilityLabel(undoablePayment != nil ? "Undo payment for \(subscription.name)"
-                            : checked ? "Completed" : "Tick \(subscription.name)")
-        .accessibilityHint(undoablePayment != nil ? "Removes the expense and restores the previous billing date"
-                           : subscription.payment == .onCheck ? "Records an expense and advances the billing date"
-                           : "Advances the billing date")
-    }
-
-    private func undo(_ payment: Transaction) {
-        do {
-            try repository.deleteTransaction(id: payment.id)
-            recentPayment = nil
-            recentlyTicked = nil
-        } catch RepositoryError.notFound {
-            recentPayment = nil
-            recentlyTicked = nil
-        } catch {
-            errorMessage = userMessage(for: error)
         }
     }
 
@@ -184,7 +91,7 @@ struct SubscriptionCards: View {
     }
 }
 
-private struct SubscriptionLogo: View {
+struct SubscriptionLogo: View {
     let data: Data?
 
     var body: some View {
@@ -201,11 +108,12 @@ private struct SubscriptionLogo: View {
     }
 }
 
-private struct SubscriptionForm: View {
+struct SubscriptionForm: View {
     let repository: Repository
     let accounts: [Account]
     let categories: [Category]
     let editing: Bool
+    private let originalBillingDate: Date
 
     @Environment(\.dismiss) private var dismiss
     @State private var subscription: Subscription
@@ -215,11 +123,18 @@ private struct SubscriptionForm: View {
     @State private var errorMessage: String?
     @State private var confirmingDelete = false
 
+    static func newSubscription(categories: [Category], showsInBills: Bool = false) -> Subscription {
+        Subscription(showsInBills: showsInBills, categoryID: categories.first {
+            CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(CategoryRules.subscriptions)
+        }?.id)
+    }
+
     init(repository: Repository, accounts: [Account], categories: [Category], subscription: Subscription, editing: Bool) {
         self.repository = repository
         self.accounts = accounts
         self.categories = categories
         self.editing = editing
+        originalBillingDate = subscription.nextBillingDate
         _subscription = State(initialValue: subscription)
         _amountText = State(initialValue: editing ? Money.plain(subscription.amountSen) : "")
     }
@@ -284,8 +199,8 @@ private struct SubscriptionForm: View {
                 Section {
                     Toggle(isOn: $subscription.showsInBills) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Show payment checkbox")
-                            Text("Tick each billing cycle in Subscriptions.")
+                            Text("Show in Bills")
+                            Text("Track it in the Bills checklist on Home.")
                                 .font(Theme.font(.caption))
                                 .foregroundStyle(Theme.muted)
                         }
@@ -297,9 +212,7 @@ private struct SubscriptionForm: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        Text(subscription.payment == .onCheck
-                            ? "Ticking records an expense and advances the billing date."
-                            : "Ticking advances the date. Use this if a bank alert already records the expense.")
+                        Text(paymentDescription)
                             .font(Theme.font(.caption))
                             .foregroundStyle(Theme.muted)
 
@@ -308,17 +221,15 @@ private struct SubscriptionForm: View {
                             .foregroundStyle(Theme.muted)
                         ScrollView(.horizontal) {
                             HStack(spacing: 8) {
-                                if subscription.payment == .reminder {
-                                    accountChip("None", id: nil)
-                                }
                                 ForEach(accounts) { account in
                                     accountChip(account.name, id: account.id)
                                 }
+                                accountChip("Unassigned", id: nil)
                             }
                         }
                         .scrollIndicators(.hidden)
-                        if accounts.isEmpty && subscription.payment == .onCheck {
-                            Text("Add an account in More to record an expense when you tick this bill.")
+                        if subscription.accountID == nil && subscription.payment != .reminder {
+                            Text("Choose an account before this bill can record an expense.")
                                 .font(Theme.font(.caption))
                                 .foregroundStyle(Theme.muted)
                         }
@@ -391,6 +302,14 @@ private struct SubscriptionForm: View {
         }
     }
 
+    private var paymentDescription: String {
+        switch subscription.payment {
+        case .automatic: "Records an expense on its billing date when Trekk is active."
+        case .onCheck: "Tick it in Bills when you pay to record the expense."
+        case .reminder: "Tick it in Bills to track payment without recording an expense."
+        }
+    }
+
     private func accountChip(_ name: String, id: UUID?) -> some View {
         let selected = subscription.accountID == id
         return Button {
@@ -457,7 +376,7 @@ private struct SubscriptionForm: View {
         case .success(let sen):
             subscription.amountSen = sen
             do {
-                try repository.saveSubscription(subscription, editing: editing)
+                try repository.saveSubscription(subscription, editing: editing, originalBillingDate: originalBillingDate)
                 dismiss()
             } catch { errorMessage = userMessage(for: error) }
         }

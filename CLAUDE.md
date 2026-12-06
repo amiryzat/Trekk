@@ -18,7 +18,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
-| UI | Subscriptions in Goals and More → Recurring, with inline payment controls | Build 44 includes payment Undo and rollback on deletion of the latest linked expense. Installed on Amvx. |
+| UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Build 46 installed on Amvx. Phone verification pending. |
 | MVP | Custom category icons and colours | Done |
 | MVP | Bank, cash, e-wallet and credit-card account types | Done |
 | MVP | Transaction history sorting (newest/oldest) | Done |
@@ -101,7 +101,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Bank cards:** My Cards is a right-peeking stack of flat charcoal account cards. The front card tracks horizontal drags, the next card grows into place, and a velocity-aware spring settles completed and partial swipes. Outward pulls at either end meet resistance.
 - **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to All Accounts.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
-- **Subscriptions:** Goals shows a title-case Subscriptions section above budgets and savings goals. More → Recurring also shows it. Both use the same Add pill as Savings Goals. Show payment checkbox adds the tick action to each eligible subscription row. When I tick it records a confirmed expense and advances one cycle. Reminder only advances the date. Costs are normalised to monthly MYR in integer sen.
+- **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has a compact Bills summary that opens a monthly checklist. Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") with the date-range calendar button beside it. No `.searchable`. Sort stays in the toolbar.
 - **Glow strength:** `AppBackground` glow was dimmed (opacities 0.55 / 0.28). Keep it subtle.
@@ -171,6 +171,7 @@ Trekk/
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
     CategoryRules.swift           — maps known subscription merchants to the Subscriptions default category
     Subscription.swift            — billing cycles, monthly equivalent and subscription values
+    Bills.swift                   — monthly bill occurrences, paid totals and account coverage
     ReceiptParsing.swift          — receipt OCR text → draft suggestions (ambiguous totals stay empty)
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
@@ -182,7 +183,8 @@ Trekk/
     CategoriesView.swift          — category list and custom appearance forms
     BudgetsView.swift             — Goals tab: subscriptions, budget and savings-goal cards
     RecurringTransactionsView.swift — subscriptions and monthly expense and income templates
-    SubscriptionsView.swift       — subscription form, monthly total, payment controls and Undo
+    SubscriptionsView.swift       — subscription list and settings
+    BillsView.swift               — monthly checklist, coverage and payment actions
     MoreView.swift                — links to CSV Import & Export, Scan Receipt, Review Inbox, Accounts, Categories, Recurring, Smart Automation (Apple Pay and Bank Login tabs)
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
@@ -210,15 +212,17 @@ TrekkTests/
   TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
 TrekkUITests/
   AddTransactionUITests.swift     — types into the transaction form
+  BillsUITests.swift              — opens Bills from Home and checks payment and Undo across tabs
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (written by Codex against the old height-reveal; not re-run after build 17)
 ```
 
-118 `@Test` functions across 16 test files (counted from source, not from a run). Last confirmed runs: the first 84 tests passed on 2026-11-30; per the Codex log, the Ledger suite (before the category/cashflow change was reverted in build 17) and the two scroll-date tests passed on 2026-12-01. The CSV, receipt, category-rule, trend-geometry and newer transfer/parser/basic-MVP tests are written but have not been run (run only when the user asks).
+The source contains 134 `@Test` functions across 17 files. The first 84 tests passed on 2026-11-30. The Codex log records a pass for the Ledger suite before the category and cashflow changes were reverted in build 17, and for the two scroll-date tests on 2026-12-01. The CSV, receipt, category-rule, trend-geometry and newer transfer, parser and basic-MVP tests await a run.
 
 ## Open items (handoff)
 
 - Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic and has not been run. Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.
 
+- Bills build 46 awaits phone verification of payment, undo, and existing-store migration. Simulator startup failed before the Bills tests ran.
 - Run the 13 newer transfer/parser/basic-MVP unit tests. They were written but never run. Run only when the user asks.
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
@@ -232,7 +236,7 @@ TrekkUITests/
 - **Notification flow**: OTP filter → bare-amount filter → provider resolution → parser → confirmed transaction or review item.
 - **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review. Known limit: back-to-back transfers of the same amount to the same person can pair with the wrong leg if a notification arrives late (Shortcuts can delay runs by 1-2 minutes). A leg only pairs if the other app's automation also fires, so Ryt, GXBank and Touch 'n Go eWallet must all be in the notification automation.
 - **Review item flow**: unrecognised notification → `addReviewItem(rawText:)` → Review Inbox UI → user converts to transaction (edit form) or dismisses (status → `.discarded`).
-- **Subscription payment rollback**: New logged payments store the subscription ID, exact due date and previous payment ID. Undo and transaction deletion use the same repository path. Deleting the latest linked payment reopens its cycle in the same save. Older payments and records created before the link was introduced leave the active schedule alone.
+- **Subscription payment rollback.** Undo and transaction deletion use the same repository path. The linked billing date reopens in the same save, and later paid cycles and the regular billing cadence stay intact. Reopened automatic cycles wait for a manual tick. Reminder-only completions are stored on the subscription. Overall money in counts confirmed income and refunds. Account coverage also counts transfers into each account.
 - **Balance**: `startingBalanceSen + income + refunds − expenses − outgoing transfers + incoming transfers`. Change Opening Balance and Adjust Balance With Record both set the balance exactly to the entered amount: they store it as `startingBalanceSen` and set `balanceBaselineAt`; only transactions recorded (`createdAt`) at or after that moment count, whatever their date. Older transactions stay in history. The adjustment's audit record is not applied again.
 
 ## Phase 1 decisions (approved defaults)

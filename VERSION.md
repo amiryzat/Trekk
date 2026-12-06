@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 44)
+- **Version:** 1.0 (build 46)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 46), Monthly Bills checklist
+
+- Home opens a Bills sheet with month navigation, paid and remaining totals, money in, and coverage by account.
+- Subscription rows open their settings. Bills supports automatic expenses, expenses recorded on check, and reminder-only checks.
+- Unticking or deleting a linked expense reopens its cycle and preserves later paid cycles. Automatic expenses catch up when Trekk becomes active.
+- Built and installed on Amvx. The simulator stopped before the tests ran, and further testing was deferred for phone review.
 
 ### 1.0 (build 44), Weekly trend, subscription payments and category transfer
 

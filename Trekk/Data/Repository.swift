@@ -442,25 +442,36 @@ final class Repository {
 
     // MARK: Subscriptions
 
-    func saveSubscription(_ input: Subscription, editing: Bool = false) throws {
+    func saveSubscription(_ input: Subscription, editing: Bool = false, originalBillingDate: Date? = nil) throws {
         var subscription = input
         subscription.name = try validName(subscription.name, existing: [])
         guard subscription.amountSen > 0 else { throw RepositoryError.invalid([.amountNotPositive]) }
         guard subscription.amountSen <= Money.maxSen else { throw RepositoryError.invalid([.amountTooLarge]) }
-        if subscription.showsInBills && subscription.payment == .onCheck && subscription.accountID == nil {
-            throw RepositoryError.invalid([.missingAccount])
-        }
         if let accountID = subscription.accountID, try accountModel(accountID) == nil { throw RepositoryError.missingReference }
         if let categoryID = subscription.categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
         subscription.nextBillingDate = Ledger.calendar.startOfDay(for: subscription.nextBillingDate)
         let existing = try subscriptionModels().first { $0.id == subscription.id }
+        let model: SubscriptionModel
         if let existing {
+            if input.nextBillingDate == originalBillingDate {
+                subscription.nextBillingDate = existing.value.nextBillingDate
+            }
             existing.update(from: subscription)
+            model = existing
         } else {
             guard !editing else { throw RepositoryError.notFound }
-            context.insert(SubscriptionModel(subscription))
+            model = SubscriptionModel(subscription)
+            context.insert(model)
         }
-        try commit()
+        do {
+            if subscription.showsInBills, subscription.payment == .automatic, subscription.accountID != nil {
+                try processAutomaticBills(model, paid: completedBillDates()[model.id, default: []], through: now())
+            }
+            try commit()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     func deleteSubscription(id: UUID) throws {
@@ -473,24 +484,97 @@ final class Repository {
     func tickSubscriptionBill(id: UUID, billingDate: Date) throws -> Transaction? {
         guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         let subscription = model.value
-        guard subscription.showsInBills, subscription.nextBillingDate == billingDate else { return nil }
-        guard let next = subscription.cycle.nextDate(after: billingDate, billingDay: model.billingDay),
-              next > billingDate else { throw RepositoryError.notFound }
-
-        var transaction: Transaction?
-        if subscription.payment == .onCheck {
-            let draft = TransactionDraft(type: .expense, amountSen: subscription.amountSen, occurredAt: now(),
-                                         accountID: subscription.accountID, categoryID: subscription.categoryID,
-                                         merchant: subscription.name, paymentMethod: subscription.paymentMethod)
-            try checkDraft(draft)
-            let link = SubscriptionPaymentLink(subscriptionID: id, billingDate: billingDate,
-                                               previousPaymentID: model.latestPaymentID)
-            transaction = insertConfirmedTransaction(draft, subscriptionPayment: link)
-        }
-        model.nextBillingDate = next
-        model.latestPaymentID = transaction?.id
+        guard subscription.showsInBills, subscription.billingDates(through: billingDate).last == billingDate else { return nil }
+        var completed = try completedBillDates()[id, default: []].union(subscription.reminderDates)
+        guard completed.insert(billingDate).inserted else { return nil }
+        let transaction = try completeBill(model, on: billingDate, automatically: false)
+        advanceBillSchedule(model, past: completed)
         try commit()
         return transaction
+    }
+
+    func untickSubscriptionReminder(id: UUID, billingDate: Date) throws {
+        guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
+        guard let dates = model.reminderDates, dates.contains(billingDate) else { return }
+        model.reminderDates = dates.filter { $0 != billingDate }
+        model.reopenedDates = (model.reopenedDates ?? []) + [billingDate]
+        try commit()
+    }
+
+    func generateDueSubscriptionPayments() throws {
+        let models = try subscriptionModels().filter {
+            $0.showsInBills && $0.paymentRaw == SubscriptionPayment.automatic.rawValue && $0.accountID != nil
+        }
+        guard !models.isEmpty else { return }
+        let paid = try completedBillDates()
+        let current = now()
+        do {
+            for model in models {
+                try processAutomaticBills(model, paid: paid[model.id, default: []], through: current)
+            }
+            if context.hasChanges { try commit() }
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private func processAutomaticBills(_ model: SubscriptionModel, paid: Set<Date>, through date: Date) throws {
+        let subscription = model.value
+        var completed = paid.union(subscription.reminderDates)
+        // A user-reopened cycle stays unpaid until they check it again.
+        let reopened = Set(subscription.reopenedDates)
+        for billingDate in subscription.billingDates(through: date)
+        where !completed.contains(billingDate) && !reopened.contains(billingDate) {
+            try completeBill(model, on: billingDate, automatically: true)
+            completed.insert(billingDate)
+        }
+        advanceBillSchedule(model, past: completed)
+    }
+
+    private func completedBillDates() throws -> [UUID: Set<Date>] {
+        let confirmed = TransactionStatus.confirmed.rawValue
+        let models = try context.fetch(FetchDescriptor<TransactionModel>(predicate: #Predicate {
+            $0.subscriptionID != nil && $0.statusRaw == confirmed
+        }))
+        var dates: [UUID: Set<Date>] = [:]
+        for model in models {
+            if let payment = model.subscriptionPayment {
+                dates[payment.subscriptionID, default: []].insert(payment.billingDate)
+            }
+        }
+        return dates
+    }
+
+    @discardableResult
+    private func completeBill(_ model: SubscriptionModel, on date: Date, automatically: Bool) throws -> Transaction? {
+        let subscription = model.value
+        if subscription.payment == .reminder {
+            model.reminderDates = subscription.reminderDates + [date]
+            model.reopenedDates = subscription.reopenedDates.filter { $0 != date }
+            return nil
+        }
+        let draft = TransactionDraft(type: .expense, amountSen: subscription.amountSen,
+                                     occurredAt: automatically ? date : now(), accountID: subscription.accountID,
+                                     categoryID: subscription.categoryID, merchant: subscription.name,
+                                     paymentMethod: subscription.paymentMethod)
+        try checkDraft(draft)
+        let link = SubscriptionPaymentLink(subscriptionID: model.id, billingDate: date,
+                                           previousPaymentID: model.latestPaymentID, automatic: automatically)
+        let transaction = insertConfirmedTransaction(draft, subscriptionPayment: link)
+        model.latestPaymentID = transaction.id
+        model.reopenedDates = subscription.reopenedDates.filter { $0 != date }
+        return transaction
+    }
+
+    private func advanceBillSchedule(_ model: SubscriptionModel, past completed: Set<Date>) {
+        let cycle = model.value.cycle
+        var date = model.nextBillingDate
+        while completed.contains(date),
+              let next = cycle.nextDate(after: date, billingDay: model.billingDay), next > date {
+            date = next
+        }
+        if date != model.nextBillingDate { model.nextBillingDate = date }
     }
 
     // MARK: Transactions
@@ -606,13 +690,14 @@ final class Repository {
             throw RepositoryError.hasLinkedRefunds
         }
         if let payment = model.subscriptionPayment,
-           let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }),
-           subscription.latestPaymentID == id {
-            subscription.nextBillingDate = payment.billingDate
-            subscription.latestPaymentID = transactions.first {
-                $0.id == payment.previousPaymentID && $0.subscriptionID == subscription.id
-                    && $0.statusRaw == TransactionStatus.confirmed.rawValue
-            }?.id
+           let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }) {
+            subscription.reopenedDates = (subscription.reopenedDates ?? []) + [payment.billingDate]
+            if subscription.latestPaymentID == id {
+                subscription.latestPaymentID = transactions.first {
+                    $0.id == payment.previousPaymentID && $0.subscriptionID == subscription.id
+                        && $0.statusRaw == TransactionStatus.confirmed.rawValue
+                }?.id
+            }
         }
         // Notification text is kept as parser and training data, so these rows are hidden, never erased.
         if model.rawNotificationText != nil {

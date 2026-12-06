@@ -133,6 +133,7 @@ import SwiftData
     var subscriptionID: UUID?
     var subscriptionBillingDate: Date?
     var previousSubscriptionPaymentID: UUID?
+    var automaticSubscriptionPayment: Bool?
 
     init(_ t: Transaction) {
         csvMetadata = t.csvMetadata; csvImportKey = t.csvImportKey
@@ -140,6 +141,7 @@ import SwiftData
         subscriptionID = t.subscriptionPayment?.subscriptionID
         subscriptionBillingDate = t.subscriptionPayment?.billingDate
         previousSubscriptionPaymentID = t.subscriptionPayment?.previousPaymentID
+        automaticSubscriptionPayment = t.subscriptionPayment?.automatic
         id = t.id; typeRaw = t.type?.rawValue; amountSen = t.amountSen; occurredAt = t.occurredAt
         accountID = t.accountID; destinationAccountID = t.destinationAccountID; categoryID = t.categoryID
         merchant = t.merchant; note = t.note; sourceRaw = t.source.rawValue; statusRaw = t.status.rawValue
@@ -152,7 +154,8 @@ import SwiftData
     var subscriptionPayment: SubscriptionPaymentLink? {
         guard let subscriptionID, let subscriptionBillingDate else { return nil }
         return SubscriptionPaymentLink(subscriptionID: subscriptionID, billingDate: subscriptionBillingDate,
-                                       previousPaymentID: previousSubscriptionPaymentID)
+                                       previousPaymentID: previousSubscriptionPaymentID,
+                                       automatic: automaticSubscriptionPayment == true)
     }
 
     var value: Transaction {
@@ -185,6 +188,8 @@ import SwiftData
     var paymentMethodRaw: String?
     var categoryID: UUID?
     var latestPaymentID: UUID?
+    var reminderDates: [Date]?
+    var reopenedDates: [Date]?
 
     init(_ subscription: Subscription) {
         id = subscription.id
@@ -193,15 +198,16 @@ import SwiftData
     }
 
     func update(from subscription: Subscription) {
-        if nextBillingDate != subscription.nextBillingDate || cycleRaw != subscription.cycle.rawValue {
+        if value.nextBillingDate != subscription.nextBillingDate || cycleRaw != subscription.cycle.rawValue {
             billingDay = Ledger.calendar.component(.day, from: subscription.nextBillingDate)
             latestPaymentID = nil
+            reopenedDates = nil
+            nextBillingDate = subscription.nextBillingDate
         }
         name = subscription.name
         amountSen = subscription.amountSen
         logo = subscription.logo
         cycleRaw = subscription.cycle.rawValue
-        nextBillingDate = subscription.nextBillingDate
         showsInBills = subscription.showsInBills
         paymentRaw = subscription.payment.rawValue
         accountID = subscription.accountID
@@ -210,11 +216,14 @@ import SwiftData
     }
 
     var value: Subscription {
-        Subscription(id: id, name: name, amountSen: amountSen, logo: logo,
-                     cycle: BillingCycle(rawValue: cycleRaw) ?? .monthly, nextBillingDate: nextBillingDate,
+        let reopened = reopenedDates ?? []
+        return Subscription(id: id, name: name, amountSen: amountSen, logo: logo,
+                     cycle: BillingCycle(rawValue: cycleRaw) ?? .monthly,
+                     nextBillingDate: min(nextBillingDate, reopened.min() ?? nextBillingDate),
                      showsInBills: showsInBills, payment: SubscriptionPayment(rawValue: paymentRaw) ?? .reminder,
                      accountID: accountID, paymentMethod: paymentMethodRaw.flatMap(PaymentMethod.init(rawValue:)),
-                     categoryID: categoryID, latestPaymentID: latestPaymentID)
+                     categoryID: categoryID, latestPaymentID: latestPaymentID, billingDay: billingDay,
+                     reminderDates: reminderDates ?? [], reopenedDates: reopened, scheduledBillingDate: nextBillingDate)
     }
 }
 

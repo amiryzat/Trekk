@@ -9,6 +9,7 @@ private enum AppTab: Hashable {
 struct RootView: View {
     let repository: Repository
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var selection: AppTab = .home
@@ -106,6 +107,15 @@ struct RootView: View {
                 try repository.mergeDuplicateCategories()
                 try repository.generateDueRecurringTransactions()
             } catch { errorMessage = userMessage(for: error) }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                do { try repository.generateDueSubscriptionPayments() }
+                catch { errorMessage = userMessage(for: error) }
+                guard let day = Ledger.calendar.dateInterval(of: .day, for: .now),
+                      (try? await Task.sleep(for: .seconds(max(1, day.end.timeIntervalSinceNow)))) != nil else { return }
+            }
         }
         .alert("Couldn't set up", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

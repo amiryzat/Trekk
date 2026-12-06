@@ -109,6 +109,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The add/edit forms (transaction, account, category) keep a plain dark style with no glass.
 - Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the custom Date Range while active.
 - More menu cards use the full row width and show the icon badge, title and subtitle.
-- Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, with individual payment checkboxes on eligible rows and an inline Undo after logging an expense.
+- Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
+- Home has a compact Bills card. It opens a dark sheet with a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills.
 - Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker.
 - Deleting an in-use category opens a dark From/To sheet with category icons, one destination picker and a separate Move & Delete action.

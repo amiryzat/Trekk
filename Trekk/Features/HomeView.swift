@@ -15,9 +15,11 @@ struct HomeView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @Query private var budgetModels: [BudgetModel]
+    @Query private var subscriptionModels: [SubscriptionModel]
     @State private var form: HomeFormTarget?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
+    @State private var showingBills = false
     @State private var trendRange: TrendRange = .week
     /// Where the finger is on the trend chart; nil when not touching.
     @State private var trendSelection: Date?
@@ -70,6 +72,9 @@ struct HomeView: View {
                 overview
                     .cardListRow()
 
+                billsCard
+                    .cardListRow()
+
                 spendingTrend
                     .cardListRow()
 
@@ -101,6 +106,9 @@ struct HomeView: View {
                             }
                         }
                 }
+            }
+            .sheet(isPresented: $showingBills) {
+                BillsView(repository: repository)
             }
             .sheet(item: $form) { target in
                 if target.transaction.type?.isBalanceAdjustment == true {
@@ -199,6 +207,34 @@ struct HomeView: View {
                            symbol: "gauge", color: Theme.income)
             }
         }
+    }
+
+    private var billsCard: some View {
+        let summary = BillsMonth(containing: .now, subscriptions: subscriptionModels.map(\.value),
+                                 transactions: transactions)
+        return Button { showingBills = true } label: {
+            HStack(spacing: 12) {
+                IconBadge(symbol: "calendar.badge.checkmark", highlighted: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Bills")
+                        .font(Theme.font(.headline, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text("\(Money.format(summary.remainingSen)) remaining of \(Money.format(summary.totalSen)) this month")
+                        .font(Theme.font(.caption))
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(Theme.font(.caption, weight: .semibold))
+                    .foregroundStyle(Theme.apricot)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .card(radius: 18)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("open-bills")
     }
 
     @ViewBuilder private var spendingTrend: some View {

@@ -156,13 +156,13 @@ struct RepositoryTests {
         #expect(transactions.first?.paymentMethod == .card)
         #expect(transactions.first?.amountSen == 1_200)
         let model = try #require(try context.fetch(FetchDescriptor<SubscriptionModel>()).first)
-        #expect(model.nextBillingDate == feb)
+        #expect(model.value.nextBillingDate == feb)
 
         bill = model.value
         bill.payment = .reminder
         try repo.saveSubscription(bill, editing: true)
         try repo.tickSubscriptionBill(id: bill.id, billingDate: feb)
-        #expect(model.nextBillingDate == mar)
+        #expect(model.value.nextBillingDate == mar)
         #expect(try repo.transactions().count == 1)
         #expect(Subscription.monthlyTotal(for: [
             Subscription(amountSen: 100, cycle: .weekly),
@@ -199,7 +199,7 @@ struct RepositoryTests {
         #expect(try repo.budgets().first?.limitSen == budget.limitSen)
     }
 
-    @Test func deletingSubscriptionPaymentsReopensOnlyTheLatestCycle() throws {
+    @Test func deletingAnOlderSubscriptionPaymentReopensOnlyItsCycle() throws {
         let container = try Store.container(inMemory: true)
         let context = container.mainContext
         let repo = Repository(context: context, now: { [now] in now })
@@ -214,21 +214,93 @@ struct RepositoryTests {
 
         let accidental = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: jan))
         #expect(accidental.subscriptionPayment?.billingDate == jan)
-        #expect(model.nextBillingDate == feb)
+        #expect(model.value.nextBillingDate == feb)
         #expect(try repo.balanceSen(for: account.id) == -1_200)
         try repo.deleteTransaction(id: accidental.id)
-        #expect(model.nextBillingDate == jan)
+        #expect(model.value.nextBillingDate == jan)
         #expect(try repo.balanceSen(for: account.id) == 0)
 
         let older = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: jan))
         let latest = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: feb))
         try repo.deleteTransaction(id: older.id)
-        #expect(model.nextBillingDate == mar)
+        #expect(model.value.nextBillingDate == jan)
         #expect(model.latestPaymentID == latest.id)
+        #expect(try repo.transactions().map(\.id) == [latest.id])
+        #expect(try repo.balanceSen(for: account.id) == -1_200)
+        let january = BillsMonth(containing: jan, subscriptions: [model.value], transactions: try repo.transactions())
+        let february = BillsMonth(containing: feb, subscriptions: [model.value], transactions: try repo.transactions())
+        #expect(january.remainingSen == 1_200)
+        #expect(february.paidSen == 1_200)
+
+        let replacement = try #require(try repo.tickSubscriptionBill(id: subscription.id, billingDate: jan))
+        #expect(model.value.nextBillingDate == mar)
         try repo.deleteTransaction(id: latest.id)
-        #expect(model.nextBillingDate == feb)
+        #expect(model.value.nextBillingDate == feb)
+        try repo.deleteTransaction(id: replacement.id)
+        #expect(model.value.nextBillingDate == jan)
         #expect(model.latestPaymentID == nil)
         #expect(try repo.balanceSen(for: account.id) == 0)
+    }
+
+    @Test func automaticBillsCatchUpOnceAndStayUnpaidAfterUndo() throws {
+        let container = try Store.container(inMemory: true)
+        let context = container.mainContext
+        let due = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 1, day: 31)))
+        let feb = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 2, day: 28)))
+        var clock = due.addingTimeInterval(-1)
+        let repo = Repository(context: context, now: { clock })
+        let account = try repo.createAccount(name: "Synthetic automatic account", provider: .cash)
+        var bill = Subscription(name: "Synthetic automatic bill", amountSen: 2_000, nextBillingDate: due,
+                                showsInBills: true, payment: .automatic)
+        try repo.saveSubscription(bill)
+        clock = feb
+        try repo.generateDueSubscriptionPayments()
+        #expect(try repo.transactions().isEmpty)
+
+        bill.accountID = account.id
+        try repo.saveSubscription(bill, editing: true)
+        try repo.generateDueSubscriptionPayments()
+        let paid = try repo.transactions().sorted { ($0.occurredAt ?? .distantPast) < ($1.occurredAt ?? .distantPast) }
+        #expect(paid.map(\.occurredAt) == [due, feb])
+        #expect(paid.allSatisfy { $0.subscriptionPayment?.automatic == true })
+        try repo.deleteTransaction(id: paid[0].id)
+        try repo.generateDueSubscriptionPayments()
+        #expect(try repo.transactions().map(\.id) == [paid[1].id])
+        let model = try #require(try context.fetch(FetchDescriptor<SubscriptionModel>()).first)
+        #expect(model.value.nextBillingDate == due)
+        #expect(model.reopenedDates == [due])
+        #expect(try repo.balanceSen(for: account.id) == -2_000)
+    }
+
+    @Test func monthlyBillsShowRemindersAndSeparateAccountTransfersFromOverallMoneyIn() throws {
+        let container = try Store.container(inMemory: true)
+        let context = container.mainContext
+        let due = try #require(Ledger.calendar.date(from: DateComponents(year: 2027, month: 1, day: 29)))
+        let repo = Repository(context: context, now: { due })
+        let source = try repo.createAccount(name: "Synthetic source", provider: .cash)
+        let destination = try repo.createAccount(name: "Synthetic destination", provider: .cash)
+        try repo.addTransaction(TransactionDraft(type: .income, amountSen: 5_500, occurredAt: due, accountID: source.id))
+        try repo.addTransaction(TransactionDraft(type: .transfer, amountSen: 1_000, occurredAt: due,
+                                                 accountID: source.id, destinationAccountID: destination.id))
+        let bill = Subscription(name: "Synthetic reminder", amountSen: 1_500, nextBillingDate: due,
+                                showsInBills: true, payment: .reminder, accountID: destination.id)
+        try repo.saveSubscription(bill)
+        try repo.tickSubscriptionBill(id: bill.id, billingDate: due)
+        let reloaded = ModelContext(container)
+        let model = try #require(try reloaded.fetch(FetchDescriptor<SubscriptionModel>()).first)
+        let paid = BillsMonth(containing: due, subscriptions: [model.value], transactions: try repo.transactions())
+        #expect(paid.paidSen == 1_500)
+        #expect(paid.remainingSen == 0)
+        #expect(paid.moneyInSen == 5_500)
+        #expect(paid.coverage.first?.moneyInSen == 1_000)
+        #expect(try repo.transactions().count == 2)
+
+        try repo.untickSubscriptionReminder(id: bill.id, billingDate: due)
+        let updated = try #require(try context.fetch(FetchDescriptor<SubscriptionModel>()).first)
+        #expect(updated.value.nextBillingDate == due)
+        #expect(BillsMonth(containing: due, subscriptions: [updated.value], transactions: []).remainingSen == 1_500)
+        try repo.deleteSubscription(id: bill.id)
+        #expect(try context.fetch(FetchDescriptor<SubscriptionModel>()).isEmpty)
     }
 
     // MARK: transactions

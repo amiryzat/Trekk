@@ -34,10 +34,11 @@ enum BillingCycle: String, CaseIterable, Sendable {
 }
 
 enum SubscriptionPayment: String, CaseIterable, Sendable {
-    case onCheck, reminder
+    case automatic, onCheck, reminder
 
     var title: String {
         switch self {
+        case .automatic: "Automatically"
         case .onCheck: "When I tick it"
         case .reminder: "Reminder only"
         }
@@ -48,6 +49,7 @@ struct SubscriptionPaymentLink: Equatable, Sendable {
     let subscriptionID: UUID
     let billingDate: Date
     let previousPaymentID: UUID?
+    var automatic: Bool = false
 }
 
 struct Subscription: Identifiable, Equatable, Sendable {
@@ -63,6 +65,21 @@ struct Subscription: Identifiable, Equatable, Sendable {
     var paymentMethod: PaymentMethod?
     var categoryID: UUID?
     var latestPaymentID: UUID? = nil
+    var billingDay = 1
+    var reminderDates: [Date] = []
+    var reopenedDates: [Date] = []
+    var scheduledBillingDate: Date? = nil
+
+    func billingDates(through end: Date) -> [Date] {
+        var dates = Set(reopenedDates.filter { $0 <= end })
+        var date = scheduledBillingDate ?? nextBillingDate
+        while date <= end {
+            dates.insert(date)
+            guard let next = cycle.nextDate(after: date, billingDay: billingDay), next > date else { break }
+            date = next
+        }
+        return dates.sorted()
+    }
 
     static func monthlyTotal(for subscriptions: [Self]) -> Int {
         // Sum in yearly sen first, then round the monthly total once.
