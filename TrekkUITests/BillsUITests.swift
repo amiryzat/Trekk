@@ -49,19 +49,44 @@ final class BillsUITests: XCTestCase {
 
         let unpaid = app.buttons["Mark \(service) paid"]
         XCTAssertTrue(unpaid.waitForExistence(timeout: 5))
+        bills.buttons["Done"].tap()
+
+        app.tabBars.buttons["Goals"].tap()
+        let subscriptionRow = app.staticTexts[service]
+        XCTAssertTrue(subscriptionRow.waitForExistence(timeout: 5))
+        subscriptionRow.tap()
+        let editForm = app.navigationBars["Edit Subscription"]
+        XCTAssertTrue(editForm.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.value as? String, "12.30")
+        app.buttons["Clear amount"].tap()
+        amount.tap()
+        amount.typeText("23.45")
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(editForm.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(identifier: service).count, 1)
+        XCTAssertTrue(app.staticTexts["RM23.45"].exists)
+
+        app.buttons["Add Subscription"].tap()
+        let addForm = app.navigationBars["Add Subscription"]
+        XCTAssertTrue(addForm.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.placeholderValue, "0.00")
+        XCTAssertFalse(app.buttons["Clear amount"].exists)
+        XCTAssertTrue(app.buttons["Add Subscription"].exists)
+        addForm.buttons["Back"].tap()
+
+        app.tabBars.buttons["Home"].tap()
+        openBills.tap()
+        XCTAssertTrue(unpaid.waitForExistence(timeout: 5))
+        app.staticTexts[service].tap()
+        XCTAssertTrue(editForm.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.value as? String, "23.45")
+        editForm.buttons["Back"].tap()
         unpaid.tap()
         let undo = app.buttons["Undo payment for \(service)"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         bills.buttons["Done"].tap()
         app.tabBars.buttons["Transactions"].tap()
         XCTAssertTrue(app.staticTexts[service].waitForExistence(timeout: 5))
-
-        app.tabBars.buttons["Goals"].tap()
-        XCTAssertTrue(app.staticTexts[service].waitForExistence(timeout: 5))
-        XCTAssertFalse(undo.exists)
-        app.staticTexts[service].tap()
-        XCTAssertTrue(app.navigationBars["Edit Subscription"].waitForExistence(timeout: 5))
-        app.navigationBars["Edit Subscription"].buttons["Back"].tap()
 
         app.tabBars.buttons["Home"].tap()
         openBills.tap()

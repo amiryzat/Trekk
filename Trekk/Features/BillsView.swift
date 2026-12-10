@@ -10,8 +10,7 @@ struct BillsView: View {
     @Query(sort: \AccountModel.name) private var accounts: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categories: [CategoryModel]
     @State private var month = Ledger.startOfMonth(containing: .now)
-    @State private var form: Subscription?
-    @State private var editing = false
+    @State private var form: SubscriptionForm.Presentation?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -55,9 +54,9 @@ struct BillsView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { Button("Add", action: addBill) }
             }
-            .sheet(item: $form) { subscription in
+            .sheet(item: $form) { presentation in
                 SubscriptionForm(repository: repository, accounts: accounts.map(\.value),
-                                 categories: categories.map(\.value), subscription: subscription, editing: editing)
+                                 categories: categories.map(\.value), presentation: presentation)
             }
             .alert("Couldn't update bill", isPresented: Binding(
                 get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
@@ -210,8 +209,7 @@ struct BillsView: View {
             .accessibilityLabel(bill.isPaid ? "Undo payment for \(subscription.name)" : "Mark \(subscription.name) paid")
             .disabled(!bill.isPaid && subscription.payment == .automatic && bill.date > today)
             Button {
-                editing = true
-                form = subscription
+                form = .edit(subscription)
             } label: {
                 HStack(spacing: 10) {
                     SubscriptionLogo(data: subscription.logo)
@@ -253,8 +251,7 @@ struct BillsView: View {
     private func addBill() {
         var subscription = SubscriptionForm.newSubscription(categories: categories.map(\.value), showsInBills: true)
         if month != Ledger.startOfMonth(containing: .now) { subscription.nextBillingDate = month }
-        editing = false
-        form = subscription
+        form = .add(subscription)
     }
 
     private func toggle(_ bill: BillOccurrence) {
@@ -264,8 +261,7 @@ struct BillsView: View {
             } else if bill.reminderCompleted {
                 try repository.untickSubscriptionReminder(id: bill.subscription.id, billingDate: bill.date)
             } else if bill.subscription.payment != .reminder && bill.accountID == nil {
-                editing = true
-                form = bill.subscription
+                form = .edit(bill.subscription)
             } else {
                 try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date)
             }

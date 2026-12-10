@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 46)
+- **Version:** 1.0 (build 47)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 47), Subscription edit form
+
+- Bills and Goals open existing subscriptions in Edit Subscription with the saved amount filled in. The Add Subscription form starts with an empty amount.
+- Built, installed and launched on Amvx. The form behavior awaits phone verification. No automated tests ran.
 
 ### 1.0 (build 46), Monthly Bills checklist
 

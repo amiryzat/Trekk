@@ -9,8 +9,7 @@ struct SubscriptionCards: View {
     let categories: [Category]
 
     @Query(sort: \SubscriptionModel.nextBillingDate) private var models: [SubscriptionModel]
-    @State private var form: Subscription?
-    @State private var editing = false
+    @State private var form: SubscriptionForm.Presentation?
 
     var body: some View {
         let subscriptions = models.map(\.value)
@@ -24,8 +23,7 @@ struct SubscriptionCards: View {
                         .minimumScaleFactor(0.75)
                     Spacer(minLength: 4)
                     AddPill {
-                        editing = false
-                        form = SubscriptionForm.newSubscription(categories: categories)
+                        form = .add(SubscriptionForm.newSubscription(categories: categories))
                     }
                     .accessibilityLabel("Add Subscription")
                 }
@@ -35,8 +33,7 @@ struct SubscriptionCards: View {
                         Divider().padding(.leading, 52)
                     }
                     Button {
-                        editing = true
-                        form = subscription
+                        form = .edit(subscription)
                     } label: {
                         subscriptionRow(subscription)
                     }
@@ -51,9 +48,9 @@ struct SubscriptionCards: View {
             .padding(16)
             .card(radius: 18)
             .cardListRow()
-            .sheet(item: $form) { subscription in
+            .sheet(item: $form) { presentation in
                 SubscriptionForm(repository: repository, accounts: accounts, categories: categories,
-                                 subscription: subscription, editing: editing)
+                                 presentation: presentation)
             }
         }
     }
@@ -109,6 +106,24 @@ struct SubscriptionLogo: View {
 }
 
 struct SubscriptionForm: View {
+    enum Presentation: Identifiable {
+        case add(Subscription)
+        case edit(Subscription)
+
+        var id: UUID { subscription.id }
+
+        var subscription: Subscription {
+            switch self {
+            case .add(let subscription), .edit(let subscription): subscription
+            }
+        }
+
+        var editing: Bool {
+            if case .edit = self { return true }
+            return false
+        }
+    }
+
     let repository: Repository
     let accounts: [Account]
     let categories: [Category]
@@ -129,11 +144,12 @@ struct SubscriptionForm: View {
         }?.id)
     }
 
-    init(repository: Repository, accounts: [Account], categories: [Category], subscription: Subscription, editing: Bool) {
+    init(repository: Repository, accounts: [Account], categories: [Category], presentation: Presentation) {
+        let subscription = presentation.subscription
         self.repository = repository
         self.accounts = accounts
         self.categories = categories
-        self.editing = editing
+        editing = presentation.editing
         originalBillingDate = subscription.nextBillingDate
         _subscription = State(initialValue: subscription)
         _amountText = State(initialValue: editing ? Money.plain(subscription.amountSen) : "")
@@ -281,7 +297,7 @@ struct SubscriptionForm: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button(action: save) {
-                    Text(editing ? "Save Changes" : "Add Subscription")
+                    Text(editing ? "Save changes" : "Add Subscription")
                         .font(Theme.font(.headline))
                         .frame(maxWidth: .infinity)
                 }

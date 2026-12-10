@@ -18,7 +18,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
-| UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Build 46 installed on Amvx. Phone verification pending. |
+| UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Build 47 installed on Amvx with a subscription edit-form fix. Phone verification pending. |
 | MVP | Custom category icons and colours | Done |
 | MVP | Bank, cash, e-wallet and credit-card account types | Done |
 | MVP | Transaction history sorting (newest/oldest) | Done |
@@ -223,6 +223,7 @@ The source contains 134 `@Test` functions across 17 files. The first 84 tests pa
 - Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic and has not been run. Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.
 
 - Bills build 46 awaits phone verification of payment, undo, and existing-store migration. Simulator startup failed before the Bills tests ran.
+- Build 47 awaits phone verification that editing a subscription opens with its saved amount from Goals and Bills.
 - Run the 13 newer transfer/parser/basic-MVP unit tests. They were written but never run. Run only when the user asks.
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
