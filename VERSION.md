@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 53)
+- **Version:** 1.0 (build 54)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 54), Softer Light-mode accents
+
+- Light mode uses warm coral orange for controls and charts, peach icon badges, and lighter neutral card shadows and borders. Links and button labels use contrast-appropriate colors. Dark keeps its existing palette.
+- The Light-mode Spending Trend uses a thinner stroke, a lighter area fill, and no line glow. Dark keeps its existing chart styling.
+- Compiled and installed on Amvx. The user confirmed the update by asking to push. No automated tests ran.
 
 ### 1.0 (build 53), Light appearance and subscription actions
 

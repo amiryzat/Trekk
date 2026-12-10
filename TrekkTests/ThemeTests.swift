@@ -26,5 +26,10 @@ struct ThemeTests {
             let second = luminance(surface, in: light)
             #expect((max(first, second) + 0.05) / (min(first, second) + 0.05) >= 4.5)
         }
+
+        for ink in [Theme.accentIcon, Theme.expenseIcon, Theme.categoryIcon(0xE8742E)] {
+            #expect((luminance(Theme.badgeFill, in: light) + 0.05) / (luminance(ink, in: light) + 0.05) >= 3)
+        }
+        #expect((luminance(Theme.card, in: light) + 0.05) / (luminance(Theme.lightTrendStroke, in: light) + 0.05) >= 3)
     }
 }

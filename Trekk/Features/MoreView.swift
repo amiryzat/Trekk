@@ -128,7 +128,7 @@ private struct AutomationSetupView: View {
             VStack(spacing: 24) {
                 Image(systemName: "bell.badge")
                     .font(.system(size: 48))
-                    .foregroundStyle(Theme.amber)
+                    .foregroundStyle(Theme.controlAccent)
                     .padding(.top, 24)
 
                 Text("Notification Logging")
@@ -213,7 +213,7 @@ private struct ApplePaySetupView: View {
             VStack(spacing: 24) {
                 Image(systemName: "creditcard.fill")
                     .font(.system(size: 48))
-                    .foregroundStyle(Theme.amber)
+                    .foregroundStyle(Theme.controlAccent)
                     .padding(.top, 24)
 
                 Text("Apple Pay Logging")

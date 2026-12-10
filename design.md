@@ -101,6 +101,7 @@ Create an elegant, immersive expense tracker with dimensional frosted-glass bank
 The brief above is the original direction. What shipped differs in these ways; `CLAUDE.md` ("UI decisions") has the rules.
 
 - Dark uses a black canvas with one orange glow in the top-right corner. Light uses an off-white canvas with white elevated cards, soft borders and shadows, and charcoal text. Both use orange accents.
+- Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links. Cards have a light neutral shadow and a faint border.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck.
 - Typography is the system font (SF Pro), not a bundled typeface.
@@ -114,4 +115,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
 - Home has a compact Bills card. It opens a dark sheet with a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills.
 - Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker.
+- The Light-mode trend uses a 3-point orange line without glow and a fill that fades from 14% orange to clear. Dark keeps its 4-point line, glow, and original gradient.
 - Deleting an in-use category opens a dark From/To sheet with category icons, one destination picker and a separate Move & Delete action.

@@ -111,7 +111,7 @@ struct BillsView: View {
                 VStack(alignment: .leading, spacing: 8) { metrics(summary) }
             }
             ProgressView(value: min(max(progress, 0), 1))
-                .tint(Theme.amber)
+                .tint(Theme.controlAccent)
                 .accessibilityLabel("Bills paid")
             Text(coverageCaption(difference, hasBills: summary.totalSen != 0))
                 .font(Theme.font(.caption))
@@ -201,7 +201,7 @@ struct BillsView: View {
             Button { toggle(bill) } label: {
                 Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle")
                     .font(Theme.font(.title2))
-                    .foregroundStyle(bill.isPaid ? Theme.income : Theme.apricot)
+                    .foregroundStyle(bill.isPaid ? Theme.income : Theme.accentIcon)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

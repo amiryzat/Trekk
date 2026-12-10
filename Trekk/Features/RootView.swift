@@ -31,6 +31,7 @@ struct RootView: View {
                     onSeeAll: openHistory,
                     onProfile: { selection = .more }
                 )
+                .tint(Theme.amber)
                 .background {
                     HistoryTransitionView(view: homeTransitionAnchor)
                         .allowsHitTesting(false)
@@ -41,6 +42,7 @@ struct RootView: View {
             }
             Tab(value: AppTab.transactions) {
                 TransactionsView(repository: repository)
+                    .tint(Theme.amber)
                     .background { AppBackground() }
                     .visualEffect { [historySlide] content, geometry in
                         content.offset(x: historySlide * geometry.size.width)
@@ -77,17 +79,19 @@ struct RootView: View {
             }
             Tab(value: AppTab.goals) {
                 GoalsView(repository: repository)
+                    .tint(Theme.amber)
             } label: {
                 Label("Goals", systemImage: "target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.more) {
                 MoreView(repository: repository, appearance: $appearance)
+                    .tint(Theme.amber)
             } label: {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
         }
         .font(Theme.font(.body))
-        .tint(Theme.amber)
+        .tint(Theme.controlAccent)
         .onChange(of: selection) { old, new in
             if new != .transactions {
                 historySlide = 0

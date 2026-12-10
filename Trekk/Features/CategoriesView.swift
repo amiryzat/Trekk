@@ -126,7 +126,7 @@ private struct CategoryTransferSheet: View {
                     categoryLabel(item.category, fallback: "")
                     Image(systemName: "arrow.left.arrow.right")
                         .font(Theme.font(.footnote, weight: .semibold))
-                        .foregroundStyle(Theme.amber)
+                        .foregroundStyle(Theme.controlAccent)
                         .frame(width: 28, height: 28)
                         .background(Theme.amberWash, in: .circle)
                         .frame(maxWidth: .infinity)
@@ -212,7 +212,7 @@ private struct CategoryTransferSheet: View {
     private func categoryLabel(_ category: Category?, fallback: String) -> some View {
         HStack(spacing: 10) {
             IconBadge(symbol: category?.displaySymbol ?? "tag",
-                      color: category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.apricot)
+                      color: category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.accentIcon)
             Text(category?.name ?? fallback)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(category == nil && selection == nil ? Theme.muted : Theme.text)

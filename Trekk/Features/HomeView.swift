@@ -11,6 +11,7 @@ struct HomeView: View {
     let repository: Repository
     let onSeeAll: () -> Void
     let onProfile: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
@@ -151,7 +152,7 @@ struct HomeView: View {
             Button(action: onProfile) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: 44))
-                    .foregroundStyle(Theme.apricot, Theme.raised)
+                    .foregroundStyle(Theme.accentIcon, Theme.badgeFill)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Profile")
@@ -193,18 +194,20 @@ struct HomeView: View {
                     title: "Total Income",
                     amount: monthTotals.incomeSen,
                     symbol: "arrow.down",
-                    color: Theme.apricot
+                    color: Theme.accentIcon,
+                    badgeFill: Theme.incomeMetricFill
                 )
                 MetricCard(
                     title: "Expenses",
                     amount: monthTotals.spendingSen,
                     symbol: "arrow.up",
-                    color: Theme.burntOrange
+                    color: Theme.expenseIcon,
+                    badgeFill: Theme.expenseMetricFill
                 )
             }
             if let overallBudget {
                 MetricCard(title: "Budget Remaining", amount: overallBudget.limitSen - monthTotals.spendingSen,
-                           symbol: "gauge", color: Theme.income)
+                           symbol: "gauge", color: Theme.income, badgeFill: Theme.income.opacity(0.14))
             }
         }
     }
@@ -239,6 +242,7 @@ struct HomeView: View {
 
     @ViewBuilder private var spendingTrend: some View {
         let points = trend
+        let light = colorScheme == .light
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -276,7 +280,8 @@ struct HomeView: View {
                         .interpolationMethod(.monotone)
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
+                                colors: light ? [Theme.lightTrendFill.opacity(0.14), Theme.lightTrendFill.opacity(0)]
+                                    : [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -289,13 +294,13 @@ struct HomeView: View {
                         .interpolationMethod(.monotone)
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [Theme.amber, Theme.apricot],
+                                colors: light ? [Theme.lightTrendStroke, Theme.lightTrendStroke] : [Theme.amber, Theme.apricot],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
-                        .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                        .shadow(color: Theme.amber.opacity(0.45), radius: 6)
+                        .lineStyle(StrokeStyle(lineWidth: light ? 3 : 4, lineCap: .round, lineJoin: .round))
+                        .shadow(color: light ? .clear : Theme.amber.opacity(0.45), radius: 6)
                     }
                     // While touching or dragging: a guide line and the snapped point. The readout is `trendReadout`.
                     if let picked = selectedTrendPoint(in: points) {
@@ -310,7 +315,7 @@ struct HomeView: View {
                     if let last = points.last {
                         PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
                             .symbolSize(70)
-                            .foregroundStyle(Theme.apricot)
+                            .foregroundStyle(light ? Theme.lightTrendStroke : Theme.apricot)
                     }
                 }
                 .chartXSelection(value: $trendSelection)
@@ -516,6 +521,7 @@ private struct MetricCard: View {
     let amount: Int
     let symbol: String
     let color: Color
+    let badgeFill: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -529,7 +535,7 @@ private struct MetricCard: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(color)
                     .frame(width: 32, height: 32)
-                    .background(color.opacity(0.14), in: .circle)
+                    .background(badgeFill, in: .circle)
             }
             Text(Money.format(amount))
                 .font(Theme.font(.title3, weight: .semibold))
@@ -740,7 +746,7 @@ private struct PagerIndicator: View {
         HStack(spacing: 6) {
             ForEach(0..<count, id: \.self) { index in
                 Capsule()
-                    .fill(index == current ? Theme.amber : Theme.muted.opacity(0.35))
+                    .fill(index == current ? Theme.controlAccent : Theme.muted.opacity(0.35))
                     .frame(width: index == current ? dot + stretch : dot, height: dot)
             }
         }

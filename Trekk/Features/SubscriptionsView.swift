@@ -93,12 +93,12 @@ struct SubscriptionLogo: View {
 
     var body: some View {
         ZStack {
-            Theme.raised
+            Theme.badgeFill
             if let data, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Image(systemName: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(Theme.apricot)
+                    .foregroundStyle(Theme.accentIcon)
             }
         }
         .accessibilityHidden(true)
@@ -221,6 +221,7 @@ struct SubscriptionForm: View {
                                 .foregroundStyle(Theme.muted)
                         }
                     }
+                    .tint(Theme.controlAccent)
                     if subscription.showsInBills {
                         Picker("How is it paid?", selection: $subscription.payment) {
                             ForEach(SubscriptionPayment.allCases, id: \.self) { mode in
@@ -284,9 +285,11 @@ struct SubscriptionForm: View {
                         Button(action: save) {
                             Text(editing ? "Save changes" : "Add Subscription")
                                 .font(Theme.font(.headline))
+                                .foregroundStyle(Theme.onAction)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(Theme.actionFill)
                         .controlSize(.large)
                         .disabled(loadingPhoto)
 

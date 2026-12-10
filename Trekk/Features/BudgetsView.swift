@@ -121,7 +121,7 @@ private struct BudgetProgressCard: View {
                     .font(Theme.font(.caption, weight: .semibold))
                     .foregroundStyle(overBudget ? Theme.burntOrange : Theme.apricot)
             }
-            ProgressTrack(progress: progress, color: overBudget ? Theme.burntOrange : Theme.amber)
+            ProgressTrack(progress: progress, color: overBudget ? Theme.expenseIcon : Theme.controlAccent)
                 .animation(.easeOut(duration: 0.4), value: spentSen)
             HStack {
                 Text("Spent \(Money.format(spentSen))")
