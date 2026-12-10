@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 58)
+- **Version:** 1.0 (build 59)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 59), Flat Light-mode cards
+
+- Light-mode cards use their existing solid surfaces and hairline borders without outer shadows. Dark-mode cards keep their existing appearance.
+- Compiled and installed on Amvx. The source audit found no card-specific shadow overrides. Visual verification in both appearances remains pending. No automated tests ran.
 
 ### 1.0 (builds 55–58), Home spacing and Bills refinements
 

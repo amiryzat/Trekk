@@ -100,8 +100,8 @@ Create an elegant, immersive expense tracker with dimensional frosted-glass bank
 
 The brief above is the original direction. What shipped differs in these ways; `CLAUDE.md` ("UI decisions") has the rules.
 
-- Dark uses a black canvas with one orange glow in the top-right corner of Home, Transactions, Goals, and More. Light uses an off-white canvas with white elevated cards, soft borders and shadows, and charcoal text. Both use orange accents.
-- Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links. Cards have a light neutral shadow and a faint border.
+- Dark uses a black canvas with one orange glow in the top-right corner of Home, Transactions, Goals, and More. Light uses an off-white canvas with flat white cards, hairline borders, and charcoal text. Both use orange accents.
+- Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck with a compact gap before the income and expense cards.
 - Typography is the system font (SF Pro), not a bundled typeface.

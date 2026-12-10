@@ -69,7 +69,6 @@ enum Theme {
     }
 
     static let onCategorySwatch = adaptive(light: 0x17171C, dark: 0xFFFFFF)
-    static let cardShadow = adaptive(light: 0x000000, dark: 0x000000, lightAlpha: 0.04, darkAlpha: 0)
 
     private static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
         Color(uiColor: UIColor { traits in
@@ -113,7 +112,6 @@ extension View {
             if visible {
                 RoundedRectangle(cornerRadius: radius)
                     .fill(account ? Theme.accountSurface : Theme.card)
-                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 2)
                     .overlay {
                         RoundedRectangle(cornerRadius: radius)
                             .strokeBorder(account ? .white.opacity(0.10) : Theme.hairline, lineWidth: 0.5)
