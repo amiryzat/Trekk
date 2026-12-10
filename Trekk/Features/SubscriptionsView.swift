@@ -275,13 +275,37 @@ struct SubscriptionForm: View {
                 if let errorMessage {
                     Text(errorMessage)
                         .font(Theme.font(.footnote))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.error)
                         .listRowBackground(Theme.card)
                 }
-                if editing {
-                    Button("Delete Subscription", role: .destructive) { confirmingDelete = true }
-                        .listRowBackground(Theme.card)
+
+                Section {
+                    VStack(spacing: 8) {
+                        Button(action: save) {
+                            Text(editing ? "Save changes" : "Add Subscription")
+                                .font(Theme.font(.headline))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(loadingPhoto)
+
+                        if editing {
+                            Button(role: .destructive) { confirmingDelete = true } label: {
+                                Text("Delete Subscription")
+                                    .font(Theme.font(.body))
+                                    .foregroundStyle(Theme.error)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 16)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Theme.card, in: .capsule)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             }
             .themedForm()
             .font(Theme.font(.body))
@@ -294,19 +318,6 @@ struct SubscriptionForm: View {
                         Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly)
                     }
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button(action: save) {
-                    Text(editing ? "Save changes" : "Add Subscription")
-                        .font(Theme.font(.headline))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(loadingPhoto)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
-                .background(Theme.background)
             }
             .task(id: photo) { await loadLogo() }
             .confirmationDialog("Delete Subscription?", isPresented: $confirmingDelete, titleVisibility: .visible) {

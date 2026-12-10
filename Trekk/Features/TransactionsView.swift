@@ -221,7 +221,7 @@ struct TransactionsView: View {
             }
             VStack(spacing: 12) {
                 DatePicker("From", selection: $filterStart, in: ...filterEnd, displayedComponents: .date)
-                Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+                Rectangle().fill(Theme.divider).frame(height: 1)
                 DatePicker("To", selection: $filterEnd, in: filterStart..., displayedComponents: .date)
             }
             .font(Theme.font(.subheadline))
@@ -323,7 +323,7 @@ struct TransactionsView: View {
             ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, transaction in
                 if index > 0 {
                     Rectangle()
-                        .fill(.white.opacity(0.08))
+                        .fill(Theme.divider)
                         .frame(height: 0.5)
                         .padding(.leading, 52)  // aligns with the text, past the icon tile
                 }

@@ -45,7 +45,9 @@ final class BillsUITests: XCTestCase {
         let accountChip = app.buttons[account]
         for _ in 0..<4 where !accountChip.isHittable { app.swipeUp() }
         accountChip.tap()
-        app.buttons["Add Subscription"].tap()
+        let addSubscription = app.buttons["Add Subscription"]
+        for _ in 0..<5 where !addSubscription.isHittable { app.swipeUp() }
+        addSubscription.tap()
 
         let unpaid = app.buttons["Mark \(service) paid"]
         XCTAssertTrue(unpaid.waitForExistence(timeout: 5))
@@ -61,7 +63,9 @@ final class BillsUITests: XCTestCase {
         app.buttons["Clear amount"].tap()
         amount.tap()
         amount.typeText("23.45")
-        app.buttons["Save changes"].tap()
+        let saveChanges = app.buttons["Save changes"]
+        for _ in 0..<5 where !saveChanges.isHittable { app.swipeUp() }
+        saveChanges.tap()
         XCTAssertTrue(editForm.waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts.matching(identifier: service).count, 1)
         XCTAssertTrue(app.staticTexts["RM23.45"].exists)
@@ -71,7 +75,8 @@ final class BillsUITests: XCTestCase {
         XCTAssertTrue(addForm.waitForExistence(timeout: 5))
         XCTAssertEqual(amount.placeholderValue, "0.00")
         XCTAssertFalse(app.buttons["Clear amount"].exists)
-        XCTAssertTrue(app.buttons["Add Subscription"].exists)
+        for _ in 0..<5 where !addSubscription.isHittable { app.swipeUp() }
+        XCTAssertTrue(addSubscription.isHittable)
         addForm.buttons["Back"].tap()
 
         app.tabBars.buttons["Home"].tap()

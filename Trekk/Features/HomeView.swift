@@ -264,7 +264,7 @@ struct HomeView: View {
                 Chart {
                     ForEach(axisDates, id: \.self) { date in
                         RuleMark(x: .value("Day", date))
-                            .foregroundStyle(.white.opacity(0.05))
+                            .foregroundStyle(Theme.gridline)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                             .accessibilityHidden(true)
                     }
@@ -300,7 +300,7 @@ struct HomeView: View {
                     // While touching or dragging: a guide line and the snapped point. The readout is `trendReadout`.
                     if let picked = selectedTrendPoint(in: points) {
                         RuleMark(x: .value("Day", center(picked.day)))
-                            .foregroundStyle(.white.opacity(0.28))
+                            .foregroundStyle(Theme.chartGuide)
                             .lineStyle(StrokeStyle(lineWidth: 1))
                         PointMark(x: .value("Day", center(picked.day)), y: .value("Spent", picked.amountSen))
                             .symbolSize(90)
@@ -423,7 +423,7 @@ struct HomeView: View {
                     Text(Money.format(picked.amountSen)).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
-                .shadow(color: .black.opacity(0.7), radius: 3)
+                .shadow(color: Theme.chartReadoutShadow, radius: 3)
                 .frame(width: size.width, height: size.height, alignment: onRight ? .leading : .trailing)
                 .position(x: plot.minX + rect.midX, y: plot.minY + rect.midY)
             }
@@ -555,10 +555,10 @@ private struct TrendRangePicker: View {
                 } label: {
                     Text(letter(range))
                         .font(Theme.font(.caption, weight: .bold))
-                        .foregroundStyle(selection == range ? Theme.background : Theme.muted)
+                        .foregroundStyle(selection == range ? Theme.onRangeSelection : Theme.muted)
                         .frame(width: 36, height: 30)
                         .background {
-                            if selection == range { Capsule().fill(Theme.amber) }
+                            if selection == range { Capsule().fill(Theme.actionFill) }
                         }
                 }
                 .buttonStyle(.plain)

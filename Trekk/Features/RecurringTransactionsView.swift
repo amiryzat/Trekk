@@ -77,7 +77,7 @@ private struct RecurringFormView: View {
                     }
                 }.listRowBackground(Theme.card)
                 Section("Details") { ClearableTextField(title: "Name", text: $merchant); ClearableTextField(title: "Note (optional)", text: $note) }.listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
+                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle("New recurring")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

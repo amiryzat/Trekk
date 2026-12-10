@@ -115,7 +115,7 @@ struct BillsView: View {
                 .accessibilityLabel("Bills paid")
             Text(coverageCaption(difference, hasBills: summary.totalSen != 0))
                 .font(Theme.font(.caption))
-                .foregroundStyle(difference < 0 ? Theme.apricot : Theme.muted)
+                .foregroundStyle(difference < 0 ? Theme.warning : Theme.muted)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -185,7 +185,7 @@ struct BillsView: View {
             if name != nil {
                 Text(shortfall > 0 ? "\(Money.format(shortfall)) short" : "Covered")
                     .font(Theme.font(.caption, weight: .semibold))
-                    .foregroundStyle(shortfall > 0 ? Theme.apricot : Theme.income)
+                    .foregroundStyle(shortfall > 0 ? Theme.warning : Theme.income)
             }
         }
         .padding(.vertical, 10)
@@ -222,7 +222,7 @@ struct BillsView: View {
                             .foregroundStyle(bill.isPaid ? Theme.muted : Theme.text)
                         Text(billStatus(bill, needsAccount: missingAccount, overdue: overdue))
                             .font(Theme.font(.caption))
-                            .foregroundStyle(overdue || missingAccount ? Theme.apricot : Theme.muted)
+                            .foregroundStyle(overdue || missingAccount ? Theme.warning : Theme.muted)
                     }
                     Spacer(minLength: 4)
                     Text(Money.format(bill.amountSen))

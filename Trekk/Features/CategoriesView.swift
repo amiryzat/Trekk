@@ -36,7 +36,7 @@ struct CategoriesView: View {
                 ForEach(categories) { category in
                     Button { form = .edit(category) } label: {
                         CardRow(symbol: category.displaySymbol,
-                                iconColor: Color(hex: UInt32(category.colorHex)), title: category.name)
+                                iconColor: Theme.categoryIcon(category.colorHex), title: category.name)
                     }
                     .buttonStyle(.plain)
                     .cardListRow()
@@ -212,7 +212,7 @@ private struct CategoryTransferSheet: View {
     private func categoryLabel(_ category: Category?, fallback: String) -> some View {
         HStack(spacing: 10) {
             IconBadge(symbol: category?.displaySymbol ?? "tag",
-                      color: category.map { Color(hex: UInt32($0.colorHex)) } ?? Theme.apricot)
+                      color: category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.apricot)
             Text(category?.name ?? fallback)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(category == nil && selection == nil ? Theme.muted : Theme.text)
@@ -264,7 +264,7 @@ private struct CategoryFormView: View {
                         ForEach(CategoryRules.symbols, id: \.self) { item in
                             Button { symbol = item } label: {
                                 Image(systemName: item).frame(width: 36, height: 36)
-                                    .foregroundStyle(symbol == item ? Color.white : Theme.muted)
+                                    .foregroundStyle(symbol == item ? Theme.onCategorySwatch : Theme.muted)
                                     .background(symbol == item ? Color(hex: UInt32(colorHex)) : Theme.raised, in: .circle)
                             }.buttonStyle(.plain).accessibilityLabel(item)
                         }
@@ -275,12 +275,12 @@ private struct CategoryFormView: View {
                         ForEach(colors, id: \.self) { item in
                             Button { colorHex = item } label: {
                                 Circle().fill(Color(hex: UInt32(item))).frame(width: 28, height: 28)
-                                    .overlay { if colorHex == item { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
+                                    .overlay { if colorHex == item { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Theme.onCategorySwatch) } }
                             }.buttonStyle(.plain).accessibilityLabel("Category colour")
                         }
                     }
                 }.listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
+                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm().tint(Theme.amber)
             .navigationTitle(category == nil ? "New category" : "Edit category")

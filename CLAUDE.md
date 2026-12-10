@@ -18,7 +18,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
-| UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Build 47 installed on Amvx with a subscription edit-form fix. Phone verification pending. |
+| UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Build 53 installed on Amvx. The add and edit actions scroll below Category. Phone verification pending. |
+| UI | More → Appearance switches between Dark and Light and persists the choice | Build 53 installed on Amvx. Contrast and UI tests passed on build 51. |
 | MVP | Custom category icons and colours | Done |
 | MVP | Bank, cash, e-wallet and credit-card account types | Done |
 | MVP | Transaction history sorting (newest/oldest) | Done |
@@ -91,8 +92,9 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 ## UI decisions
 
-- **Canvas:** `AppBackground` (Theme.swift) is black with one soft orange radial glow in the top-right corner. List screens get it through `themedScroll()`. Keep the rest of the screen black; orange is an accent.
-- **Glass:** `.card(radius:)` and `.glassCard(tint:)` use SwiftUI `glassEffect`, so cards refract the canvas. Cards use a soft gradient edge (`Theme.softEdge`), not a flat hairline.
+- **Appearance.** Dark is the default. More → Appearance shows the active mode and switches between Dark and Light. RootView saves the preference locally under `trekk.appearance` and applies it to the window and sheets. Use the adaptive tokens in `Theme.swift` for surfaces, text, badges, charts, and status colors.
+- **Canvas.** In Dark, `AppBackground` is black with one soft orange glow in the top-right corner. In Light, it is off-white with white cards, subtle borders and shadows, and slate secondary text. List screens use `themedScroll()`. The account deck stays charcoal in both modes.
+- **Card surfaces.** The shared `.card(radius:)` draws the theme's solid card color and a subtle edge. Light adds a soft shadow. Native navigation controls keep their system glass treatment.
 - **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" is one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, rows separated by a faint inset divider. Rows inside a card use `TransactionRow(compact: true)` (tight padding, green income, short date).
 - **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
 - **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
@@ -102,6 +104,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to All Accounts.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has a compact Bills summary that opens a monthly checklist. Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
+- **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") with the date-range calendar button beside it. No `.searchable`. Sort stays in the toolbar.
 - **Glow strength:** `AppBackground` glow was dimmed (opacities 0.55 / 0.28). Keep it subtle.
@@ -185,14 +188,14 @@ Trekk/
     RecurringTransactionsView.swift — subscriptions and monthly expense and income templates
     SubscriptionsView.swift       — subscription list and settings
     BillsView.swift               — monthly checklist, coverage and payment actions
-    MoreView.swift                — links to CSV Import & Export, Scan Receipt, Review Inbox, Accounts, Categories, Recurring, Smart Automation (Apple Pay and Bank Login tabs)
+    MoreView.swift                — Appearance, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
     AccountEditView.swift         — account edit form with opening balance and balance adjustment
     TrendGeometry.swift           — plain CoreGraphics geometry for the trend scrub readout
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
-    Theme.swift                   — colours, `Theme.font`, `AppBackground`, glass card and `bloomCard` modifiers, themedScroll/themedForm, shared card/row components
+    Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs
     UserMessage.swift             — error → user-facing message mapping
   Intents/
     LogTransactionIntent.swift    — LogTransactionIntent, LogApplePayIntent, TrekkNotification, TrekkShortcuts
@@ -208,15 +211,17 @@ TrekkTests/
   ValidationTests.swift           — draft validation rules
   PagerMathTests.swift            — pager tap/scrub position to page index
   SmokeTests.swift                — basic sanity checks
+  ThemeTests.swift                — color resolution and light palette contrast
   BasicMVPTests, CategoryRulesTests, ReceiptParsingTests, TransactionRowTitleTests,
   TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
 TrekkUITests/
   AddTransactionUITests.swift     — types into the transaction form
   BillsUITests.swift              — opens Bills from Home and checks payment and Undo across tabs
+  AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (written by Codex against the old height-reveal; not re-run after build 17)
 ```
 
-The source contains 134 `@Test` functions across 17 files. The first 84 tests passed on 2026-11-30. The Codex log records a pass for the Ledger suite before the category and cashflow changes were reverted in build 17, and for the two scroll-date tests on 2026-12-01. The CSV, receipt, category-rule, trend-geometry and newer transfer, parser and basic-MVP tests await a run.
+The source contains 135 `@Test` functions across 18 files. The first 84 tests passed on 2026-11-30. The Codex log records a pass for the Ledger suite before the category and cashflow changes were reverted in build 17, and for the two scroll-date tests on 2026-12-01. ThemeTests and AppearanceUITests passed on build 51. The CSV, receipt, category-rule, trend-geometry and newer transfer, parser and basic-MVP tests await a run.
 
 ## Open items (handoff)
 
@@ -224,6 +229,7 @@ The source contains 134 `@Test` functions across 17 files. The first 84 tests pa
 
 - Bills build 46 awaits phone verification of payment, undo, and existing-store migration. Simulator startup failed before the Bills tests ran.
 - Build 47 awaits phone verification that editing a subscription opens with its saved amount from Goals and Bills.
+- Build 53 awaits a phone check of More → Appearance and the scrolling subscription actions. The final build compiled and installed. No automated tests ran on build 53.
 - Run the 13 newer transfer/parser/basic-MVP unit tests. They were written but never run. Run only when the user asks.
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").

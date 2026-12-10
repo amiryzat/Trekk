@@ -67,7 +67,7 @@ struct AccountEditView: View {
                 .listRowBackground(Theme.card)
 
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
+                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
                 }
             }
@@ -127,7 +127,7 @@ private struct OpeningBalanceFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
+                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
                 }
             }
@@ -196,7 +196,7 @@ private struct BalanceAdjustmentFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
+                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
                 }
             }

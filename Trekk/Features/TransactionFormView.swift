@@ -73,7 +73,7 @@ struct TransactionFormView: View {
                     // Hide the hint while the user is mid-entry ("12." is still being typed).
                     if !amountText.isEmpty, !amountText.hasSuffix("."),
                        case .failure(let e) = Money.parse(amountText) {
-                        Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(.red)
+                        Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(Theme.error)
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -120,7 +120,7 @@ struct TransactionFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
+                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
                 }
                 if editing != nil {

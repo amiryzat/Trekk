@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 47)
+- **Version:** 1.0 (build 53)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 53), Light appearance and subscription actions
+
+- More → Appearance switches between Dark and Light and remembers the choice across launches. Dark remains the default. Light uses an off-white canvas, white cards, and higher-contrast labels, badges, and form placeholders. Account cards stay charcoal in both modes.
+- Subscription forms place their actions below Category. Save changes and the centered Delete Subscription button scroll with the form. Delete still opens a confirmation.
+- Build 53 compiled and was installed on Amvx. The contrast and simulator UI tests passed on build 51, covering both appearances, relaunch persistence, and the main screens and forms. The build 52 test run was stopped at the user's request. Build 53 received a device compile and install check only.
 
 ### 1.0 (build 47), Subscription edit form
 

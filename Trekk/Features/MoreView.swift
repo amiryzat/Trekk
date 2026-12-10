@@ -3,11 +3,29 @@ import SwiftUI
 
 struct MoreView: View {
     let repository: Repository
+    @Binding var appearance: AppAppearance
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    Button {
+                        var transaction = SwiftUI.Transaction(animation: nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            appearance = appearance == .dark ? .light : .dark
+                        }
+                    } label: {
+                        CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title)
+                            .contentTransition(.identity)
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+                    .accessibilityIdentifier("appearance-setting")
+                    .accessibilityLabel("Appearance")
+                    .accessibilityValue(appearance.title)
+                    .accessibilityHint(appearance == .dark ? "Switch to Light" : "Switch to Dark")
+
                     NavigationLink { CSVTransferView(repository: repository) } label: {
                         CardRow(symbol: "arrow.up.arrow.down.document", title: "CSV Import & Export", subtitle: "Wallet-compatible transactions")
                     }
@@ -131,8 +149,8 @@ private struct AutomationSetupView: View {
                         .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Theme.amber, in: .rect(cornerRadius: 14))
-                        .foregroundStyle(.white)
+                        .background(Theme.actionFill, in: .rect(cornerRadius: 14))
+                        .foregroundStyle(Theme.onAction)
                 }
                 .padding(.horizontal, 20)
                 .sheet(isPresented: $showShare) {
@@ -215,8 +233,8 @@ private struct ApplePaySetupView: View {
                         .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Theme.amber, in: .rect(cornerRadius: 14))
-                        .foregroundStyle(.white)
+                        .background(Theme.actionFill, in: .rect(cornerRadius: 14))
+                        .foregroundStyle(Theme.onAction)
                 }
                 .padding(.horizontal, 20)
                 .sheet(isPresented: $showShare) {

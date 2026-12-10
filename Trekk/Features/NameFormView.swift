@@ -42,7 +42,7 @@ struct NameFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
+                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
                 }
             }

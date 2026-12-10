@@ -1,43 +1,86 @@
 import SwiftUI
 import UIKit
 
-/// Colors and shared pieces from the Stitch "Obsidian Amber" design.
+enum AppAppearance: String {
+    case dark, light
+
+    var title: String { self == .dark ? "Dark" : "Light" }
+    var colorScheme: ColorScheme { self == .dark ? .dark : .light }
+}
+
 enum Theme {
     /// System (San Francisco) font; scales with Dynamic Type.
     static func font(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
         .system(style, weight: weight)
     }
 
-    static let background = Color(hex: 0x080808)
-    static let secondaryBackground = Color(hex: 0x111111)
-    static let card = Color(hex: 0x191919)
-    static let raised = Color(hex: 0x242424)
-    static let text = Color.white
-    static let muted = Color(hex: 0xA1A1A1)
-    static let amber = Color(hex: 0xFF7938)
-    static let apricot = Color(hex: 0xFFAA70)
-    static let burntOrange = Color(hex: 0xE95D20)
-    static let income = Color(hex: 0x4ADE80)
-    static let amberWash = amber.opacity(0.14)
-    static let hairline = Color.white.opacity(0.10)
+    static let canvas = adaptive(light: 0xF5F5F7, dark: 0x000000)
+    static let background = adaptive(light: 0xF2F2F7, dark: 0x080808)
+    static let secondaryBackground = adaptive(light: 0xEBEBF0, dark: 0x111111)
+    static let card = adaptive(light: 0xFFFFFF, dark: 0x191919)
+    static let raised = adaptive(light: 0xEBEBF0, dark: 0x242424)
+    static let text = adaptive(light: 0x17171C, dark: 0xFFFFFF)
+    static let muted = adaptive(light: 0x565662, dark: 0xA1A1A1)
+    static let amber = adaptive(light: 0xA63D13, dark: 0xFF7938)
+    static let apricot = adaptive(light: 0x94370F, dark: 0xFFAA70)
+    static let burntOrange = adaptive(light: 0xA34312, dark: 0xE95D20)
+    static let income = adaptive(light: 0x146638, dark: 0x4ADE80)
+    static let error = adaptive(light: 0xB42318, dark: 0xFF453A)
+    static let warning = adaptive(light: 0xB42318, dark: 0xFFAA70)
+    static let actionFill = adaptive(light: 0xFF6B2C, dark: 0xFF7938)
+    static let onAction = adaptive(light: 0x17171C, dark: 0xFFFFFF)
+    static let onRangeSelection = adaptive(light: 0x17171C, dark: 0x080808)
+    static let amberWash = actionFill.opacity(0.14)
+    static let hairline = adaptive(light: 0x000000, dark: 0xFFFFFF).opacity(0.10)
+    static let divider = adaptive(light: 0x000000, dark: 0xFFFFFF).opacity(0.08)
+    static let gridline = adaptive(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.05)
+    static let chartGuide = adaptive(light: 0x000000, dark: 0xFFFFFF).opacity(0.28)
+    static let chartReadoutShadow = adaptive(light: 0x000000, dark: 0x000000, lightAlpha: 0.08, darkAlpha: 0.7)
+    static let accountSurface = Color(hex: 0x191919)
+    static let accountAccent = Color(hex: 0xFFAA70)
     static let chartColors = [
-        apricot,
-        amber.opacity(0.82),
-        burntOrange.opacity(0.78),
-        Color(hex: 0xC58E76),
-        Color(hex: 0x92736A),
-        Color(hex: 0x625955),
+        adaptive(light: 0xC75B23, dark: 0xFFAA70),
+        adaptive(light: 0xA54118, dark: 0xFF7938, darkAlpha: 0.82),
+        adaptive(light: 0x823614, dark: 0xE95D20, darkAlpha: 0.78),
+        adaptive(light: 0x9A5354, dark: 0xC58E76),
+        adaptive(light: 0x6D535C, dark: 0x92736A),
+        adaptive(light: 0x4F4F56, dark: 0x625955),
     ]
+
+    static func categoryIcon(_ hex: Int) -> Color {
+        let rgb = UInt32(truncatingIfNeeded: hex)
+        // Keep the hue legible against light badge surfaces, even for pale custom colors.
+        let dimmed = ((rgb >> 16 & 255) * 2 / 5) << 16
+            | ((rgb >> 8 & 255) * 2 / 5) << 8 | (rgb & 255) * 2 / 5
+        return adaptive(light: dimmed, dark: rgb)
+    }
+
+    static let onCategorySwatch = adaptive(light: 0x17171C, dark: 0xFFFFFF)
+    static let cardShadow = adaptive(light: 0x17171C, dark: 0x000000, lightAlpha: 0.06, darkAlpha: 0)
+
+    private static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
+        Color(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let rgb = isDark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16 & 255) / 255,
+                           green: CGFloat(rgb >> 8 & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255,
+                           alpha: isDark ? darkAlpha : lightAlpha)
+        })
+    }
 }
 
-/// App canvas: black with a soft orange glow in the top-right corner.
 struct AppBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         ZStack {
-            Color.black
-            RadialGradient(
-                colors: [Color(hex: 0xE8742E).opacity(0.55), Color(hex: 0x8A2A0C).opacity(0.28), .clear],
-                center: .topTrailing, startRadius: 0, endRadius: 340)
+            Theme.canvas
+            if colorScheme == .dark {
+                RadialGradient(
+                    colors: [Color(hex: 0xE8742E).opacity(0.55), Color(hex: 0x8A2A0C).opacity(0.28), .clear],
+                    center: .topTrailing, startRadius: 0, endRadius: 340)
+            }
         }
         .ignoresSafeArea()
     }
@@ -52,15 +95,19 @@ extension Color {
 }
 
 extension View {
-    func card(radius: CGFloat = 16, visible: Bool = true) -> some View {
-        background(visible ? Theme.card : .clear, in: .rect(cornerRadius: radius))
-            .overlay {
-                if visible {
-                    RoundedRectangle(cornerRadius: radius)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                        .allowsHitTesting(false)
-                }
+    func card(radius: CGFloat = 16, visible: Bool = true, account: Bool = false) -> some View {
+        background {
+            if visible {
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(account ? Theme.accountSurface : Theme.card)
+                    .shadow(color: Theme.cardShadow, radius: 5, x: 0, y: 2)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: radius)
+                            .strokeBorder(account ? .white.opacity(0.10) : Theme.hairline, lineWidth: 0.5)
+                    }
+                    .allowsHitTesting(false)
             }
+        }
     }
 
     /// A List row that draws its own card, so it slides with swipe-to-delete.
@@ -75,13 +122,13 @@ extension View {
         listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
     }
 
-    /// Plain dark canvas for add/edit forms (solid rows, no glow, no glass).
+    /// Plain canvas for add/edit forms.
     func themedForm() -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.background)
     }
 
-    /// Black canvas with a corner glow behind a List or Form.
+    /// App canvas behind a List or Form.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)
             .background { AppBackground() }
@@ -180,7 +227,7 @@ struct AccountCard: View {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(Theme.apricot)
+                    .foregroundStyle(Theme.accountAccent)
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.08), in: .rect(cornerRadius: 10))
                 Text(subtitle.uppercased())
@@ -223,7 +270,7 @@ struct AccountCard: View {
         .padding(20)
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)
-        .card(radius: 24)
+        .card(radius: 24, account: true)
     }
 }
 
@@ -264,7 +311,7 @@ struct TransactionRow: View {
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord),
             highlighted: incoming,
-            iconColor: categoryRecord.map { Color(hex: UInt32($0.colorHex)) } ?? Theme.apricot,
+            iconColor: categoryRecord.map { Theme.categoryIcon($0.colorHex) } ?? Theme.apricot,
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),
@@ -304,10 +351,12 @@ struct ClearableTextField: View {
     let title: String
     @Binding var text: String
     var axis: Axis = .horizontal
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(title, text: $text, axis: axis)
+            TextField(title, text: $text, prompt: colorScheme == .light ? Text(title).foregroundStyle(Theme.muted) : nil,
+                      axis: axis)
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
@@ -326,6 +375,7 @@ struct MoneyField: View {
     @Binding var text: String
     var allowsNegative = false
     var large = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -333,7 +383,7 @@ struct MoneyField: View {
                 .font(Theme.font(large ? .title2 : .body, weight: .semibold))
                 .foregroundStyle(Theme.amber)
                 .accessibilityHidden(true)
-            TextField(title, text: $text)
+            TextField(title, text: $text, prompt: colorScheme == .light ? Text(title).foregroundStyle(Theme.muted) : nil)
                 .font(large ? Theme.font(.largeTitle, weight: .semibold) : nil)
                 .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
                 .onChange(of: text) { _, new in

@@ -100,8 +100,8 @@ Create an elegant, immersive expense tracker with dimensional frosted-glass bank
 
 The brief above is the original direction. What shipped differs in these ways; `CLAUDE.md` ("UI decisions") has the rules.
 
-- The canvas is black with a single orange glow in the top-right corner, not an all-over gradient. Orange stays an accent.
-- Cards use the system liquid-glass effect so they refract the canvas, with a soft gradient edge instead of a flat border.
+- Dark uses a black canvas with one orange glow in the top-right corner. Light uses an off-white canvas with white elevated cards, soft borders and shadows, and charcoal text. Both use orange accents.
+- Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Goals, More.
@@ -109,7 +109,9 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The add/edit forms (transaction, account, category) keep a plain dark style with no glass.
 - Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the custom Date Range while active.
 - More menu cards use the full row width and show the icon badge, title and subtitle.
+- The Appearance card in More shows the active mode and has no trailing chevron. The choice persists on the device, with Dark as the default.
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
+- In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
 - Home has a compact Bills card. It opens a dark sheet with a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills.
 - Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker.
 - Deleting an in-use category opens a dark From/To sheet with category icons, one destination picker and a separate Move & Delete action.

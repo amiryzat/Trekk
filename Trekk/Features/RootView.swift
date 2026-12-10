@@ -10,6 +10,7 @@ struct RootView: View {
     let repository: Repository
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("trekk.appearance") private var appearance: AppAppearance = .dark
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var selection: AppTab = .home
@@ -80,7 +81,7 @@ struct RootView: View {
                 Label("Goals", systemImage: "target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.more) {
-                MoreView(repository: repository)
+                MoreView(repository: repository, appearance: $appearance)
             } label: {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -100,7 +101,7 @@ struct RootView: View {
         .sheet(isPresented: $showingAdd) {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
         }
-        .preferredColorScheme(.dark)  // the design is dark only
+        .preferredColorScheme(appearance.colorScheme)
         .task {
             do {
                 try repository.seedDefaultCategoriesIfNeeded()

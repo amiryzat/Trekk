@@ -198,7 +198,7 @@ private struct BudgetFormView: View {
                     }
                     MoneyField(title: "Monthly limit", text: $amountText)
                 }.listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
+                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -245,7 +245,7 @@ private struct GoalFormView: View {
                     MoneyField(title: "Target", text: $targetText)
                     MoneyField(title: "Already saved", text: $savedText)
                 }.listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(.red) }.listRowBackground(Theme.card) }
+                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(goal == nil ? "New goal" : "Edit goal")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

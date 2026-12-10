@@ -181,8 +181,8 @@ private struct ReviewDetailView: View {
                                 .font(Theme.font(.headline, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(Theme.amber, in: .rect(cornerRadius: 14))
-                                .foregroundStyle(.white)
+                                .background(Theme.actionFill, in: .rect(cornerRadius: 14))
+                                .foregroundStyle(Theme.onAction)
                         }
                         Button {
                             onDiscard()
