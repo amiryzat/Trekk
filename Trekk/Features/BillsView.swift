@@ -4,6 +4,13 @@ import SwiftUI
 struct BillsView: View {
     let repository: Repository
 
+    private static let ordinalDayFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_MY")
+        formatter.numberStyle = .ordinal
+        return formatter
+    }()
+
     @Environment(\.dismiss) private var dismiss
     @Query private var subscriptionModels: [SubscriptionModel]
     @Query private var transactions: [TransactionModel]
@@ -244,7 +251,8 @@ struct BillsView: View {
         if bill.transaction?.subscriptionPayment?.automatic == true { return "Paid automatically" }
         if bill.isPaid { return "Paid" }
         let day = Ledger.calendar.component(.day, from: bill.date)
-        let due = overdue ? "Overdue since day \(day)" : "Due day \(day)"
+        let ordinalDay = Self.ordinalDayFormatter.string(from: NSNumber(value: day)) ?? String(day)
+        let due = overdue ? "Overdue since \(ordinalDay)" : "Due \(ordinalDay)"
         return needsAccount ? "\(due) · Choose account" : due
     }
 

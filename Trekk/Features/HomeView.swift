@@ -49,7 +49,7 @@ struct HomeView: View {
                 if !accounts.isEmpty {
                     Section {
                         AccountCardDeck(cards: accountCards)
-                            .padding(.vertical, 8)
+                            .padding(.top, 8)
                             .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -68,6 +68,7 @@ struct HomeView: View {
                         }
                         .cardAlignedHeader()
                     }
+                    .listSectionMargins(.bottom, 0)
                 }
 
                 overview
@@ -96,7 +97,7 @@ struct HomeView: View {
             }
             .listStyle(.plain)
             .listSectionSpacing(20)
-            .themedScroll()
+            .mainTabBackground()
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingReviewInbox) {
                 NavigationStack {
@@ -478,7 +479,7 @@ struct HomeView: View {
                 .accessibilityLabel("View history")
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: 0.5) { // Match the space occupied by dividers in Transactions.
                 ForEach(recentTransactions) { transaction in
                     Button { form = HomeFormTarget(transaction: transaction) } label: {
                         TransactionRow(
@@ -487,7 +488,8 @@ struct HomeView: View {
                             categories: categories,
                             showDate: true,
                             grouped: true,
-                            compact: true
+                            compact: true,
+                            smallText: true
                         )
                     }
                     .buttonStyle(.plain)

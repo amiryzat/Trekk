@@ -43,7 +43,6 @@ struct RootView: View {
             Tab(value: AppTab.transactions) {
                 TransactionsView(repository: repository)
                     .tint(Theme.amber)
-                    .background { AppBackground() }
                     .visualEffect { [historySlide] content, geometry in
                         content.offset(x: historySlide * geometry.size.width)
                     }

@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 54)
+- **Version:** 1.0 (build 58)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (builds 55–58), Home spacing and Bills refinements
+
+- Build 55 tightens the gap between the My Cards pager and the income and expense cards.
+- Build 56 matches Recent Activity row sizing and spacing to Transactions and keeps the date in each preview row.
+- Build 57 confines the ambient glow to the main tabs. Bills and secondary screens use solid theme backgrounds.
+- Build 58 formats unpaid due and overdue dates with English ordinals, such as `Due 5th` and `Overdue since 21st`. Paid status and the account prompt are preserved.
+- Build 58 compiled and was installed on Amvx. A standalone Swift check verified all 31 ordinal days. Visual checks in Dark and Light remain pending. No app test suites ran.
 
 ### 1.0 (build 54), Softer Light-mode accents
 

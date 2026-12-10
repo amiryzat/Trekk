@@ -51,7 +51,7 @@ struct GoalsView: View {
                     }
                 }
             }
-            .listStyle(.plain).themedScroll().navigationTitle("Goals")
+            .listStyle(.plain).mainTabBackground().navigationTitle("Goals")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {

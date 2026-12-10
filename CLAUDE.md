@@ -93,10 +93,10 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 ## UI decisions
 
 - **Appearance.** Dark is the default. More → Appearance shows the active mode and switches between Dark and Light. RootView saves the preference locally under `trekk.appearance` and applies it to the window and sheets. Use the adaptive tokens in `Theme.swift` for surfaces, text, badges, charts, and status colors.
-- **Canvas.** In Dark, `AppBackground` is black with one soft orange glow in the top-right corner. In Light, it is off-white with white cards, subtle borders and shadows, and slate secondary text. List screens use `themedScroll()`. The account deck stays charcoal in both modes.
+- **Canvas.** Home, Transactions, Goals, and More use `mainTabBackground()`, which adds a soft orange glow to the Dark canvas. Light uses an off-white canvas with white cards, subtle borders and shadows, and slate secondary text. Bills and secondary lists use the solid `themedScroll()` canvas. Forms use `themedForm()`. The account deck stays charcoal in both modes.
 - **Card surfaces.** The shared `.card(radius:)` draws the theme's solid card color and a subtle edge. Light adds a soft shadow. Native navigation controls keep their system glass treatment.
 - **Light-mode accents.** Use peach badge backgrounds with warm orange icons. Use the stronger accent for text links and the softer orange for controls and chart marks. The Spending Trend uses a thinner, unshadowed line and an area fill that fades to clear. Dark retains its original stroke, fill, and glow.
-- **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" is one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, rows separated by a faint inset divider. Rows inside a card use `TransactionRow(compact: true)` (tight padding, green income, short date).
+- **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" shows five rows in one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, with faint inset dividers. Both use `TransactionRow` with `compact: true` and `smallText: true`. Home keeps the short date in the row subtitle.
 - **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
 - **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
@@ -226,6 +226,7 @@ The source contains 135 `@Test` functions across 18 files. The first 84 tests pa
 
 ## Open items (handoff)
 
+- Build 58 is installed on Amvx. The formatter check covered all 31 days. The My Cards gap, compact Recent Activity rows, solid secondary backgrounds, and Bills labels still need a visual check in both appearances.
 - Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic and has not been run. Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.
 
 - Bills build 46 awaits phone verification of payment, undo, and existing-store migration. Simulator startup failed before the Bills tests ran.

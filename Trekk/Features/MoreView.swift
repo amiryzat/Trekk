@@ -88,7 +88,7 @@ struct MoreView: View {
             }
             .listStyle(.plain)
             .navigationTitle("More")
-            .themedScroll()
+            .mainTabBackground()
         }
     }
 }

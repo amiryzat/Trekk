@@ -83,7 +83,7 @@ enum Theme {
     }
 }
 
-struct AppBackground: View {
+private struct AppBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -141,8 +141,14 @@ extension View {
             .background(Theme.background)
     }
 
-    /// App canvas behind a List or Form.
+    /// Solid canvas for secondary screens.
     func themedScroll() -> some View {
+        scrollContentBackground(.hidden)
+            .background { Theme.canvas.ignoresSafeArea() }
+    }
+
+    /// The ambient glow belongs to the four main tab screens.
+    func mainTabBackground() -> some View {
         scrollContentBackground(.hidden)
             .background { AppBackground() }
     }
