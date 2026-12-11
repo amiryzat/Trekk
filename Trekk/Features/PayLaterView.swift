@@ -16,7 +16,8 @@ struct PayLaterSnapshot {
         self.purchases = purchases.map(\.value)
         self.transactions = transactions.map(\.value)
         ledger = PayLaterLedger(purchases: self.purchases, payments: PayLaterLedger.payments(
-            from: self.transactions, accountIDs: Set(self.purchases.map(\.accountID) + self.profiles.map(\.id))))
+            from: self.transactions, purchases: self.purchases,
+            accountIDs: Set(self.purchases.map(\.accountID) + self.profiles.map(\.id))))
     }
 
     var payLaterAccounts: [Account] { accounts.filter { $0.provider == .paylater } }
@@ -29,9 +30,12 @@ struct PayLaterSnapshot {
 
     func profile(_ accountID: UUID) -> PayLaterAccount? { profiles.first { $0.id == accountID } }
 
+    /// Payments for this account's plans (and transfers into it from builds before 65), newest first.
     func payments(for accountID: UUID) -> [Transaction] {
-        transactions.filter {
-            $0.status == .confirmed && $0.type == .transfer && $0.destinationAccountID == accountID
+        let plans = Set(purchases.filter { $0.accountID == accountID }.map(\.id))
+        return transactions.filter {
+            $0.status == .confirmed && ($0.payLaterPurchaseID.map(plans.contains) == true
+                || ($0.type == .transfer && $0.destinationAccountID == accountID))
         }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
     }
 
@@ -375,7 +379,7 @@ struct PayLaterView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text("Instalments due each month, before payments. Purchases count as spending in the month you buy.")
+            Text("Instalments due each month, before payments. Each instalment counts as spending when you pay it.")
                 .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
         }
         .padding(16)
@@ -823,7 +827,7 @@ struct PayLaterPurchaseDetailView: View {
                         catch { errorMessage = userMessage(for: error) }
                     }
                 } message: {
-                    Text("Its expense, down payment and adjustments are removed. Payments you recorded stay, and anything already paid becomes credit.")
+                    Text("The plan and its schedule are removed. Payments and any down payment stay in Transactions, because that money really left your account.")
                 }
             } else {
                 ContentUnavailableView("Purchase not found", systemImage: "bag").cardListRow()
@@ -930,7 +934,7 @@ struct PayLaterPurchaseDetailView: View {
 
     @ViewBuilder private func planPaymentHistory(_ purchase: PayLaterPurchase, snapshot: PayLaterSnapshot) -> some View {
         let payments = snapshot.transactions.filter {
-            $0.status == .confirmed && $0.type == .transfer && $0.payLaterPurchaseID == purchase.id
+            $0.status == .confirmed && $0.payLaterPurchaseID == purchase.id
         }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
         let outside = snapshot.ledger.lines(for: purchase.id).filter(\.paidOutside).count
         Section {

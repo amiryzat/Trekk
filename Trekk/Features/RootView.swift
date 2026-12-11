@@ -110,6 +110,7 @@ struct RootView: View {
                 try repository.seedDefaultCategoriesIfNeeded()
                 try repository.mergeDuplicateCategories()
                 try repository.generateDueRecurringTransactions()
+                try repository.migratePayLaterToPaidAsSpent()
             } catch { errorMessage = userMessage(for: error) }
         }
         .task(id: scenePhase) {

@@ -38,7 +38,7 @@ final class Repository {
 
     let context: ModelContext
     let now: () -> Date
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     init(context: ModelContext, now: @escaping () -> Date = { Date() }, defaults: UserDefaults = .standard) {
         self.context = context

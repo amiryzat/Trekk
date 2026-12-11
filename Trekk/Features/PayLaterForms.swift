@@ -254,7 +254,7 @@ struct PayLaterPaymentForm: View {
                             .font(Theme.font(.caption)).foregroundStyle(Theme.apricot)
                     }
                 } footer: {
-                    FormFooterNote(text: "Recorded once as a transfer from \(snapshot.name(fromAccountID)) to \(snapshot.name(accountID)). It lowers that balance and your debt, and isn't counted as spending again. Partial, early and late payments all work the same way.")
+                    FormFooterNote(text: "Recorded as an expense from \(snapshot.name(fromAccountID)) in each plan's category: it lowers that balance and your \(snapshot.name(accountID)) debt, and counts as spending now. Partial, early and late payments all work the same way.")
                 }
                 .listRowBackground(Theme.card)
             }

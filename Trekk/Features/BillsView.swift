@@ -163,7 +163,7 @@ struct BillsView: View {
         let tracked = Dictionary(purchases.filter(\.tracksInBills).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         guard !tracked.isEmpty else { return [] }
         let ledger = PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
-            from: transactions.map(\.value), accountIDs: Set(purchases.map(\.accountID) + payLaterProfiles.map(\.id))))
+            from: transactions.map(\.value), purchases: purchases, accountIDs: Set(purchases.map(\.accountID) + payLaterProfiles.map(\.id))))
         return ledger.lines.compactMap { line in
             guard let purchase = tracked[line.purchaseID], Ledger.startOfMonth(containing: line.dueDate) == month else { return nil }
             return (purchase, line)

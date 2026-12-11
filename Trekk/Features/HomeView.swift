@@ -279,7 +279,7 @@ struct HomeView: View {
         let profiles = payLaterProfiles.map(\.value)
         let purchases = payLaterPurchases.map(\.value)
         return PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
-            from: transactions, accountIDs: Set(purchases.map(\.accountID) + profiles.map(\.id))))
+            from: transactions, purchases: purchases, accountIDs: Set(purchases.map(\.accountID) + profiles.map(\.id))))
     }
 
     private var payLaterReminderKey: String {

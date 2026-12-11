@@ -38,13 +38,22 @@ enum PayLaterProblem: Error, Equatable {
 }
 
 extension PayLaterLedger {
-    /// Transfers into PayLater accounts are the repayments.
-    static func payments(from transactions: [Transaction], accountIDs: Set<UUID>) -> [PayLaterPayment] {
-        transactions.compactMap { t in
-            guard t.status == .confirmed, t.type == .transfer, let to = t.destinationAccountID,
-                  accountIDs.contains(to), let amount = t.amountSen, let date = t.occurredAt else { return nil }
-            return PayLaterPayment(id: t.id, accountID: to, date: date, amountSen: amount,
-                                   purchaseID: t.payLaterPurchaseID, instalment: t.payLaterInstalment)
+    /// Repayments: expenses recorded for a plan (the spending happens when an instalment is paid), plus
+    /// transfers into a PayLater account written by builds before 65.
+    static func payments(from transactions: [Transaction], purchases: [PayLaterPurchase],
+                         accountIDs: Set<UUID>) -> [PayLaterPayment] {
+        let accountFor = Dictionary(purchases.map { ($0.id, $0.accountID) }, uniquingKeysWith: { first, _ in first })
+        return transactions.compactMap { t in
+            guard t.status == .confirmed, let amount = t.amountSen, let date = t.occurredAt else { return nil }
+            if t.type == .expense, let purchaseID = t.payLaterPurchaseID, let account = accountFor[purchaseID] {
+                return PayLaterPayment(id: t.id, accountID: account, date: date, amountSen: amount,
+                                       purchaseID: purchaseID, instalment: t.payLaterInstalment)
+            }
+            if t.type == .transfer, let to = t.destinationAccountID, accountIDs.contains(to) {
+                return PayLaterPayment(id: t.id, accountID: to, date: date, amountSen: amount,
+                                       purchaseID: t.payLaterPurchaseID, instalment: t.payLaterInstalment)
+            }
+            return nil
         }
     }
 }
@@ -62,8 +71,9 @@ extension Repository {
 
     func payLaterLedger() throws -> PayLaterLedger {
         let accounts = try payLaterAccounts()
-        return PayLaterLedger(purchases: try payLaterPurchases(),
-                              payments: PayLaterLedger.payments(from: try transactions(), accountIDs: Set(accounts.map(\.id))))
+        let purchases = try payLaterPurchases()
+        return PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
+            from: try transactions(), purchases: purchases, accountIDs: Set(accounts.map(\.id))))
     }
 
     func payLaterPurchaseModels() throws -> [PayLaterPurchaseModel] {
@@ -251,10 +261,14 @@ extension Repository {
         purchase.updatedAt = stamp
 
         let title = purchase.merchant ?? purchase.item
-        let note = purchase.merchant == nil ? nil : purchase.item
-        purchase.expenseTransactionID = try upsertExpense(
-            id: purchase.expenseTransactionID, amountSen: purchase.agreedTotalSen, date: purchase.purchaseDate,
-            accountID: purchase.accountID, categoryID: purchase.categoryID, merchant: title, note: note)
+        // Adding a plan is not spending: each instalment becomes an expense when it is paid. An expense written
+        // for the whole plan by an earlier build is removed here.
+        if let id = purchase.expenseTransactionID {
+            for refund in try allTransactionModels() where refund.linkedTransactionID == id { refund.linkedTransactionID = nil }
+            if let model = try transactionModel(id) { context.delete(model) }
+            purchase.expenseTransactionID = nil
+        }
+        // A down payment is money that left an account at checkout, so it is spending on the purchase date.
         if purchase.downPaymentSen > 0, let from = purchase.downPaymentAccountID {
             purchase.downPaymentTransactionID = try upsertExpense(
                 id: purchase.downPaymentTransactionID, amountSen: purchase.downPaymentSen, date: purchase.purchaseDate,
@@ -263,13 +277,12 @@ extension Repository {
             if let model = try transactionModel(id) { context.delete(model) }
             purchase.downPaymentTransactionID = nil
         }
-        // Refunds and fee corrections follow the purchase's category and account.
-        for adjustment in purchase.adjustments {
-            if let id = adjustment.transactionID, let model = try transactionModel(id) {
-                model.accountID = purchase.accountID
-                model.categoryID = purchase.categoryID
-                model.updatedAt = stamp
-            }
+        // Payments made for the plan follow its category.
+        for payment in try allTransactionModels() where payment.payLaterPurchaseID == purchase.id
+            && payment.typeRaw == TransactionType.expense.rawValue && payment.categoryID != purchase.categoryID {
+            payment.categoryID = purchase.categoryID
+            payment.categoryIsAutomatic = nil
+            payment.updatedAt = stamp
         }
 
         // A plan moved to another provider takes the payments made for it along.
@@ -285,20 +298,26 @@ extension Repository {
         return purchase
     }
 
-    /// Removes the purchase with its expense, down payment and adjustments. Payments stay; any excess becomes credit.
+    /// Removes the plan. Its payments and down payment stay in Transactions, since that money really left the
+    /// account; they are only unlinked. Records written by earlier builds for the whole plan are removed.
     func deletePayLaterPurchase(id: UUID) throws {
         guard let model = try payLaterPurchaseModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         let purchase = model.value
         // Refunds link to the expense, so they go first.
-        for transactionID in purchase.adjustments.compactMap(\.transactionID)
-            + [purchase.downPaymentTransactionID, purchase.expenseTransactionID].compactMap({ $0 }) {
+        for transactionID in purchase.adjustments.compactMap(\.transactionID) + [purchase.expenseTransactionID].compactMap({ $0 }) {
             if let transaction = try transactionModel(transactionID) { context.delete(transaction) }
+        }
+        let stamp = now()
+        for payment in try allTransactionModels() where payment.payLaterPurchaseID == id {
+            payment.payLaterPurchaseID = nil
+            payment.payLaterInstalment = nil
+            payment.updatedAt = stamp
         }
         context.delete(model)
         try commit()
     }
 
-    /// Records a refund, cancellation or fee correction, with the matching refund or expense on the PayLater account.
+    /// Records a refund, cancellation or fee correction. It changes what is still owed, not past spending.
     func addPayLaterAdjustment(purchaseID: UUID, _ input: PayLaterAdjustment) throws {
         guard let model = try payLaterPurchaseModels().first(where: { $0.id == purchaseID }) else { throw RepositoryError.notFound }
         var purchase = model.value
@@ -309,13 +328,9 @@ extension Repository {
         guard delta.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.invalidPayLater(.amountTooLarge) }
         if delta < 0, -delta > purchase.totalRepaymentSen { throw RepositoryError.invalidPayLater(.reductionTooLarge) }
 
-        let label = "\(purchase.merchant ?? purchase.item) \(adjustment.kind.title.lowercased())"
-        let draft = TransactionDraft(
-            type: delta < 0 ? .refund : .expense, amountSen: Int(delta.magnitude), occurredAt: adjustment.date,
-            accountID: purchase.accountID, categoryID: purchase.categoryID, merchant: label, note: adjustment.note,
-            linkedTransactionID: delta < 0 ? purchase.expenseTransactionID : nil)
-        try checkDraft(draft)
-        adjustment.transactionID = insertConfirmedTransaction(draft).id
+        // Only the schedule changes: nothing was spent until instalments are paid. Money a provider sends back
+        // to a bank account is recorded as income or a refund there by the user.
+        adjustment.transactionID = nil
         purchase.adjustments.append(adjustment)
         purchase.updatedAt = now()
         model.update(from: purchase)
@@ -344,9 +359,9 @@ extension Repository {
 
     // MARK: Payments
 
-    /// One transfer from the paying account into the PayLater account: it lowers that account's balance and the
-    /// debt once, and is not spending (the purchase already was). Edit or delete it like any transfer.
-    /// `purchaseID` and `instalment` aim the payment at one plan or instalment before the oldest unpaid one.
+    /// A repayment is an expense from the paying account, in the plan's category: that is when the purchase
+    /// counts as spending, once. A payment for the whole bill is split per plan, oldest instalment first.
+    /// `purchaseID` and `instalment` aim it at one plan or instalment. Edit or delete it like any expense.
     @discardableResult
     func recordPayLaterPayment(accountID: UUID, fromAccountID: UUID, amountSen: Int, date: Date, note: String?,
                                purchaseID: UUID? = nil, instalment: Int? = nil, checkRepeat: Bool = true) throws -> Transaction {
@@ -354,29 +369,107 @@ extension Repository {
         guard let source = try accountModel(fromAccountID), source.providerRaw != Provider.paylater.rawValue else {
             throw RepositoryError.invalidPayLater(.downPaymentAccount)
         }
+        guard amountSen > 0, amountSen <= Money.maxSen else { throw RepositoryError.invalid([.amountNotPositive]) }
+        let purchases = try payLaterPurchases().filter { $0.accountID == accountID }
         let stamp = now()
         // A double tap or a repeated save must not pay twice.
-        if checkRepeat, try allTransactionModels().contains(where: {
-            $0.typeRaw == TransactionType.transfer.rawValue && $0.statusRaw == TransactionStatus.confirmed.rawValue
-                && $0.accountID == fromAccountID && $0.destinationAccountID == accountID && $0.amountSen == amountSen
-                && $0.payLaterPurchaseID == purchaseID && $0.payLaterInstalment == instalment
-                && abs($0.createdAt.timeIntervalSince(stamp)) < 120
-        }) { throw RepositoryError.duplicatePayment }
+        if checkRepeat {
+            let planIDs = Set(purchases.map(\.id))
+            let recent = try allTransactionModels().filter {
+                $0.statusRaw == TransactionStatus.confirmed.rawValue && $0.accountID == fromAccountID
+                    && $0.payLaterPurchaseID.map(planIDs.contains) == true && abs($0.createdAt.timeIntervalSince(stamp)) < 120
+            }
+            let same = purchaseID == nil
+                ? recent.reduce(0) { $0 + ($1.amountSen ?? 0) } == amountSen
+                : recent.contains { $0.payLaterPurchaseID == purchaseID && $0.payLaterInstalment == instalment && $0.amountSen == amountSen }
+            if same { throw RepositoryError.duplicatePayment }
+        }
+
+        var parts: [(purchase: PayLaterPurchase, instalment: Int?, sen: Int)] = []
+        if let purchaseID {
+            guard let purchase = purchases.first(where: { $0.id == purchaseID }) else { throw RepositoryError.notFound }
+            parts = [(purchase, instalment, amountSen)]
+        } else {
+            let lines = try payLaterLedger().lines.filter { $0.accountID == accountID && $0.remainingSen > 0 }
+                .sorted { $0.dueDate == $1.dueDate ? $0.number < $1.number : $0.dueDate < $1.dueDate }
+            var left = amountSen
+            for line in lines where left > 0 {
+                guard let purchase = purchases.first(where: { $0.id == line.purchaseID }) else { continue }
+                let take = min(left, line.remainingSen)
+                if let index = parts.firstIndex(where: { $0.purchase.id == purchase.id }) {
+                    parts[index].sen += take
+                } else {
+                    parts.append((purchase, nil, take))
+                }
+                left -= take
+            }
+            // Paying more than is owed: the rest sits with the latest plan as credit.
+            if left > 0 {
+                guard let latest = parts.last?.purchase ?? purchases.max(by: { $0.purchaseDate < $1.purchaseDate }) else {
+                    throw RepositoryError.invalidPayLater(.noChange)
+                }
+                if let index = parts.firstIndex(where: { $0.purchase.id == latest.id }) { parts[index].sen += left }
+                else { parts.append((latest, nil, left)) }
+            }
+        }
+
         let accountName = try accountModel(accountID)?.name
-        let planName = try purchaseID.flatMap { id in try payLaterPurchaseModels().first { $0.id == id }?.item }
-        let draft = TransactionDraft(type: .transfer, amountSen: amountSen, occurredAt: date, accountID: fromAccountID,
-                                     destinationAccountID: accountID,
-                                     merchant: planName.map { "\($0) payment" } ?? accountName.map { "\($0) payment" },
-                                     note: note, paymentMethod: .bankTransfer)
-        try checkDraft(draft)
-        let transaction = Transaction(
-            id: UUID(), type: .transfer, amountSen: amountSen, occurredAt: date, accountID: fromAccountID,
-            destinationAccountID: accountID, merchant: clean(draft.merchant), note: clean(note), source: .manual,
-            status: .confirmed, paymentMethod: .bankTransfer, createdAt: stamp, updatedAt: stamp,
-            payLaterPurchaseID: purchaseID, payLaterInstalment: instalment)
-        context.insert(TransactionModel(transaction))
+        var last: Transaction?
+        for part in parts {
+            let draft = TransactionDraft(type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
+                                         categoryID: part.purchase.categoryID,
+                                         merchant: part.purchase.merchant ?? part.purchase.item,
+                                         note: clean(note) ?? accountName.map { "\($0) instalment" })
+            try checkDraft(draft)
+            let transaction = Transaction(
+                id: UUID(), type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
+                categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note), source: .manual,
+                status: .confirmed, createdAt: stamp, updatedAt: stamp,
+                categoryIsAutomatic: draft.categoryID.map { _ in false },
+                payLaterPurchaseID: part.purchase.id, payLaterInstalment: part.instalment)
+            context.insert(TransactionModel(transaction))
+            last = transaction
+        }
+        guard let last else { throw RepositoryError.invalidPayLater(.noChange) }
         try commit()
-        return transaction
+        return last
+    }
+
+    /// Moves data written by builds before 65 to the pay-as-you-go model, once: removes the whole-plan expenses
+    /// and adjustment records, and turns transfers into PayLater accounts into expenses for the plan they paid.
+    func migratePayLaterToPaidAsSpent() throws {
+        let key = "trekk.didMigratePayLaterToPaidAsSpent"
+        guard !defaults.bool(forKey: key) else { return }
+        let models = try payLaterPurchaseModels()
+        let profiles = Set(try payLaterAccounts().map(\.id))
+        let transactions = try allTransactionModels()
+        let stamp = now()
+        for model in models {
+            var purchase = model.value
+            let legacy = Set(purchase.adjustments.compactMap(\.transactionID) + [purchase.expenseTransactionID].compactMap { $0 })
+            for transaction in transactions where legacy.contains(transaction.id) { context.delete(transaction) }
+            purchase.expenseTransactionID = nil
+            purchase.adjustments = purchase.adjustments.map { var a = $0; a.transactionID = nil; return a }
+            model.update(from: purchase)
+        }
+        let purchases = models.map(\.value)
+        for transfer in transactions where transfer.typeRaw == TransactionType.transfer.rawValue
+            && transfer.destinationAccountID.map(profiles.contains) == true {
+            let account = transfer.destinationAccountID
+            let plan = purchases.first { $0.id == transfer.payLaterPurchaseID }
+                ?? purchases.filter { $0.accountID == account }.min { $0.purchaseDate < $1.purchaseDate }
+            guard let plan else { continue }
+            transfer.typeRaw = TransactionType.expense.rawValue
+            transfer.destinationAccountID = nil
+            transfer.categoryID = plan.categoryID
+            transfer.categoryIsAutomatic = nil
+            transfer.payLaterPurchaseID = plan.id
+            transfer.merchant = plan.merchant ?? plan.item
+            transfer.paymentMethodRaw = nil
+            transfer.updatedAt = stamp
+        }
+        try commit()
+        defaults.set(true, forKey: key)
     }
 
     // MARK: Bills checklist

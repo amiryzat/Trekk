@@ -143,7 +143,9 @@ struct PayLaterRepositoryTests {
         let container = try Store.container(inMemory: true)
         retainedPayLaterContainers.append(container)
         let clock = Clock()
-        return (Repository(context: container.mainContext, now: { clock.now }), clock)
+        // Own settings, so the one-time migration flag never leaks between tests or runs.
+        let defaults = UserDefaults(suiteName: "trekk.paylater.tests.\(UUID().uuidString)")!
+        return (Repository(context: container.mainContext, now: { clock.now }, defaults: defaults), clock)
     }
 
     private func setUp() throws -> (Repository, Clock, bank: Account, payLater: Account, purchase: PayLaterPurchase) {
@@ -162,19 +164,21 @@ struct PayLaterRepositoryTests {
         return (repo, clock, bank, payLater, purchase)
     }
 
-    @Test func purchaseAndRepaymentCountAsSpendingOnce() throws {
+    @Test func onlyPaidInstalmentsAndTheDownPaymentCountAsSpending() throws {
         let (repo, clock, bank, payLater, purchase) = try setUp()
-        // Price RM330 − RM10 discount = RM320, plus RM13.50 fees: RM20 down + RM313.50 on PayLater.
-        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 33_350)
+        // Adding the plan records only the RM20 down payment; the RM313.50 on PayLater isn't spent yet.
+        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 2_000)
+        #expect(try repo.transactions().count == 1)
         #expect(purchase.extraCostSen == 1_350)
 
         clock.now = day(2027, 1, 9)
-        try repo.recordPayLaterPayment(accountID: payLater.id, fromAccountID: bank.id, amountSen: 10_450,
-                                       date: day(2027, 1, 9), note: nil)
-        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 33_350)
+        let payment = try repo.recordPayLaterPayment(accountID: payLater.id, fromAccountID: bank.id, amountSen: 10_450,
+                                                     date: day(2027, 1, 9), note: nil)
+        #expect(payment.type == .expense)
+        #expect(payment.payLaterPurchaseID == purchase.id)
+        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 2_000 + 10_450)
         #expect(try repo.balanceSen(for: bank.id) == 100_000 - 2_000 - 10_450)
         #expect(try repo.payLaterLedger().outstandingSen == 31_350 - 10_450)
-        #expect(try repo.balanceSen(for: payLater.id) == -(31_350 - 10_450))
 
         #expect(throws: RepositoryError.duplicatePayment) {
             try repo.recordPayLaterPayment(accountID: payLater.id, fromAccountID: bank.id, amountSen: 10_450,
@@ -195,23 +199,64 @@ struct PayLaterRepositoryTests {
 
         #expect(try repo.transactions().contains { $0.id == payment.id && $0.amountSen == 10_450 })
         #expect(try repo.payLaterLedger().outstandingSen == 32_000 - 10_450)
-        #expect(try repo.balanceSen(for: payLater.id) == -(32_000 - 10_450))
         #expect(throws: RepositoryError.linkedToPayLater) {
-            try repo.deleteTransaction(id: try #require(purchase.expenseTransactionID))
+            try repo.deleteTransaction(id: try #require(purchase.downPaymentTransactionID))
         }
     }
 
-    @Test func refundsReduceDebtAndSpendingTogether() throws {
-        let (repo, _, _, payLater, purchase) = try setUp()
+    @Test func refundsReduceWhatIsOwedWithoutTouchingSpending() throws {
+        let (repo, _, _, _, purchase) = try setUp()
         try repo.addPayLaterAdjustment(purchaseID: purchase.id, PayLaterAdjustment(
             kind: .refund, date: day(2027, 1, 6), principalDeltaSen: -5_000, feeDeltaSen: -200))
         #expect(try repo.payLaterLedger().outstandingSen == 31_350 - 5_200)
-        #expect(try repo.balanceSen(for: payLater.id) == -(31_350 - 5_200))
-        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 33_350 - 5_200)
+        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 2_000)
 
+        // Deleting the plan keeps the down payment that really left the bank.
         try repo.deletePayLaterPurchase(id: purchase.id)
-        #expect(try repo.transactions().isEmpty)
+        #expect(try repo.transactions().count == 1)
         #expect(try repo.payLaterLedger().outstandingSen == 0)
+    }
+
+    @Test func aBillPaymentIsSplitIntoOneExpensePerPlan() throws {
+        let (repo, clock, bank, payLater, purchase) = try setUp()
+        var second = PayLaterPurchase(accountID: payLater.id, item: "Synthetic case", purchaseDate: day(2027, 1, 3))
+        second.originalPriceSen = 3_000
+        second.schedule = PayLaterMath.schedule(total: 3_000, count: 1, firstDue: day(2027, 1, 10))
+        second = try repo.savePayLaterPurchase(second)
+        clock.now = day(2027, 1, 9)
+        try repo.recordPayLaterPayment(accountID: payLater.id, fromAccountID: bank.id, amountSen: 10_450 + 3_000,
+                                       date: day(2027, 1, 9), note: nil)
+        let payments = try repo.transactions().filter { $0.payLaterPurchaseID != nil }
+        #expect(Set(payments.compactMap(\.payLaterPurchaseID)) == [purchase.id, second.id])
+        #expect(payments.reduce(0) { $0 + ($1.amountSen ?? 0) } == 13_450)
+        #expect(try repo.payLaterLedger().bills.first?.remainingSen == 0)
+    }
+
+    @Test func olderDataMovesToPaidAsSpentOnce() throws {
+        let (repo, _, bank, payLater, purchase) = try setUp()
+        // Synthetic data shaped like builds before 65: a whole-plan expense and a transfer repayment.
+        let legacyExpense = Transaction(id: UUID(), type: .expense, amountSen: 31_350, occurredAt: day(2027, 1, 2),
+                                        accountID: payLater.id, source: .manual, status: .confirmed,
+                                        createdAt: day(2027, 1, 2), updatedAt: day(2027, 1, 2))
+        let legacyTransfer = Transaction(id: UUID(), type: .transfer, amountSen: 10_450, occurredAt: day(2027, 1, 9),
+                                         accountID: bank.id, destinationAccountID: payLater.id, source: .manual,
+                                         status: .confirmed, createdAt: day(2027, 1, 9), updatedAt: day(2027, 1, 9))
+        repo.context.insert(TransactionModel(legacyExpense))
+        repo.context.insert(TransactionModel(legacyTransfer))
+        let model = try #require(try repo.payLaterPurchaseModels().first { $0.id == purchase.id })
+        var stored = model.value
+        stored.expenseTransactionID = legacyExpense.id
+        model.update(from: stored)
+        try repo.context.save()
+
+        try repo.migratePayLaterToPaidAsSpent()
+        try repo.migratePayLaterToPaidAsSpent()
+        let transactions = try repo.transactions()
+        #expect(!transactions.contains { $0.id == legacyExpense.id })
+        #expect(transactions.first { $0.id == legacyTransfer.id }?.type == .expense)
+        #expect(Ledger.totals(for: transactions, inMonthOf: day(2027, 1, 2)).spendingSen == 2_000 + 10_450)
+        #expect(try repo.payLaterLedger().outstandingSen == 31_350 - 10_450)
+        #expect(try repo.balanceSen(for: bank.id) == 100_000 - 2_000 - 10_450)
     }
 }
 
@@ -296,7 +341,8 @@ struct LoanPlanTests {
         try repo.settlePayLaterPurchase(purchaseID: purchase.id, quotedSen: 29_000, date: clock.now, fromAccountID: bank.id)
         #expect(try repo.payLaterLedger().remainingSen(for: purchase.id) == 0)
         #expect(try repo.balanceSen(for: bank.id) == 71_000)
-        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 2)).spendingSen == 29_000)
+        // Only the quoted amount actually paid counts as spending.
+        #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 20)).spendingSen == 29_000)
     }
 
     @Test func runningBalanceStatementsAreBillsThatCountOnce() throws {

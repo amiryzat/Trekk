@@ -206,17 +206,19 @@ struct AffordabilityView: View {
                 Section {
                     let budget = budgetModels.first { $0.categoryID == nil }?.limitSen
                     let total = proposal.priceSen + result.extraCostSen
-                    LabeledContent("Counts as spending in \(PayLaterFormat.month(today))", value: Money.format(total))
-                    if let budget {
+                    LabeledContent("Total to repay", value: Money.format(total))
+                    if let budget, let first = result.schedule.first {
                         let spent = Ledger.totals(for: snapshot.transactions, inMonthOf: today).spendingSen
-                        LabeledContent("Overall budget left after it", value: Money.format(budget - spent - total))
+                        let thisMonth = Ledger.startOfMonth(containing: first.dueDate) == Ledger.startOfMonth(containing: today)
+                        LabeledContent("Overall budget left this month",
+                                       value: Money.format(budget - spent - (thisMonth ? first.amountSen : 0)))
                     }
                     ForEach(monthlyEffect(snapshot: snapshot, result: result, today: today), id: \.month) { month in
                         LabeledContent(PayLaterFormat.month(month.month),
                                        value: "\(Money.format(month.existingSen)) → \(Money.format(month.existingSen + month.addedSen))")
                     }
                 } header: { Text("Effect on future months") } footer: {
-                    Text("PayLater instalments due each month: now → with this purchase. Trekk records the purchase as spending in the month you buy, like a card purchase.")
+                    Text("PayLater instalments due each month: now → with this purchase. Each instalment counts as spending in the month you pay it.")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)

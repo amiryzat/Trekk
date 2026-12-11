@@ -103,8 +103,59 @@ private struct ProviderChips: View {
     }
 }
 
-enum LoanKind: Hashable {
+enum LoanKind: String, Codable, Hashable {
     case plan, runningBalance
+}
+
+/// What the user has typed into the Loans & BNPL sheet, kept on the device so leaving the app (or iOS
+/// re-creating the sheet) never loses it. Cleared on Add, Save or Cancel.
+struct LoanFormDraft: Codable, Equatable {
+    struct Row: Codable, Equatable {
+        var date: Date
+        var amountText: String
+    }
+
+    var kind: LoanKind
+    var provider: PayLaterProvider
+    var item: String
+    var merchant: String
+    var purchaseDate: Date
+    var categoryID: UUID?
+    var amountText: String
+    var discountText: String
+    var downText: String
+    var downAccountID: UUID?
+    var paidFromID: UUID?
+    var tenure: Int
+    var firstDue: Date
+    var chargeMode: PayLaterChargeMode
+    var rateText: String
+    var usesRuleRate: Bool
+    var editingRate: Bool
+    var shopeeZero: Bool
+    var monthlyText: String
+    var firstText: String
+    var totalText: String
+    var eachMonth: Bool
+    var rows: [Row]
+    var paidBeforeText: String
+    var tracksInBills: Bool
+    var paymentModeRaw: String
+    var logo: Data?
+
+    static func key(editing: UUID?) -> String { "trekk.loanFormDraft." + (editing?.uuidString ?? "new") }
+
+    static func load(editing: UUID?, defaults: UserDefaults = .standard) -> LoanFormDraft? {
+        defaults.data(forKey: key(editing: editing)).flatMap { try? JSONDecoder().decode(LoanFormDraft.self, from: $0) }
+    }
+
+    func save(editing: UUID?, defaults: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key(editing: editing)) }
+    }
+
+    static func clear(editing: UUID?, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(editing: editing))
+    }
 }
 
 /// "Loans & BNPL" add sheet (Instalment plan or Running balance) and the Edit plan form.
@@ -202,6 +253,62 @@ struct PayLaterPurchaseForm: View {
         _paymentMode = State(initialValue: editing?.paymentMode ?? .onCheck)
         _logo = State(initialValue: editing?.logo)
         _showingDetails = State(initialValue: (editing?.discountSen ?? 0) > 0 || (editing?.downPaymentSen ?? 0) > 0)
+
+        // Pick up where the user left off if the sheet was closed by the system or the app restarted.
+        if let draft = LoanFormDraft.load(editing: editing?.id) {
+            _kind = State(initialValue: editing == nil ? draft.kind : .plan)
+            _provider = State(initialValue: draft.provider)
+            _item = State(initialValue: draft.item)
+            _merchant = State(initialValue: draft.merchant)
+            _purchaseDate = State(initialValue: draft.purchaseDate)
+            _categoryID = State(initialValue: draft.categoryID)
+            _amountText = State(initialValue: draft.amountText)
+            _discountText = State(initialValue: draft.discountText)
+            _downText = State(initialValue: draft.downText)
+            _downAccountID = State(initialValue: draft.downAccountID)
+            _paidFromID = State(initialValue: draft.paidFromID)
+            _tenure = State(initialValue: draft.tenure)
+            _firstDue = State(initialValue: draft.firstDue)
+            _chargeMode = State(initialValue: draft.chargeMode)
+            _rateText = State(initialValue: draft.rateText)
+            _usesRuleRate = State(initialValue: draft.usesRuleRate)
+            _editingRate = State(initialValue: draft.editingRate)
+            _shopeeZero = State(initialValue: draft.shopeeZero)
+            _monthlyText = State(initialValue: draft.monthlyText)
+            _firstText = State(initialValue: draft.firstText)
+            _totalText = State(initialValue: draft.totalText)
+            _eachMonth = State(initialValue: draft.eachMonth)
+            _rows = State(initialValue: draft.rows.map { Row(date: $0.date, amountText: $0.amountText) })
+            _paidBeforeText = State(initialValue: draft.paidBeforeText)
+            _tracksInBills = State(initialValue: draft.tracksInBills)
+            _paymentMode = State(initialValue: SubscriptionPayment(rawValue: draft.paymentModeRaw) ?? .onCheck)
+            _logo = State(initialValue: draft.logo)
+        }
+    }
+
+    private var draft: LoanFormDraft {
+        LoanFormDraft(kind: kind, provider: provider, item: item, merchant: merchant, purchaseDate: purchaseDate,
+                      categoryID: categoryID, amountText: amountText, discountText: discountText, downText: downText,
+                      downAccountID: downAccountID, paidFromID: paidFromID, tenure: tenure, firstDue: firstDue,
+                      chargeMode: chargeMode, rateText: rateText, usesRuleRate: usesRuleRate, editingRate: editingRate,
+                      shopeeZero: shopeeZero, monthlyText: monthlyText, firstText: firstText, totalText: totalText,
+                      eachMonth: eachMonth, rows: rows.map { LoanFormDraft.Row(date: $0.date, amountText: $0.amountText) },
+                      paidBeforeText: paidBeforeText, tracksInBills: tracksInBills, paymentModeRaw: paymentMode.rawValue,
+                      logo: logo)
+    }
+
+    /// Keeps the draft in step with the form. An untouched new form keeps no draft.
+    private func storeDraft(_ value: LoanFormDraft) {
+        if editing == nil && value.amountText.isEmpty && value.item.isEmpty {
+            LoanFormDraft.clear(editing: nil)
+        } else {
+            value.save(editing: editing?.id)
+        }
+    }
+
+    private func close() {
+        LoanFormDraft.clear(editing: editing?.id)
+        dismiss()
     }
 
     /// The provider's own cycle when its account exists, else TikTok's first published cycle, else a month later.
@@ -334,7 +441,7 @@ struct PayLaterPurchaseForm: View {
                         DatePicker("Due date", selection: $firstDue, displayedComponents: .date)
                             .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                     } header: { Text("Bill") } footer: {
-                        FormFooterNote(text: "Each month, add the new bill from the provider's screen. It counts as spending on the day you add it.")
+                        FormFooterNote(text: "Each month, add the new bill from the provider's screen. It counts as spending when you pay it.")
                     }
                     .listRowBackground(Theme.card)
                 }
@@ -344,7 +451,7 @@ struct PayLaterPurchaseForm: View {
             .navigationTitle(editing == nil ? "Loans & BNPL" : "Edit plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
                 ToolbarItem(placement: .confirmationAction) { Button(editing == nil ? "Add" : "Save", action: save) }
             }
             .navigationDestination(isPresented: $comparing) {
@@ -360,6 +467,7 @@ struct PayLaterPurchaseForm: View {
                 if new == .runningBalance, item.isEmpty { item = provider.title }
             }
             .task(id: photo) { await loadLogo() }
+            .onChange(of: draft) { _, value in storeDraft(value) }
             // Typed figures aren't lost to an accidental swipe; Cancel still closes it.
             .interactiveDismissDisabled(!amountText.isEmpty || !item.isEmpty)
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -608,7 +716,7 @@ struct PayLaterPurchaseForm: View {
                 }
             }
         } footer: {
-            FormFooterNote(text: "The purchase counts as spending on its date, like a card purchase. Repayments don't count again.")
+            FormFooterNote(text: "Adding a plan doesn't count as spending. Each instalment becomes an expense when you pay it; a down payment counts on the purchase date.")
         }
         .listRowBackground(Theme.card)
     }
@@ -748,7 +856,7 @@ struct PayLaterPurchaseForm: View {
                 try repository.createRunningBalance(name: name, provider: provider, balanceSen: amount, dueDate: firstDue,
                                                     paidFromAccountID: paidFromID, tracksInBills: tracksInBills,
                                                     paymentMode: paymentMode, logo: logo)
-                dismiss()
+                close()
                 return
             }
             guard let discount = optionalSen(discountText), let down = optionalSen(downText) else {
@@ -800,7 +908,7 @@ struct PayLaterPurchaseForm: View {
             purchase.logo = logo
             try repository.savePayLaterPurchase(purchase)
             if tracksInBills && paymentMode == .automatic { try repository.generateDuePayLaterPayments() }
-            dismiss()
+            close()
         } catch { errorMessage = userMessage(for: error) }
     }
 }
@@ -983,7 +1091,7 @@ struct PayLaterStatementForm: View {
                                 title: { id in id.flatMap { id in cashAccounts.first { $0.id == id }?.name } ?? "Not set" },
                                 symbol: { id in id == nil ? "minus.circle" : "creditcard" })
                 } footer: {
-                    FormFooterNote(text: "Copy this month's bill from the provider's app. It counts as spending today and shows in Bills.")
+                    FormFooterNote(text: "Copy this month's bill from the provider's app. It shows in Bills and counts as spending when you pay it.")
                 }
                 .listRowBackground(Theme.card)
             }

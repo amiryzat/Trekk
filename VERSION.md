@@ -7,11 +7,24 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 63)
+- **Version:** 1.0 (build 65)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 65), BNPL counts as spending only when paid
+
+- Adding a plan put its whole total into Transactions and spending on the day it was added (Recent Activity showed the full RM amount even with instalments already paid). Now adding a plan records nothing except a down payment. Each instalment payment (Pay, a tick in Bills, an automatic payment, Settle in full) is an expense from the paying account in the plan's category, so it counts once, when paid. A payment for a whole bill is split into one expense per plan. Instalments already paid and reminder-only ticks create nothing.
+- Refunds, cancellations and fee corrections now only change what is owed. Deleting a plan keeps its payments and down payment in Transactions.
+- Shipped after the user confirmed on the phone.
+- A one-time migration on launch removes the whole-plan expenses and adjustment records from builds 60–64, and turns transfer repayments into plan expenses.
+- 159 unit tests ran; only the existing `openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory` failure. New tests cover spending, split bill payments and the migration. The Loans & BNPL and form-draft UI tests passed on a clean simulator.
+
+### 1.0 (build 64), Loans & BNPL form keeps what you typed
+
+- Leaving the app with the Loans & BNPL sheet open reset every field: iOS re-created the sheet on return. The form now keeps a draft on the device as you type (per plan when editing) and restores it, including after iOS ends the app. Add, Save and Cancel clear it.
+- New `LoanFormDraftUITests` (leave and return, relaunch, Cancel) and the Loans & BNPL flow passed on a clean simulator. Built and installed on Amvx.
 
 ### 1.0 (build 63), Loans & BNPL add sheet, Compare rates and running balances
 

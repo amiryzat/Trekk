@@ -117,5 +117,6 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker.
 - The Light-mode trend uses a 3-point orange line without glow and a fill that fades from 14% orange to clear. Dark keeps its 4-point line, glow, and original gradient.
 - Goals → Loans & BNPL follows the competitor's BNPL structure in Trekk's theme: a card grouped by provider with neutral initial badges (no brand logos), a "Loans & BNPL" add sheet with an Instalment plan / Running balance switch, tenure tiles, Compare rates, charcoal hero cards on the provider and plan screens, and solid bottom action bars.
+- BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.
 - Bills & Debt (More, and a Home card when a PayLater account exists) uses the solid secondary canvas with shared cards. Estimates carry a dashed apricot "Estimate" tag, possible late charges a dashed warning "Possible fee" tag, and confirmed figures a solid green "Confirmed" tag.
 - Deleting an in-use category opens a dark From/To sheet with category icons, one destination picker and a separate Move & Delete action.
