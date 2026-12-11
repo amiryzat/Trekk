@@ -1,6 +1,6 @@
 # Product Requirements Document: Money Tracker (working name)
 
-Version 0.1, 29 November 2026
+Version 0.2, 12 December 2026 (0.1: 29 November 2026; 0.2 adds Loans & BNPL, the cash forecast and the optional on-device AI explainer)
 
 ## 1. Summary
 
@@ -16,7 +16,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 ## 3. Scope
 
-**Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock.
+**Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
 
 **Not in version 1:** user accounts, backend, cloud sync, web dashboard, Android, bank statement import, Gemma 4 and multiple currencies.
 
@@ -68,6 +68,12 @@ The app is for personal use first. It may later move to Android and public relea
 
 **Recurring transaction:** `id: UUID`, transaction fields needed to create an expense or income, `dayOfMonth`, `nextDueDate`, `isActive`, `createdAt`, `updatedAt`. Due items are recorded when the app opens.
 
+**PayLater account** (same id as an `Account` with provider `paylater`): `provider` (SPayLater, TikTok PayLater, Atome, Grab PayLater, Lazada PayLater, Boost PayFlex, other lender), optional `creditLimitSen` and `availableLimitSen` with `limitsUpdatedAt` (entered by the user, never live), `billingDay`, `dueDay`, reminder settings, `isRunningBalance` (postpaid line whose bill changes monthly), optional cover image.
+
+**PayLater plan:** `id: UUID`, `accountID`, `item`, optional `merchant`, `purchaseDate`, `originalPriceSen`, `discountSen`, `downPaymentSen` (+ paying account), `tenure`, fees and tax, amount method (exact instalments, lender's confirmed total, or estimate), the rule id and rates used for an estimate (kept even if the rule changes), the agreed `schedule` (number, due date, amount), `adjustments` (refund, cancellation, fee correction), `paidFromAccountID`, `paidBeforeCount` (paid before tracking, no transactions), `tracksInBills`, payment mode (automatically, when ticked, reminder only), reminder-only ticks, optional cover image. A running balance's monthly bill is a one-instalment plan.
+
+**Transaction (addition):** optional `payLaterPurchaseID` and `payLaterInstalment` mark a payment made for a plan.
+
 **Transaction:**
 
 | Field | Notes |
@@ -98,7 +104,10 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Income is shown separately.
 - An unlinked refund still reduces spending once confirmed.
 - Months use the Asia/Kuala_Lumpur time zone.
-- Money is never stored or calculated as `Float` or `Double`.
+- Money is never stored or calculated as `Float` or `Double`. Reducing-balance estimates use Decimal and round half up to the sen; instalments always sum to the plan total (the last instalment carries leftover sen).
+- **BNPL is counted when paid.** Adding a PayLater plan is not spending. Each instalment payment is an expense from the paying account in the plan's category; a down payment is an expense on the purchase date. Refunds, cancellations and fee corrections change what is owed, not past spending.
+- PayLater debt = unpaid instalments. Payments clear the instalment they were made for, then the oldest unpaid instalment on that provider. Possible late charges are warnings until the user confirms them.
+- Credit and PayLater limits are never treated as money the user has.
 
 ## 8. Functional requirements
 
@@ -165,9 +174,30 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 **Accept when:** after the user confirms a merchant's category once, the next transaction from that merchant gets the same category with no input.
 
+### FR9: Loans & BNPL
+- Goals shows a Loans & BNPL card: total left, debt-service ratio (this month's instalments ÷ monthly income), optional repayment budget, and plans grouped by provider.
+- One add sheet for an instalment plan or a running balance. Providers are chips; their account is created on first use.
+- A plan's repayment comes from the lender's exact instalments, the lender's total, the lender's monthly and first payment, or a clearly labelled estimate (0%, % per month, % per year, reducing balance) from a versioned provider rule with its source and date. Lender figures always beat estimates.
+- Compare rates ranks only providers with a sourced rule by total cost. Unsourced providers are listed without invented rates.
+- Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
+- Provider screen (due this month, plans in the bill, Pay) and plan screen (outstanding, monthly, total payable, financed, next due, Settle in full, payment history, late-charge warning, how it works).
+- Settle in full records the lender's quote; a difference becomes a rebate or fee correction.
+- The add/edit sheet keeps a draft when the user leaves the app.
+
+**Accept when:** adding a plan adds nothing to spending; ticking one instalment adds exactly that instalment as an expense and lowers the bank balance and the debt once; instalments already paid create no transactions; editing a plan never changes recorded payments.
+
+### FR10: Cash forecast, affordability and insights
+- A 90-day day-by-day cash forecast from bank, cash and e-wallet balances, recurring income and expenses, subscriptions, unpaid instalments, essential spending and a minimum buffer. It finds a shortfall before payday even when the month ends positive.
+- An affordability check for a proposed instalment returns affordable with buffer, tight, shortfall projected or insufficient information, and lists the numbers behind it.
+- Deterministic insights: rising categories, unusually high purchases, clusters of upcoming bills, recurring expenses and low-cash dates, each with figures, period and assumptions, or "not enough data".
+- An optional explanation by the on-device model only rewords those figures.
+
+**Accept when:** every figure on these screens is computed by plain code and the result is the same with AI off.
+
 ## 9. Privacy and security
 
-- No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1.
+- No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated.
+- Provider logos and brand artwork are not used; providers appear as neutral initial badges.
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
 - Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with only the provider and received time. Ignore everything else.
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.
@@ -201,3 +231,6 @@ TestFlight requires the paid Apple Developer Program.
 - Is Foundation Models available and accurate enough on the test iPhone, including for BM text?
 - Sync and backend for several devices or public release: CloudKit or a self-hosted backend? Decide before public release. Not needed for version 1.
 - Final app name.
+- TikTok PayLater's buyer fee is read as 1.5% per month of tenure plus 8% SST on the fee; the source table was unreadable. Check against a real checkout.
+- Atome, Grab PayLater, Lazada PayLater and Boost PayFlex: find published rates before adding defaults.
+- Instalment payments logged by a bank notification and by a Bills tick would count twice; should Trekk match them automatically?

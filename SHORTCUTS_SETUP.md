@@ -39,3 +39,7 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 If a bank notification or Apple Pay automation already logs a subscription charge, select **Reminder only** in its settings. Tick it in **Home → Bills** to track the payment. **When I tick it** records an expense when you check the bill. **Automatically** records an expense on or after the due date when Trekk is active. To reopen a paid cycle, tap its checkmark in Bills or delete its linked expense in Transactions.
 
 After changing a subscription's payment mode, scroll below **Category** and tap **Save changes**.
+
+## PayLater and loan instalments
+
+Adding a plan in **Goals → Loans & BNPL** doesn't log anything; each instalment counts as spending when it's paid. If your bank's notification already logs the instalment payment (for example a Ryt transfer to Shopee or TikTok), set the plan's **How is it paid?** to **Reminder only** and tick it in **Bills**. Otherwise **When I tick it** and the bank alert would each log the same payment.

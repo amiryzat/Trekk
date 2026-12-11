@@ -8,7 +8,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 ## Current
 
 - **Version:** 1.0 (build 65)
-- **Phase:** Basic MVP complete; Phase 3 in progress
+- **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
