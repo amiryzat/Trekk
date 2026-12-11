@@ -13,6 +13,10 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## History
 
+### Docs (build number not bumped), Fable skill rule
+
+- Renamed `SKILL.md` to `FABLE_SKILL.md`. `CLAUDE.md` (and `AGENTS.md`, which links to it) tells every agent to follow it for each prompt and not to edit it.
+
 ### 1.0 (build 59), Flat Light-mode cards
 
 - Light-mode cards use their existing solid surfaces and hairline borders without outer shadows. Dark-mode cards keep their existing appearance.

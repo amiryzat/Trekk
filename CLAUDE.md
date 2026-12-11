@@ -121,6 +121,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 ## Rules
 
+- **Follow `FABLE_SKILL.md` for every prompt** (bug fixes, feature improvements, anything else). Read it before starting and work through its stages: understand, plan, split, execute, verify, report. This project's Git workflow rules still decide whether tests run and how the work ships.
+- `FABLE_SKILL.md` is the fable-playbook skill. Do not edit, reformat or move it unless the user asks.
 - Money is integer sen (`Int`). Never `Float` or `Double`, including when parsing or formatting input.
 - `Domain/` is plain Swift: no `import SwiftUI` or `import SwiftData`. Check: `grep -rnE "import (SwiftUI|SwiftData)" Trekk/Domain` must print nothing.
 - All writes go through the repository. References between records are UUIDs; the repository enforces integrity.
