@@ -115,7 +115,10 @@ struct RootView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                do { try repository.generateDueSubscriptionPayments() }
+                do {
+                    try repository.generateDueSubscriptionPayments()
+                    try repository.generateDuePayLaterPayments()
+                }
                 catch { errorMessage = userMessage(for: error) }
                 guard let day = Ledger.calendar.dateInterval(of: .day, for: .now),
                       (try? await Task.sleep(for: .seconds(max(1, day.end.timeIntervalSinceNow)))) != nil else { return }

@@ -55,6 +55,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Ask before chang
 | UI | Smart Automation: one More card with Apple Pay / Bank Login tabs | Done |
 | UI | Transactions header shows the date of the group at the top while scrolling; compact rows with `note - merchant` titles | Done |
 | 3 | Apple Pay + bank card-payment notification logged once (`CardPaymentDuplicate`: account + amount + different channel within 5 min; merchant ignored) | Done (build 20), not yet verified on the phone |
+| Debt | Bills & Debt (More, Home card): PayLater accounts, purchases (exact / confirmed total / estimate), monthly bills, payments as transfers, refunds, cancellations, fee corrections, possible late charges, reminders, 90-day cash forecast, affordability check, deterministic spending insights with optional on-device AI wording | Shipped in build 63 (user confirmed by asking to push). |
+| Debt | Goals → Loans & BNPL: add sheet (Instalment plan / Running balance), provider chips with auto-created accounts, Compare rates, tenure tiles, charge modes incl. reducing balance, lender figures, instalments already paid, Track in Bills (Automatically / When I tick it / Reminder only), Settle in full, provider and plan screens, DSR and repayment budget | Shipped in build 63. 22 PayLater/loan unit tests and the Loans & BNPL UI flow passed on the simulator. |
 | UI | Date Range card and Spending by Category card back on the original `.snappy` / opacity+move transition (build 17; build 18 shows top 4 categories + Other; not yet verified on the phone) | In progress |
 
 ### What is NOT done yet
@@ -119,6 +121,20 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Category reassignment:** Swipe left and tap Delete. Linked categories open a From/To sheet with a destination menu and a separate confirmation. The repository moves linked transactions, recurring items, subscriptions and a lone category budget in one save. If both categories have budgets, choose another destination or resolve the limits in Goals.
 - **Trend chart:** Home opens on the current Monday–Sunday week in Kuala Lumpur time. `Ledger.spendingTrend(for:range:containing:)` returns net spending per bucket (day for week/month, month for year), zero-filled up to today. The chart and card clip their contents during range changes. The weekly x domain runs from the Monday midpoint to the Sunday midpoint with 16pt of horizontal scale padding on each side. Month and year use their full calendar periods and 8pt of horizontal scale padding. Build 29 was installed on Amvx and visual verification is pending.
 
+## PayLater (Bills & Debt) decisions
+
+- **Ledger.** A PayLater account is a Trekk `Account` with provider `.paylater` plus a `PayLaterAccountModel` with the same id. A purchase writes one expense on the PayLater account for its agreed total (price − discount − down payment + fees). The down payment is a separate expense from the paying account. Repayments are transfers into the PayLater account (`recordPayLaterPayment`), so the cash account drops and the debt drops once, and spending is not counted twice. Refunds and cancellations are refunds on the PayLater account; fee increases are extra expenses there.
+- **Single source of truth.** `PayLaterLedger` (Domain/PayLater.swift) applies payments to each account's oldest unpaid instalment first. No allocation is stored, so editing or deleting a payment or purchase always recomputes bills. Bills group instalments per account per KL month.
+- **Schedules.** `schedule` is the agreed plan; adjustments are applied on top by `PayLaterMath.apply` and never written into it. Editing keeps instalments already due (`PayLaterMath.rebuild`). Splits are integer sen; the last instalment carries the leftover sen.
+- **Rules.** `PayLaterRule` holds versioned defaults with source URL and date (SPayLater 1.5%/month, 1 month free; TikTok 1.5% per month of tenure + 8% SST on the fee, unverified against real checkouts). Estimate purchases copy the rate they used. Checkout or statement figures always override estimates.
+- **Guards.** Purchase expenses, down payments and adjustment transactions can only change through Bills & Debt (`RepositoryError.linkedToPayLater`). An account with PayLater purchases can't be deleted. An identical payment within 2 minutes is rejected (`duplicatePayment`).
+- **Possible late charges** are warnings only until the user taps Charged, which adds a one-instalment charge to that bill.
+- **Forecast and affordability** use bank, cash and e-wallet balances only (never PayLater or credit limits), recurring income and expenses, subscriptions, unpaid instalments and the user's essential spending and buffer (`trekk.cashBufferSen`, `trekk.essentialMonthlySen`). With no income set up, a dip below the buffer is "insufficient information".
+- **AI** is optional (`trekk.aiExplanations`), on-device `SystemLanguageModel` only, never Private Cloud Compute. It only rewords the figures from `SpendingInsights` / `AffordabilityResult`.
+- **Plans (build 61).** Goals → Loans & BNPL groups plans by provider (PayLater account); one-plan providers show the plan itself. Payments can target a plan/instalment (`Transaction.payLaterPurchaseID` / `payLaterInstalment`); targeted payments fill that instalment, then the plan, then the account's oldest. `paidBeforeCount` and reminder-only ticks (`reminderPaidNumbers`) count as paid with no transaction (`PayLaterLine.paidOutside`). Plans with Track monthly in Bills appear in BillsView; automatic plans are paid by `generateDuePayLaterPayments` (RootView, on active) from the creation day on, once (`autoProcessedThrough`). Settle in full = optional fee-correction adjustment to the quote + one targeted payment. Atome, Grab and Lazada have no rule: never add rates without a source.
+- **Add sheet (build 63).** `PayLaterPurchaseForm` (LoanPlanForm.swift) is the "Loans & BNPL" sheet: Instalment plan or Running balance. Providers are `PayLaterProvider` chips; `Repository.payLaterAccountID(for:firstDue:)` finds or creates that provider's instalment account. Running balances are PayLater accounts with `isRunningBalance`; each monthly bill is a one-instalment purchase from `addStatement` (never automatic). Compare rates only ranks providers with a sourced `PayLaterRule`. Provider badges are neutral initials, never brand logos.
+- **Navigation.** Bills & Debt rows are Buttons that set `navigationDestination(item:)`. Several NavigationLinks in one List row pushed the wrong bill.
+
 ## Rules
 
 - **Follow `FABLE_SKILL.md` for every prompt** (bug fixes, feature improvements, anything else). Read it before starting and work through its stages: understand, plan, split, execute, verify, report. This project's Git workflow rules still decide whether tests run and how the work ships.
@@ -141,11 +157,11 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 Project: `Trekk.xcodeproj` (repo root), scheme `Trekk`, app target `Trekk`, test target `TrekkTests`. Xcode 27 project format is plain JSON (`project.xcproj`); sources are folder-synced, so new `.swift` files under `Trekk/` and `TrekkTests/` join the build automatically.
 
-Simulator: dedicated "Trekk iPhone" (iPhone 18 Pro, iOS 27.2), id `D3C076D7-0323-4B71-B317-B757E9C992E6`.
+Simulator: "Trekk UITest" (iOS 27.2), id `DA0BD216-4B36-4824-AD89-B9260379C1D2`. The older "Trekk iPhone" simulator (`D3C076D7…`) no longer exists. Unit tests use in-memory stores, so they can run here too.
 
 ```
-xcodebuild build -project Trekk.xcodeproj -scheme Trekk -destination 'platform=iOS Simulator,id=D3C076D7-0323-4B71-B317-B757E9C992E6'
-xcodebuild test  -project Trekk.xcodeproj -scheme Trekk -destination 'platform=iOS Simulator,id=D3C076D7-0323-4B71-B317-B757E9C992E6'
+xcodebuild build -project Trekk.xcodeproj -scheme Trekk -destination 'platform=iOS Simulator,id=DA0BD216-4B36-4824-AD89-B9260379C1D2'
+xcodebuild test  -project Trekk.xcodeproj -scheme Trekk -destination 'platform=iOS Simulator,id=DA0BD216-4B36-4824-AD89-B9260379C1D2' -only-testing:TrekkTests
 ```
 
 Run one suite: add `-only-testing:TrekkTests/<SuiteName>`. Run tests only when the user asks (see "Git workflow").
@@ -166,6 +182,7 @@ Trekk/
   Data/
     Persistence.swift             — SwiftData models for accounts, categories, transactions, budgets, goals, recurring items and subscriptions
     Repository.swift              — single write layer: CRUD, budgets, goals, recurring generation, bill ticks, review items, balance, validation
+    PayLaterRepository.swift      — PayLater accounts, purchases, adjustments, late charges and payments (Repository extension)
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
     Money.swift                   — integer-sen parsing, formatting, validation
@@ -175,6 +192,9 @@ Trekk/
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser (stub), PaymentMethodDetector
     TransferMatching.swift        — conservative two-sided internal transfer matching
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
+    PayLater.swift                — PayLater providers, versioned rules, instalment maths, adjustments, bills and payment allocation
+    CashForecast.swift            — day-by-day cash forecast and the affordability verdict
+    SpendingInsights.swift        — deterministic insights (rising categories, unusual purchases, bill clusters, recurring, low cash)
     CategoryRules.swift           — maps known subscription merchants to the Subscriptions default category
     Subscription.swift            — billing cycles, monthly equivalent and subscription values
     Bills.swift                   — monthly bill occurrences, paid totals and account coverage
@@ -191,6 +211,12 @@ Trekk/
     RecurringTransactionsView.swift — subscriptions and monthly expense and income templates
     SubscriptionsView.swift       — subscription list and settings
     BillsView.swift               — monthly checklist, coverage and payment actions
+    PayLaterView.swift            — Bills & Debt screen, bill detail and purchase detail
+    PayLaterForms.swift           — PayLater account, purchase, payment, adjustment and cash-forecast settings forms
+    PayLaterReminders.swift       — local due-date reminders for unpaid PayLater bills
+    AffordabilityView.swift       — affordability simulator, spending insights screen and the optional on-device AI explainer
+    LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, Compare rates, running-balance bill form, provider badges
+    LoansView.swift               — Goals Loans & BNPL card, provider screen, Settle in full, repayment budget
     MoreView.swift                — Appearance, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
@@ -209,6 +235,7 @@ TrekkTests/
   NotificationParsingTests.swift  — 35 tests: Ryt Bank, GXBank, TNG, parser dispatch, filters, payment methods, auto-logging handler
   NotificationFilterTests.swift   — 2 tests: OTP detection
   TransferMatchingTests.swift     — two-sided notification transfer matching and ambiguity rules
+  PayLaterTests.swift             — PayLater maths, payment allocation, cash forecast, affordability and repository flows (synthetic)
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
@@ -222,11 +249,17 @@ TrekkUITests/
   BillsUITests.swift              — opens Bills from Home and checks payment and Undo across tabs
   AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (written by Codex against the old height-reveal; not re-run after build 17)
+  PayLaterUITests.swift           — PayLater account, purchase, payment, affordability and insights flow with screenshots in both appearances
 ```
 
-The source contains 135 `@Test` functions across 18 files. The first 84 tests passed on 2026-11-30. The Codex log records a pass for the Ledger suite before the category and cashflow changes were reverted in build 17, and for the two scroll-date tests on 2026-12-01. ThemeTests and AppearanceUITests passed on build 51. The CSV, receipt, category-rule, trend-geometry and newer transfer, parser and basic-MVP tests await a run.
+The source contains 157 `@Test` functions across 19 files. On build 63 all ran: every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which also fails on the earlier `main`. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`. The first 84 tests passed on 2026-11-30. The Codex log records a pass for the Ledger suite before the category and cashflow changes were reverted in build 17, and for the two scroll-date tests on 2026-12-01. ThemeTests and AppearanceUITests passed on build 51. The CSV, receipt, category-rule, trend-geometry and newer transfer, parser and basic-MVP tests await a run.
 
 ## Open items (handoff)
+
+- `Trekk/Belanje/` holds competitor reference screenshots. It is git-ignored but, as part of the synced `Trekk/` folder, still copied into the app bundle (3.9 MB). Move it outside `Trekk/` when the user agrees.
+- Loans & BNPL gaps: a running balance's monthly bill can't be edited (delete and add again); the reference's snowflake icon is not implemented (meaning unknown); Atome, Grab, Lazada and Boost have no sourced rates; fix the two stale UI tests above.
+- Build 61 (Loans & BNPL structure modelled on the competitor's BNPL flow, in Trekk's own UI) is installed on Amvx and awaits phone verification. No tests ran on build 61. Build 60 (Bills & Debt / PayLater) also awaits phone verification. The TikTok buyer fee rule (1.5% per month of tenure + 8% SST on the fee) is an interpretation of a garbled table and must be checked against a real checkout. Reminders need a check on the phone.
+- `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory` fails on unchanged `main` too (balance −500 expected). Not investigated.
 
 - Build 59 is installed on Amvx. Check card separation in Light and Dark on the main tabs and in Bills.
 - Build 58 is installed on Amvx. The formatter check covered all 31 days. The My Cards gap, compact Recent Activity rows, solid secondary backgrounds, and Bills labels still need a visual check in both appearances.
@@ -259,7 +292,7 @@ The source contains 135 `@Test` functions across 18 files. The first 84 tests pa
 - Validation: amount > 0 and <= RM 10,000,000.00; names trimmed, non-empty, <= 60 chars, unique ignoring case; transfers need two different accounts; any past, present or future date is allowed (no date limit).
 - Amount input: optional `RM` prefix, optional `,` thousands separators, `.` decimal, at most 2 decimals (reject, never round).
 - Schema includes all PRD fields now; draft-only fields are optional in storage.
-- Unit tests are Swift Testing (`TrekkTests`). One XCUITest (`TrekkUITests`, XCTest) types into the transaction form; it writes to the app's real store, so run it only on the dedicated simulator "Trekk UITest" (id `5F4FD46D-AA18-44B3-B7AA-51B62F1E85EE`) with `-only-testing:TrekkUITests`.
+- Unit tests are Swift Testing (`TrekkTests`). One XCUITest (`TrekkUITests`, XCTest) types into the transaction form; it writes to the app's real store, so run it only on the dedicated simulator "Trekk UITest" (id `DA0BD216-4B36-4824-AD89-B9260379C1D2`) with `-only-testing:TrekkUITests`. Several UI tests assume a fresh store; erase that simulator first if earlier runs left data.
 - Domain is a folder in the app target, not a local package.
 - Deleting an in-use account or category, or a transaction a refund links to, is blocked until reassigned.
 

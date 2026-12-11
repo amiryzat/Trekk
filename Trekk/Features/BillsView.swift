@@ -16,6 +16,8 @@ struct BillsView: View {
     @Query private var transactions: [TransactionModel]
     @Query(sort: \AccountModel.name) private var accounts: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categories: [CategoryModel]
+    @Query private var payLaterProfiles: [PayLaterAccountModel]
+    @Query private var payLaterPurchases: [PayLaterPurchaseModel]
     @State private var month = Ledger.startOfMonth(containing: .now)
     @State private var form: SubscriptionForm.Presentation?
     @State private var errorMessage: String?
@@ -23,6 +25,9 @@ struct BillsView: View {
     var body: some View {
         let summary = BillsMonth(containing: month, subscriptions: subscriptionModels.map(\.value),
                                  transactions: transactions.map(\.value))
+        let plans = planItems()
+        let planTotal = plans.reduce(0) { $0 + $1.line.amountSen }
+        let planPaid = plans.reduce(0) { $0 + ($1.line.remainingSen == 0 ? $1.line.amountSen : $1.line.paidSen) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -31,14 +36,14 @@ struct BillsView: View {
                         .foregroundStyle(Theme.muted)
                         .frame(maxWidth: .infinity)
                     monthPicker
-                    summaryCard(summary)
+                    summaryCard(summary, planTotal: planTotal, planPaid: planPaid)
                     if !summary.coverage.isEmpty {
                         coverageSection(summary.coverage)
                     }
-                    if summary.bills.isEmpty {
+                    if summary.bills.isEmpty && plans.isEmpty {
                         ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark",
                                                description: Text("Add a bill or enable Show in Bills for a subscription."))
-                    } else {
+                    } else if !summary.bills.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(summary.bills) { bill in
                                 if bill.id != summary.bills.first?.id {
@@ -49,6 +54,21 @@ struct BillsView: View {
                         }
                         .padding(.horizontal, 12)
                         .card(radius: 22)
+                    }
+                    if !plans.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("PayLater & loans")
+                                .font(Theme.font(.headline, weight: .semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(plans, id: \.line.id) { item in
+                                    if item.line.id != plans.first?.line.id { Divider().padding(.leading, 56) }
+                                    planRow(item.purchase, item.line)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .card(radius: 22)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -100,27 +120,29 @@ struct BillsView: View {
         .accessibilityLabel(label)
     }
 
-    private func summaryCard(_ summary: BillsMonth) -> some View {
-        let difference = summary.moneyInSen - summary.totalSen
-        let progress = summary.totalSen > 0 ? CGFloat(summary.paidSen) / CGFloat(summary.totalSen) : 0
+    private func summaryCard(_ summary: BillsMonth, planTotal: Int, planPaid: Int) -> some View {
+        let total = summary.totalSen + planTotal
+        let paid = summary.paidSen + planPaid
+        let difference = summary.moneyInSen - total
+        let progress = total > 0 ? CGFloat(paid) / CGFloat(total) : 0
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(month == Ledger.startOfMonth(containing: .now) ? "Remaining this month" : "Remaining")
                     .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.muted)
-                Text(Money.format(summary.remainingSen))
+                Text(Money.format(total - paid))
                     .font(Theme.font(.largeTitle, weight: .bold))
                     .foregroundStyle(Theme.text)
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 16) { metrics(summary) }
+                HStack(alignment: .top, spacing: 16) { metrics(paid: paid, total: total, moneyIn: summary.moneyInSen) }
                     .fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: 8) { metrics(summary) }
+                VStack(alignment: .leading, spacing: 8) { metrics(paid: paid, total: total, moneyIn: summary.moneyInSen) }
             }
             ProgressView(value: min(max(progress, 0), 1))
                 .tint(Theme.controlAccent)
                 .accessibilityLabel("Bills paid")
-            Text(coverageCaption(difference, hasBills: summary.totalSen != 0))
+            Text(coverageCaption(difference, hasBills: total != 0))
                 .font(Theme.font(.caption))
                 .foregroundStyle(difference < 0 ? Theme.warning : Theme.muted)
         }
@@ -129,10 +151,83 @@ struct BillsView: View {
         .card(radius: 22)
     }
 
-    @ViewBuilder private func metrics(_ summary: BillsMonth) -> some View {
-        metric("Paid", summary.paidSen, color: Theme.income)
-        metric("Total", summary.totalSen, color: Theme.text)
-        metric("Money in", summary.moneyInSen, color: Theme.income)
+    @ViewBuilder private func metrics(paid: Int, total: Int, moneyIn: Int) -> some View {
+        metric("Paid", paid, color: Theme.income)
+        metric("Total", total, color: Theme.text)
+        metric("Money in", moneyIn, color: Theme.income)
+    }
+
+    /// Instalments of plans tracked in Bills that fall in the selected month.
+    private func planItems() -> [(purchase: PayLaterPurchase, line: PayLaterLine)] {
+        let purchases = payLaterPurchases.map(\.value)
+        let tracked = Dictionary(purchases.filter(\.tracksInBills).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard !tracked.isEmpty else { return [] }
+        let ledger = PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
+            from: transactions.map(\.value), accountIDs: Set(purchases.map(\.accountID) + payLaterProfiles.map(\.id))))
+        return ledger.lines.compactMap { line in
+            guard let purchase = tracked[line.purchaseID], Ledger.startOfMonth(containing: line.dueDate) == month else { return nil }
+            return (purchase, line)
+        }
+        .sorted { $0.line.dueDate == $1.line.dueDate ? $0.purchase.item < $1.purchase.item : $0.line.dueDate < $1.line.dueDate }
+    }
+
+    private func planRow(_ purchase: PayLaterPurchase, _ line: PayLaterLine) -> some View {
+        let today = Ledger.calendar.startOfDay(for: .now)
+        let paid = line.remainingSen == 0
+        let overdue = !paid && line.dueDate < today
+        let needsAccount = !paid && purchase.paymentMode != .reminder && purchase.paidFromAccountID == nil
+        let profile = payLaterProfiles.first { $0.id == purchase.accountID }?.value
+        let accountName = accounts.first { $0.id == purchase.accountID }?.name
+        // A running balance's bill is shown under its line's name.
+        let title = profile?.isRunningBalance == true ? (accountName ?? purchase.item) : purchase.item
+        let prefix = profile?.isRunningBalance == true ? purchase.item : "\(line.number) of \(line.count)"
+        let day = Ledger.calendar.component(.day, from: line.dueDate)
+        let ordinal = Self.ordinalDayFormatter.string(from: NSNumber(value: day)) ?? String(day)
+        let status = paid ? (line.paidOutside ? "Paid" : "Paid · \(Money.format(line.amountSen))")
+            : overdue ? "Overdue since \(ordinal)" : line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid · due \(ordinal)" : "Due \(ordinal)"
+        return HStack(spacing: 8) {
+            Button { togglePlan(purchase, line) } label: {
+                Image(systemName: paid ? "checkmark.circle.fill" : "circle")
+                    .font(Theme.font(.title2))
+                    .foregroundStyle(paid ? Theme.income : Theme.accentIcon)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(paid ? "Undo payment for \(title)" : "Mark \(title) paid")
+            .disabled(!paid && purchase.paymentMode == .automatic && line.dueDate > today)
+            ProviderBadge(provider: profile?.provider ?? .custom, logo: purchase.logo ?? profile?.logo, size: 36)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(Theme.font(.subheadline, weight: .semibold))
+                    .strikethrough(paid)
+                    .foregroundStyle(paid ? Theme.muted : Theme.text)
+                Text("\(prefix) · \(status)\(needsAccount ? " · Choose account" : "")")
+                    .font(Theme.font(.caption))
+                    .foregroundStyle(overdue || needsAccount ? Theme.warning : Theme.muted)
+            }
+            Spacer(minLength: 4)
+            Text(Money.format(paid ? line.amountSen : line.remainingSen))
+                .font(Theme.font(.subheadline, weight: .semibold))
+                .foregroundStyle(paid ? Theme.muted : Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .layoutPriority(1)
+        }
+        .frame(minHeight: 54)
+        .padding(.vertical, 4)
+    }
+
+    private func togglePlan(_ purchase: PayLaterPurchase, _ line: PayLaterLine) {
+        do {
+            if line.remainingSen == 0 {
+                try repository.untickPayLaterInstalment(purchaseID: purchase.id, number: line.number)
+            } else {
+                try repository.tickPayLaterInstalment(purchaseID: purchase.id, number: line.number)
+            }
+        } catch {
+            errorMessage = userMessage(for: error)
+        }
     }
 
     private func metric(_ title: String, _ amount: Int, color: Color) -> some View {

@@ -1,0 +1,425 @@
+import ImageIO
+import PhotosUI
+import SwiftData
+import SwiftUI
+
+/// Optional money text: empty is 0, anything else must parse. Never negative.
+func optionalSen(_ text: String) -> Int? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty { return 0 }
+    switch Money.parseBalance(trimmed) {
+    case .success(let sen) where sen >= 0: return sen
+    default: return nil
+    }
+}
+
+func moneyText(_ sen: Int?) -> String { sen.map { $0 == 0 ? "" : Money.plain($0) } ?? "" }
+
+struct FormFooterNote: View {
+    let text: String
+    var body: some View { Text(text).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+}
+
+// MARK: - Account
+
+struct PayLaterAccountForm: View {
+    let repository: Repository
+    let account: Account?
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var provider: PayLaterProvider
+    @State private var billingDay: Int
+    @State private var dueDay: Int
+    @State private var nextDue: Date
+    @State private var limitText: String
+    @State private var availableText: String
+    @State private var remindersOn: Bool
+    @State private var reminderDays: Int
+    @State private var confirmingDelete = false
+    @State private var errorMessage: String?
+    private let updatedAt: Date?
+    private let original: PayLaterAccount?
+
+    init(repository: Repository, account: Account?, profile: PayLaterAccount?) {
+        self.repository = repository
+        self.account = account
+        original = profile
+        let provider = profile?.provider ?? .spaylater
+        _name = State(initialValue: account?.name ?? "")
+        _provider = State(initialValue: provider)
+        _billingDay = State(initialValue: profile?.billingDay ?? 1)
+        _dueDay = State(initialValue: profile?.dueDay ?? 10)
+        _nextDue = State(initialValue: PayLaterMath.nextDueDate(onOrAfter: .now, dueDay: profile?.dueDay ?? 10))
+        _limitText = State(initialValue: moneyText(profile?.creditLimitSen))
+        _availableText = State(initialValue: moneyText(profile?.availableLimitSen))
+        _remindersOn = State(initialValue: profile?.remindersOn ?? true)
+        _reminderDays = State(initialValue: profile?.reminderDaysBefore ?? 3)
+        updatedAt = profile?.limitsUpdatedAt
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ChoiceChips(items: PayLaterProvider.allCases, selection: $provider, title: \.title)
+                    ClearableTextField(title: "Account name", text: $name)
+                } header: { Text("Provider") } footer: { FormFooterNote(text: provider.summary) }
+                .listRowBackground(Theme.card)
+
+                Section {
+                    if provider == .tiktok {
+                        ChoiceChips(items: [1, 21], selection: Binding(
+                            get: { billingDay == 21 ? 21 : 1 },
+                            set: { billingDay = $0; dueDay = $0 == 21 ? 1 : 10 }),
+                            title: { $0 == 21 ? "Bill 21st · due 1st" : "Bill 1st · due 10th" })
+                    } else {
+                        DatePicker("Next payment due", selection: $nextDue, displayedComponents: .date)
+                            .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
+                    }
+                } header: { Text("Due date") } footer: {
+                    FormFooterNote(text: provider == .tiktok
+                        ? "TikTok PayLater publishes these two cycles. You pick one when you activate it."
+                        : "Pick the next due date shown in your PayLater app. Trekk repeats it every month; short months use their last day.")
+                }
+                .listRowBackground(Theme.card)
+
+                Section {
+                    LabeledContent("Credit limit") { MoneyField(title: "Optional", text: $limitText) }
+                    LabeledContent("Available limit") { MoneyField(title: "Optional", text: $availableText) }
+                } header: { Text("Limits") } footer: {
+                    FormFooterNote(text: "Entered by you, not read from \(provider == .custom ? "the provider" : provider.title)."
+                        + (updatedAt.map { " Last updated \(PayLaterFormat.stamp($0))." } ?? "")
+                        + " An available limit is not money you can afford to spend.")
+                }
+                .listRowBackground(Theme.card)
+
+                Section("Reminders") {
+                    Toggle("Remind me before bills are due", isOn: $remindersOn).tint(Theme.controlAccent)
+                    if remindersOn {
+                        Picker("Remind me", selection: $reminderDays) {
+                            ForEach([0, 1, 2, 3, 5, 7], id: \.self) { days in
+                                Text(days == 0 ? "On the due date" : "\(days) day\(days == 1 ? "" : "s") before").tag(days)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Theme.card)
+
+                if account != nil {
+                    Section {
+                        Button("Delete account", role: .destructive) { confirmingDelete = true }
+                            .frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(Theme.card)
+                }
+            }
+            .themedForm()
+            .navigationTitle(account == nil ? "New provider" : "Provider settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            }
+            .onChange(of: provider) { old, new in
+                if name.isEmpty || name == old.title { name = new.title }
+                if new == .tiktok, !(billingDay == 1 && dueDay == 10) && !(billingDay == 21 && dueDay == 1) {
+                    billingDay = 1; dueDay = 10
+                }
+            }
+            .onAppear { if name.isEmpty { name = provider.title } }
+            .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    guard let account else { return }
+                    do { try repository.deleteAccount(id: account.id); dismiss() }
+                    catch { errorMessage = userMessage(for: error) }
+                }
+            } message: { Text("Purchases and payments must be deleted first.") }
+            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+
+    private func save() {
+        guard let limit = optionalSen(limitText), let available = optionalSen(availableText) else {
+            errorMessage = "Limits must be amounts like 1500.00."
+            return
+        }
+        let settings = PayLaterAccount(
+            id: account?.id ?? UUID(), provider: provider,
+            creditLimitSen: limitText.isEmpty ? nil : limit, availableLimitSen: availableText.isEmpty ? nil : available,
+            limitsUpdatedAt: nil,
+            // Outside TikTok's published cycles the due date is all Trekk needs; bill day = due day means "not set".
+            billingDay: provider == .tiktok ? billingDay : Ledger.calendar.component(.day, from: nextDue),
+            dueDay: provider == .tiktok ? dueDay : Ledger.calendar.component(.day, from: nextDue),
+            remindersOn: remindersOn, reminderDaysBefore: reminderDays,
+            isRunningBalance: original?.isRunningBalance ?? false, logo: original?.logo)
+        do {
+            if let account {
+                try repository.updatePayLaterAccount(id: account.id, name: name, settings: settings)
+            } else {
+                try repository.createPayLaterAccount(name: name, settings: settings)
+            }
+            dismiss()
+        } catch { errorMessage = userMessage(for: error) }
+    }
+}
+
+// MARK: - Plan (purchase)
+
+/// Horizontal choice chips in the app's own style.
+struct ChoiceChips<Item: Hashable>: View {
+    let items: [Item]
+    @Binding var selection: Item
+    let title: (Item) -> String
+    var detail: (Item) -> String? = { _ in nil }
+    var symbol: (Item) -> String? = { _ in nil }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(items, id: \.self) { item in
+                    let selected = item == selection
+                    Button { selection = item } label: {
+                        HStack(spacing: 6) {
+                            if let symbol = symbol(item) { Image(systemName: symbol).font(Theme.font(.caption, weight: .semibold)) }
+                            VStack(spacing: 1) {
+                                Text(title(item)).font(Theme.font(.subheadline, weight: .semibold))
+                                if let detail = detail(item) {
+                                    Text(detail).font(Theme.font(.caption2, weight: .semibold))
+                                        .foregroundStyle(selected ? Theme.onAction : Theme.income)
+                                }
+                            }
+                        }
+                        .foregroundStyle(selected ? Theme.onAction : Theme.text)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+}
+
+// MARK: - Payment
+
+struct PayLaterPaymentForm: View {
+    let repository: Repository
+    let snapshot: PayLaterSnapshot
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var accountID: UUID
+    @State private var fromAccountID: UUID?
+    @State private var amountText: String
+    @State private var date = Date.now
+    @State private var note = ""
+    @State private var saving = false
+    @State private var errorMessage: String?
+
+    init(repository: Repository, snapshot: PayLaterSnapshot, accountID: UUID, suggestedSen: Int?) {
+        self.repository = repository
+        self.snapshot = snapshot
+        _accountID = State(initialValue: accountID)
+        _fromAccountID = State(initialValue: snapshot.cashAccounts.first { $0.provider != .creditCard }?.id ?? snapshot.cashAccounts.first?.id)
+        _amountText = State(initialValue: suggestedSen.map { $0 > 0 ? Money.plain($0) : "" } ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Pay") {
+                    Picker("PayLater account", selection: $accountID) {
+                        ForEach(snapshot.payLaterAccounts) { Text($0.name).tag($0.id) }
+                    }
+                    Picker("Paid from", selection: $fromAccountID) {
+                        if fromAccountID == nil { Text("Choose").tag(UUID?.none) }
+                        ForEach(snapshot.cashAccounts) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    MoneyField(text: $amountText, large: true)
+                    DatePicker("Paid on", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                        .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
+                    ClearableTextField(title: "Note (optional)", text: $note)
+                }
+                .listRowBackground(Theme.card)
+                Section {
+                    let owed = snapshot.ledger.outstandingSen(for: accountID)
+                    LabeledContent("Owed on this account", value: Money.format(owed))
+                    if case .success(let sen) = Money.parse(amountText), sen > owed {
+                        Text("This is \(Money.format(sen - owed)) more than you owe. The extra shows as credit.")
+                            .font(Theme.font(.caption)).foregroundStyle(Theme.apricot)
+                    }
+                } footer: {
+                    FormFooterNote(text: "Recorded once as a transfer from \(snapshot.name(fromAccountID)) to \(snapshot.name(accountID)). It lowers that balance and your debt, and isn't counted as spending again. Partial, early and late payments all work the same way.")
+                }
+                .listRowBackground(Theme.card)
+            }
+            .themedForm()
+            .navigationTitle("Record payment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(saving) }
+            }
+            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+
+    private func save() {
+        guard let fromAccountID else { errorMessage = "Choose the account the payment came from."; return }
+        switch Money.parse(amountText) {
+        case .failure(let error): errorMessage = message(for: error)
+        case .success(let sen):
+            saving = true
+            defer { saving = false }
+            do {
+                try repository.recordPayLaterPayment(accountID: accountID, fromAccountID: fromAccountID, amountSen: sen,
+                                                     date: date, note: note)
+                dismiss()
+            } catch { errorMessage = userMessage(for: error) }
+        }
+    }
+}
+
+// MARK: - Adjustment
+
+struct PayLaterAdjustmentForm: View {
+    let repository: Repository
+    let purchase: PayLaterPurchase
+    let kind: PayLaterAdjustmentKind
+    let provider: PayLaterProvider
+    let remainingSen: Int
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var principalText: String
+    @State private var feeText: String
+    @State private var increase = true
+    @State private var date = Date.now
+    @State private var note = ""
+    @State private var errorMessage: String?
+
+    init(repository: Repository, purchase: PayLaterPurchase, kind: PayLaterAdjustmentKind, provider: PayLaterProvider, remainingSen: Int) {
+        self.repository = repository
+        self.purchase = purchase
+        self.kind = kind
+        self.provider = provider
+        self.remainingSen = remainingSen
+        let principalLeft = purchase.financedSen + purchase.adjustments.reduce(0) { $0 + $1.principalDeltaSen }
+        _principalText = State(initialValue: kind == .cancellation ? moneyText(max(principalLeft, 0)) : "")
+        _feeText = State(initialValue: kind == .cancellation ? moneyText(max(purchase.extraCostSen, 0)) : "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if kind == .feeCorrection {
+                        Picker("Change", selection: $increase) {
+                            Text("Fees went up").tag(true)
+                            Text("Fees went down").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        LabeledContent("Amount") { MoneyField(text: $feeText) }
+                    } else {
+                        LabeledContent("Principal refunded") { MoneyField(title: "0.00", text: $principalText) }
+                        LabeledContent("Fees refunded") { MoneyField(title: "0.00", text: $feeText) }
+                    }
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                        .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
+                    ClearableTextField(title: "Note (optional)", text: $note)
+                } footer: { FormFooterNote(text: footer) }
+                .listRowBackground(Theme.card)
+            }
+            .themedForm()
+            .navigationTitle(kind.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            }
+            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+
+    private var footer: String {
+        var text = "Future instalments shrink first; any rest comes off the latest ones. Payments you already made stay, and anything beyond what is owed shows as credit. \(Money.format(remainingSen)) is unpaid on this purchase."
+        if kind == .feeCorrection { text = "Use the figure from your statement. Future instalments change; recorded payments stay as they are." }
+        if provider == .tiktok && kind != .feeCorrection {
+            text += " TikTok's guide: cancelled before the bill date, principal and fees are refunded; after it, principal only."
+        }
+        return text
+    }
+
+    private func save() {
+        guard let principal = optionalSen(principalText), let fee = optionalSen(feeText) else {
+            errorMessage = "Enter amounts like 12.50."
+            return
+        }
+        let adjustment = kind == .feeCorrection
+            ? PayLaterAdjustment(kind: kind, date: date, principalDeltaSen: 0, feeDeltaSen: increase ? fee : -fee, note: note)
+            : PayLaterAdjustment(kind: kind, date: date, principalDeltaSen: -principal, feeDeltaSen: -fee, note: note)
+        do {
+            try repository.addPayLaterAdjustment(purchaseID: purchase.id, adjustment)
+            dismiss()
+        } catch { errorMessage = userMessage(for: error) }
+    }
+}
+
+// MARK: - Cash settings
+
+struct CashSettingsForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(CashSettings.bufferKey) private var bufferSen = 0
+    @AppStorage(CashSettings.essentialKey) private var essentialMonthlySen = 0
+    @State private var bufferText = ""
+    @State private var essentialText = ""
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Minimum cash buffer") { MoneyField(title: "0.00", text: $bufferText) }
+                } footer: { FormFooterNote(text: "The least you want to keep across bank, cash and e-wallet accounts. Forecasts warn when they would dip below it.") }
+                .listRowBackground(Theme.card)
+                Section {
+                    LabeledContent("Essential spending a month") { MoneyField(title: "0.00", text: $essentialText) }
+                } footer: { FormFooterNote(text: "Food, transport and other everyday costs not already in More → Recurring or Subscriptions. Spread evenly over each day of the month.") }
+                .listRowBackground(Theme.card)
+            }
+            .themedForm()
+            .navigationTitle("Cash forecast")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let buffer = optionalSen(bufferText), let essential = optionalSen(essentialText) else {
+                            errorMessage = "Enter amounts like 500.00."
+                            return
+                        }
+                        bufferSen = buffer
+                        essentialMonthlySen = essential
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                bufferText = moneyText(bufferSen)
+                essentialText = moneyText(essentialMonthlySen)
+            }
+            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+}

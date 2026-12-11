@@ -134,8 +134,11 @@ import SwiftData
     var subscriptionBillingDate: Date?
     var previousSubscriptionPaymentID: UUID?
     var automaticSubscriptionPayment: Bool?
+    var payLaterPurchaseID: UUID?
+    var payLaterInstalment: Int?
 
     init(_ t: Transaction) {
+        payLaterPurchaseID = t.payLaterPurchaseID; payLaterInstalment = t.payLaterInstalment
         csvMetadata = t.csvMetadata; csvImportKey = t.csvImportKey
         categoryIsAutomatic = t.categoryIsAutomatic
         subscriptionID = t.subscriptionPayment?.subscriptionID
@@ -170,7 +173,8 @@ import SwiftData
             reviewReason: reviewReason, providerReference: providerReference,
             linkedTransactionID: linkedTransactionID, createdAt: createdAt, updatedAt: updatedAt,
             csvMetadata: csvMetadata, csvImportKey: csvImportKey, categoryIsAutomatic: categoryIsAutomatic,
-            subscriptionPayment: subscriptionPayment)
+            subscriptionPayment: subscriptionPayment,
+            payLaterPurchaseID: payLaterPurchaseID, payLaterInstalment: payLaterInstalment)
     }
 }
 
@@ -227,9 +231,127 @@ import SwiftData
     }
 }
 
+/// PayLater settings for an `AccountModel` with the same id.
+@Model final class PayLaterAccountModel {
+    @Attribute(.unique) var id: UUID
+    var providerRaw = PayLaterProvider.custom.rawValue
+    var creditLimitSen: Int?
+    var availableLimitSen: Int?
+    var limitsUpdatedAt: Date?
+    var billingDay = 1
+    var dueDay = 10
+    var remindersOn = true
+    var reminderDaysBefore = 3
+    var isRunningBalance = false
+    @Attribute(.externalStorage) var logo: Data?
+
+    init(_ account: PayLaterAccount) {
+        id = account.id
+        update(from: account)
+    }
+
+    func update(from account: PayLaterAccount) {
+        providerRaw = account.provider.rawValue
+        creditLimitSen = account.creditLimitSen
+        availableLimitSen = account.availableLimitSen
+        limitsUpdatedAt = account.limitsUpdatedAt
+        billingDay = account.billingDay
+        dueDay = account.dueDay
+        remindersOn = account.remindersOn
+        reminderDaysBefore = account.reminderDaysBefore
+        isRunningBalance = account.isRunningBalance
+        logo = account.logo
+    }
+
+    var value: PayLaterAccount {
+        PayLaterAccount(id: id, provider: PayLaterProvider(rawValue: providerRaw) ?? .custom,
+                        creditLimitSen: creditLimitSen, availableLimitSen: availableLimitSen,
+                        limitsUpdatedAt: limitsUpdatedAt, billingDay: billingDay, dueDay: dueDay,
+                        remindersOn: remindersOn, reminderDaysBefore: reminderDaysBefore,
+                        isRunningBalance: isRunningBalance, logo: logo)
+    }
+}
+
+@Model final class PayLaterPurchaseModel {
+    @Attribute(.unique) var id: UUID
+    var accountID: UUID
+    var item = ""
+    var merchant: String?
+    var purchaseDate = Date.now
+    var originalPriceSen = 0
+    var discountSen = 0
+    var downPaymentSen = 0
+    var downPaymentAccountID: UUID?
+    var tenure = 1
+    var feesSen = 0
+    var taxSen = 0
+    var methodRaw = PayLaterAmountMethod.confirmedTotal.rawValue
+    var ruleID: String?
+    var monthlyRateBasisPoints: Int?
+    var taxBasisPoints: Int?
+    /// JSON `[PayLaterInstalment]` and `[PayLaterAdjustment]`.
+    var scheduleData = Data()
+    var adjustmentsData = Data()
+    var categoryID: UUID?
+    var expenseTransactionID: UUID?
+    var downPaymentTransactionID: UUID?
+    var isCharge = false
+    var chargeModeRaw = PayLaterChargeMode.perMonth.rawValue
+    var paidFromAccountID: UUID?
+    var paidBeforeCount = 0
+    var tracksInBills = false
+    var paymentModeRaw = SubscriptionPayment.onCheck.rawValue
+    var reminderPaidNumbers: [Int]?
+    var autoProcessedThrough: Date?
+    @Attribute(.externalStorage) var logo: Data?
+    var createdAt = Date.now
+    var updatedAt = Date.now
+
+    init(_ purchase: PayLaterPurchase) {
+        id = purchase.id
+        accountID = purchase.accountID
+        update(from: purchase)
+        createdAt = purchase.createdAt
+    }
+
+    func update(from p: PayLaterPurchase) {
+        accountID = p.accountID; item = p.item; merchant = p.merchant; purchaseDate = p.purchaseDate
+        originalPriceSen = p.originalPriceSen; discountSen = p.discountSen; downPaymentSen = p.downPaymentSen
+        downPaymentAccountID = p.downPaymentAccountID; tenure = p.tenure; feesSen = p.feesSen; taxSen = p.taxSen
+        methodRaw = p.method.rawValue; ruleID = p.ruleID; monthlyRateBasisPoints = p.monthlyRateBasisPoints
+        taxBasisPoints = p.taxBasisPoints
+        scheduleData = (try? JSONEncoder().encode(p.schedule)) ?? Data()
+        adjustmentsData = (try? JSONEncoder().encode(p.adjustments)) ?? Data()
+        categoryID = p.categoryID; expenseTransactionID = p.expenseTransactionID
+        downPaymentTransactionID = p.downPaymentTransactionID; isCharge = p.isCharge; updatedAt = p.updatedAt
+        chargeModeRaw = p.chargeMode.rawValue; paidFromAccountID = p.paidFromAccountID
+        paidBeforeCount = p.paidBeforeCount; tracksInBills = p.tracksInBills; paymentModeRaw = p.paymentMode.rawValue
+        reminderPaidNumbers = p.reminderPaidNumbers; autoProcessedThrough = p.autoProcessedThrough; logo = p.logo
+    }
+
+    var value: PayLaterPurchase {
+        PayLaterPurchase(
+            id: id, accountID: accountID, item: item, merchant: merchant, purchaseDate: purchaseDate,
+            originalPriceSen: originalPriceSen, discountSen: discountSen, downPaymentSen: downPaymentSen,
+            downPaymentAccountID: downPaymentAccountID, tenure: tenure, feesSen: feesSen, taxSen: taxSen,
+            method: PayLaterAmountMethod(rawValue: methodRaw) ?? .confirmedTotal, ruleID: ruleID,
+            monthlyRateBasisPoints: monthlyRateBasisPoints, taxBasisPoints: taxBasisPoints,
+            schedule: (try? JSONDecoder().decode([PayLaterInstalment].self, from: scheduleData)) ?? [],
+            adjustments: (try? JSONDecoder().decode([PayLaterAdjustment].self, from: adjustmentsData)) ?? [],
+            categoryID: categoryID, expenseTransactionID: expenseTransactionID,
+            downPaymentTransactionID: downPaymentTransactionID, isCharge: isCharge,
+            chargeMode: PayLaterChargeMode(rawValue: chargeModeRaw) ?? .perMonth,
+            paidFromAccountID: paidFromAccountID, paidBeforeCount: paidBeforeCount, tracksInBills: tracksInBills,
+            paymentMode: SubscriptionPayment(rawValue: paymentModeRaw) ?? .onCheck,
+            reminderPaidNumbers: reminderPaidNumbers ?? [], autoProcessedThrough: autoProcessedThrough, logo: logo,
+            createdAt: createdAt, updatedAt: updatedAt)
+    }
+}
+
 enum Store {
     static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self,
-                                BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self, SubscriptionModel.self])
+                                BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self, SubscriptionModel.self,
+                                PayLaterAccountModel.self, PayLaterPurchaseModel.self])
 
     /// Single container shared between the main app and App Intents.
     static let shared: ModelContainer = {

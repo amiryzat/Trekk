@@ -9,7 +9,7 @@ enum TransactionType: String, Codable, CaseIterable, Sendable {
 }
 
 enum Provider: String, Codable, CaseIterable, Sendable {
-    case maybank, gxbank, ryt, tng, cash, creditCard, other
+    case maybank, gxbank, ryt, tng, cash, creditCard, paylater, other
 
     var displayName: String {
         switch self {
@@ -19,7 +19,17 @@ enum Provider: String, Codable, CaseIterable, Sendable {
         case .tng: "Touch 'n Go"
         case .cash: "Cash"
         case .creditCard: "Credit Card"
+        case .paylater: "PayLater"
         case .other: "Other"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .cash: "banknote"
+        case .creditCard: "creditcard.fill"
+        case .paylater: "calendar.badge.clock"
+        default: "building.columns"
         }
     }
 }
@@ -127,6 +137,9 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var csvImportKey: String? = nil
     var categoryIsAutomatic: Bool? = nil
     var subscriptionPayment: SubscriptionPaymentLink? = nil
+    /// A PayLater repayment made for one plan and, when ticked in Bills, one instalment.
+    var payLaterPurchaseID: UUID? = nil
+    var payLaterInstalment: Int? = nil
 }
 
 extension Transaction {

@@ -7,11 +7,43 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 59)
+- **Version:** 1.0 (build 63)
 - **Phase:** Basic MVP complete; Phase 3 in progress
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 63), Loans & BNPL add sheet, Compare rates and running balances
+
+- One Loans & BNPL sheet with an Instalment plan / Running balance switch, opened from the Goals card. Providers are chips with neutral initial badges (SPayLater, TikTok PayLater, Atome, Grab PayLater, Lazada PayLater, Boost PayFlex, Other lender). The provider's account is created the first time it is used.
+- Instalment plan: amount financed hero, Compare rates (ranks providers with a sourced rule by total cost; others are listed as "Rate not sourced"), tenure tiles with 0% marks and a Custom tile, a one-line default-rate summary with Change rate / Use default, monthly and first payment side by side, instalments already paid, first payment date, purchase details, Track in Bills and a cover image.
+- Running balance (postpaid): bill amount, due date, paid from, and When I tick it / Reminder only. Each month's bill is added from the provider screen ("Add this month's bill"). It counts as spending when added.
+- Provider and plan screens use a charcoal hero card, a badge and name header, and solid bottom bars. The plan detail order matches the reference: outstanding, grid, Settle in full, payment history, late-charge warning, how it works. Bills rows show the provider badge.
+- Shipped after the user confirmed on the phone.
+- Fixes found in review: a failed plan save no longer leaves an empty provider account behind; moving a plan to another provider moves its payments; running balances stay on Goals between bills; the add sheet can't be swiped closed after typing; the provider settings form keeps the running-balance flag and image.
+- 7 new repository tests passed (157 unit tests in total; only the existing `openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory` failure). The Loans & BNPL UI flow passed on a clean simulator, and its screenshots were reviewed in Dark and Light.
+
+### 1.0 (build 62), Calendar instead of steppers
+
+- PayLater provider settings use a calendar for the next payment due date, repeated monthly. TikTok keeps its two published cycles as chips. The reminder timing, other plan length and tenure in the affordability check use menus or chips. Instalments already paid is a number field with "of n".
+- Built and installed on Amvx. No tests ran.
+
+### 1.0 (build 61), Loans & BNPL structure
+
+- Goals has a Loans & BNPL card showing the total left, a debt-service ratio, an optional monthly repayment budget, and an add menu for a loan or instalment plan or a postpaid plan. Rows are grouped by provider ("2 plans · due 21 Dec"), or show a single plan's "1 of 12 paid", with the amount owed and the monthly amount.
+- The provider screen shows what is due this month and each plan in that bill with a progress bar and the total left. A Pay button records the payment.
+- The plan detail shows the outstanding amount with instalments paid, a grid (monthly with the last instalment, total payable, financed, next due), Settle in full (records the lender's quote, with a rebate or fee correction for any difference), the plan's payment history, the provider's late-charge warning, how it works and the charges, and buttons to delete the plan or open the Bills checklist.
+- Plan form: price summary, provider chips (adds Atome, Grab PayLater and Lazada PayLater with no invented rates), a Paid from account, tenure chips with 0% marks from sourced rules, charge types (0% / %/mo / %/yr / reducing balance in Decimal), monthly and first payments worked out by Trekk and editable, the lender's total, a different amount each month, instalments already paid (no past transactions), first payment date, Track monthly in Bills with Automatically / When I tick it / Reminder only, and a cover image.
+- The Bills checklist and the Home Bills card include tracked plan instalments. Ticking one records a payment for that instalment. Automatic plans record on the due day. Reminder only marks the instalment paid without a transaction. PayLater cards on Home show what is owed.
+- Built and installed on Amvx. No tests were run for build 61 (as requested).
+
+### 1.0 (build 60), Bills & Debt (PayLater)
+
+- More → Bills & Debt and a Home card track SPayLater, TikTok PayLater and other PayLater accounts with credit and available limits (labelled as entered by the user, with the time they were last updated), billing cycles and reminders.
+- Purchases record the item, merchant, price, discount, down payment, tenure, fees, tax and schedule. You can enter the exact instalments, a confirmed total, or an estimate from a versioned provider rule or a custom rate. Detail shows the original price, fees, total repayment, extra cost, paid, remaining and next payment. Refunds, cancellations, fee corrections and early payments are supported. Edits keep instalments already billed and never change recorded payments.
+- Instalments combine into monthly bills per account (upcoming, due today, partially paid, paid, paid late, overdue). Payments are transfers from a chosen account, so they are never counted as spending again. You can edit or reverse them from the bill's payment history. Possible late charges stay as warnings until confirmed.
+- Debt summary with amounts due in 7, 30 and 90 days, monthly commitments and a 90-day cash forecast with a buffer and essential spending. The affordability check gives one of four verdicts and explains the numbers behind it. Deterministic spending insights come with optional on-device AI wording.
+- 15 new unit tests and the new PayLater UI test passed on the "Trekk UITest" simulator. In the full unit run (150 tests), only `openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory` failed, and it fails on unchanged `main` too. Built and installed on Amvx; phone verification pending.
 
 ### Docs (build number not bumped), Fable skill rule
 

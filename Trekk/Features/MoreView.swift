@@ -67,6 +67,15 @@ struct MoreView: View {
                     .cardListRow()
 
                     NavigationLink {
+                        PayLaterView(repository: repository)
+                    } label: {
+                        CardRow(symbol: "calendar.badge.clock", title: "Bills & Debt",
+                                subtitle: "SPayLater, TikTok PayLater and instalments")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
+                    NavigationLink {
                         RecurringTransactionsView(repository: repository)
                     } label: {
                         CardRow(symbol: "calendar.badge.clock", title: "Recurring", subtitle: "Salary, subscriptions and bills")

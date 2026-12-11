@@ -20,6 +20,9 @@ func userMessage(for error: Error) -> String {
     case .balanceOutOfRange: return "Balance change is too large."
     case .noBalanceChange: return "Enter a balance different from the current balance."
     case .adjustmentOnlyViaAccount: return "Change the balance from the account screen."
+    case .linkedToPayLater: return "This belongs to a PayLater purchase. Change or delete it in Bills & Debt."
+    case .duplicatePayment: return "That payment was just recorded. Check the payment history before adding it again."
+    case .invalidPayLater(let problem): return problem.message
     }
 }
 

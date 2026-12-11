@@ -17,6 +17,11 @@ enum RepositoryError: Error, Equatable {
     case balanceOutOfRange
     case noBalanceChange
     case adjustmentOnlyViaAccount
+    /// The transaction belongs to a PayLater purchase; change it from Bills & Debt.
+    case linkedToPayLater
+    /// The same payment was just recorded.
+    case duplicatePayment
+    case invalidPayLater(PayLaterProblem)
 }
 
 enum CategoryReassignment: Equatable {
@@ -31,8 +36,8 @@ final class Repository {
     static let seededKey = "trekk.didSeedDefaultCategories"
     static let subscriptionsKey = "trekk.didAddSubscriptionsCategory"
 
-    private let context: ModelContext
-    private let now: () -> Date
+    let context: ModelContext
+    let now: () -> Date
     private let defaults: UserDefaults
 
     init(context: ModelContext, now: @escaping () -> Date = { Date() }, defaults: UserDefaults = .standard) {
@@ -193,6 +198,10 @@ final class Repository {
     /// If transactions use the account, `reassignTo` must name another account; otherwise throws `.inUse`.
     func deleteAccount(id: UUID, reassignTo: UUID? = nil) throws {
         guard let model = try accountModel(id) else { throw RepositoryError.notFound }
+        // Purchases keep their PayLater account and down-payment account; delete those purchases first.
+        if try payLaterPurchaseModels().contains(where: { $0.accountID == id || $0.downPaymentAccountID == id }) {
+            throw RepositoryError.linkedToPayLater
+        }
         let users = try allTransactionModels().filter { $0.accountID == id || $0.destinationAccountID == id }
         let recurringUsers = try recurringModels().filter { $0.accountID == id }
         let subscriptionUsers = try subscriptionModels().filter { $0.accountID == id }
@@ -214,6 +223,7 @@ final class Repository {
             for item in recurringUsers { item.accountID = target; item.updatedAt = stamp }
             for item in subscriptionUsers { item.accountID = target }
         }
+        if let profile = try payLaterAccountModel(id) { context.delete(profile) }
         context.delete(model)
         try commit()
     }
@@ -593,7 +603,7 @@ final class Repository {
         return tx
     }
 
-    private func insertConfirmedTransaction(
+    func insertConfirmedTransaction(
         _ draft: TransactionDraft, autoCategory: Bool = false, subscriptionPayment: SubscriptionPaymentLink? = nil
     ) -> Transaction {
         let t = now()
@@ -658,6 +668,7 @@ final class Repository {
             draft.type?.isBalanceAdjustment == true {
             throw RepositoryError.adjustmentOnlyViaAccount
         }
+        if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         try checkDraft(draft, editing: id)
         model.typeRaw = draft.type?.rawValue
         model.amountSen = draft.amountSen
@@ -689,6 +700,7 @@ final class Repository {
         if transactions.contains(where: { $0.linkedTransactionID == id }) {
             throw RepositoryError.hasLinkedRefunds
         }
+        if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         if let payment = model.subscriptionPayment,
            let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }) {
             subscription.reopenedDates = (subscription.reopenedDates ?? []) + [payment.billingDate]
@@ -744,7 +756,7 @@ final class Repository {
 
     // MARK: Helpers
 
-    private func checkDraft(_ draft: TransactionDraft, editing id: UUID? = nil) throws {
+    func checkDraft(_ draft: TransactionDraft, editing id: UUID? = nil) throws {
         let problems = draft.validate(now: now())
         if !problems.isEmpty { throw RepositoryError.invalid(problems) }
         if let a = draft.accountID, try accountModel(a) == nil { throw RepositoryError.missingReference }
@@ -756,19 +768,19 @@ final class Repository {
         }
     }
 
-    private func validName(_ name: String, existing: [String]) throws -> String {
+    func validName(_ name: String, existing: [String]) throws -> String {
         switch NameRules.validate(name, existing: existing) {
         case .success(let n): return n
         case .failure(let e): throw RepositoryError.invalidName(e)
         }
     }
 
-    private func clean(_ text: String?) -> String? {
+    func clean(_ text: String?) -> String? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed
     }
 
-    private func commit() throws {
+    func commit() throws {
         do { try context.save() } catch {
             context.rollback()
             throw error
@@ -783,18 +795,18 @@ final class Repository {
         return Ledger.calendar.date(from: parts) ?? nextMonth
     }
 
-    private func accountModels() throws -> [AccountModel] { try context.fetch(FetchDescriptor<AccountModel>()) }
+    func accountModels() throws -> [AccountModel] { try context.fetch(FetchDescriptor<AccountModel>()) }
     private func categoryModels() throws -> [CategoryModel] { try context.fetch(FetchDescriptor<CategoryModel>()) }
     private func budgetModels() throws -> [BudgetModel] { try context.fetch(FetchDescriptor<BudgetModel>()) }
     private func goalModels() throws -> [SavingsGoalModel] { try context.fetch(FetchDescriptor<SavingsGoalModel>()) }
     private func recurringModels() throws -> [RecurringTransactionModel] { try context.fetch(FetchDescriptor<RecurringTransactionModel>()) }
     private func subscriptionModels() throws -> [SubscriptionModel] { try context.fetch(FetchDescriptor<SubscriptionModel>()) }
-    private func allTransactionModels() throws -> [TransactionModel] {
+    func allTransactionModels() throws -> [TransactionModel] {
         try context.fetch(FetchDescriptor<TransactionModel>(sortBy: [SortDescriptor(\.createdAt)]))
     }
-    private func accountModel(_ id: UUID) throws -> AccountModel? { try accountModels().first { $0.id == id } }
+    func accountModel(_ id: UUID) throws -> AccountModel? { try accountModels().first { $0.id == id } }
     private func categoryModel(_ id: UUID) throws -> CategoryModel? { try categoryModels().first { $0.id == id } }
-    private func transactionModel(_ id: UUID) throws -> TransactionModel? { try allTransactionModels().first { $0.id == id } }
+    func transactionModel(_ id: UUID) throws -> TransactionModel? { try allTransactionModels().first { $0.id == id } }
 }
 
 struct CSVImportPreview {
