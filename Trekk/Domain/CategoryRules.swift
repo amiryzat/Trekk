@@ -4,15 +4,114 @@ enum CategoryRules {
     static let subscriptions = "Subscriptions"
     static let other = "Other"
 
+    /// Generic words plus common chains (Malaysia first, then big global names). Keywords are written the way
+    /// `normalizedName` leaves them (lowercase, punctuation as spaces: "7-Eleven" → "7 eleven", "McDonald's" →
+    /// "mcdonald s") and match whole words. The longest matching keyword wins, so "uber eats" beats "uber" and
+    /// "bp healthcare" beats "bp". Travel and Education only apply when the user has such a category; otherwise
+    /// the merchant falls back to Other. A category the user confirmed for the same merchant always wins.
+    // ponytail: static list, extend it by hand when a chain keeps landing in Other; the background AI pass
+    // (AICategorizer) covers names the list doesn't know.
     private static let merchantRules: [(category: String, keywords: [String])] = [
-        (subscriptions, ["openai", "chatgpt", "netflix", "spotify", "icloud", "youtube premium"]),
-        ("Groceries", ["grocery", "groceries", "supermarket", "hypermarket"]),
-        ("Food", ["restaurant", "cafe", "coffee", "bakery", "kopitiam", "kedai makan", "restoran"]),
-        ("Transport", ["parking", "petrol", "fuel", "toll", "transit"]),
-        ("Bills", ["electricity", "water bill", "broadband", "internet bill"]),
-        ("Shopping", ["fashion", "clothing", "department store"]),
-        ("Entertainment", ["cinema", "movie theatre"]),
-        ("Health", ["clinic", "hospital", "pharmacy", "klinik", "farmasi"]),
+        (subscriptions, [
+            "openai", "chatgpt", "netflix", "spotify", "icloud", "apple com bill", "apple music", "apple tv",
+            "apple one", "youtube premium", "youtube music", "google one", "google storage", "disney", "disney plus",
+            "hotstar", "viu", "iqiyi", "wetv", "hbo", "hbo go", "prime video", "amazon prime", "crunchyroll", "dazn",
+            "tidal", "deezer", "joox", "audible", "kindle unlimited", "adobe", "microsoft 365", "office 365",
+            "game pass", "xbox game pass", "playstation plus", "ps plus", "nintendo switch online", "canva", "notion",
+            "dropbox", "github", "figma", "grammarly", "duolingo", "anthropic", "claude ai", "midjourney",
+            "perplexity", "patreon", "linkedin premium", "tinder", "bumble", "nordvpn", "expressvpn", "surfshark",
+            "1password", "evernote", "zoom us", "discord nitro", "telegram premium", "skillshare", "masterclass",
+            "astro go", "sooka", "unifi tv",
+        ]),
+        ("Groceries", [
+            "grocery", "groceries", "supermarket", "hypermarket", "minimarket", "mini market", "pasar raya",
+            "pasaraya", "99 speedmart", "speedmart", "lotus s", "lotuss", "tesco", "aeon", "aeon big", "maxvalu",
+            "giant", "mydin", "jaya grocer", "village grocer", "econsave", "cold storage", "mercato", "hero market",
+            "nsk", "tf value mart", "lulu hypermarket", "servay", "everrise", "pandamart", "grabmart",
+            "walmart", "costco", "sam s club", "kroger", "safeway", "whole foods", "trader joe s", "aldi", "lidl",
+            "carrefour", "sainsbury s", "asda", "morrisons", "waitrose", "woolworths", "coles", "fairprice", "ntuc",
+            "sheng siong", "big c", "makro", "lotte mart", "e mart", "hema", "auchan", "rewe", "edeka", "kaufland",
+            "publix", "albertsons", "wegmans", "meijer", "loblaws", "instacart",
+        ]),
+        ("Food", [
+            "restaurant", "cafe", "kafe", "coffee", "bakery", "kopitiam", "kedai kopi", "kedai makan", "restoran",
+            "warung", "gerai", "mamak", "nasi kandar", "nasi lemak", "food court", "foodcourt", "medan selera",
+            "catering", "burger", "pizza", "nasi", "mee", "ayam", "sushi", "bistro", "eatery", "canteen", "kantin",
+            "mcdonalds", "mcdonald s", "mcd", "kfc", "marrybrown", "texas chicken", "burger king", "subway",
+            "pizza hut", "dominos", "domino s", "papa john s", "starbucks", "tealive", "zus", "zus coffee", "chagee",
+            "mixue", "chatime", "coolblog", "gong cha", "tiger sugar", "koi the", "secret recipe", "oldtown",
+            "old town white coffee", "sushi king", "sushi mentai", "sushi zanmai", "genki sushi", "sukiya",
+            "yoshinoya", "kenny rogers", "nando s", "nandos", "wendy s", "taco bell", "chipotle", "five guys",
+            "shake shack", "popeyes", "dunkin", "krispy kreme", "tim hortons", "costa coffee", "pret a manger",
+            "coffee bean", "luckin", "kopi kenangan", "kenangan", "gigi coffee", "richiamo", "san francisco coffee",
+            "bask bear", "flash coffee", "haidilao", "din tai fung", "ippudo", "kyochon", "4fingers",
+            "chicken rice shop", "pelita", "hameed", "ayam penyet", "baskin robbins", "llaollao", "inside scoop",
+            "auntie anne s", "rotiboy", "big apple", "j co", "jco", "myeongdong topokki", "tutti frutti",
+            "foodpanda", "grabfood", "grab food", "shopeefood", "shopee food", "uber eats", "deliveroo",
+            "doordash", "grubhub", "just eat", "menulog",
+            // Convenience stores: mostly drinks and snacks.
+            "7 eleven", "7eleven", "seven eleven", "familymart", "family mart", "kk mart", "kk super mart",
+            "mynews", "lawson", "happy mart", "cu mart", "emart24", "gs25", "circle k", "ministop",
+        ]),
+        ("Transport", [
+            "parking", "parkir", "petrol", "fuel", "toll", "tol", "transit", "highway", "lebuhraya", "car wash",
+            "tyre", "tire", "bengkel", "ev charging", "supercharger",
+            "petronas", "shell", "petron", "caltex", "bhpetrol", "bhp", "esso", "mobil", "chevron", "bp",
+            "totalenergies", "texaco", "exxon", "exxonmobil", "valero", "sunoco", "arco", "phillips 66", "sinopec",
+            "pertamina", "ptt", "setel", "buraqoil", "chargev", "gentari", "jomcharge",
+            "grab", "grabcar", "grab car", "uber", "lyft", "bolt", "gojek", "indrive", "airasia ride",
+            "rapidkl", "rapid kl", "rapid penang", "prasarana", "myrapid", "ktm", "ktmb", "mrt", "lrt", "monorail",
+            "smarttag", "plus malaysia", "jpj", "puspakom", "flexiparking", "jompark", "mta", "tfl", "ez link",
+            "suica", "pasmo", "hertz", "avis", "sixt", "europcar",
+        ]),
+        ("Travel", [
+            "airbnb", "booking com", "agoda", "expedia", "trip com", "traveloka", "klook", "hotels com", "trivago",
+            "airasia", "malaysia airlines", "firefly", "batik air", "singapore airlines", "scoot", "jetstar",
+            "cebu pacific", "emirates", "qatar airways", "etihad", "cathay", "turkish airlines", "lufthansa",
+            "british airways", "klm", "air france", "united airlines", "delta air", "american airlines",
+            "southwest", "ryanair", "easyjet", "vietjet", "thai airways", "garuda", "korean air", "hotel", "hotels",
+            "resort", "hostel", "marriott", "hilton", "hyatt", "ihg", "holiday inn", "sheraton", "westin",
+            "shangri la", "accor", "novotel", "ibis", "mercure", "pullman", "four seasons", "ritz carlton",
+            "tune hotel", "oyo", "reddoorz", "easybook", "redbus", "busonlineticket", "12go",
+        ]),
+        ("Bills", [
+            "electricity", "water bill", "broadband", "internet bill", "tnb", "tenaga nasional", "mytnb", "sesb",
+            "sarawak energy", "air selangor", "syabas", "ranhill", "indah water", "iwk", "unifi", "telekom",
+            "maxis", "hotlink", "celcom", "xpax", "celcomdigi", "digi", "u mobile", "umobile", "yoodo", "redone",
+            "tune talk", "xox", "time dotcom", "time fibre", "astro", "lhdn", "cukai", "cukai pintu", "cukai tanah",
+            "dbkl", "prudential", "great eastern", "aia", "allianz", "etiqa", "takaful", "zurich", "tokio marine",
+            "manulife", "axa", "at t", "verizon", "t mobile", "vodafone", "comcast", "xfinity", "singtel",
+            "starhub", "optus", "telstra",
+        ]),
+        ("Shopping", [
+            "fashion", "clothing", "department store", "boutique", "hardware", "kedai runcit",
+            "shopee", "lazada", "zalora", "tiktok shop", "temu", "shein", "amazon", "ebay", "aliexpress", "taobao",
+            "etsy", "uniqlo", "h m", "zara", "cotton on", "padini", "brands outlet", "parkson", "isetan", "sogo",
+            "metrojaya", "mr diy", "mr d i y", "mr toy", "daiso", "eco shop", "ecoshop", "kaison", "ikea",
+            "decathlon", "nike", "adidas", "puma", "sports direct", "al ikhsan", "jd sports", "foot locker",
+            "skechers", "bata", "vincci", "charles keith", "charles and keith", "pandora", "swarovski", "sephora",
+            "sasa", "bath body works", "the body shop", "innisfree", "muji", "miniso", "typo", "popular book",
+            "mph", "borders", "kinokuniya", "harvey norman", "senheng", "courts", "best buy", "apple", "apple store",
+            "home depot", "lowe s", "target", "ace hardware", "best denki", "xiaomi", "samsung", "huawei", "oppo",
+            "lenovo", "dell", "machines", "nojima",
+        ]),
+        ("Entertainment", [
+            "cinema", "cinemas", "movie theatre", "karaoke", "bowling", "escape room", "theme park",
+            "gsc", "golden screen", "tgv", "mbo", "lfs", "dadi", "imax", "red box", "neway", "sunway lagoon",
+            "legoland", "kidzania", "steam", "steampowered", "playstation", "nintendo", "xbox", "epic games",
+            "riot games", "garena", "razer gold", "codashop", "unipin", "roblox", "ticketmaster", "ticket2u",
+            "redtix", "eventbrite", "universal studios", "disneyland",
+        ]),
+        ("Health", [
+            "clinic", "klinik", "poliklinik", "hospital", "pharmacy", "farmasi", "dental", "dentist", "pergigian",
+            "optical", "gym", "fitness", "watsons", "guardian", "caring pharmacy", "big pharmacy", "alpro",
+            "aa pharmacy", "health lane", "healthlane", "kpj", "pantai hospital", "gleneagles", "columbia asia",
+            "prince court", "bp healthcare", "pathlab", "owndays", "fitness first", "celebrity fitness",
+            "anytime fitness", "chi fitness", "jatomi", "cvs", "walgreens", "boots", "rite aid",
+        ]),
+        ("Education", [
+            "school", "sekolah", "tuition", "university", "universiti", "college", "kolej", "udemy", "coursera",
+        ]),
     ]
 
     static func merchantKey(_ merchant: String?) -> String? {
@@ -25,9 +124,21 @@ enum CategoryRules {
     static func categoryName(forMerchant merchant: String?) -> String? {
         guard let key = merchantKey(merchant) else { return nil }
         let phrase = " \(key) "
-        return merchantRules.first { rule in
-            rule.keywords.contains { phrase.contains(" \($0) ") }
-        }?.category
+        var best: (category: String, length: Int)?
+        for rule in merchantRules {
+            for keyword in rule.keywords where keyword.count > (best?.length ?? 0) && phrase.contains(" \(keyword) ") {
+                best = (rule.category, keyword.count)
+            }
+        }
+        return best?.category
+    }
+
+    private static let personMarkers = ["bin", "binti", "a l", "a p"]
+
+    /// Malaysian personal names ("… BIN …", "… A/L …") are usually transfers to people, not shops.
+    static func looksLikePersonName(_ merchant: String?) -> Bool {
+        guard let key = merchantKey(merchant) else { return false }
+        return personMarkers.contains { " \(key) ".contains(" \($0) ") }
     }
 
     private static let iconRules: [(symbol: String, words: [String])] = [

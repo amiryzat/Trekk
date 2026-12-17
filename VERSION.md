@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 65)
+- **Version:** 1.0 (build 66)
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 66), Categories from shop names
+
+- `CategoryRules` has about 600 keywords: generic words plus well-known Malaysian and global chains (fast food, coffee, convenience stores, supermarkets, petrol stations, rides and transit, bills, shopping, entertainment, health, subscriptions, and Travel/Education when those categories exist). The longest matching keyword wins, so "Uber Eats" is Food and "Uber" is Transport.
+- `AICategorizer` fills in categories after an expense is saved, right after each Shortcuts log and when Trekk opens: merchant history and the chain list first, then the on-device model choosing one of the user's categories. It only changes untouched bank-alert and Apple Pay expenses with no category or the automatic Other, skips personal names, and marks its picks Auto. Rows logged before this build are filled in the same way.
+- Built and installed on Amvx; shipped after the user confirmed by asking to push. A standalone check of 46 merchant cases passed and the test target compiles; the 4 new unit tests were not run.
+
 
 ### 1.0 (build 65), BNPL counts as spending only when paid
 

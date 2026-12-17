@@ -125,6 +125,10 @@ struct RootView: View {
                       (try? await Task.sleep(for: .seconds(max(1, day.end.timeIntervalSinceNow)))) != nil else { return }
             }
         }
+        .task(id: scenePhase) {
+            // Separate from the payment loop above so a slow model never delays due payments.
+            if scenePhase == .active { await AICategorizer.run(repository) }
+        }
         .alert("Couldn't set up", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

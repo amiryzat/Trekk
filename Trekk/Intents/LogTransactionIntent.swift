@@ -16,15 +16,16 @@ struct LogTransactionIntent: AppIntent {
     @Parameter(title: "Notification Text", default: "")
     var notificationText: String
 
+    @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let result = try await MainActor.run {
-            let repo = Repository(context: Store.shared.mainContext)
-            return try LogTransactionHandler.handle(
-                appName: appName,
-                notificationText: notificationText,
-                repository: repo
-            )
-        }
+        let repo = Repository(context: Store.shared.mainContext)
+        let result = try LogTransactionHandler.handle(
+            appName: appName,
+            notificationText: notificationText,
+            repository: repo
+        )
+        // The transaction is already saved and confirmed; this only fills in its category.
+        await AICategorizer.run(repo, limit: 3)
         return .result(value: result)
     }
 }
@@ -132,11 +133,11 @@ struct LogApplePayIntent: AppIntent {
     @Parameter(title: "Card", default: "")
     var card: String
 
+    @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let result = try await MainActor.run {
-            let repo = Repository(context: Store.shared.mainContext)
-            return try handleApplePay(amount: amount, merchant: merchant, card: card, repository: repo)
-        }
+        let repo = Repository(context: Store.shared.mainContext)
+        let result = try handleApplePay(amount: amount, merchant: merchant, card: card, repository: repo)
+        await AICategorizer.run(repo, limit: 3)
         return .result(value: result)
     }
 

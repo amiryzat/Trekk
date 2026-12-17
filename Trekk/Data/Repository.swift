@@ -93,6 +93,32 @@ final class Repository {
         return nil
     }
 
+    /// Bank-alert and Apple Pay expenses that still have no real category (none, or the automatic Other) and
+    /// that nobody has edited since they were logged, newest first. A row the user changed is never touched.
+    func loggedExpensesNeedingCategory() throws -> [Transaction] {
+        let otherKey = CategoryRules.categoryKey(CategoryRules.other)
+        let names = Dictionary(uniqueKeysWithValues: try categories().map { ($0.id, $0.name) })
+        return try transactions().filter { t in
+            guard t.status == .confirmed, t.type == .expense, t.source == .notification || t.source == .wallet,
+                  t.merchant != nil, t.payLaterPurchaseID == nil, t.subscriptionPayment == nil,
+                  t.updatedAt == t.createdAt else { return false }
+            guard let id = t.categoryID else { return true }
+            return t.categoryIsAutomatic == true && names[id].map(CategoryRules.categoryKey) == otherKey
+        }
+        .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// Gives a row from `loggedExpensesNeedingCategory` an automatic ("Auto") category, unless it was edited since.
+    func setAutomaticCategory(_ categoryID: UUID, for id: UUID) throws {
+        guard let model = try transactionModel(id), model.updatedAt == model.createdAt,
+              model.statusRaw == TransactionStatus.confirmed.rawValue,
+              try categoryModel(categoryID) != nil else { return }
+        model.categoryID = categoryID
+        model.categoryIsAutomatic = true
+        model.updatedAt = now()
+        try commit()
+    }
+
     func transactions() throws -> [Transaction] {
         try allTransactionModels().map(\.value)
     }

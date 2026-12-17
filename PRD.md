@@ -167,7 +167,8 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 ### FR8: Auto-categorization (Phase 2)
 - Assign a category to each new transaction from its merchant, using the categories the user has already confirmed for that merchant.
-- With no history, fall back to keyword rules, then to Other.
+- With no history, fall back to keyword rules (generic words plus a library of Malaysian and global chains), then to Other.
+- After an automatic log is saved, an on-device model may pick one of the user's categories for a merchant the rules can't place. It runs in the background after the save and again when the app opens, never changes a row the user has edited, and its pick is marked "auto".
 - Mark automatic categories as "auto" so the user can see and change them.
 - Learn from each confirmed or changed category. Store the learning on-device.
 - Flag possible duplicates and errors in the review inbox (FR3 and FR4).
@@ -196,7 +197,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 ## 9. Privacy and security
 
-- No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated.
+- No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
 - Provider logos and brand artwork are not used; providers appear as neutral initial badges.
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
 - Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with only the provider and received time. Ignore everything else.
