@@ -132,6 +132,38 @@ struct RepositoryTests {
         #expect(try repo.suggestedCategoryID(for: " ", type: .expense) == nil)
     }
 
+    @Test func backgroundCategoryOnlyFillsUntouchedLoggedExpenses() throws {
+        let container = try Store.container(inMemory: true)
+        retained.append(container)
+        var clock = now
+        let repo = Repository(context: container.mainContext, now: { clock })
+        let account = try repo.createAccount(name: "Synthetic account", provider: .cash)
+        let other = try repo.createCategory(name: "Other")
+        let food = try repo.createCategory(name: "Food")
+        var draft = expense(account.id)
+        draft.merchant = "Synthetic Unknown Shop"
+        draft.source = .notification
+        let logged = try repo.addTransaction(draft, automaticallyCategorize: true)  // lands in Other
+        let edited = try repo.addTransaction(draft, automaticallyCategorize: true)
+        draft.source = .manual
+        _ = try repo.addTransaction(draft)  // typed by hand: never touched
+
+        clock = now.addingTimeInterval(60)
+        var edit = draft
+        edit.source = .notification
+        edit.categoryID = other.id
+        try repo.updateTransaction(id: edited.id, edit)  // the user kept Other on purpose
+
+        #expect(try repo.loggedExpensesNeedingCategory().map(\.id) == [logged.id])
+        try repo.setAutomaticCategory(food.id, for: edited.id)
+        try repo.setAutomaticCategory(food.id, for: logged.id)
+        let rows = try repo.transactions()
+        #expect(rows.first { $0.id == logged.id }?.categoryID == food.id)
+        #expect(rows.first { $0.id == logged.id }?.categoryIsAutomatic == true)
+        #expect(rows.first { $0.id == edited.id }?.categoryID == other.id)
+        #expect(try repo.loggedExpensesNeedingCategory().isEmpty)
+    }
+
     @Test func subscriptionTicksSaveOneExpenseAndKeepTheBillingDay() throws {
         let container = try Store.container(inMemory: true)
         let context = container.mainContext
