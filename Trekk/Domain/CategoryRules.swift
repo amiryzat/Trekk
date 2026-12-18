@@ -34,7 +34,7 @@ enum CategoryRules {
             "publix", "albertsons", "wegmans", "meijer", "loblaws", "instacart",
         ]),
         ("Food", [
-            "restaurant", "cafe", "kafe", "coffee", "bakery", "kopitiam", "kedai kopi", "kedai makan", "restoran",
+            "restaurant", "cafe", "kafe", "coffee", "bakery", "baker s cottage", "bakers cottage", "kopitiam", "kedai kopi", "kedai makan", "restoran",
             "warung", "gerai", "mamak", "nasi kandar", "nasi lemak", "food court", "foodcourt", "medan selera",
             "catering", "burger", "pizza", "nasi", "mee", "ayam", "sushi", "bistro", "eatery", "canteen", "kantin",
             "mcdonalds", "mcdonald s", "mcd", "kfc", "marrybrown", "texas chicken", "burger king", "subway",
@@ -50,7 +50,7 @@ enum CategoryRules {
             "foodpanda", "grabfood", "grab food", "shopeefood", "shopee food", "uber eats", "deliveroo",
             "doordash", "grubhub", "just eat", "menulog",
             // Convenience stores: mostly drinks and snacks.
-            "7 eleven", "7eleven", "seven eleven", "familymart", "family mart", "kk mart", "kk super mart",
+            "7 eleven", "7e", "7eleven", "seven eleven", "familymart", "family mart", "kk mart", "kk super mart",
             "mynews", "lawson", "happy mart", "cu mart", "emart24", "gs25", "circle k", "ministop",
         ]),
         ("Transport", [
@@ -114,16 +114,62 @@ enum CategoryRules {
         ]),
     ]
 
+    /// Same shop, same key: branches and company suffixes are ignored, so rows logged under the long name still match.
     static func merchantKey(_ merchant: String?) -> String? {
         guard let merchant else { return nil }
-        let key = normalizedName(merchant)
+        let key = normalizedName(shortName(merchant))
         return key.isEmpty ? nil : key
+    }
+
+    /// Display names for common chains. A merchant that starts with one is logged under it, without the branch.
+    /// Everyday words (Apple, Shell, Giant, Guardian) are left out: "APPLE ORCHARD CAFE" is not Apple.
+    // ponytail: static list like `merchantRules`; a chain missing here only keeps its branch name.
+    private static let brands: [String: String] = {
+        let names = [
+            "McDonald's", "KFC", "Marrybrown", "Texas Chicken", "Burger King", "Pizza Hut", "Domino's", "Starbucks",
+            "Tealive", "ZUS Coffee", "CHAGEE", "Mixue", "Chatime", "Coolblog", "Gong Cha", "Tiger Sugar",
+            "Secret Recipe", "OldTown", "Sushi King", "Sushi Mentai", "Sushi Zanmai", "Kenny Rogers", "Nando's",
+            "Luckin Coffee", "Kopi Kenangan", "Gigi Coffee", "Richiamo", "Bask Bear", "Baker's Cottage", "Rotiboy",
+            "Baskin Robbins", "llaollao", "Inside Scoop", "Auntie Anne's", "foodpanda", "GrabFood", "ShopeeFood",
+            "Uber Eats", "FamilyMart", "KK Mart", "myNEWS", "Emart24",
+            "99 Speedmart", "Lotus's", "Tesco", "AEON", "AEON BiG", "AEON Credit", "Mydin", "Jaya Grocer",
+            "Village Grocer", "Econsave", "GrabMart",
+            "PETRONAS", "Petron", "Caltex", "BHPetrol", "Grab", "RapidKL", "KTMB", "Airbnb", "Agoda", "Klook",
+            "AirAsia", "AirAsia Ride", "MR.DIY", "MR.Toy", "Eco-Shop", "Shopee", "Lazada", "TikTok Shop", "UNIQLO",
+            "Padini", "IKEA", "Decathlon", "Daiso", "Miniso", "Sephora", "Senheng", "Watsons", "BIG Pharmacy",
+            "Alpro Pharmacy", "Golden Screen Cinemas", "TGV Cinemas", "Netflix", "Spotify", "OpenAI",
+        ]
+        var map = Dictionary(uniqueKeysWithValues: names.map { (normalizedName($0), $0) })
+        let aliases = [
+            "7 eleven": "7E", "7eleven": "7E", "seven eleven": "7E", "mcdonalds": "McDonald's", "dominos": "Domino's",
+            "nandos": "Nando's", "zus": "ZUS Coffee", "luckin": "Luckin Coffee", "bakers cottage": "Baker's Cottage",
+            "grab food": "GrabFood", "shopee food": "ShopeeFood", "family mart": "FamilyMart",
+            "kk super mart": "KK Mart", "lotuss": "Lotus's", "mr d i y": "MR.DIY", "ecoshop": "Eco-Shop",
+            "rapid kl": "RapidKL",
+        ]
+        map.merge(aliases) { name, _ in name }
+        return map
+    }()
+
+    /// What to call a merchant: the chain's usual name ("7-ELEVEN MALAYSIA SDN BHD" → "7E", "MIXUE TAPAH" → "Mixue"),
+    /// otherwise the name as written minus "(M) SDN BHD", "BERHAD" and anything after it.
+    static func shortName(_ merchant: String) -> String {
+        let words = normalizedName(merchant).split(separator: " ")
+        for count in stride(from: min(5, words.count), to: 0, by: -1) {
+            if let brand = brands[words.prefix(count).joined(separator: " ")] { return brand }
+        }
+        let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let suffix = name.range(
+            of: #"(^|[\s,]+)(\(?(m|malaysia)\)?\s*)?\(?(sdn|bhd|berhad)\b.*$"#,
+            options: [.regularExpression, .caseInsensitive]), suffix.lowerBound > name.startIndex else { return name }
+        return String(name[..<suffix.lowerBound])
     }
 
     /// Default category for a merchant, or nil when no keyword applies.
     static func categoryName(forMerchant merchant: String?) -> String? {
-        guard let key = merchantKey(merchant) else { return nil }
-        let phrase = " \(key) "
+        guard let merchant else { return nil }
+        // The full name, not the short one: "ABC SDN BHD PARKING" should still find "parking".
+        let phrase = " \(normalizedName(merchant)) "
         var best: (category: String, length: Int)?
         for rule in merchantRules {
             for keyword in rule.keywords where keyword.count > (best?.length ?? 0) && phrase.contains(" \(keyword) ") {
@@ -134,11 +180,27 @@ enum CategoryRules {
     }
 
     private static let personMarkers = ["bin", "binti", "a l", "a p"]
+    /// Common Malaysian Chinese surnames and Malay first names, as banks spell them.
+    private static let personFirstWords: Set<String> = [
+        "ang", "beh", "chai", "chan", "cheah", "chen", "cheng", "cheong", "chew", "chia", "chin", "chong", "choo",
+        "choong", "chow", "chua", "eng", "fong", "foo", "gan", "goh", "heng", "hew", "ho", "hong", "huang", "kam",
+        "khoo", "khor", "koh", "kok", "kong", "kwan", "lai", "lam", "lau", "law", "lee", "leong", "lew", "li", "liew",
+        "lim", "lin", "ling", "liu", "loh", "loo", "looi", "low", "mok", "neoh", "ng", "ong", "ooi", "pang", "phang",
+        "quek", "saw", "seow", "siew", "sim", "siow", "soh", "tan", "tang", "tay", "tee", "teh", "teo", "teoh",
+        "tham", "thong", "tiong", "toh", "voon", "wang", "wee", "wong", "woo", "yap", "yee", "yeo", "yeoh", "yew",
+        "yip", "yong", "yuen", "zhang",
+        "abdul", "ahmad", "mohamad", "mohamed", "mohammad", "mohd", "muhamad", "muhammad", "nur", "nurul", "siti", "syed",
+    ]
 
-    /// Malaysian personal names ("… BIN …", "… A/L …") are usually transfers to people, not shops.
+    /// Names of people ("… BIN …", "… A/L …", "TAN …"). What they sell can't be told from the name, so it isn't
+    /// guessed. Only asked after `categoryName` finds nothing, so "AHMAD BENGKEL" is still Transport.
+    // ponytail: a shop named after its owner also counts as a person and stays in Other, which beats a wrong guess.
     static func looksLikePersonName(_ merchant: String?) -> Bool {
-        guard let key = merchantKey(merchant) else { return false }
-        return personMarkers.contains { " \(key) ".contains(" \($0) ") }
+        guard let merchant else { return false }
+        let words = normalizedName(merchant).split(separator: " ").map(String.init)
+        if words.count > 1, personFirstWords.contains(words[0]) { return true }
+        let phrase = " \(words.joined(separator: " ")) "
+        return personMarkers.contains { phrase.contains(" \($0) ") }
     }
 
     private static let iconRules: [(symbol: String, words: [String])] = [

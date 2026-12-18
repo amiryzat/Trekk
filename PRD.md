@@ -167,6 +167,8 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 ### FR8: Auto-categorization (Phase 2)
 - Assign a category to each new transaction from its merchant, using the categories the user has already confirmed for that merchant.
+- Automatic logs save a short shop name: the usual name for known chains, or the name without its company suffix. Typed names are kept as typed.
+- Names of people and names nothing recognises go to Other. Don't guess.
 - With no history, fall back to keyword rules (generic words plus a library of Malaysian and global chains), then to Other.
 - After an automatic log is saved, an on-device model may pick one of the user's categories for a merchant the rules can't place. It runs in the background after the save and again when the app opens, never changes a row the user has edited, and its pick is marked "auto".
 - Mark automatic categories as "auto" so the user can see and change them.

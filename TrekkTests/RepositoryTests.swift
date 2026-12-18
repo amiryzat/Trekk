@@ -164,6 +164,26 @@ struct RepositoryTests {
         #expect(try repo.loggedExpensesNeedingCategory().isEmpty)
     }
 
+    @Test func automaticLogsKeepTheShortNameAndOldHistoryStillMatches() throws {
+        let container = try Store.container(inMemory: true)
+        retained.append(container)
+        let repo = Repository(context: container.mainContext, now: { [now] in now })
+        let account = try repo.createAccount(name: "Synthetic account", provider: .cash)
+        _ = try repo.createCategory(name: "Food")
+        let chosen = try repo.createCategory(name: "Synthetic choice")
+        var draft = expense(account.id)
+        draft.merchant = "7-ELEVEN MALAYSIA SDN BHD"
+        draft.categoryID = chosen.id
+        let typed = try repo.addTransaction(draft)
+        #expect(typed.merchant == "7-ELEVEN MALAYSIA SDN BHD")  // typed names stay as typed
+
+        draft.categoryID = nil
+        draft.source = .notification
+        let logged = try repo.addTransaction(draft, automaticallyCategorize: true)
+        #expect(logged.merchant == "7E")
+        #expect(logged.categoryID == chosen.id)
+    }
+
     @Test func subscriptionTicksSaveOneExpenseAndKeepTheBillingDay() throws {
         let container = try Store.container(inMemory: true)
         let context = container.mainContext

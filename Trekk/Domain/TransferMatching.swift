@@ -38,8 +38,8 @@ enum TransferMatcher {
     }
 
     private static func namesMatch(_ lhs: String?, _ rhs: String?) -> Bool {
-        guard let lhs, let rhs else { return false }
-        return lhs.trimmingCharacters(in: .whitespacesAndNewlines)
-            .localizedCaseInsensitiveCompare(rhs.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
+        // Saved names are shortened and the incoming one isn't yet; the key ignores that difference.
+        guard let lhs = CategoryRules.merchantKey(lhs), let rhs = CategoryRules.merchantKey(rhs) else { return false }
+        return lhs == rhs
     }
 }
