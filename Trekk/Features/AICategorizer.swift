@@ -55,20 +55,28 @@ enum AICategorizer {
         }
     }
 
+    /// The model says what kind of name it is before picking a category; anything it can't place stays in Other.
     private static func choose(for merchant: String, from names: [String]) async throws -> String? {
+        let brand = "Well-known brand", descriptive = "Name says what it sells", unclear = "Person or unclear"
         let unknown = "Unknown"
-        let schema = try GenerationSchema(
-            root: DynamicGenerationSchema(name: "Category", anyOf: names + [unknown]), dependencies: [])
+        let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Merchant", properties: [
+            .init(name: "kind", schema: DynamicGenerationSchema(name: "Kind", anyOf: [brand, descriptive, unclear])),
+            .init(name: "category", schema: DynamicGenerationSchema(name: "Category", anyOf: names + [unknown])),
+        ]), dependencies: [])
         let session = LanguageModelSession(instructions: """
             You sort card payments and bank transfers from Malaysian bank and Apple Pay alerts into spending categories.
-            You get the merchant name as the bank wrote it, often in capitals, cut short, or with a branch, city or \
-            company suffix such as SDN BHD.
-            Pick the category that best fits what people usually buy there.
-            Answer Unknown if it looks like a person's name, if you don't recognise the business, or if you are unsure.
+            You get the merchant name as the bank wrote it, often in capitals, cut short, or with a branch or city.
+            First decide the kind of name:
+            - "\(brand)": a chain or company you are certain about.
+            - "\(descriptive)": a word in the name states the product or service, such as a bakery or a car wash.
+            - "\(unclear)": everything else, including names of people (Malay, Chinese or Indian) and shops named after people.
+            Then pick the category. For "\(unclear)" the category is always \(unknown).
+            Never guess from how a name sounds. A wrong category is worse than \(unknown).
             """)
         let response = try await session.respond(
             to: Prompt("Merchant: \(merchant)"), schema: schema, options: GenerationOptions(samplingMode: .greedy))
-        let name = try response.content.value(String.self)
-        return name == unknown ? nil : name
+        let kind = try response.content.value(String.self, forProperty: "kind")
+        let name = try response.content.value(String.self, forProperty: "category")
+        return kind == unclear || name == unknown ? nil : name
     }
 }

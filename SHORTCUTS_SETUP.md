@@ -26,7 +26,7 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 - Recognised notifications (Ryt sent/paid/card/received, GXBank received and outgoing transfer, Touch 'n Go received and outgoing transfer) become confirmed transactions, and a local notification confirms each log.
 - Unrecognised notifications go to the Review Inbox with their raw text so you can convert or dismiss them.
 - Apple Wallet bare-amount notifications are skipped, because the bank's own notification has the details.
-- Each logged expense gets a category from what you chose for that shop before, then a built-in list of common chains. Shops the list doesn't know are categorised afterwards by the on-device model (Apple Intelligence), right after the log or when you next open Trekk. These show **Auto**; change one and Trekk uses your choice for that shop from then on.
+- Each logged expense gets a category from what you chose for that shop before, then a built-in list of common chains. Common chains are saved under their usual name (7-ELEVEN MALAYSIA SDN BHD becomes 7E), and other shops lose the SDN BHD part. Names of people stay in Other. Shops the list doesn't know are categorised afterwards by the on-device model (Apple Intelligence), right after the log or when you next open Trekk. These show **Auto**; change one and Trekk uses your choice for that shop from then on.
 
 ## Troubleshooting
 

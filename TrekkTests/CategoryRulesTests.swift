@@ -46,8 +46,29 @@ struct CategoryRulesTests {
         #expect(CategoryRules.looksLikePersonName("TEST PERSON BIN TEST"))
         #expect(CategoryRules.looksLikePersonName("Test Binti Test"))
         #expect(CategoryRules.looksLikePersonName("TEST A/L TEST"))
+        #expect(CategoryRules.looksLikePersonName("TAN TEST TEST"))
+        #expect(!CategoryRules.looksLikePersonName("Tandoor Test"))
         #expect(!CategoryRules.looksLikePersonName("Binance Test"))
         #expect(!CategoryRules.looksLikePersonName(nil))
+    }
+
+    @Test func shortNamesKeepTheMainName() {
+        // Synthetic outlet suffixes on public brand names, and synthetic companies.
+        let examples = [
+            "7-ELEVEN MALAYSIA SDN BHD": "7E", "KOPI KENANGAN SDN BHD": "Kopi Kenangan", "MIXUE TEST": "Mixue",
+            "BAKER'S COTTAGE - TEST": "Baker's Cottage", "Mcdonalds-Test Outlet": "McDonald's",
+            "McDonald’s TEST": "McDonald's", "GRAB*FOOD TEST": "GrabFood", "AEON CREDIT TEST": "AEON Credit",
+            "ACME TRADING (M) SDN. BHD.": "ACME TRADING", "Acme Resources Sdn. Bh": "Acme Resources",
+            "ACME MALAYSIA BERHAD": "ACME", "ACME SDN BHD-TEST": "ACME",
+            "APPLE ORCHARD CAFE": "APPLE ORCHARD CAFE", "TEST PERSON BIN TEST": "TEST PERSON BIN TEST",
+            "Grabbers Test": "Grabbers Test", "SDN BHD": "SDN BHD", "": "",
+        ]
+        for (merchant, name) in examples {
+            #expect(CategoryRules.shortName(merchant) == name, "\(merchant)")
+            #expect(CategoryRules.shortName(name) == name, "\(name)")  // shortening twice changes nothing
+            #expect(CategoryRules.categoryName(forMerchant: name) == CategoryRules.categoryName(forMerchant: merchant), "\(merchant)")
+        }
+        #expect(CategoryRules.merchantKey("7-ELEVEN MALAYSIA SDN BHD") == CategoryRules.merchantKey("7E"))
     }
 
     @Test func contextualIconsAndDuplicateKeys() {

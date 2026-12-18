@@ -624,6 +624,8 @@ final class Repository {
         if needsSuggestion {
             draft.categoryID = try suggestedCategoryID(for: draft.merchant, type: draft.type)
         }
+        // Logged by an automation, not typed: keep the shop's main name. The category above used the full one.
+        if automaticallyCategorize { draft.merchant = draft.merchant.map(CategoryRules.shortName) }
         let tx = insertConfirmedTransaction(draft, autoCategory: needsSuggestion)
         try commit()
         return tx

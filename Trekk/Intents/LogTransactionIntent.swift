@@ -91,10 +91,10 @@ enum LogTransactionHandler {
             if transaction.status == .needsReview {
                 return "Logged for review (possible transfer)"
             }
-            let msg = "Logged \(Money.format(parsed.amountSen)) — \(parsed.merchant ?? provider.displayName)"
+            let msg = "Logged \(Money.format(parsed.amountSen)) — \(transaction.merchant ?? provider.displayName)"
             TrekkNotification.post(
                 amountSen: parsed.amountSen,
-                counterparty: parsed.merchant ?? provider.displayName,
+                counterparty: transaction.merchant ?? provider.displayName,
                 accountName: account.name)
             return msg
         }
@@ -170,11 +170,11 @@ struct LogApplePayIntent: AppIntent {
             merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
             source: .wallet)
         if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of a bank notification" }
-        try repository.addTransaction(draft, automaticallyCategorize: true)
-        let msg = "Logged \(Money.format(sen)) — \(trimmedMerchant.isEmpty ? account.name : trimmedMerchant)"
+        let transaction = try repository.addTransaction(draft, automaticallyCategorize: true)
+        let msg = "Logged \(Money.format(sen)) — \(transaction.merchant ?? account.name)"
         TrekkNotification.post(
             amountSen: sen,
-            counterparty: trimmedMerchant.isEmpty ? account.name : trimmedMerchant,
+            counterparty: transaction.merchant ?? account.name,
             accountName: account.name)
         return msg
     }

@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 66)
+- **Version:** 1.0 (build 67)
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 67), Short shop names
+
+- Automatic logs save the shop's main name. About 100 known spellings of common chains map to the usual name without the branch ("7-ELEVEN MALAYSIA SDN BHD" is 7E, "MIXUE TEST" is Mixue). Other names lose "(M) SDN BHD", "BERHAD" and anything after it. Typed names and older rows are unchanged, and category history still matches across long and short names.
+- Names that look like a person's (common Chinese surnames and Malay first names, as well as BIN, BINTI, A/L and A/P) stay in Other instead of going to the on-device model. The model must now also say the name is a known brand or states what it sells; otherwise the row stays in Other.
+- Built and installed on Amvx; shipped after the user confirmed by asking to push. The standalone check of the rules passed and the test target compiles; the unit tests were not run.
 
 ### 1.0 (build 66), Categories from shop names
 
