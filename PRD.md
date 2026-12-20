@@ -18,7 +18,9 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
 
-**Not in version 1:** user accounts, backend, cloud sync, web dashboard, Android, bank statement import, Gemma 4 and multiple currencies.
+**Not in version 1:** user accounts, backend, cloud sync, web dashboard, bank statement import, Gemma 4 and multiple currencies.
+
+**Android:** a separate app in `Android/` with its own data, started with automatic payment detection. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). Other features follow later.
 
 ## 4. Platform and stack
 

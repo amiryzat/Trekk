@@ -1,5 +1,7 @@
 # Shortcuts setup
 
+This file is for iPhone. On Android, open Trekk → More → Payment detection; no Shortcuts are needed.
+
 Trekk logs bank and e-wallet notifications through an Apple Shortcuts automation. The in-app guide (More tab) installs a pre-configured, signed shortcut; this file is the short version.
 
 ## Prerequisites

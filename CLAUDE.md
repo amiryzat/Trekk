@@ -60,6 +60,24 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | Debt | Goals → Loans & BNPL: add sheet (Instalment plan / Running balance), provider chips with auto-created accounts, Compare rates, tenure tiles, charge modes incl. reducing balance, lender figures, instalments already paid, Track in Bills (Automatically / When I tick it / Reminder only), Settle in full, provider and plan screens, DSR and repayment budget | Shipped in build 63. Build 65: only paid instalments (and down payments) count as spending; form drafts survive leaving the app (build 64). Shipped after the user confirmed on the phone. |
 | UI | Date Range card and Spending by Category card on the original `.snappy` / opacity+move transition; top 4 categories + Other (builds 17–18) | Done; phone check not recorded |
 
+### Android (`Android/`)
+
+Version 0.1 covers payment detection and the screens it needs: Home, Transactions, add/edit, Review inbox, Payment detection setup. Verified on the Android 17 (API 37) emulator with made-up alerts. Not yet run on a real phone or against real Android bank alerts. Budgets, goals, subscriptions, Loans & BNPL, CSV, receipt scan, charts and AI categories are iPhone only. The two apps don't share data.
+
+- **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Payment detection; alerts from any other app are ignored. Don't hard-code package names.
+- **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
+- **Repeats.** The `seen` table keeps a hash of each alert, never its text. The same text from the same app within 10 seconds (by the alert's own time) is one payment. Alerts posted before the app was linked are ignored.
+- **Different from iPhone.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`. Linking Google Wallet only produces review items, as there is no sample of its format. Android 15+ may hide alerts it takes for verification codes.
+- **Stack.** Kotlin, Compose, Android's own SQLite. No Room and no INTERNET permission: never add it.
+- **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`. Change parsers, OTP words, keyword lists and brand names in both.
+- **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST" and "TNG eWallet TEST". Never install it on a phone with real data.
+
+```
+cd Android && export ANDROID_HOME=~/Library/Android/sdk
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+$ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
 ### What is NOT done yet
 
 | Phase | Feature | Notes |
@@ -265,6 +283,8 @@ The source contains 165 `@Test` functions across 19 files. The 6 added in builds
 
 ## Open items (handoff)
 
+- Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check. Build 68 compiles for iOS; the phone was unreachable, so it still needs installing. Its updated unit tests have not run.
+- Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.
 - Build 67 is shipped (user confirmed): short shop names and no category guesses for names of people. The stricter model prompt has not been measured (the model was not ready on the Mac).
 - Build 66 is shipped (user confirmed): bigger shop list and the background on-device category fallback. Whether the model runs inside a Shortcuts-launched intent while the phone is locked is unconfirmed; rows it misses are categorised when Trekk opens.
 - Build 65 is shipped (user confirmed). Loans & BNPL follows the competitor's BNPL screenshots in `References/Belanje/` (git-ignored, outside the app target). Don't copy their logos or exact styling; use Trekk's theme.

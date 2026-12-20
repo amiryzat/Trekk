@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 67)
+- **Version:** 1.0 (build 68); Android 0.1
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.1, payment detection
+
+- New Kotlin app in `Android/`. It reads notifications from the bank apps the user links, logs payments, pairs transfers between own accounts, suggests categories and sends unknown payment alerts to Review. It has no internet permission.
+- 10 unit tests passed. On the Android 17 emulator, made-up alerts were logged once each with the screen off, after a force-kill, after a reboot and after notification access was turned off and on. Merged at the user's request before any test on a real phone or with real bank alerts.
+
+### 1.0 (build 68), OTP filter no longer drops real payments
+
+- The filter looked for "tac" anywhere, so "TACO BELL" and "contact us" counted as verification codes and the payment was silently discarded. "otp" and "tac" now only match when no letter follows.
+- Compiled for iOS and the filter was checked on its own with made-up text. Merged at the user's request before it was installed (phone unreachable); unit tests not run.
 
 ### 1.0 (build 67), Short shop names
 
