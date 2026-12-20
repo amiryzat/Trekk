@@ -157,6 +157,13 @@ final class Repository {
         }
     }
 
+    /// A new login on a wiped phone with nothing in the cloud starts like a fresh install.
+    func restoreStarterCategories() throws {
+        guard try categoryModels().isEmpty else { return }
+        defaults.removeObject(forKey: Self.seededKey)
+        try seedDefaultCategoriesIfNeeded()
+    }
+
     // MARK: Accounts
 
     @discardableResult
@@ -286,7 +293,8 @@ final class Repository {
     }
 
     /// Reassigns all category references before deleting duplicate records in one save.
-    func mergeDuplicateCategories() throws {
+    /// `resolvingBudgets`: sync can't stop to ask, so the budget changed last wins.
+    func mergeDuplicateCategories(resolvingBudgets: Bool = false) throws {
         let groups = try Dictionary(grouping: categoryModels()) { CategoryRules.categoryKey($0.name) }
             .values.filter { $0.count > 1 }
         guard !groups.isEmpty else { return }
@@ -298,7 +306,7 @@ final class Repository {
         for group in groups {
             // Each category can have one budget. Two existing limits need a user decision.
             let budgetCount = group.reduce(0) { $0 + categoryBudgets[$1.id, default: []].count }
-            guard budgetCount < 2, let survivor = group.min(by: { CategoryRules.prefers($0.value, over: $1.value) }) else {
+            guard budgetCount < 2 || resolvingBudgets, let survivor = group.min(by: { CategoryRules.prefers($0.value, over: $1.value) }) else {
                 continue
             }
             for duplicate in group where duplicate.id != survivor.id {
@@ -332,7 +340,14 @@ final class Repository {
         for budget in budgets {
             if let id = budget.categoryID, let replacement = replacements[id] {
                 budget.categoryID = replacement
-                budget.updatedAt = stamp
+                // Keeps its own date when two budgets meet, so the newer limit can be told apart.
+                if !resolvingBudgets { budget.updatedAt = stamp }
+            }
+        }
+        for plan in try payLaterPurchaseModels() {
+            if let id = plan.categoryID, let replacement = replacements[id] {
+                plan.categoryID = replacement
+                plan.updatedAt = stamp
             }
         }
         for duplicate in duplicates { context.delete(duplicate) }
@@ -464,11 +479,15 @@ final class Repository {
                     categoryID: model.categoryID, merchant: model.merchant, note: model.note, source: .manual)
                 try checkDraft(draft)
                 let stamp = now()
-                context.insert(TransactionModel(Transaction(
-                    id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
-                    accountID: draft.accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant),
-                    note: clean(draft.note), source: .manual, status: .confirmed,
-                    createdAt: stamp, updatedAt: stamp)))
+                // The same id on every phone, so two phones that both record this month still make one payment.
+                let id = UUID(stable: "recurring|\(model.id)|\(Int(model.nextDueDate.timeIntervalSince1970))")
+                if try transactionModel(id) == nil {
+                    context.insert(TransactionModel(Transaction(
+                        id: id, type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
+                        accountID: draft.accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant),
+                        note: clean(draft.note), source: .manual, status: .confirmed,
+                        createdAt: stamp, updatedAt: stamp)))
+                }
                 model.nextDueDate = nextMonthlyDate(after: model.nextDueDate, day: model.dayOfMonth)
                 model.updatedAt = stamp
             }
@@ -597,7 +616,9 @@ final class Repository {
         try checkDraft(draft)
         let link = SubscriptionPaymentLink(subscriptionID: model.id, billingDate: date,
                                            previousPaymentID: model.latestPaymentID, automatic: automatically)
-        let transaction = insertConfirmedTransaction(draft, subscriptionPayment: link)
+        let transaction = insertConfirmedTransaction(
+            draft, subscriptionPayment: link,
+            id: try freeID("subscription|\(model.id)|\(Int(date.timeIntervalSince1970))"))
         model.latestPaymentID = transaction.id
         model.reopenedDates = subscription.reopenedDates.filter { $0 != date }
         return transaction
@@ -632,16 +653,18 @@ final class Repository {
     }
 
     func insertConfirmedTransaction(
-        _ draft: TransactionDraft, autoCategory: Bool = false, subscriptionPayment: SubscriptionPaymentLink? = nil
+        _ draft: TransactionDraft, autoCategory: Bool = false, subscriptionPayment: SubscriptionPaymentLink? = nil,
+        id: UUID = UUID()
     ) -> Transaction {
         let t = now()
         let tx = Transaction(
-            id: UUID(), type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
+            id: id, type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
             accountID: draft.accountID, destinationAccountID: draft.destinationAccountID,
             categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note),
             source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
             linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t,
-            categoryIsAutomatic: draft.categoryID.map { _ in autoCategory }, subscriptionPayment: subscriptionPayment)
+            categoryIsAutomatic: draft.categoryID.map { _ in autoCategory }, subscriptionPayment: subscriptionPayment,
+            loggedBy: draft.source == .notification || draft.source == .wallet ? deviceID : nil)
         context.insert(TransactionModel(tx))
         return tx
     }
@@ -763,7 +786,7 @@ final class Repository {
             accountID: accountID, destinationAccountID: nil, categoryID: nil,
             merchant: nil, note: nil, source: source, status: .needsReview, paymentMethod: nil,
             rawNotificationText: rawText,
-            reviewReason: reason, createdAt: t, updatedAt: t)
+            reviewReason: reason, createdAt: t, updatedAt: t, loggedBy: deviceID)
         context.insert(TransactionModel(tx))
         try commit()
         return tx
@@ -809,10 +832,21 @@ final class Repository {
     }
 
     func commit() throws {
-        do { try context.save() } catch {
+        let queued: Bool
+        do {
+            queued = try queueChangesForSync()
+            try context.save()
+        } catch {
             context.rollback()
             throw error
         }
+        if queued { Self.onQueuedChange?() }
+    }
+
+    /// The id every phone uses for this bill, or a new one if it is taken (a payment that was undone and redone).
+    func freeID(_ name: String) throws -> UUID {
+        let id = UUID(stable: name)
+        return try transactionModel(id) == nil ? id : UUID()
     }
 
     private func nextMonthlyDate(after date: Date, day: Int) -> Date {
@@ -824,11 +858,11 @@ final class Repository {
     }
 
     func accountModels() throws -> [AccountModel] { try context.fetch(FetchDescriptor<AccountModel>()) }
-    private func categoryModels() throws -> [CategoryModel] { try context.fetch(FetchDescriptor<CategoryModel>()) }
-    private func budgetModels() throws -> [BudgetModel] { try context.fetch(FetchDescriptor<BudgetModel>()) }
-    private func goalModels() throws -> [SavingsGoalModel] { try context.fetch(FetchDescriptor<SavingsGoalModel>()) }
-    private func recurringModels() throws -> [RecurringTransactionModel] { try context.fetch(FetchDescriptor<RecurringTransactionModel>()) }
-    private func subscriptionModels() throws -> [SubscriptionModel] { try context.fetch(FetchDescriptor<SubscriptionModel>()) }
+    func categoryModels() throws -> [CategoryModel] { try context.fetch(FetchDescriptor<CategoryModel>()) }
+    func budgetModels() throws -> [BudgetModel] { try context.fetch(FetchDescriptor<BudgetModel>()) }
+    func goalModels() throws -> [SavingsGoalModel] { try context.fetch(FetchDescriptor<SavingsGoalModel>()) }
+    func recurringModels() throws -> [RecurringTransactionModel] { try context.fetch(FetchDescriptor<RecurringTransactionModel>()) }
+    func subscriptionModels() throws -> [SubscriptionModel] { try context.fetch(FetchDescriptor<SubscriptionModel>()) }
     func allTransactionModels() throws -> [TransactionModel] {
         try context.fetch(FetchDescriptor<TransactionModel>(sortBy: [SortDescriptor(\.createdAt)]))
     }

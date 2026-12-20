@@ -26,6 +26,13 @@ struct MoreView: View {
                     .accessibilityValue(appearance.title)
                     .accessibilityHint(appearance == .dark ? "Switch to Light" : "Switch to Dark")
 
+                    NavigationLink { CloudSyncView() } label: {
+                        CardRow(symbol: "arrow.triangle.2.circlepath.icloud", title: "Backup & Sync",
+                                subtitle: SyncEngine.shared.email ?? "Optional Google login")
+                    }
+                    .buttonStyle(.plain)
+                    .cardListRow()
+
                     NavigationLink { CSVTransferView(repository: repository) } label: {
                         CardRow(symbol: "arrow.up.arrow.down.document", title: "CSV Import & Export", subtitle: "Wallet-compatible transactions")
                     }

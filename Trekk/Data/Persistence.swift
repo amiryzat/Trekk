@@ -136,8 +136,10 @@ import SwiftData
     var automaticSubscriptionPayment: Bool?
     var payLaterPurchaseID: UUID?
     var payLaterInstalment: Int?
+    var loggedBy: String?
 
     init(_ t: Transaction) {
+        loggedBy = t.loggedBy
         payLaterPurchaseID = t.payLaterPurchaseID; payLaterInstalment = t.payLaterInstalment
         csvMetadata = t.csvMetadata; csvImportKey = t.csvImportKey
         categoryIsAutomatic = t.categoryIsAutomatic
@@ -174,7 +176,8 @@ import SwiftData
             linkedTransactionID: linkedTransactionID, createdAt: createdAt, updatedAt: updatedAt,
             csvMetadata: csvMetadata, csvImportKey: csvImportKey, categoryIsAutomatic: categoryIsAutomatic,
             subscriptionPayment: subscriptionPayment,
-            payLaterPurchaseID: payLaterPurchaseID, payLaterInstalment: payLaterInstalment)
+            payLaterPurchaseID: payLaterPurchaseID, payLaterInstalment: payLaterInstalment,
+            loggedBy: loggedBy)
     }
 }
 
@@ -351,7 +354,8 @@ import SwiftData
 enum Store {
     static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self,
                                 BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self, SubscriptionModel.self,
-                                PayLaterAccountModel.self, PayLaterPurchaseModel.self])
+                                PayLaterAccountModel.self, PayLaterPurchaseModel.self,
+                                SyncChangeModel.self])
 
     /// Single container shared between the main app and App Intents.
     static let shared: ModelContainer = {

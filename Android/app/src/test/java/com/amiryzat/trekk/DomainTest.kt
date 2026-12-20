@@ -118,4 +118,62 @@ class DomainTest {
             assertEquals(short, CategoryRules.shortName(short))
         }
     }
+
+    // MARK: Two phones
+
+    private fun logged(id: String, phone: String, sen: Long = 500, who: String? = "Synthetic Shop", at: Long = now, type: TransactionType = TransactionType.EXPENSE,
+        account: String = "ryt", m: PaymentMethod? = PaymentMethod.QR, status: Status = Status.CONFIRMED, source: Source = Source.NOTIFICATION, raw: String? = null, reason: String? = null) =
+        Transaction(id, type, sen, at, account, merchant = who, source = source, status = status, method = m, rawText = raw, reviewReason = reason,
+            createdAt = at, updatedAt = at, loggedBy = phone)
+
+    @Test fun crossPhone() {
+        val empty = CrossPhone.Result(emptyList(), emptyList(), emptyList())
+        val a = logged("a", "A")
+        val b = logged("b", "B", at = now + 30_000, who = "SYNTHETIC SHOP")
+        // Both phones reach the same answer whichever row arrives.
+        assertEquals(listOf("b"), CrossPhone.resolve(listOf(b), listOf(a)).discard)
+        assertEquals(listOf("b"), CrossPhone.resolve(listOf(a), listOf(b)).discard)
+        // Same phone, too far apart, another amount, typed by hand: all real.
+        for (other in listOf(b.copy(loggedBy = "A"), b.copy(occurredAt = now + 6 * 60_000), b.copy(amountSen = 501), b.copy(source = Source.MANUAL), b.copy(loggedBy = null)))
+            assertEquals(empty, CrossPhone.resolve(listOf(other), listOf(a)))
+        // Another shop is unclear; Apple Pay and the bank just spell it differently.
+        assertEquals(listOf("b"), CrossPhone.resolve(listOf(b.copy(merchant = "Other")), listOf(a)).review)
+        assertEquals(listOf("b"), CrossPhone.resolve(listOf(b.copy(merchant = "Other")), listOf(a.copy(source = Source.WALLET))).discard)
+        // B's first copy is already dropped, so its second one is a second payment.
+        val dropped = b.copy(status = Status.DISCARDED, reviewReason = CrossPhone.duplicateReason)
+        assertEquals(empty, CrossPhone.resolve(listOf(b.copy(id = "b2", occurredAt = now + 60_000)), listOf(a, dropped)))
+        // One unreadable alert on both phones.
+        val text = logged("r1", "A", status = Status.NEEDS_REVIEW, raw = "synthetic")
+        assertEquals(listOf("r2"), CrossPhone.resolve(listOf(text.copy(id = "r2", loggedBy = "B", createdAt = now + 1)), listOf(text)).discard)
+        // Each phone saw one side of a transfer, or one saw both.
+        val out = logged("o", "A", m = method)
+        val into = logged("i", "B", type = TransactionType.INCOME, account = "tng", m = method, at = now + 1000)
+        val pair = CrossPhone.resolve(listOf(into), listOf(out)).pairs.single()
+        assertEquals(listOf("o", "i", "o", "i"), listOf(pair.keep, pair.remove, pair.outgoing.id, pair.incoming.id))
+        val transfer = out.copy(id = "t", type = TransactionType.TRANSFER, destinationId = "tng")
+        assertEquals(listOf("i"), CrossPhone.resolve(listOf(into), listOf(transfer)).discard)
+        assertEquals(listOf("i"), CrossPhone.resolve(listOf(transfer), listOf(into)).discard)
+    }
+
+    @Test fun balanceSetOnIPhone() {
+        val account = ryt.copy(startingSen = 1000, baselineAt = now)
+        val t = { id: String, type: TransactionType, at: Long -> Transaction(id, type, 100, 0, "ryt", createdAt = at, updatedAt = at) }
+        val rows = listOf(t("old", TransactionType.EXPENSE, now - 1), t("record", TransactionType.BALANCE_INCREASE, now), t("new", TransactionType.EXPENSE, now),
+            t("later", TransactionType.BALANCE_INCREASE, now + 1))
+        assertEquals(1000L, Ledger.balanceSen(account, rows))
+        assertEquals(1000L, Ledger.balanceSen(account.copy(baselineAt = null), rows))
+        assertEquals(900L, Ledger.balanceSen(account, rows.dropLast(1)))
+    }
+
+    @Test fun cloudNames() {
+        assertEquals("needsReview", Status.NEEDS_REVIEW.wire)
+        assertEquals("gxbank", Provider.GXBANK.wire)
+        assertEquals(Provider.CREDIT_CARD, fromWire<Provider>("creditCard"))
+        assertNull(fromWire<Provider>("future"))
+        // Exactly the iPhone's raw values.
+        assertEquals("expense income transfer refund balanceIncrease balanceDecrease", TransactionType.entries.joinToString(" ") { it.wire })
+        assertEquals(setOf("maybank", "gxbank", "ryt", "tng", "cash", "creditCard", "paylater", "other"), Provider.entries.map { it.wire }.toSet())
+        assertEquals("manual notification wallet receipt screenshot csv", Source.entries.joinToString(" ") { it.wire })
+        assertEquals("card qr bankTransfer debitCard mobilePayment webPayment voucher", PaymentMethod.entries.joinToString(" ") { it.wire })
+    }
 }

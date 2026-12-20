@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 68); Android 0.1
+- **Version:** 1.0 (build 69); Android 0.2
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 69) and Android 0.2, optional Google login with backup and sync
+
+- More → Backup & Sync. Logging in copies everything to the user's Supabase account and keeps all their phones the same. Without a login nothing changes and nothing is sent.
+- Works offline, merges data from two phones, counts one payment logged by two phones once, asks before another person's login replaces a phone's data, and can delete the account with all cloud data.
+- Android 0.2 also counts balances set on iPhone correctly and keeps subscription and plan payments read-only.
+- Tested with made-up data against the real Supabase project: all record types restored identically on a second phone, iPhone and Android read each other's data with equal balances, a payment logged on Android with Trekk closed was uploaded, and account deletion left nothing behind. Upgrading from build 68 and Android 0.1 kept all data. Built and installed on Amvx; shipped after the user confirmed by asking to push. Not tried: a real Google login (it needs the setup in `supabase/README.md`), a real Android phone, real bank alerts.
 
 ### Android 0.1, payment detection
 

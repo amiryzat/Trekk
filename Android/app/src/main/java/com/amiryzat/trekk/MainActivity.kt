@@ -2,6 +2,7 @@ package com.amiryzat.trekk
 
 import android.Manifest
 import android.app.DatePickerDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.domain.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,8 +70,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
-        setContent { MaterialTheme(colors) { App(Store.get(this)) } }
+        if (state == null) finishLogin(intent)
+        lifecycleScope.launch {
+            // Also picks up what another phone logged while Trekk stays open here.
+            repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { Sync.get(this@MainActivity).now(); delay(60_000) } }
+        }
+        setContent { MaterialTheme(colors) { App(Store.get(this), Sync.get(this)) } }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        finishLogin(intent)
+    }
+
+    private fun finishLogin(intent: Intent?) { intent?.data?.let(Sync.get(this)::finishLogin) }
 }
 
 private sealed interface Sheet {
@@ -75,10 +91,12 @@ private sealed interface Sheet {
     data class EditAccount(val account: Account?) : Sheet
     data object Setup : Sheet
     data object Review : Sheet
+    data object Cloud : Sheet
 }
 
 @Composable
-private fun App(store: Store) {
+private fun App(store: Store, sync: Sync) {
+    val cloud by sync.state.collectAsState()
     val version by store.version.collectAsState()
     val data by produceState<Snapshot?>(null, version) { value = withContext(Dispatchers.IO) { store.snapshot() } }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -93,13 +111,14 @@ private fun App(store: Store) {
         is Sheet.EditAccount -> key(sheet) { AccountForm(store, current, sheet.account, close) }
         Sheet.Setup -> SetupScreen(store, current, close) { open(Sheet.EditAccount(null)) }
         Sheet.Review -> ReviewScreen(store, current, close) { open(Sheet.Edit(it)) }
+        Sheet.Cloud -> CloudScreen(sync, cloud, close)
         null -> Scaffold(bottomBar = {
             NavigationBar {
                 listOf("Home" to R.drawable.ic_home, "Transactions" to R.drawable.ic_list, "Add" to R.drawable.ic_add, "More" to R.drawable.ic_more)
                     .forEachIndexed { index, (name, icon) ->
                         NavigationBarItem(selected = tab == index, icon = { Icon(painterResource(icon), name) }, onClick = {
                             if (index != 2) tab = index
-                            else open(if (current.accounts.isEmpty()) Sheet.EditAccount(null) else Sheet.Edit(null))
+                            else open(if (current.payable.isEmpty()) Sheet.EditAccount(null) else Sheet.Edit(null))
                         })
                     }
             }
@@ -108,7 +127,7 @@ private fun App(store: Store) {
                 when (tab) {
                     0 -> home(current, open)
                     1 -> history(current, open)
-                    else -> more(current, open)
+                    else -> more(current, cloud, open)
                 }
             }
         }
@@ -132,7 +151,9 @@ private fun LazyListScope.home(data: Snapshot, open: (Sheet) -> Unit) {
     item { Heading("Accounts") }
     items(data.accounts.size) { i ->
         val account = data.accounts[i]
-        Row(account.name, account.provider.label, Money.format(Ledger.balanceSen(account, data.transactions))) { open(Sheet.EditAccount(account)) }
+        // Its balance comes from plans and bills, which only the iPhone app works out.
+        if (account.provider == Provider.PAYLATER) Row(account.name, "PayLater, managed on iPhone") {}
+        else Row(account.name, account.provider.label, Money.format(Ledger.balanceSen(account, data.transactions))) { open(Sheet.EditAccount(account)) }
     }
     item { TextButton({ open(Sheet.EditAccount(null)) }) { Text("Add account") } }
     if (data.confirmed.isNotEmpty()) {
@@ -149,10 +170,11 @@ private fun LazyListScope.history(data: Snapshot, open: (Sheet) -> Unit) {
     }
 }
 
-private fun LazyListScope.more(data: Snapshot, open: (Sheet) -> Unit) {
+private fun LazyListScope.more(data: Snapshot, cloud: Sync.State, open: (Sheet) -> Unit) {
     item { Text("More", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
     item { Row("Payment detection", if (data.apps.isEmpty()) "Not set up" else data.apps.joinToString { it.label }) { open(Sheet.Setup) } }
     item { Row("Review inbox", if (data.review.isEmpty()) "Nothing to review" else "${data.review.size} waiting") { open(Sheet.Review) } }
+    item { Row("Backup & sync", cloud.email ?: "Optional Google login") { open(Sheet.Cloud) } }
 }
 
 @Composable
@@ -175,7 +197,7 @@ private fun TransactionCard(rows: List<Transaction>, data: Snapshot, open: (Shee
                     Text(details.joinToString(" · "), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 when (t.type) {
-                    TransactionType.INCOME, TransactionType.REFUND -> Text("+${Money.format(sen)}", color = Income)
+                    TransactionType.INCOME, TransactionType.REFUND, TransactionType.BALANCE_INCREASE -> Text("+${Money.format(sen)}", color = Income)
                     TransactionType.TRANSFER -> Text(Money.format(sen), color = Muted)
                     else -> Text("-${Money.format(sen)}")
                 }
@@ -193,11 +215,54 @@ private fun ReviewScreen(store: Store, data: Snapshot, close: () -> Unit, edit: 
     for (t in data.review) Panel {
         Text(t.reviewReason.orEmpty(), fontWeight = FontWeight.SemiBold)
         Text("${data.accounts.find { it.id == t.accountId }?.name} · ${dayText(Ledger.day(t.occurredAt))}", color = Muted, fontSize = 12.sp)
-        Text(t.rawText.orEmpty(), Modifier.padding(vertical = 8.dp))
+        Text(t.rawText ?: listOfNotNull(t.amountSen?.let(Money::format), t.merchant).joinToString(" · "), Modifier.padding(vertical = 8.dp))
         Row {
             TextButton({ edit(t) }) { Text("Add as transaction") }
             TextButton({ scope.launch(Dispatchers.IO) { store.delete(t) } }) { Text("Dismiss", color = Muted) }
         }
+    }
+}
+
+// MARK: Backup & sync
+
+@Composable
+private fun CloudScreen(sync: Sync, state: Sync.State, close: () -> Unit) = Screen("Backup & sync", close) {
+    val context = LocalContext.current
+    var deleting by remember { mutableStateOf(false) }
+    Panel {
+        if (state.email == null) {
+            Text("Back up Trekk and see the same data on all your phones. It's optional: Trekk works the same without an account.")
+            Button({
+                sync.startLogin { page ->
+                    try { context.startActivity(Intent(Intent.ACTION_VIEW, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    catch (_: ActivityNotFoundException) { throw CloudError.NoBrowser() }
+                }
+            }, Modifier.padding(vertical = 8.dp), enabled = !state.busy) { Text("Continue with Google") }
+            Text("Everything in Trekk is uploaded to your account: transactions, balances and the text of bank alerts in Review. Verification codes are never saved. If an account has the same name on two phones, it becomes one, so check your balances after the first sync.", color = Muted, fontSize = 12.sp)
+        } else {
+            Text(state.email, fontWeight = FontWeight.SemiBold)
+            Text(state.lastSynced?.let { "Last synced ${timeText(it)}" } ?: "Not synced yet", color = Muted)
+            Button(sync::now, Modifier.padding(top = 8.dp), enabled = !state.busy) { Text(if (state.busy) "Syncing…" else "Sync now") }
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.refused > 0) Text("${state.refused} item${if (state.refused == 1) "" else "s"} couldn't be uploaded. They're safe on this phone.", color = MaterialTheme.colorScheme.error)
+    }
+    if (state.email != null) {
+        TextButton(sync::logOut) { Text("Log out") }
+        Text("Your data stays on this phone. Syncing stops until you log in again.", color = Muted, fontSize = 12.sp)
+        TextButton({ deleting = true }) { Text("Delete account and cloud data", color = MaterialTheme.colorScheme.error) }
+        Text("Removes everything Trekk stored online. The data on this phone stays.", color = Muted, fontSize = 12.sp)
+    }
+    if (deleting) AlertDialog({ deleting = false }, title = { Text("Delete your account and cloud data?") },
+        text = { Text("This can't be undone. Your other phones stop syncing but keep the data they have.") },
+        confirmButton = { TextButton({ deleting = false; sync.deleteAccount() }) { Text("Delete") } },
+        dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } })
+    state.switching?.let { other ->
+        AlertDialog(sync::cancelSwitch, title = { Text("Replace the data on this phone?") },
+            text = { Text("This phone holds another account's data. Continuing as ${other.email} removes it from this phone. Its cloud copy stays." +
+                if (state.unsaved == 0) "" else " ${state.unsaved} change${if (state.unsaved == 1) " hasn't" else "s haven't"} been uploaded and would be lost.") },
+            confirmButton = { TextButton(sync::confirmSwitch) { Text("Replace") } },
+            dismissButton = { TextButton(sync::cancelSwitch) { Text("Cancel") } })
     }
 }
 
@@ -226,7 +291,7 @@ private fun SetupScreen(store: Store, data: Snapshot, close: () -> Unit, addAcco
 
     Panel {
         Text(if (allowed) "1. Notification access is on" else "1. Allow notification access", fontWeight = FontWeight.SemiBold)
-        Text("Trekk only reads alerts from the apps you link below. Verification codes are thrown away, and Trekk has no internet access.", color = Muted)
+        Text("Trekk only reads alerts from the apps you link below. Verification codes are thrown away. Nothing leaves this phone unless you log in under Backup & sync.", color = Muted)
         Button({
             if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -236,7 +301,7 @@ private fun SetupScreen(store: Store, data: Snapshot, close: () -> Unit, addAcco
     Panel {
         Text("2. Link your bank apps", fontWeight = FontWeight.SemiBold)
         Text("Payments are logged from the moment you link an app. Link every app you move money between, so transfers pair up.", color = Muted)
-        if (data.accounts.isEmpty()) Button(addAccount, Modifier.padding(top = 8.dp)) { Text("Add an account first") }
+        if (data.payable.isEmpty()) Button(addAccount, Modifier.padding(top = 8.dp)) { Text("Add an account first") }
         else {
             val linked = data.apps.map { it.packageName }.toSet()
             for (app in data.apps) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -258,7 +323,7 @@ private fun SetupScreen(store: Store, data: Snapshot, close: () -> Unit, addAcco
     picking?.let { app ->
         AlertDialog({ picking = null }, title = { Text("Log ${app.label} to") }, confirmButton = {}, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (account in data.accounts) TextButton({
+                for (account in data.payable) TextButton({
                     scope.launch(Dispatchers.IO) { store.link(app.packageName, app.label, account.id) }
                     picking = null
                 }, Modifier.fillMaxWidth()) { Text(account.name) }
@@ -277,7 +342,7 @@ private fun TransactionForm(store: Store, data: Snapshot, editing: Transaction?,
     var amount by rememberSaveable { mutableStateOf(editing?.amountSen?.let(Money::plain).orEmpty()) }
     var merchant by rememberSaveable { mutableStateOf(editing?.merchant.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(editing?.note.orEmpty()) }
-    var account by rememberSaveable { mutableStateOf(editing?.accountId ?: data.accounts.first().id) }
+    var account by rememberSaveable { mutableStateOf(editing?.accountId ?: data.payable.first().id) }
     var destination by rememberSaveable { mutableStateOf(editing?.destinationId) }
     var category by rememberSaveable { mutableStateOf(editing?.categoryId) }
     var at by rememberSaveable { mutableLongStateOf(editing?.occurredAt ?: System.currentTimeMillis()) }
@@ -286,14 +351,19 @@ private fun TransactionForm(store: Store, data: Snapshot, editing: Transaction?,
 
     Screen(if (editing == null) "Add transaction" else if (editing.status == Status.NEEDS_REVIEW) "From review" else "Edit transaction", close) {
         editing?.rawText?.let { Panel { Text(it, color = Muted) } }
-        Chips(TransactionType.entries, type, { it.label }) { type = it }
+        if (editing?.locked == true) {
+            Text(listOfNotNull(editing.type?.label, editing.amountSen?.let(Money::format), editing.merchant, editing.note).joinToString(" · "))
+            Text("This belongs to a subscription, plan or balance change. Edit it in Trekk on your iPhone.", color = Muted)
+            return@Screen
+        }
+        Chips(TransactionType.entries.filter { !it.isAdjustment }, type, { it.label }) { type = it }
         MoneyInput("Amount", amount) { amount = it }
         OutlinedTextField(merchant, { merchant = it }, Modifier.fillMaxWidth(), label = { Text("Shop or person") }, singleLine = true)
         Text(if (type == TransactionType.TRANSFER) "From" else "Account", color = Muted)
-        Chips(data.accounts, data.accounts.find { it.id == account }, { it.name }) { account = it.id }
+        Chips(data.payable, data.accounts.find { it.id == account }, { it.name }) { account = it.id }
         if (type == TransactionType.TRANSFER) {
             Text("To", color = Muted)
-            Chips(data.accounts.filter { it.id != account }, data.accounts.find { it.id == destination }, { it.name }) { destination = it.id }
+            Chips(data.payable.filter { it.id != account }, data.accounts.find { it.id == destination }, { it.name }) { destination = it.id }
         } else {
             Text("Category", color = Muted)
             Chips(data.categories, data.categories.find { it.id == suggested }, { it.name }) { category = it.id }
@@ -318,7 +388,7 @@ private fun TransactionForm(store: Store, data: Snapshot, editing: Transaction?,
             scope.launch { error = withContext(Dispatchers.IO) { store.save(result) }; if (error == null) close() }
         }, Modifier.fillMaxWidth()) { Text("Save") }
         if (editing != null) ConfirmDelete(if (editing.status == Status.NEEDS_REVIEW) "Dismiss" else "Delete transaction") {
-            scope.launch { withContext(Dispatchers.IO) { store.delete(editing) }; close() }
+            scope.launch { error = withContext(Dispatchers.IO) { store.delete(editing) }; if (error == null) close() }
         }
     }
 }
@@ -332,7 +402,7 @@ private fun AccountForm(store: Store, data: Snapshot, editing: Account?, close: 
     var error by remember { mutableStateOf<String?>(null) }
     Screen(if (editing == null) "Add account" else "Edit account", close) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-        Chips(Provider.entries, provider, { it.label }) { provider = it }
+        Chips(Provider.entries - Provider.PAYLATER, provider, { it.label }) { provider = it }
         MoneyInput("Opening balance", starting) { starting = it }
         if (editing != null) Text("Balance now: ${Money.format(Ledger.balanceSen(editing, data.transactions))}", color = Muted)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

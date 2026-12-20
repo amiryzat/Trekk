@@ -1,0 +1,585 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Trekk
+
+/// Behaves like the Supabase tables: newest edit wins, deleted transactions lose their details.
+@MainActor final class FakeServer: SyncServer {
+    var tables: [SyncTable: [String: SyncRow]] = [:]
+    var clock = 0
+    var offline = false
+    var refuse: (SyncRow) -> Bool = { _ in false }
+    /// Runs once, in the middle of the next upload.
+    var duringSave: (() -> Void)?
+    var afterFetch: (() -> Void)?
+
+    func rows(in table: SyncTable, since: String?) async throws -> [SyncRow] {
+        if offline { throw CloudError.offline }
+        let all = (tables[table] ?? [:]).values.sorted { text($0["updated_at"]) < text($1["updated_at"]) }
+            .filter { text($0["updated_at"]) >= since ?? "" }
+        let hook = afterFetch; afterFetch = nil; hook?()
+        return all
+    }
+
+    func save(_ rows: [SyncRow], in table: SyncTable) async throws {
+        if offline { throw CloudError.offline }
+        if rows.contains(where: refuse) { throw CloudError.rejected(400) }
+        #expect(Set(rows.map { Set($0.keys) }).count == 1)  // PostgREST needs the same columns in every row
+        for row in rows { put(row, in: table) }
+        let hook = duringSave; duringSave = nil; hook?()
+    }
+
+    func markDeleted(_ rows: [SyncRow], in table: SyncTable) async throws {
+        if offline { throw CloudError.offline }
+        for var row in rows where tables[table]?[text(row["id"])] != nil {
+            row["deleted_at"] = row["edited_at"]
+            if table == .transactions { for name in ["amount_sen", "merchant", "note", "raw_notification_text"] { row[name] = .null } }
+            put(row, in: table)
+        }
+    }
+
+    private func put(_ row: SyncRow, in table: SyncTable) {
+        let id = text(row["id"])
+        var stored = tables[table]?[id] ?? [:]
+        if let old = stored["edited_at"], text(old) >= text(row["edited_at"]) { return }
+        let created = stored["created_at"]
+        // Through text and back, like the real thing.
+        let wire = try! JSONDecoder().decode(SyncRow.self, from: JSONEncoder().encode(row))
+        stored.merge(wire) { _, new in new }
+        if let created { stored["created_at"] = created }
+        clock += 1
+        stored["updated_at"] = .string(SyncTime.string(Date(timeIntervalSince1970: Double(clock))))
+        tables[table, default: [:]][id] = stored
+    }
+
+    func live(_ table: SyncTable) -> [SyncRow] { (tables[table] ?? [:]).values.filter { $0["deleted_at"] ?? .null == .null } }
+}
+
+func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else { "" } }
+
+/// Two phones, one account. All data is synthetic.
+@MainActor final class Phone {
+    let container: ModelContainer
+    let repo: Repository
+    let engine: SyncEngine
+
+    init(_ server: any SyncServer, clock: Clock) throws {
+        container = try Store.container(inMemory: true)
+        let suite = "trekk.tests.\(UUID().uuidString)"
+        repo = Repository(context: container.mainContext, now: { clock.tick() }, defaults: UserDefaults(suiteName: suite)!)
+        engine = SyncEngine(repository: repo, server: server)
+        try repo.seedDefaultCategoriesIfNeeded()
+    }
+
+    func logIn(_ user: String = "user-a", email: String = "a@example.com") async throws {
+        try await engine.accept(CloudSession(accessToken: "", refreshToken: "", expiresAt: .distantFuture, userID: user, email: email))
+    }
+
+    func bankAlert(_ account: Trekk.Account, sen: Int, _ type: TransactionType = .expense, merchant: String?, at date: Date,
+                   method: PaymentMethod = .qr) throws -> Trekk.Transaction {
+        try repo.addNotificationTransaction(TransactionDraft(type: type, amountSen: sen, occurredAt: date, accountID: account.id,
+            merchant: merchant, source: .notification, paymentMethod: method), rawText: "synthetic")
+    }
+
+    func account(_ name: String) throws -> Trekk.Account { try #require(try repo.accounts().first { $0.name == name }) }
+    func confirmed() throws -> [Trekk.Transaction] { try repo.transactions().filter { $0.status == .confirmed } }
+}
+
+@MainActor final class Clock {
+    var time = Date(timeIntervalSince1970: 1_800_000_000.123_456)
+    func tick() -> Date { time += 1.5; return time }
+}
+
+@MainActor @Suite("Sync") struct SyncTests {
+    let server = FakeServer()
+    let clock = Clock()
+
+    func expense(_ account: Trekk.Account, _ sen: Int, _ merchant: String = "Synthetic Shop") -> TransactionDraft {
+        TransactionDraft(type: .expense, amountSen: sen, occurredAt: clock.time, accountID: account.id, merchant: merchant)
+    }
+
+    @Test func nothingIsQueuedWithoutAnAccount() async throws {
+        let phone = try Phone(server, clock: clock)
+        let account = try phone.repo.createAccount(name: "Synthetic Bank", provider: .ryt)
+        try phone.repo.addTransaction(expense(account, 100))
+        await phone.engine.sync()
+        #expect(try phone.repo.queuedChanges().isEmpty)
+        #expect(server.tables.isEmpty)
+    }
+
+    /// Every kind of record and every field, uploaded and restored on an empty phone.
+    @Test func restoresEverythingOnANewPhone() async throws {
+        let a = try Phone(server, clock: clock)
+        let plan = try fillWithEverything(a.repo)
+        try await a.logIn()
+        #expect(a.engine.status == .idle)
+        #expect(try a.repo.queuedChanges().isEmpty)
+        let b = try Phone(server, clock: clock)
+        try await b.logIn()
+        try expectSame(a, b, plan: plan)
+
+        // Nothing changed, so another round uploads nothing.
+        let before = server.clock
+        await a.engine.sync(); await b.engine.sync(); await a.engine.sync()
+        #expect(server.clock == before)
+    }
+
+    /// The same against the real project, with a throwaway login from the environment. Skipped otherwise.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TREKK_LIVE_EMAIL"] != nil))
+    func restoresEverythingThroughSupabase() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let login = ["email": env["TREKK_LIVE_EMAIL"] ?? "", "password": env["TREKK_LIVE_PASSWORD"] ?? ""]
+        func client() async throws -> CloudClient {
+            let client = CloudClient(session: nil, store: { _ in })
+            client.use(try await client.token("password", login))
+            return client
+        }
+        clock.time = Date(timeIntervalSinceNow: -3_600)
+        let first = try await client()
+        let a = try Phone(first, clock: clock)
+        let plan = try fillWithEverything(a.repo)
+        try await a.engine.accept(try #require(first.session))
+        #expect(a.engine.status == .idle)
+        #expect(a.engine.refused == 0)
+        #expect(try a.repo.queuedChanges().isEmpty)
+
+        let second = try await client()
+        var stale = try #require(second.session)
+        stale.expiresAt = .distantPast  // forces a token refresh, shared by everything that follows
+        second.use(stale)
+        let b = try Phone(second, clock: clock)
+        try await b.engine.accept(stale)
+        #expect(b.engine.status == .idle)
+        #expect(second.session?.refreshToken != stale.refreshToken)
+        try expectSame(a, b, plan: plan)
+
+        // An edit, a deletion and an older edit that must lose.
+        let account = try a.account("Synthetic Bank")
+        let x = try a.repo.addTransaction(expense(account, 100)), y = try a.repo.addTransaction(expense(account, 200))
+        await a.engine.sync(); await b.engine.sync()
+        try a.repo.updateTransaction(id: x.id, expense(account, 111))
+        try b.repo.updateTransaction(id: x.id, expense(account, 222))
+        try b.repo.deleteTransaction(id: y.id)
+        await b.engine.sync(); await a.engine.sync(); await b.engine.sync()
+        for phone in [a, b] {
+            #expect(try phone.repo.transactions().first { $0.id == x.id }?.amountSen == 222)
+            #expect(try phone.repo.transactions().first { $0.id == y.id } == nil)
+        }
+        try expectSame(a, b, plan: plan)
+
+        let balances = Dictionary(uniqueKeysWithValues: try a.repo.accounts().filter { $0.provider != .paylater }.map {
+            ($0.name, try! a.repo.balanceSen(for: $0.id)) })
+        print("LIVE_BALANCES \(String(decoding: try JSONEncoder().encode(balances), as: UTF8.self))")
+    }
+
+    /// Run after the Android app logged "ANDROID LIVE TEST" (RM6.54) to the same login.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TREKK_LIVE_ANDROID"] != nil))
+    func readsWhatAndroidLogged() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let client = CloudClient(session: nil, store: { _ in })
+        client.use(try await client.token("password", ["email": env["TREKK_LIVE_EMAIL"] ?? "", "password": env["TREKK_LIVE_PASSWORD"] ?? ""]))
+        clock.time = .now
+        let phone = try Phone(client, clock: clock)
+        try await phone.engine.accept(try #require(client.session))
+        let row = try #require(try phone.confirmed().first { $0.merchant == "ANDROID LIVE TEST" })
+        let account = try phone.account("Synthetic Bank")
+        #expect(row.amountSen == 654 && row.accountID == account.id && row.source == .notification && row.loggedBy != nil)
+        #expect(row.createdAt == row.updatedAt)  // so the background categoriser still looks at it
+        #expect(try phone.account("Synthetic Android").provider == .ryt)
+        #expect(try phone.repo.balanceSen(for: account.id) == Int(env["TREKK_LIVE_ANDROID"] ?? ""))
+    }
+
+    /// The browser login's last step: a code and its secret become a session, once.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TREKK_LIVE_CODE"] != nil))
+    func loginCodeBecomesASession() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let client = CloudClient(session: nil, store: { _ in })
+        let body = ["auth_code": env["TREKK_LIVE_CODE"] ?? "", "code_verifier": "wrong-verifier-wrong-verifier-wrong-verifier"]
+        await #expect(throws: CloudError.self) { try await client.token("pkce", body) }
+        let session = try await client.token("pkce", body.merging(["code_verifier": env["TREKK_LIVE_VERIFIER"] ?? ""]) { _, new in new })
+        #expect(session.email == env["TREKK_LIVE_EMAIL"])
+        // "Delete Account and Cloud Data" with that login: nothing is left and the login is dead.
+        client.use(session)
+        #expect(try await !client.rows(in: .transactions, since: nil).isEmpty)
+        try await client.deleteAccount()
+        await #expect(throws: CloudError.rejected(400)) { try await client.token("refresh_token", ["refresh_token": session.refreshToken]) }
+    }
+
+    private func fillWithEverything(_ repo: Repository) throws -> PayLaterPurchase {
+        let bank = try repo.createAccount(name: "Synthetic Bank", provider: .ryt, startingBalanceSen: 100_000)
+        let wallet = try repo.createAccount(name: "Synthetic Wallet", provider: .tng)
+        let food = try #require(try repo.categories().first { $0.name == "Food" })
+        let pets = try repo.createCategory(name: "Pets", symbolName: "pawprint", colorHex: 0x123456)
+        let spent = try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 1_250, occurredAt: clock.time,
+            accountID: bank.id, categoryID: food.id, merchant: "Kedai “Ujian” ☕️", note: "note", paymentMethod: .qr))
+        try repo.addTransaction(TransactionDraft(type: .refund, amountSen: 250, occurredAt: clock.time, accountID: bank.id,
+                                                  linkedTransactionID: spent.id))
+        try repo.addTransaction(TransactionDraft(type: .transfer, amountSen: 5_000, occurredAt: clock.time, accountID: bank.id,
+                                                  destinationAccountID: wallet.id))
+        try repo.addReviewItem(accountID: bank.id, source: .notification, reason: "Unrecognised", rawText: "synthetic RM1.00 alert")
+        try repo.adjustBalance(accountID: wallet.id, to: 7_777)
+        try repo.setBudget(categoryID: nil, limitSen: 200_000)
+        try repo.setBudget(categoryID: pets.id, limitSen: 5_000)
+        try repo.saveGoal(name: "Trip", targetSen: 300_000, savedSen: 1_000)
+        try repo.createRecurringTransaction(type: .income, amountSen: 400_000, accountID: bank.id, categoryID: nil,
+                                              merchant: "Synthetic Employer", note: nil, firstDueDate: clock.time + 86_400 * 10)
+        var sub = Subscription(name: "Synthetic Music", amountSen: 1_490, logo: Data([1, 2, 3]), nextBillingDate: clock.time)
+        sub.showsInBills = true; sub.payment = .onCheck; sub.accountID = bank.id
+        try repo.saveSubscription(sub)
+        let bill = try #require(try repo.context.fetch(FetchDescriptor<SubscriptionModel>()).first?.value)
+        try repo.tickSubscriptionBill(id: bill.id, billingDate: bill.nextBillingDate)
+        let later = try repo.payLaterAccountID(for: .spaylater, firstDue: clock.time + 86_400 * 30)
+        let plan = try repo.savePayLaterPurchase(PayLaterPurchase(accountID: later, item: "Synthetic Phone", purchaseDate: clock.time,
+            originalPriceSen: 30_000, downPaymentSen: 3_000, downPaymentAccountID: bank.id, schedule: (1...3).map {
+                PayLaterInstalment(number: $0, dueDate: clock.time + Double($0) * 86_400 * 30, amountSen: 9_000) }))
+        try repo.addPayLaterAdjustment(purchaseID: plan.id, PayLaterAdjustment(kind: .refund, date: clock.time, principalDeltaSen: -500, feeDeltaSen: 0))
+        try repo.recordPayLaterPayment(accountID: later, fromAccountID: bank.id, amountSen: 9_000, date: clock.time, note: nil,
+                                         purchaseID: plan.id, instalment: 1)
+        repo.defaults.set(50_000, forKey: "trekk.cashBufferSen")
+        return plan
+    }
+
+    private func expectSame(_ a: Phone, _ b: Phone, plan: PayLaterPurchase) throws {
+        // Compared as the rows that go over the wire: all fields of all records.
+        for type in Repository.syncModels {
+            let left = try rows(type, a), right = try rows(type, b)
+            #expect(!left.isEmpty, "\(type.table) wasn't covered")
+            #expect(left == right, "\(type.table)")
+        }
+        for account in try a.repo.accounts() {
+            #expect(try b.repo.balanceSen(for: account.id) == a.repo.balanceSen(for: account.id), "\(account.name)")
+        }
+        #expect(try b.repo.payLaterLedger().remainingSen(for: plan.id) == a.repo.payLaterLedger().remainingSen(for: plan.id))
+        #expect(b.repo.defaults.integer(forKey: "trekk.cashBufferSen") == 50_000)
+        #expect(try b.repo.categories().count == a.repo.categories().count)
+    }
+
+    private func rows(_ type: any SyncModel.Type, _ phone: Phone) throws -> [String: SyncRow] {
+        func read<M: SyncModel>(_ type: M.Type) throws -> [String: SyncRow] {
+            Dictionary(uniqueKeysWithValues: try phone.repo.context.fetch(FetchDescriptor<M>()).map { model in
+                (model.id.uuidString, Dictionary(uniqueKeysWithValues: type.fields.filter { $0.name != "edited_at" }.map { ($0.name, $0.read(model)) }))
+            })
+        }
+        return try read(type)
+    }
+
+    func twoPhones() async throws -> (Phone, Phone, Trekk.Account) {
+        let a = try Phone(server, clock: clock)
+        let account = try a.repo.createAccount(name: "Synthetic Bank", provider: .ryt)
+        try await a.logIn()
+        let b = try Phone(server, clock: clock)
+        try await b.logIn()
+        return (a, b, account)
+    }
+
+    @Test func offlineEditsAndDeletionsTravelLater() async throws {
+        let (a, b, account) = try await twoPhones()
+        let first = try a.repo.addTransaction(expense(account, 100)), second = try a.repo.addTransaction(expense(account, 200))
+        await a.engine.sync(); await b.engine.sync()
+        #expect(try b.confirmed().count == 2)
+
+        server.offline = true
+        try b.repo.deleteTransaction(id: first.id)
+        try b.repo.updateTransaction(id: second.id, expense(account, 250, "Edited"))
+        try b.repo.addTransaction(expense(account, 300))
+        await b.engine.sync()
+        #expect(b.engine.status == .failed(CloudError.offline.message))
+        #expect(try b.confirmed().count == 2)
+        server.offline = false
+        await b.engine.sync(); await a.engine.sync()
+        #expect(try Set(a.confirmed().compactMap(\.amountSen)) == [250, 300])
+        #expect(try a.repo.balanceSen(for: account.id) == -550)
+        #expect(server.tables[.transactions]?[first.id.uuidString.lowercased()]?["merchant"] == .null)
+    }
+
+    @Test func theLatestEditWinsWhateverSyncsFirst() async throws {
+        let (a, b, account) = try await twoPhones()
+        let t = try a.repo.addTransaction(expense(account, 100))
+        await a.engine.sync(); await b.engine.sync()
+        try a.repo.updateTransaction(id: t.id, expense(account, 111))  // older, uploaded last
+        try b.repo.updateTransaction(id: t.id, expense(account, 222))
+        await b.engine.sync(); await a.engine.sync(); await b.engine.sync()
+        #expect(try a.confirmed().map(\.amountSen) == [222])
+        #expect(try b.confirmed().map(\.amountSen) == [222])
+    }
+
+    @Test func anEditDuringTheUploadIsNotLost() async throws {
+        let (a, b, account) = try await twoPhones()
+        let t = try a.repo.addTransaction(expense(account, 100))
+        server.duringSave = { try! a.repo.updateTransaction(id: t.id, self.expense(account, 999)) }
+        await a.engine.sync()
+        #expect(try a.repo.queuedChanges().count == 1)
+        await a.engine.sync(); await b.engine.sync()
+        #expect(try b.confirmed().map(\.amountSen) == [999])
+    }
+
+    /// The created and edited times must survive, or the background categoriser would skip synced rows.
+    @Test func syncedRowsStillCountAsUnedited() async throws {
+        let (a, b, account) = try await twoPhones()
+        _ = try a.bankAlert(account, sen: 500, merchant: "ZZ Synthetic Unknown", at: clock.time)
+        await a.engine.sync(); await b.engine.sync(); await a.engine.sync()
+        #expect(try a.repo.loggedExpensesNeedingCategory().count == 1)
+        #expect(try b.repo.loggedExpensesNeedingCategory().count == 1)
+    }
+
+    @Test func firstLoginWithDataOnBothSidesMerges() async throws {
+        let a = try Phone(server, clock: clock), b = try Phone(server, clock: clock)
+        let bankA = try a.repo.createAccount(name: "Ryt Bank", provider: .ryt, startingBalanceSen: 10_000)
+        let bankB = try b.repo.createAccount(name: "ryt bank", provider: .ryt, startingBalanceSen: 99)
+        _ = try b.repo.createAccount(name: "Cash", provider: .cash)
+        _ = try a.repo.createAccount(name: "Cash", provider: .other)  // same name, different kind: both stay
+        let foodB = try #require(try b.repo.categories().first { $0.name == "Food" })
+        try a.repo.addTransaction(expense(bankA, 100, "From A"))
+        var draft = expense(bankB, 200, "From B"); draft.categoryID = foodB.id
+        try b.repo.addTransaction(draft)
+        try a.repo.setBudget(categoryID: nil, limitSen: 1_000)
+        try b.repo.setBudget(categoryID: nil, limitSen: 2_000)
+        try b.repo.setBudget(categoryID: foodB.id, limitSen: 3_000)
+        try a.repo.setBudget(categoryID: try #require(try a.repo.categories().first { $0.name == "Food" }).id, limitSen: 4_000)
+        try a.repo.saveGoal(name: "Trip", targetSen: 10, savedSen: 1)
+        try b.repo.saveGoal(name: "trip", targetSen: 20, savedSen: 2)
+
+        try await a.logIn(); try await b.logIn()
+        for _ in 0..<2 { await a.engine.sync(); await b.engine.sync() }
+
+        for phone in [a, b] {
+            #expect(try phone.repo.categories().count == Repository.defaultCategoryNames.count)
+            #expect(try phone.repo.accounts().map(\.name).sorted() == ["Cash", "Cash 2", "Ryt Bank"])
+            #expect(try phone.repo.balanceSen(for: phone.account("Ryt Bank").id) == 9_700)
+            let food = try #require(try phone.repo.categories().first { $0.name == "Food" })
+            #expect(try phone.confirmed().first { $0.merchant == "From B" }?.categoryID == food.id)
+            #expect(try phone.repo.budgets().first { $0.categoryID == nil }?.limitSen == 2_000)
+            #expect(try phone.repo.budgets().first { $0.categoryID == food.id }?.limitSen == 4_000)
+            #expect(try phone.repo.budgets().count == 2)
+            #expect(try phone.repo.goals().count == 2)
+            #expect(try phone.repo.queuedChanges().isEmpty)
+        }
+        #expect(try Set(a.repo.accounts().map(\.id)) == Set(b.repo.accounts().map(\.id)))
+        #expect(try Set(a.repo.categories().map(\.id)) == Set(b.repo.categories().map(\.id)))
+    }
+
+    @Test func aNewPhoneDoesNotBringBackDeletedStarterCategories() async throws {
+        let a = try Phone(server, clock: clock)
+        try a.repo.createAccount(name: "Synthetic Bank", provider: .ryt)
+        try a.repo.deleteCategory(id: try #require(try a.repo.categories().first { $0.name == "Health" }).id)
+        try await a.logIn()
+        let b = try Phone(server, clock: clock)
+        try await b.logIn()
+        await a.engine.sync()
+        #expect(try !b.repo.categories().contains { $0.name == "Health" })
+        #expect(try !a.repo.categories().contains { $0.name == "Health" })
+    }
+
+    // MARK: One payment, two phones
+
+    @Test func onePaymentLoggedByBothPhonesCountsOnce() async throws {
+        let (a, b, account) = try await twoPhones()
+        _ = try a.bankAlert(account, sen: 1_234, merchant: "Synthetic Shop", at: clock.time)
+        _ = try b.bankAlert(account, sen: 1_234, merchant: "SYNTHETIC SHOP", at: clock.time + 60)
+        try await settle(a, b)
+        for phone in [a, b] { #expect(try phone.repo.balanceSen(for: account.id) == -1_234) }
+        #expect(try a.confirmed().map(\.id) == b.confirmed().map(\.id))
+    }
+
+    @Test func twoRealPaymentsLoggedByBothPhonesStayTwo() async throws {
+        let (a, b, account) = try await twoPhones()
+        for offset in [0.0, 90] {
+            _ = try a.bankAlert(account, sen: 500, merchant: "Synthetic Shop", at: clock.time + offset)
+            _ = try b.bankAlert(account, sen: 500, merchant: "Synthetic Shop", at: clock.time + offset + 5)
+            if offset == 0 { try await settle(a, b) }
+        }
+        try await settle(a, b)
+        for phone in [a, b] { #expect(try phone.repo.balanceSen(for: account.id) == -1_000) }
+    }
+
+    /// Phone B saw a second payment that phone A missed, after the first was already matched.
+    @Test func aSecondPaymentSeenByOnlyOnePhoneIsKept() async throws {
+        let (a, b, account) = try await twoPhones()
+        _ = try a.bankAlert(account, sen: 500, merchant: "Synthetic Shop", at: clock.time)
+        _ = try b.bankAlert(account, sen: 500, merchant: "Synthetic Shop", at: clock.time + 5)
+        try await settle(a, b)
+        _ = try b.bankAlert(account, sen: 500, merchant: "Synthetic Shop", at: clock.time + 90)
+        try await settle(a, b)
+        for phone in [a, b] { #expect(try phone.repo.balanceSen(for: account.id) == -1_000) }
+    }
+
+    @Test func differentShopsGoToReviewAndAConfirmedAnswerStays() async throws {
+        let (a, b, account) = try await twoPhones()
+        _ = try a.bankAlert(account, sen: 700, merchant: "Synthetic One", at: clock.time)
+        let other = try b.bankAlert(account, sen: 700, merchant: "Synthetic Two", at: clock.time + 20)
+        try await settle(a, b)
+        #expect(try a.repo.reviewItems().map(\.id) == [other.id])
+        #expect(try b.repo.reviewItems().map(\.id) == [other.id])
+        try a.repo.updateTransaction(id: other.id, expense(account, 700, "Synthetic Two"))
+        try await settle(a, b)
+        let c = try Phone(server, clock: clock)
+        try await c.logIn()
+        for phone in [a, b, c] {
+            #expect(try phone.repo.reviewItems().isEmpty)
+            #expect(try phone.repo.balanceSen(for: account.id) == -1_400)
+        }
+    }
+
+    @Test func eachPhoneSeesOneSideOfATransfer() async throws {
+        let (a, b, account) = try await twoPhones()
+        let second = try a.repo.createAccount(name: "Synthetic Wallet", provider: .tng)
+        try await settle(a, b)
+        _ = try a.bankAlert(account, sen: 2_000, .expense, merchant: "SYNTHETIC PERSON", at: clock.time, method: .bankTransfer)
+        _ = try b.bankAlert(second, sen: 2_000, .income, merchant: "SYNTHETIC PERSON", at: clock.time + 30, method: .bankTransfer)
+        try await settle(a, b)
+        for phone in [a, b] {
+            let rows = try phone.confirmed()
+            #expect(rows.count == 1)
+            #expect(rows.first?.type == .transfer)
+            #expect(rows.first?.accountID == account.id && rows.first?.destinationAccountID == second.id)
+        }
+    }
+
+    @Test func unreadableAlertOnBothPhonesIsReviewedOnce() async throws {
+        let (a, b, account) = try await twoPhones()
+        try a.repo.addReviewItem(accountID: account.id, source: .notification, reason: "Unrecognised", rawText: "synthetic RM5.00")
+        try b.repo.addReviewItem(accountID: account.id, source: .notification, reason: "Unrecognised", rawText: "synthetic RM5.00")
+        try await settle(a, b)
+        for phone in [a, b] { #expect(try phone.repo.reviewItems().count == 1) }
+    }
+
+    @Test func manualEntriesAreNeverTreatedAsDuplicates() async throws {
+        let (a, b, account) = try await twoPhones()
+        try a.repo.addTransaction(expense(account, 500)); try b.repo.addTransaction(expense(account, 500))
+        try await settle(a, b)
+        #expect(try a.confirmed().count == 2)
+    }
+
+    @Test func automaticPaymentsMadeOnTwoPhonesAreOne() async throws {
+        let (a, b, account) = try await twoPhones()
+        try a.repo.createRecurringTransaction(type: .expense, amountSen: 900, accountID: account.id, categoryID: nil,
+                                              merchant: "Synthetic Rent", note: nil, firstDueDate: clock.time + 86_400)
+        var sub = Subscription(name: "Synthetic Music", amountSen: 100, nextBillingDate: clock.time + 86_400)
+        sub.showsInBills = true; sub.payment = .automatic; sub.accountID = account.id
+        try a.repo.saveSubscription(sub)
+        try await settle(a, b)
+        clock.time += 86_400 * 3
+        for phone in [a, b] {  // both open offline on the due date
+            try phone.repo.generateDueRecurringTransactions()
+            try phone.repo.generateDueSubscriptionPayments()
+        }
+        try await settle(a, b)
+        for phone in [a, b] {
+            #expect(try phone.confirmed().count == 2)
+            #expect(try phone.repo.balanceSen(for: account.id) == -1_000)
+            try phone.repo.generateDueSubscriptionPayments()
+            #expect(try phone.confirmed().count == 2)
+        }
+    }
+
+    // MARK: Safety
+
+    @Test func anAccountDeletedElsewhereButUsedHereComesBack() async throws {
+        let (a, b, account) = try await twoPhones()
+        server.offline = true
+        try b.repo.addTransaction(expense(account, 100))
+        server.offline = false
+        try a.repo.deleteAccount(id: account.id)
+        try await settle(a, b)
+        for phone in [a, b] {
+            #expect(try phone.repo.accounts().map(\.id) == [account.id])
+            #expect(try phone.repo.balanceSen(for: account.id) == -100)
+        }
+    }
+
+    @Test func anotherPersonsLoginAsksFirstAndNeverUploadsThisData() async throws {
+        let (a, _, account) = try await twoPhones()
+        try a.repo.addTransaction(expense(account, 100))
+        await a.engine.logOut()
+        let uploads = server.clock
+        try await a.logIn("user-b", email: "b@example.com")
+        #expect(a.engine.switching != nil)
+        #expect(!a.engine.isLoggedIn)
+        await a.engine.sync()
+        #expect(server.clock == uploads)
+        #expect(a.engine.unsavedChanges == 1)
+
+        server.tables = [:]  // user B's own, empty cloud
+        await a.engine.confirmSwitch()
+        #expect(a.repo.linkedUserID == "user-b")
+        #expect(try a.repo.accounts().isEmpty && a.repo.transactions().isEmpty)
+        #expect(try a.repo.categories().count == Repository.defaultCategoryNames.count)
+        #expect(server.live(.transactions).isEmpty && server.live(.accounts).isEmpty)
+    }
+
+    @Test func switchingLoginDuringASyncStopsIt() async throws {
+        let (a, _, account) = try await twoPhones()
+        try a.repo.addTransaction(expense(account, 100))
+        let uploads = server.clock
+        server.afterFetch = { a.repo.defaults.set("someone-else", forKey: Repository.userKey) }
+        await a.engine.sync()
+        #expect(server.clock == uploads)
+    }
+
+    @Test func loggingOutKeepsDataAndLaterEdits() async throws {
+        let (a, b, account) = try await twoPhones()
+        await a.engine.logOut()
+        try a.repo.addTransaction(expense(account, 100))
+        await a.engine.sync()
+        #expect(server.live(.transactions).isEmpty)
+        try await a.logIn()
+        await b.engine.sync()
+        #expect(try b.confirmed().count == 1)
+    }
+
+    @Test func oneRefusedRecordDoesNotBlockTheRest() async throws {
+        let (a, b, account) = try await twoPhones()
+        server.refuse = { text($0["merchant"]) == "Bad" }
+        try a.repo.addTransaction(expense(account, 1, "Bad"))
+        try a.repo.addTransaction(expense(account, 2, "Good"))
+        await a.engine.sync(); await b.engine.sync()
+        #expect(a.engine.refused == 1)
+        #expect(try a.confirmed().count == 2)
+        #expect(try b.confirmed().map(\.merchant) == ["Good"])
+    }
+
+    /// A field added to a stored record but not to its sync list would silently stay on one phone.
+    @Test func everyStoredFieldIsSynced() throws {
+        func plain(_ name: String) -> String {
+            let name = name.lowercased().replacingOccurrences(of: "_", with: "")
+            return name == "editedat" ? "updatedat" : name
+        }
+        for type in Repository.syncModels {
+            func columns<M: SyncModel>(_ type: M.Type) -> Set<String> { Set(type.fields.map { plain($0.name) } + ["id"]) }
+            let entity = try #require(Store.schema.entities.first { $0.name == String(describing: type) })
+            let stored = Set(entity.attributes.map { attribute in
+                var name = attribute.name
+                for suffix in ["Raw", "Data"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
+                return plain(name)
+            })
+            #expect(stored == columns(type), "\(type.table): \(stored.symmetricDifference(columns(type)))")
+        }
+    }
+
+    @Test func unknownColumnsAndValuesAreIgnored() async throws {
+        let (a, b, account) = try await twoPhones()
+        let t = try a.repo.addTransaction(expense(account, 100))
+        await a.engine.sync()
+        let id = t.id.uuidString.lowercased()
+        server.tables[.transactions]![id]!["future_column"] = "x".json
+        server.tables[.transactions]![id]!["amount_sen"] = "not a number".json
+        await b.engine.sync()
+        #expect(b.engine.status == .idle)
+        #expect(try b.repo.transactions().count == 1)
+    }
+
+    @Test func timesKeepMicrosecondsAndReadPostgresFormat() throws {
+        let date = Date(timeIntervalSince1970: 1_800_000_000.123_456)
+        #expect(SyncTime.string(date) == "2027-01-15T08:00:00.123456Z")
+        #expect(SyncTime.string(try #require(SyncTime.date("2027-01-15T08:00:00.12+00:00"))) == "2027-01-15T08:00:00.120000Z")
+        #expect(SyncTime.date("2027-01-15T08:00:00+00:00") == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(UUID(stable: "trekk") == UUID(uuidString: "A817EA0F-5C62-843C-95EB-E62DBD36035D"))
+        #expect(CloudClient.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")  // RFC 7636
+    }
+
+    private func settle(_ a: Phone, _ b: Phone) async throws {
+        for _ in 0..<3 { await a.engine.sync(); await b.engine.sync() }
+        #expect(a.engine.status == .idle && b.engine.status == .idle)
+        #expect(try a.repo.queuedChanges().isEmpty && b.repo.queuedChanges().isEmpty)
+    }
+}

@@ -5,13 +5,24 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-enum class TransactionType(val label: String) { EXPENSE("Expense"), INCOME("Income"), TRANSFER("Transfer"), REFUND("Refund") }
-enum class Source { MANUAL, NOTIFICATION }
+// The same cases as the iPhone app. In the cloud they are written its way: NEEDS_REVIEW is "needsReview".
+enum class TransactionType(val label: String) {
+    EXPENSE("Expense"), INCOME("Income"), TRANSFER("Transfer"), REFUND("Refund"),
+    /** Records of "Adjust balance" on iPhone. */
+    BALANCE_INCREASE("Balance adjustment"), BALANCE_DECREASE("Balance adjustment");
+
+    val isAdjustment get() = this == BALANCE_INCREASE || this == BALANCE_DECREASE
+}
+enum class Source { MANUAL, NOTIFICATION, WALLET, RECEIPT, SCREENSHOT, CSV }
 enum class Status { CONFIRMED, NEEDS_REVIEW, DISCARDED }
-enum class PaymentMethod(val label: String) { CARD("Card"), QR("QR"), BANK_TRANSFER("Bank transfer") }
+enum class PaymentMethod { CARD, QR, BANK_TRANSFER, DEBIT_CARD, MOBILE_PAYMENT, WEB_PAYMENT, VOUCHER }
+
+val Enum<*>.wire: String get() = name.lowercase().split("_").reduce { all, part -> all + part.replaceFirstChar(Char::uppercase) }
+inline fun <reified T : Enum<T>> fromWire(text: String?): T? = enumValues<T>().find { it.wire == text }
 
 enum class Provider(val label: String) {
-    RYT("Ryt Bank"), GXBANK("GXBank"), TNG("Touch 'n Go"), MAYBANK("Maybank"), CASH("Cash"), OTHER("Other");
+    RYT("Ryt Bank"), GXBANK("GXBank"), TNG("Touch 'n Go"), MAYBANK("Maybank"), CASH("Cash"),
+    CREDIT_CARD("Credit card"), PAYLATER("PayLater"), OTHER("Other");
 
     companion object {
         /** From the app's name on the phone. Whole words for "mae", so "Maestro" isn't Maybank. */
@@ -29,8 +40,9 @@ enum class Provider(val label: String) {
     }
 }
 
-data class Account(val id: String, val name: String, val provider: Provider, val startingSen: Long, val createdAt: Long)
-data class Category(val id: String, val name: String)
+/** [baselineAt]: when the balance was last set on iPhone. Only what was recorded from then on counts towards it. */
+data class Account(val id: String, val name: String, val provider: Provider, val startingSen: Long, val createdAt: Long, val baselineAt: Long? = null)
+data class Category(val id: String, val name: String, val createdAt: Long = 0)
 
 /** A bank app the user linked. Only these apps' notifications are ever read. */
 data class LinkedApp(val packageName: String, val label: String, val accountId: String, val linkedAt: Long, val lastAlertAt: Long?)
@@ -54,6 +66,12 @@ data class Transaction(
     val autoCategory: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /** The expense a refund belongs to. */
+    val linkedId: String? = null,
+    /** The phone that logged it automatically. */
+    val loggedBy: String? = null,
+    /** Part of a subscription, plan or balance change that only the iPhone app can edit safely. */
+    val locked: Boolean = false,
 )
 
 /** Months and days use Kuala Lumpur time, whatever the phone is set to. */
@@ -72,7 +90,7 @@ object Ledger {
                 TransactionType.EXPENSE -> spending += sen
                 TransactionType.REFUND -> spending -= sen
                 TransactionType.INCOME -> income += sen
-                TransactionType.TRANSFER, null -> {}
+                else -> {}
             }
         }
         return spending to income
@@ -83,9 +101,14 @@ object Ledger {
         for (t in transactions) {
             if (t.status != Status.CONFIRMED) continue
             val sen = t.amountSen ?: continue
+            if (account.baselineAt != null) {
+                // Already part of the balance the user entered, as is the record of that change itself.
+                if (t.createdAt < account.baselineAt) continue
+                if (t.createdAt == account.baselineAt && t.type?.isAdjustment == true) continue
+            }
             if (t.accountId == account.id) when (t.type) {
-                TransactionType.EXPENSE, TransactionType.TRANSFER -> balance -= sen
-                TransactionType.INCOME, TransactionType.REFUND -> balance += sen
+                TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.BALANCE_DECREASE -> balance -= sen
+                TransactionType.INCOME, TransactionType.REFUND, TransactionType.BALANCE_INCREASE -> balance += sen
                 null -> {}
             } else if (t.destinationId == account.id && t.type == TransactionType.TRANSFER) balance += sen
         }
@@ -95,6 +118,7 @@ object Ledger {
     /** What stops a transaction from being confirmed, or null. Any date is allowed. */
     fun problem(t: Transaction): String? = when {
         t.type == null -> "Choose a type."
+        t.accountId.isEmpty() -> "Choose an account."
         t.amountSen == null || t.amountSen <= 0 -> "Enter an amount above RM0.00."
         t.amountSen > Money.maxSen -> "Amount is too large."
         t.type == TransactionType.TRANSFER && t.destinationId == null -> "Choose the account the money went to."

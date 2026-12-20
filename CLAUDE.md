@@ -62,13 +62,13 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.1 covers payment detection and the screens it needs: Home, Transactions, add/edit, Review inbox, Payment detection setup. Verified on the Android 17 (API 37) emulator with made-up alerts. Not yet run on a real phone or against real Android bank alerts. Budgets, goals, subscriptions, Loans & BNPL, CSV, receipt scan, charts and AI categories are iPhone only. The two apps don't share data.
+Version 0.2 covers payment detection, the screens it needs (Home, Transactions, add/edit, Review inbox, Payment detection setup) and Backup & sync. Verified on the Android 17 (API 37) emulator with made-up alerts. Not yet run on a real phone or against real Android bank alerts. Budgets, goals, subscriptions, Loans & BNPL, CSV, receipt scan, charts and AI categories are iPhone only. With the same login both apps share accounts, categories and transactions; rows that belong to a subscription, plan or balance change are read-only on Android (`Transaction.locked`), and PayLater accounts show no balance there.
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Payment detection; alerts from any other app are ignored. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
 - **Repeats.** The `seen` table keeps a hash of each alert, never its text. The same text from the same app within 10 seconds (by the alert's own time) is one payment. Alerts posted before the app was linked are ignored.
 - **Different from iPhone.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`. Linking Google Wallet only produces review items, as there is no sample of its format. Android 15+ may hide alerts it takes for verification codes.
-- **Stack.** Kotlin, Compose, Android's own SQLite. No Room and no INTERNET permission: never add it.
+- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. The database is version 2; `onUpgrade` must keep existing data.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`. Change parsers, OTP words, keyword lists and brand names in both.
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST" and "TNG eWallet TEST". Never install it on a phone with real data.
 
@@ -77,6 +77,21 @@ cd Android && export ANDROID_HOME=~/Library/Android/sdk
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+### Backup & Sync (iPhone build 69, Android 0.2)
+
+Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login needs the one-time setup there; a real Google login has not been tried yet.**
+
+- **Local first.** SwiftData and SQLite stay the full stores and the UI reads only them. Saving never waits for the network. Nothing is queued or sent until someone logs in.
+- **Queue.** `Repository.commit()` writes one `SyncChangeModel` per changed record in the same save (Android: `outbox`). Any new write must go through `commit()`, or it won't sync.
+- **One pass** (`SyncEngine.pass`, `Sync.sync`): download children before parents, apply, tidy up, upload parents before children. Runs 1 s after a change, on opening, and every 60 s while open. A bank alert logged in the background uploads too.
+- **Conflicts.** The newest edit wins. An account or category deleted on one phone but used on another comes back.
+- **Merging.** Duplicate categories and same-name accounts of the same provider become one (the older stays); same name, other provider gets a number. Every rule must pick the same survivor on every phone.
+- **One payment, two phones** (`CrossPhone`, ported to Kotlin): automatic logs only, same account and amount within 5 minutes, different `loggedBy`. Same shop counts once; different shops go to Review. Two halves of a transfer seen by different phones are paired.
+- **Generated payments** use `UUID(stable:)`, so two phones that record the same bill make one row.
+- **Accounts.** Logging out keeps the data and the link. Another person's login asks before replacing the phone's data, and never uploads it. Deleting the account clears the cloud and keeps the phone's data.
+- **Edit times matter.** A new row's `edited_at` equals its `created_at`, because `loggedExpensesNeedingCategory` uses that to find unedited rows.
+- **No packages.** Login (PKCE in the browser) and table access are plain HTTPS in `CloudClient.swift` and `Sync.kt`. Sessions live in the Keychain and the Android Keystore.
 
 ### What is NOT done yet
 
@@ -107,7 +122,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 
 ## Stack
 
-Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages, no backend, no network calls with financial data.
+Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages (the official Supabase clients are allowed if ever needed). Financial data may go only to Trekk's Supabase project, and only after the user logs in; that includes raw notification text after OTP/TAC filtering. No analytics or cloud AI.
 
 ## Typography
 
@@ -207,6 +222,9 @@ Trekk/
   Data/
     Persistence.swift             — SwiftData models for accounts, categories, transactions, budgets, goals, recurring items and subscriptions
     Repository.swift              — single write layer: CRUD, budgets, goals, recurring generation, bill ticks, review items, balance, validation
+    SyncModels.swift              — the cloud field list of every stored record, the upload queue model, JSON and time formats
+    SyncRepository.swift          — queueing, linking an account, applying cloud rows, merging duplicates (Repository extension)
+    CloudClient.swift             — Supabase login (PKCE), token refresh, table requests, Keychain
     PayLaterRepository.swift      — PayLater accounts, purchases, adjustments, late charges and payments (Repository extension)
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
@@ -216,6 +234,7 @@ Trekk/
     NotificationFilter.swift      — OTP detection, bare-amount (Wallet duplicate) filter
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser (stub), PaymentMethodDetector
     TransferMatching.swift        — conservative two-sided internal transfer matching
+    CrossPhone.swift              — one payment or transfer logged by two phones; ids that match on every phone
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
     PayLater.swift                — PayLater providers, versioned rules, instalment maths, adjustments, bills and payment allocation
     CashForecast.swift            — day-by-day cash forecast and the affordability verdict
@@ -242,7 +261,9 @@ Trekk/
     AffordabilityView.swift       — affordability simulator, spending insights screen and the optional on-device AI explainer
     LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, Compare rates, running-balance bill form, provider badges
     LoansView.swift               — Goals Loans & BNPL card, provider screen, Settle in full, repayment budget
-    MoreView.swift                — Appearance, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
+    SyncEngine.swift              — when and in which order to sync, account switching, errors
+    CloudSyncView.swift           — More → Backup & Sync
+    MoreView.swift                — Appearance, Backup & Sync, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
     AccountEditView.swift         — account edit form with opening balance and balance adjustment
@@ -267,6 +288,7 @@ TrekkTests/
   ValidationTests.swift           — draft validation rules
   PagerMathTests.swift            — pager tap/scrub position to page index
   SmokeTests.swift                — basic sanity checks
+  SyncTests.swift                 — two phones and an in-memory server: restore, merge, conflicts, deletions, double logging, account switching. Three more run only against the live project (TEST_RUNNER_TREKK_LIVE_*)
   ThemeTests.swift                — color resolution and light palette contrast
   BasicMVPTests, CategoryRulesTests, ReceiptParsingTests, TransactionRowTitleTests,
   TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
@@ -276,14 +298,16 @@ TrekkUITests/
   AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (passed on build 63)
   PayLaterUITests.swift           — Loans & BNPL flow (plan, Compare rates, running balance, payment, Bills) with screenshots in both appearances
+  CloudSyncUITests.swift          — opens Backup & Sync without logging in
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The source contains 165 `@Test` functions across 19 files. The 6 added in builds 66 and 67 (category rules, background categorising, short names) compile but have not run. On build 65 all ran: every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which also fails on the earlier `main`. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`.
+The source contains 192 `@Test` functions across 20 files. On build 69 all ran (3 need the live project and were run separately): every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which also fails on the earlier `main`. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); on build 69 CloudSync, Appearance, DateFilterAnimation and, on an erased simulator, PayLater passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`.
 
 ## Open items (handoff)
 
-- Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check. Build 68 compiles for iOS; the phone was unreachable, so it still needs installing. Its updated unit tests have not run.
+- iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was still switched off in Supabase at that point, so login and sync have only run with test logins. Remaining: the Google setup in `supabase/README.md`, then a real login on both phones.
+- Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check.
 - Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.
 - Build 67 is shipped (user confirmed): short shop names and no category guesses for names of people. The stricter model prompt has not been measured (the model was not ready on the Mac).
 - Build 66 is shipped (user confirmed): bigger shop list and the background on-device category fallback. Whether the model runs inside a Shortcuts-launched intent while the phone is locked is unconfirmed; rows it misses are categorised when Trekk opens.
@@ -295,7 +319,7 @@ The source contains 165 `@Test` functions across 19 files. The 6 added in builds
 - Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic (it ran and passed on build 65). Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.
 
 - Still unchecked on the phone (no confirmation recorded; all are in build 65): card separation, the My Cards gap, compact Recent Activity rows, solid secondary backgrounds and Bills labels in both appearances (builds 55–59); Bills payment, undo and existing-store migration (46); editing a subscription opens with its saved amount (47); the scrolling subscription form actions (53); the Apple Pay + bank alert logged once (20); merchant category learning (27).
-- Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models: no financial data over the network.
+- Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models. Only optional Supabase sync may transmit financial data.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
 - Maybank parser is still a stub (no real samples).
 - The in-app Shortcuts setup depends on the user's automation including Ryt, GXBank and Touch 'n Go eWallet; if auto-log silently stops, check Shortcuts → Automation first.

@@ -18,9 +18,11 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
 
-**Not in version 1:** user accounts, backend, cloud sync, web dashboard, bank statement import, Gemma 4 and multiple currencies.
+**Optional backup and sync (FR11).** More → Backup & Sync → Continue with Google. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. See [database setup](supabase/README.md).
 
-**Android:** a separate app in `Android/` with its own data, started with automatic payment detection. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). Other features follow later.
+**Not in version 1:** web dashboard, bank statement import, Gemma 4 and multiple currencies.
+
+**Android:** a separate app in `Android/`, started with automatic payment detection. It shares accounts, categories and transactions with the iPhone app when both use the same login. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). Other features follow later.
 
 ## 4. Platform and stack
 
@@ -35,6 +37,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 | Parsing | Swift Regex, one parser per provider |
 | Charts | Swift Charts |
 | Tests | Swift Testing |
+| Sync | Supabase (Postgres, Google login) over plain HTTPS, optional |
 | Dependencies | No third-party packages |
 
 Xcode is required to build, sign and run. VS Code is the editor.
@@ -199,12 +202,23 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 **Accept when:** every figure on these screens is computed by plain code and the result is the same with AI off.
 
+### FR11: Backup and sync
+
+- Optional. Nothing leaves the phone before login, and no feature needs it.
+- Saving never waits for the network; changes made offline go up later, and the newest edit wins.
+- A new phone gets everything back after login. First login with data on both sides merges without losing transactions.
+- One payment logged by two phones counts once. Unclear cases go to Review.
+- Logging out keeps the phone's data. A different person's login never uploads or silently replaces it.
+- The user can delete their account and all cloud data in the app.
+
+**Accept when:** two phones on one login show the same accounts, transactions and balances, and no login can read another's rows.
+
 ## 9. Privacy and security
 
-- No network calls with financial data. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
+- Financial data may go only to Trekk's own Supabase project, and only after the user logs in. This includes the text of alerts kept in Review. It is not end-to-end encrypted: whoever manages the project can read it. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
 - Provider logos and brand artwork are not used; providers appear as neutral initial badges.
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
-- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with only the provider and received time. Ignore everything else.
+- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with the provider, received time and filtered raw text. Ignore everything else.
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.
 - Do not commit real names, account numbers, reference numbers or unredacted samples.
 - Test fixtures must be anonymised. Synthetic fixtures must be labelled as synthetic and cannot prove a provider's real format.
@@ -234,7 +248,6 @@ TestFlight requires the paid Apple Developer Program.
 - Does the notification trigger run reliably when the phone is locked?
 - Which of the user's cards work with the Wallet trigger?
 - Is Foundation Models available and accurate enough on the test iPhone, including for BM text?
-- Sync and backend for several devices or public release: CloudKit or a self-hosted backend? Decide before public release. Not needed for version 1.
 - Final app name.
 - TikTok PayLater's buyer fee is read as 1.5% per month of tenure plus 8% SST on the fee; the source table was unreadable. Check against a real checkout.
 - Atome, Grab PayLater, Lazada PayLater and Boost PayFlex: find published rates before adding defaults.
