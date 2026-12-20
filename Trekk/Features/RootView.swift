@@ -129,6 +129,14 @@ struct RootView: View {
             // Separate from the payment loop above so a slow model never delays due payments.
             if scenePhase == .active { await AICategorizer.run(repository) }
         }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await SyncEngine.shared.sync()
+                // Picks up what another phone logged while Trekk stays open here.
+                guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+            }
+        }
         .alert("Couldn't set up", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

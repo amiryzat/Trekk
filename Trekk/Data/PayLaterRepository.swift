@@ -184,7 +184,7 @@ extension Repository {
         return try savePayLaterPurchase(statement)
     }
 
-    private func uniqueAccountName(_ base: String) throws -> String {
+    func uniqueAccountName(_ base: String) throws -> String {
         let names = Set(try accountModels().map { $0.name.lowercased() })
         if !names.contains(base.lowercased()) { return base }
         var index = 2
@@ -364,7 +364,8 @@ extension Repository {
     /// `purchaseID` and `instalment` aim it at one plan or instalment. Edit or delete it like any expense.
     @discardableResult
     func recordPayLaterPayment(accountID: UUID, fromAccountID: UUID, amountSen: Int, date: Date, note: String?,
-                               purchaseID: UUID? = nil, instalment: Int? = nil, checkRepeat: Bool = true) throws -> Transaction {
+                               purchaseID: UUID? = nil, instalment: Int? = nil, checkRepeat: Bool = true,
+                               stableName: String? = nil) throws -> Transaction {
         guard try payLaterAccountModel(accountID) != nil else { throw RepositoryError.invalidPayLater(.notPayLaterAccount) }
         guard let source = try accountModel(fromAccountID), source.providerRaw != Provider.paylater.rawValue else {
             throw RepositoryError.invalidPayLater(.downPaymentAccount)
@@ -422,7 +423,7 @@ extension Repository {
                                          note: clean(note) ?? accountName.map { "\($0) instalment" })
             try checkDraft(draft)
             let transaction = Transaction(
-                id: UUID(), type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
+                id: try stableName.map(freeID) ?? UUID(), type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
                 categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note), source: .manual,
                 status: .confirmed, createdAt: stamp, updatedAt: stamp,
                 categoryIsAutomatic: draft.categoryID.map { _ in false },
@@ -531,7 +532,8 @@ extension Repository {
             where line.remainingSen > 0 && line.dueDate >= start && line.dueDate <= today {
                 try recordPayLaterPayment(accountID: purchase.accountID, fromAccountID: from, amountSen: line.remainingSen,
                                           date: line.dueDate, note: nil, purchaseID: purchase.id,
-                                          instalment: line.number, checkRepeat: false)
+                                          instalment: line.number, checkRepeat: false,
+                                          stableName: "paylater|\(purchase.id)|\(line.number)")
             }
             purchase.autoProcessedThrough = today
             model.update(from: purchase)

@@ -140,6 +140,8 @@ struct Transaction: Identifiable, Equatable, Sendable {
     /// A PayLater repayment made for one plan and, when ticked in Bills, one instalment.
     var payLaterPurchaseID: UUID? = nil
     var payLaterInstalment: Int? = nil
+    /// The phone that logged it automatically. Nil for anything typed in or logged before sync existed.
+    var loggedBy: String? = nil
 }
 
 extension Transaction {

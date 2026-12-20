@@ -32,6 +32,7 @@ class BankListener : NotificationListenerService() {
 
     /** Catches alerts still on screen that arrived while the phone had stopped Trekk. Handled ones are skipped. */
     override fun onListenerConnected() {
+        Sync.get(this).schedule() // so payments logged while Trekk is closed are uploaded too
         activeNotifications.orEmpty().sortedBy { it.postTime }.forEach(::onNotificationPosted)
     }
 

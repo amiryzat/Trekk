@@ -9,6 +9,7 @@ import SwiftUI
         container = Store.shared
         repository = Repository(context: container.mainContext)
         TrekkNotification.requestPermission()
+        _ = SyncEngine.shared  // also when Shortcuts starts Trekk in the background, so logged payments go up
     }
 
     var body: some Scene {

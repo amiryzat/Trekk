@@ -167,6 +167,16 @@ object CategoryRules {
         return best?.first
     }
 
+    /** Names that mean the same category, so phones agree on what is a duplicate. */
+    fun categoryKey(name: String): String = when (val key = normalized(name)) {
+        "health and beauty", "health beauty", "wellness and beauty", "wellness beauty" -> "health"
+        "food and drink", "food and drinks", "food drink", "food drinks" -> "food"
+        else -> key
+    }
+
+    /** Which of several duplicates stays. Same order as CategoryRules.prefers on iPhone. */
+    val preferred = compareBy<Category>({ !it.name.equals(categoryKey(it.name), ignoreCase = true) }, { it.createdAt }, { it.id })
+
     fun normalized(name: String): String {
         val folded = Normalizer.normalize(name, Normalizer.Form.NFKD)
             .filter { it.category != CharCategory.NON_SPACING_MARK }.lowercase(Locale.ROOT)

@@ -1,0 +1,93 @@
+package com.amiryzat.trekk.domain
+
+import kotlin.math.abs
+
+/**
+ * Port of CrossPhone.swift; change both. Two phones on one account can both log the same payment, or each log one
+ * side of a transfer. Compares rows that just arrived with rows already here. Every phone reaches the same answer.
+ */
+object CrossPhone {
+    const val duplicateReason = "Same payment logged by another phone"
+    const val possibleReason = "Another phone logged the same amount. Add it only if it was a separate payment."
+    private const val windowMs = 5 * 60_000L
+
+    data class Result(val discard: List<String>, val review: List<String>, val pairs: List<Pair>)
+    data class Pair(val keep: String, val remove: String, val outgoing: Transaction, val incoming: Transaction)
+
+    private val order = compareBy<Transaction>({ it.createdAt }, { it.id })
+
+    fun resolve(incoming: List<Transaction>, existing: List<Transaction>): Result {
+        val discard = mutableListOf<String>()
+        val review = mutableListOf<String>()
+        val pairs = mutableListOf<Pair>()
+        val used = mutableSetOf<String>()
+        val here = existing.filter(::isAutomatic)
+        val arrived = incoming.filter(::isAutomatic).sortedWith(order)
+
+        for (new in arrived) {
+            fun other(old: Transaction, window: Long = windowMs) =
+                old.id != new.id && old.loggedBy != new.loggedBy && old.id !in used && near(old, new, window)
+            if (new.status == Status.NEEDS_REVIEW) {
+                val old = here.find { new.rawText != null && it.rawText == new.rawText && other(it) } ?: continue
+                used += old.id
+                discard += if (old.status == Status.NEEDS_REVIEW) later(old, new).id else new.id
+                continue
+            }
+            if (new.status != Status.CONFIRMED) continue
+            // Each copy already dropped for this phone used up one of the rows here: a second real payment stays.
+            val spent = (here + arrived).count {
+                it.status == Status.DISCARDED && it.reviewReason == duplicateReason && it.loggedBy == new.loggedBy &&
+                    it.amountSen == new.amountSen && it.accountId == new.accountId && near(it, new, windowMs)
+            }
+            val old = here.filter { it.status == Status.CONFIRMED && other(it) && samePayment(it, new) }
+                .sortedBy { abs(it.occurredAt - new.occurredAt) }.drop(spent).firstOrNull()
+            if (old != null) {
+                used += old.id
+                if (old.type != new.type) discard += if (old.type == TransactionType.TRANSFER) new.id else old.id
+                else if (clear(old, new)) discard += later(old, new).id
+                else review += later(old, new).id
+                continue
+            }
+            if (new.source != Source.NOTIFICATION || new.method != PaymentMethod.BANK_TRANSFER || new.destinationId != null ||
+                (new.type != TransactionType.EXPENSE && new.type != TransactionType.INCOME)) continue
+            val opposite = if (new.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
+            val legs = here.filter {
+                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && it.method == PaymentMethod.BANK_TRANSFER &&
+                    it.type == opposite && it.amountSen == new.amountSen && it.accountId != new.accountId && it.destinationId == null &&
+                    other(it, AlertPipeline.transferWindowMs)
+            }
+            if (legs.isEmpty()) continue
+            val key = CategoryRules.merchantKey(new.merchant)
+            val leg = legs.singleOrNull() ?: legs.filter { key != null && CategoryRules.merchantKey(it.merchant) == key }.singleOrNull()
+            if (leg == null) { review += new.id; continue }
+            used += leg.id
+            val (first, second) = listOf(leg, new).sortedWith(order)
+            val (out, into) = if (new.type == TransactionType.EXPENSE) new to leg else leg to new
+            pairs += Pair(first.id, second.id, out, into)
+        }
+        return Result(discard, review, pairs)
+    }
+
+    private fun isAutomatic(t: Transaction) = (t.source == Source.NOTIFICATION || t.source == Source.WALLET) && t.loggedBy != null
+    private fun near(a: Transaction, b: Transaction, window: Long) = abs(a.occurredAt - b.occurredAt) <= window
+    private fun later(a: Transaction, b: Transaction) = maxOf(a, b, order)
+
+    private fun samePayment(a: Transaction, b: Transaction): Boolean {
+        if (a.amountSen == null || a.amountSen != b.amountSen) return false
+        if (a.type == b.type) return a.accountId == b.accountId && a.destinationId == b.destinationId
+        val transfer = listOf(a, b).find { it.type == TransactionType.TRANSFER } ?: return false
+        val leg = if (transfer === a) b else a
+        return leg.method == PaymentMethod.BANK_TRANSFER && when (leg.type) {
+            TransactionType.EXPENSE -> leg.accountId == transfer.accountId
+            TransactionType.INCOME -> leg.accountId == transfer.destinationId
+            else -> false
+        }
+    }
+
+    /** Wallet and a bank spell one shop differently, so the name only decides between two of the same kind. */
+    private fun clear(a: Transaction, b: Transaction): Boolean {
+        val x = CategoryRules.merchantKey(a.merchant) ?: return true
+        val y = CategoryRules.merchantKey(b.merchant) ?: return true
+        return a.source != b.source || x == y
+    }
+}
