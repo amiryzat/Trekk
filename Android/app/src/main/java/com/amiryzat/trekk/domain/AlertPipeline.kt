@@ -1,0 +1,73 @@
+package com.amiryzat.trekk.domain
+
+import kotlin.math.abs
+
+data class Alert(val title: String, val body: String, val occurredAt: Long)
+
+sealed interface Outcome {
+    data object Ignore : Outcome
+    data class Review(val reason: String) : Outcome
+    data class Log(val type: TransactionType, val amountSen: Long, val merchant: String, val method: PaymentMethod?, val categoryId: String?) : Outcome
+    /** The other half of a move between the user's own accounts: [existing] becomes this transfer. */
+    data class Pair(val existing: Transaction, val transfer: Transaction) : Outcome
+}
+
+/** Decides what one notification means. Plain Kotlin with no Android types; the store only applies the answer. */
+object AlertPipeline {
+    const val transferWindowMs = 10 * 60_000L
+
+    /** Nothing about an OTP message may be stored, not even that it arrived. */
+    fun isOtp(alert: Alert) = NotificationFilter.isOtp("${alert.title}\n${alert.body}")
+
+    fun decide(alert: Alert, appLabel: String, account: Account, transactions: List<Transaction>, categories: List<Category>): Outcome {
+        val full = "${alert.title}\n${alert.body}"
+        if (isOtp(alert)) return Outcome.Ignore
+        val provider = Provider.fromAppName(appLabel) ?: account.provider
+        // Body first, so an amount or name in the title can't be mistaken for the payment's.
+        val parsed = NotificationParser.parse(provider, alert.body).let {
+            if (it == ParseResult.Unrecognised) NotificationParser.parse(provider, full) else it
+        }
+        return when (parsed) {
+            ParseResult.Skip -> Outcome.Ignore
+            ParseResult.Unrecognised ->
+                if (NotificationParser.mentionsMoney(full)) Outcome.Review("Unrecognised ${provider.label} notification") else Outcome.Ignore
+            is ParseResult.Parsed -> match(parsed, alert.occurredAt, account.id, transactions) ?: Outcome.Log(
+                parsed.type, parsed.amountSen, CategoryRules.shortName(parsed.merchant), parsed.method,
+                suggestCategory(parsed.merchant, transactions, categories))
+        }
+    }
+
+    /** Port of TransferMatching.swift: opposite bank-transfer alerts, same amount, two owned accounts, within 10 minutes. */
+    private fun match(p: ParseResult.Parsed, at: Long, accountId: String, transactions: List<Transaction>): Outcome? {
+        if (p.method != PaymentMethod.BANK_TRANSFER) return null
+        val opposite = if (p.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
+        val candidates = transactions.filter {
+            it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && it.method == PaymentMethod.BANK_TRANSFER &&
+                it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId &&
+                abs(it.occurredAt - at) <= transferWindowMs
+        }
+        if (candidates.isEmpty()) return null
+        val key = CategoryRules.merchantKey(p.merchant)
+        val existing = candidates.singleOrNull()
+            ?: candidates.filter { key != null && CategoryRules.merchantKey(it.merchant) == key }.singleOrNull()
+            ?: return Outcome.Review("Ambiguous internal transfer match")
+        val outgoing = p.type == TransactionType.EXPENSE
+        return Outcome.Pair(existing, existing.copy(
+            type = TransactionType.TRANSFER,
+            occurredAt = if (outgoing) at else existing.occurredAt,
+            accountId = if (outgoing) accountId else existing.accountId,
+            destinationId = if (outgoing) existing.accountId else accountId,
+            merchant = if (outgoing) p.merchant else existing.merchant,
+            categoryId = null, autoCategory = false))
+    }
+
+    /** The category last confirmed for this shop, then keyword rules, then Other. */
+    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>): String? {
+        val key = CategoryRules.merchantKey(merchant) ?: return null
+        val ids = categories.map { it.id }.toSet()
+        transactions.filter { it.status == Status.CONFIRMED && !it.autoCategory && it.categoryId in ids && CategoryRules.merchantKey(it.merchant) == key }
+            .maxByOrNull { it.updatedAt }?.let { return it.categoryId }
+        return listOfNotNull(CategoryRules.categoryName(merchant), CategoryRules.other)
+            .firstNotNullOfOrNull { name -> categories.find { it.name.equals(name, ignoreCase = true) }?.id }
+    }
+}
