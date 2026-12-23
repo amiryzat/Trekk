@@ -11,6 +11,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.amiryzat.trekk.domain.Money
+import com.amiryzat.trekk.domain.OwnTransfers
 import com.amiryzat.trekk.domain.Status
 import com.amiryzat.trekk.domain.TransactionType
 import com.amiryzat.trekk.domain.Transaction
@@ -66,6 +67,8 @@ class BankListener : NotificationListenerService() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("logged", "Logged payments", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // An unread alert that turned out to be the other half has nothing left to review.
+        if (t.type == TransactionType.TRANSFER) Store.get(this).book().transactions.filter { it.reviewReason == OwnTransfers.halfReason }.forEach { manager.cancel(it.id.hashCode()) }
         // Same id as the transaction, so a transfer replaces the notification of its first half.
         manager.notify(t.id.hashCode(), Notification.Builder(this, "logged").setSmallIcon(R.drawable.ic_trekk)
             .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).build())

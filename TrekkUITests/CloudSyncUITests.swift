@@ -5,6 +5,7 @@ final class CloudSyncUITests: XCTestCase {
     @MainActor func testScreenOpensAndTrekkWorksWithoutAnAccount() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
         app.tabBars.buttons["More"].tap()
         XCTAssertTrue(app.staticTexts["Optional Google login"].waitForExistence(timeout: 10))

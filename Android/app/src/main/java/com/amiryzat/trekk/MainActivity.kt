@@ -18,6 +18,8 @@ import com.amiryzat.trekk.domain.startMs
 import com.amiryzat.trekk.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -27,10 +29,18 @@ class MainActivity : ComponentActivity() {
         val store = Store.get(this)
         val prefs = getSharedPreferences("trekk", Context.MODE_PRIVATE)
         var dark by mutableStateOf(prefs.getString("trekk.appearance", "dark") != "light")
+        // Decided before a login coming back from the browser links this phone. Runs once per install; afterwards the flag answers.
+        var welcome by mutableStateOf(!prefs.getBoolean("trekk.welcomed", false) && SyncStore(store).isNew)
+        fun welcomed() { welcome = false; prefs.edit().putBoolean("trekk.welcomed", true).apply() }
+        if (!welcome) welcomed()
         if (state == null) finishLogin(intent)
         lifecycleScope.launch {
             // Also picks up what another phone logged while Trekk stays open here.
             repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { Sync.get(this@MainActivity).now(); delay(60_000) } }
+        }
+        lifecycleScope.launch {
+            // On screen only: Android doesn't let the model run in the background. Again after each change, so a new alert is read.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { store.books.filterNotNull().conflate().collect { LocalAi.run(applicationContext, store) } }
         }
         setContent {
             val scope = rememberCoroutineScope()
@@ -53,7 +63,7 @@ class MainActivity : ComponentActivity() {
                     book?.let { current ->
                         LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current) } }
                         CompositionLocalProvider(LocalBook provides current) {
-                            Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply() }
+                            if (welcome) Welcome(::welcomed) else Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply() }
                         }
                     }
                 }
@@ -72,7 +82,7 @@ class MainActivity : ComponentActivity() {
 /** What falls due while Trekk is closed. Each step saves on its own, so one bad record can't hold up the rest. Returns what went wrong. */
 private fun dailyWork(store: Store): String? {
     store.book()
-    return listOf<Edit.() -> Unit>({ mergeDuplicateCategories() }, { generateDueRecurring() }, { payDueSubscriptions() }, { payDueInstalments() }, { categorizeLogged() })
+    return listOf<Edit.() -> Unit>({ mergeDuplicateCategories() }, { generateDueRecurring() }, { payDueSubscriptions() }, { payDueInstalments() }, { categorizeLogged() }, { pairOwnTransfers() })
         .mapNotNull { step ->
             try { store.write { step() }; null }
             catch (e: Exception) { if (e is Problem) e.message else "Something went wrong saving your data. Please try again." }

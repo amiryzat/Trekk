@@ -129,6 +129,11 @@ struct NotificationParserTests {
         #expect(Provider.from(appName: "Touch 'n Go eWallet") == .tng)
         #expect(Provider.from(appName: "MAE") == .maybank)
         #expect(Provider.from(appName: "GXBank") == .gxbank)
+        for name in ["Bank Islam", "BankIslam", "GO by Bank Islam", "BIMB"] { #expect(Provider.from(appName: name) == .bankIslam) }
+        for name in ["AEON Bank", "AEONBank"] { #expect(Provider.from(appName: name) == .aeon) }
+        for name in ["AEON", "AEON Wallet", "Bimba"] { #expect(Provider.from(appName: name) == nil) }
+        #expect(Provider.bankIslam.rawValue == "bankIslam" && Provider.aeon.rawValue == "aeon")
+        for provider in [Provider.bankIslam, .aeon] { #expect(NotificationParser.parse(provider: provider, text: "RM5.00 synthetic") == .unrecognised) }
         #expect(Provider.infer(fromNotificationText: "Your GXBank transfer...") == .gxbank)
     }
 }
@@ -328,6 +333,25 @@ struct LogTransactionHandlerTests {
         #expect(Ledger.balanceSen(for: ryt, transactions: transactions) == -100)
         #expect(Ledger.balanceSen(for: tng, transactions: transactions) == 100)
         #expect(Ledger.totals(for: transactions, inMonthOf: first) == MonthTotals(spendingSen: 0, incomeSen: 0))
+    }
+
+    /// Synthetic wording: not claimed to be Bank Islam's.
+    @Test(arguments: [true, false]) func anUnreadAlertAndAReadOneBecomeOneTransfer(unreadFirst: Bool) throws {
+        let repo = try makeRepo()
+        let ryt = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let islam = try repo.createAccount(name: "Bank Islam", provider: .other)
+        let sent = { try LogTransactionHandler.handle(appName: "Ryt Bank",
+            notificationText: "You've sent RM100.00 to TEST USER on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.", repository: repo) }
+        let came = { try LogTransactionHandler.handle(appName: "Bank Islam",
+            notificationText: "RM100.00 has been credited to your account", repository: repo) }
+        let messages = unreadFirst ? [try came(), try sent()] : [try sent(), try came()]
+        #expect(messages[1] == "Transfer RM100.00 between your own accounts")
+
+        let confirmed = try repo.transactions().filter { $0.status == .confirmed }
+        #expect(confirmed.count == 1)
+        #expect(confirmed.first?.type == .transfer && confirmed.first?.accountID == ryt.id && confirmed.first?.destinationAccountID == islam.id)
+        #expect(try repo.reviewItems().isEmpty)
+        #expect(try repo.accounts().first { $0.id == islam.id }?.provider == .other)  // left as the user set it
     }
 }
 

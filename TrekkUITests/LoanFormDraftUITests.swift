@@ -7,6 +7,7 @@ final class LoanFormDraftUITests: XCTestCase {
 
     func testTypedPlanSurvivesLeavingTheApp() {
         let app = XCUIApplication()
+        app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
         app.tabBars.buttons["Goals"].tap()
         let add = app.buttons["Add loan or PayLater plan"]

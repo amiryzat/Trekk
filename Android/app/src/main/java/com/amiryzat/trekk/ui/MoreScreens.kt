@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.amiryzat.trekk.*
@@ -48,6 +49,17 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
     val cloud by Sync.get(LocalContext.current).state.collectAsState()
     TabList(gap = 10.dp) {
         item { TabTitle("More") }
+        item {
+            val profile = LocalBook.current.profile
+            Row(Modifier.card().fillMaxWidth().clickable { ui.push { ProfilePage() } }.padding(14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Avatar(profile, 48.dp)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                    Text(profile?.username ?: "Profile", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cloud.email ?: "Add your name and picture", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+            }
+        }
         item {
             CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.semantics { onClick(if (dark) "Switch to Light" else "Switch to Dark", null) }) { setDark(!dark) }
         }
@@ -77,13 +89,9 @@ private fun CloudPage() = Page("Backup & Sync") {
             if (email == null) Section(footer = "Everything in Trekk is uploaded to your account: transactions, balances and the text of bank alerts in Review. Verification codes are never saved. If an account has the same name on two phones, it becomes one, so check your balances after the first sync.") {
                 FormText("Back up Trekk and see the same data on all your phones. It's optional: Trekk works the same without an account.")
                 Box(Modifier.padding(16.dp)) {
-                    BigButton(if (state.busy) "Please wait…" else "Continue with Google", enabled = !state.busy) {
-                        sync.startLogin { page ->
-                            try { context.startActivity(Intent(Intent.ACTION_VIEW, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            catch (_: ActivityNotFoundException) { throw CloudError.NoBrowser() }
-                        }
-                    }
+                    BigButton(if (state.busy) "Please wait…" else "Continue with Google", enabled = !state.busy) { sync.openGoogle(context) }
                 }
+                EmailLogin()
             } else {
                 Section("Account") {
                     FormText(email, c.text, F.body)
@@ -260,8 +268,13 @@ private fun ReviewItem(id: String) {
         Section(if (t.rawText != null) "Raw notification" else null) {
             if (t.rawText != null) SelectionContainer { FormText(t.rawText, c.text, F.body) } else FormText("No raw text stored for this item.")
         }
+        val read = t.type != null && t.amountSen != null
+        if (read) Section("What Trekk read", "Nothing is recorded until you save it.") {
+            ValueRow(t.type.label, Money.format(t.amountSen))
+            t.merchant?.let { ValueRow("Shop or person", it) }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton("Convert to Transaction", icon = R.drawable.ic_check_circle) { ui.open(t) }
+            BigButton(if (read) "Check and Save" else "Convert to Transaction", icon = R.drawable.ic_check_circle) { ui.open(t) }
             BigButton("Dismiss as Noise", icon = R.drawable.ic_cancel, fill = c.card, color = c.text) { ui.write("Couldn't update") { dismissReview(id) } }
         }
     }
@@ -541,6 +554,7 @@ private fun AutomationPage() {
                 BigButton("Battery Settings", icon = R.drawable.ic_battery_full, fill = c.raised, color = c.text) { open(appInfo) }
             }
         }
+        item { AiStatus() }
     }
     picking?.let { app ->
         AlertDialog({ picking = null }, { TextButton({ picking = null }) { Text("Cancel", color = c.muted) } }, title = { Text("Log ${app.label} to", style = F.title3) }, containerColor = c.card, text = {
@@ -548,6 +562,23 @@ private fun AutomationPage() {
                 for (account in book.payable) TextButton({ picking = null; ui.write { linkApp(app.packageName, app.label, account.id) } }, Modifier.fillMaxWidth()) { Text(account.name, style = F.body, color = c.amber) }
             }
         })
+    }
+}
+
+/** The phone's own model: whether it is there, and the download when it isn't yet. */
+@Composable
+private fun AiStatus() {
+    val scope = rememberCoroutineScope()
+    val status by LocalAi.status.collectAsState()
+    LaunchedEffect(Unit) { LocalAi.check() }
+    Section("On-device AI", "Sorts shops Trekk doesn't know and reads alerts in a new wording, which wait in Review until you confirm them. It runs on this phone while Trekk is open. Your data isn't sent anywhere.") {
+        when (status) {
+            LocalAi.Status.CHECKING -> FormText("Checking…")
+            LocalAi.Status.UNAVAILABLE -> FormText("This phone doesn't offer Gemini Nano right now. Trekk uses your past choices and its shop list instead.")
+            LocalAi.Status.DOWNLOADABLE -> ActionRow("Download the model", icon = R.drawable.ic_arrow_circle_down) { scope.launch { LocalAi.download() } }
+            LocalAi.Status.DOWNLOADING -> FormText("Downloading. Android finishes this in the background.")
+            LocalAi.Status.READY -> ValueRow("Gemini Nano", "Ready")
+        }
     }
 }
 

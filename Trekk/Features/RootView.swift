@@ -19,11 +19,17 @@ struct RootView: View {
     @State private var historyBackdrop: UIView?
     @State private var showingAdd = false
     @State private var errorMessage: String?
+    @State private var welcoming: Bool
+
+    init(repository: Repository) {
+        self.repository = repository
+        _welcoming = State(initialValue: repository.isFirstTime)
+    }
 
     private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
-    var body: some View {
+    private var tabs: some View {
         TabView(selection: $selection) {
             Tab(value: AppTab.home) {
                 HomeView(
@@ -89,6 +95,21 @@ struct RootView: View {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
         }
+    }
+
+    var body: some View {
+        ZStack {
+            if welcoming {
+                WelcomeView {
+                    repository.defaults.set(true, forKey: Repository.welcomedKey)
+                    withAnimation(reduceMotion ? nil : .smooth) { welcoming = false }
+                    TrekkNotification.requestPermission()
+                }
+                .transition(.opacity)
+            } else {
+                tabs
+            }
+        }
         .font(Theme.font(.body))
         .tint(Theme.controlAccent)
         .onChange(of: selection) { old, new in
@@ -127,7 +148,9 @@ struct RootView: View {
         }
         .task(id: scenePhase) {
             // Separate from the payment loop above so a slow model never delays due payments.
-            if scenePhase == .active { await AICategorizer.run(repository) }
+            guard scenePhase == .active else { return }
+            _ = try? repository.pairOwnTransfers()  // tried again after the next alert or sync
+            await AICategorizer.run(repository)
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }

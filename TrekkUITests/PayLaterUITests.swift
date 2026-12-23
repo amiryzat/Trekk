@@ -26,6 +26,7 @@ final class PayLaterUITests: XCTestCase {
 
     func testLoansAndBNPLFlow() {
         let app = XCUIApplication()
+        app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
         let suffix = String(UUID().uuidString.prefix(4))
         let bank = "Bank \(suffix)"

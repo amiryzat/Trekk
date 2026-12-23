@@ -8,7 +8,12 @@ import SwiftUI
     init() {
         container = Store.shared
         repository = Repository(context: container.mainContext)
-        TrekkNotification.requestPermission()
+        // A first-time user is asked when the welcome page closes. Everyone else never sees that page, even after
+        // logging out or deleting everything.
+        if !repository.isFirstTime {
+            repository.defaults.set(true, forKey: Repository.welcomedKey)
+            TrekkNotification.requestPermission()
+        }
         _ = SyncEngine.shared  // also when Shortcuts starts Trekk in the background, so logged payments go up
     }
 

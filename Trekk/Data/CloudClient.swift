@@ -14,6 +14,7 @@ enum CloudConfig {
 enum CloudError: Error, Equatable {
     case offline, signedOut, notSetUp, cancelled
     case rejected(Int)
+    case password(PasswordProblem)
 
     var message: String {
         switch self {
@@ -22,6 +23,32 @@ enum CloudError: Error, Equatable {
         case .notSetUp: "Google login isn't switched on for Trekk yet."
         case .cancelled: "Login cancelled."
         case .rejected: "The server couldn't save that. Trekk will try again."
+        case .password(let problem): problem.message
+        }
+    }
+
+    init(status: Int, body: Data) {
+        struct Reply: Decodable { var error_code: String? }
+        // 5xx and 429 are the server's trouble (or a paused project), not this data's.
+        if status >= 500 || status == 429 || status == 408 || status == 0 { self = .offline }
+        else if let code = (try? JSONDecoder().decode(Reply.self, from: body))?.error_code,
+                let problem = PasswordProblem(rawValue: code) { self = .password(problem) }
+        else { self = .rejected(status) }
+    }
+}
+
+/// What the login server says about a password. Raw value = its `error_code`.
+enum PasswordProblem: String {
+    case weak = "weak_password", same = "same_password", loginTooOld = "reauthentication_needed"
+    case wrong = "invalid_credentials", switchedOff = "email_provider_disabled"
+
+    var message: String {
+        switch self {
+        case .weak: "That password is too easy to guess. Choose a longer one."
+        case .same: "That's already your password. Choose a different one."
+        case .loginTooOld: "Log out, log in with Google again, then set the password."
+        case .wrong: "Wrong email or password. No password yet? Use Google."
+        case .switchedOff: "Password login isn't switched on for Trekk yet."
         }
     }
 }
@@ -49,10 +76,10 @@ struct CloudSession: Codable, Equatable, Sendable {
     private let http: URLSession
     private var refreshing: Task<CloudSession, Error>?
 
-    init(session: CloudSession?, store: @escaping (CloudSession?) -> Void) {
+    init(session: CloudSession?, config: URLSessionConfiguration = .ephemeral, store: @escaping (CloudSession?) -> Void) {
         self.session = session
         self.store = store
-        let config = URLSessionConfiguration.ephemeral  // nothing financial is cached on disk
+        // Ephemeral: nothing financial is cached on disk.
         config.timeoutIntervalForRequest = 20
         http = URLSession(configuration: config)
     }
@@ -64,11 +91,30 @@ struct CloudSession: Codable, Equatable, Sendable {
 
     // MARK: Login
 
-    /// False until the Google provider is switched on in Supabase.
-    func googleIsOn() async throws -> Bool {
+    /// False until the provider ("google", or "email" for passwords) is switched on in Supabase.
+    func isOn(_ provider: String) async throws -> Bool {
         struct Settings: Decodable { var external: [String: Bool] }
         let data = try await send(request("auth/v1/settings"))
-        return (try? JSONDecoder().decode(Settings.self, from: data))?.external["google"] == true
+        return (try? JSONDecoder().decode(Settings.self, from: data))?.external[provider] == true
+    }
+
+    /// The server doesn't say when a Google login also has a password, so `setPassword` leaves a note with the user.
+    func hasPassword() async throws -> Bool {
+        struct User: Decodable {
+            struct Identity: Decodable { var provider: String }
+            var identities: [Identity]?
+            var user_metadata: SyncRow?
+        }
+        let user = try JSONDecoder().decode(User.self, from: try await sendAuthorized(request("auth/v1/user")))
+        return user.identities?.contains { $0.provider == "email" } == true || user.user_metadata?["has_password"] == .bool(true)
+    }
+
+    /// The server also ends the logins on the user's other phones.
+    func setPassword(_ password: String) async throws {
+        var request = request("auth/v1/user")
+        request.httpMethod = "PUT"
+        request.httpBody = try JSONEncoder().encode(["password": password.json, "data": .object(["has_password": .bool(true)])])
+        _ = try await sendAuthorized(request)
     }
 
     struct Login {
@@ -233,10 +279,7 @@ struct CloudSession: Codable, Equatable, Sendable {
         catch is CancellationError { throw CancellationError() }
         catch { throw CloudError.offline }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            // 5xx and 429 are the server's trouble (or a paused project), not this data's.
-            throw status >= 500 || status == 429 || status == 408 || status == 0 ? CloudError.offline : CloudError.rejected(status)
-        }
+        guard (200..<300).contains(status) else { throw CloudError(status: status, body: data) }
         return data
     }
 }

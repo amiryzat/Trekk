@@ -1,10 +1,10 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). Both migrations are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All three migrations are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 
-Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing, Email login off). To let another address log in, add it under **Audience → Test users**. The steps below are only needed to set it up again.
+Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email login was switched on the same day, for people who add a password in Profile. To let another address log in, add it under **Audience → Test users**. The steps below are only needed to set it up again.
 
 1. Open [Google Cloud → Google Auth Platform](https://console.cloud.google.com/auth/overview) and create a project named Trekk. Choose **Get started**: app name Trekk, your email, audience **External**, then Create.
 2. **Audience → Test users → Add users**: add each Google address that will log in. While the app is in Testing, nobody else can.
@@ -12,8 +12,14 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing, Email 
    `https://rnfbwkezotwdwdqletms.supabase.co/auth/v1/callback`
    Create it and keep the page with the client ID and secret open.
 4. In [Supabase → Authentication → Sign In / Providers](https://supabase.com/dashboard/project/rnfbwkezotwdwdqletms/auth/providers) open **Google**, switch it on, paste the client ID and secret, and save. Never put the secret in chat, code or git.
-5. On the same page switch **Email** off, so Google is the only way in.
+5. On the same page switch **Email** on, with a minimum password length of 8 and the other settings as they come. The apps offer password login only while this is on.
 6. In [Authentication → URL Configuration](https://supabase.com/dashboard/project/rnfbwkezotwdwdqletms/auth/url-configuration) add the redirect URL `com.amiryzat.trekk://auth/callback`.
+
+## Passwords
+
+- Accounts are made with Google. Email sign-up isn't offered: Supabase's built-in mail only reaches the project's own team, two messages an hour, so nobody else could confirm an address. Add a mail service first if that is ever wanted.
+- Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
+- A forgotten password is replaced by logging in with Google and setting a new one.
 
 ## Rules
 

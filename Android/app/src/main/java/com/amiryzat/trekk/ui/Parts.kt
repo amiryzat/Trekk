@@ -1,5 +1,8 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.autofill.ContentType
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -22,6 +25,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -333,6 +339,18 @@ fun Logo(logo: String?, size: Dp = 40.dp) {
     Image(image, null, Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.badge), contentScale = ContentScale.Fit)
 }
 
+/** The user's picture, else the first letter of their name, else a person. */
+@Composable
+fun Avatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
+    val shape = modifier.size(size).clip(CircleShape).background(c.badge)
+    picture(profile?.picture)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
+    Box(shape, Alignment.Center) {
+        val name = profile?.username
+        if (name.isNullOrEmpty()) Icon(painterResource(R.drawable.ic_account_circle_fill), null, Modifier.size(size), c.accentIcon)
+        else Text(name.substring(0, name.offsetByCodePoints(0, 1)).uppercase(), Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = c.accentIcon)
+    }
+}
+
 /** Neutral initials, or the user's cover image. No brand artwork. */
 @Composable
 fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 40.dp, selected: Boolean = false) {
@@ -343,9 +361,9 @@ fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 
     }
 }
 
-/** Opens Android's photo picker, which needs no permission. */
+/** Opens Android's photo picker, which needs no permission. [square]: a cropped photo of 320 px, saved again as JPEG, so nothing like its location stays in it. */
 @Composable
-fun rememberLogoPicker(onPicked: (String) -> Unit): () -> Unit {
+fun rememberLogoPicker(square: Boolean = false, onPicked: (String) -> Unit): () -> Unit {
     val ui = LocalUi.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -355,11 +373,14 @@ fun rememberLogoPicker(onPicked: (String) -> Unit): () -> Unit {
             val logo = withContext(Dispatchers.IO) {
                 try {
                     val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-                        val scale = minOf(256f / maxOf(info.size.width, info.size.height), 1f)
-                        decoder.setTargetSize(maxOf((info.size.width * scale).toInt(), 1), maxOf((info.size.height * scale).toInt(), 1))
+                        val scale = if (square) 320f / minOf(info.size.width, info.size.height) else minOf(256f / maxOf(info.size.width, info.size.height), 1f)
+                        val width = maxOf(Math.round(info.size.width * scale), 1)
+                        val height = maxOf(Math.round(info.size.height * scale), 1)
+                        decoder.setTargetSize(width, height)
+                        if (square) decoder.crop = android.graphics.Rect((width - 320) / 2, (height - 320) / 2, (width - 320) / 2 + 320, (height - 320) / 2 + 320)
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     }
-                    Base64.encodeToString(ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP)
+                    Base64.encodeToString(ByteArrayOutputStream().also { image.compress(if (square) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 80, it) }.toByteArray(), Base64.NO_WRAP)
                 } catch (_: java.io.IOException) { null }
             }
             if (logo != null) latest(logo) else ui.problem = "Couldn't load image" to "Try another photo."
@@ -393,16 +414,17 @@ fun LabelRow(label: String, content: @Composable () -> Unit) = FormRow {
 }
 
 @Composable
-private fun Clear(label: String, onClick: () -> Unit) = Box(Modifier.size(28.dp).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
+private fun Clear(label: String, onClick: () -> Unit) = Box(Modifier.focusProperties { canFocus = false }.size(28.dp).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
     Icon(painterResource(R.drawable.ic_cancel_fill), label, Modifier.size(20.dp), c.muted)
 }
 
 /** Text with a one-tap clear button. */
 @Composable
 fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, lines: Int = 1, caps: KeyboardCapitalization = KeyboardCapitalization.Sentences,
-    style: TextStyle = F.body, label: String = hint, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = label }, textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber),
-        keyboardOptions = KeyboardOptions(caps, keyboardType = keyboard), singleLine = lines == 1, maxLines = lines, decorationBox = { field ->
+    style: TextStyle = F.body, label: String = hint, fill: ContentType? = null, next: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = label; if (fill != null) contentType = fill }, textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber),
+        visualTransformation = if (keyboard == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(caps, keyboardType = keyboard, imeAction = if (next) ImeAction.Next else if (onDone != null) ImeAction.Done else ImeAction.Default),
+        keyboardActions = KeyboardActions(onDone = onDone?.let { done -> { done(); defaultKeyboardAction(ImeAction.Done) } }), singleLine = lines == 1, maxLines = lines, decorationBox = { field ->
             Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() }
         })
     if (value.isNotEmpty()) Clear("Clear $label") { onChange("") }

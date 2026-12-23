@@ -28,13 +28,13 @@ import UIKit
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var stuck = Set<String>()
 
-    init(repository: Repository, server: (any SyncServer)? = nil) {
+    init(repository: Repository, server: (any SyncServer)? = nil, config: URLSessionConfiguration = .ephemeral) {
         self.repository = repository
         // The Keychain outlives a deleted app. Without the link the login is a leftover, so don't use it.
         let session = server == nil ? SessionKeychain.load() : nil
         let keep = repository.linkedUserID != nil && session?.userID == repository.linkedUserID
         let isReal = server == nil  // tests must not touch the Keychain
-        client = CloudClient(session: keep ? session : nil) { if isReal { SessionKeychain.save($0) } }
+        client = CloudClient(session: keep ? session : nil, config: config) { if isReal { SessionKeychain.save($0) } }
         if session != nil, !keep { SessionKeychain.save(nil) }
         self.server = server ?? client
         email = server == nil ? client.session?.email : repository.linkedEmail
@@ -48,13 +48,31 @@ import UIKit
     func logIn(browser: (URL) async throws -> URL) async {
         status = .syncing
         do {
-            guard try await client.googleIsOn() else { throw CloudError.notSetUp }
+            guard try await client.isOn("google") else { throw CloudError.notSetUp }
             let login = CloudClient.startLogin()
             let callback: URL
             do { callback = try await browser(login.url) } catch { throw CloudError.cancelled }
             try await accept(try await client.finish(login, callback: callback))
         } catch CloudError.cancelled { status = .idle } catch { fail(error) }
     }
+
+    /// For someone who already set a password in Profile. New accounts are made with Google only.
+    func logIn(email: String, password: String) async {
+        status = .syncing
+        do {
+            let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await accept(try await client.token("password", ["email": email, "password": password]))
+        } catch { fail(error) }
+    }
+
+    /// Nil until the server has answered.
+    private(set) var passwordLoginIsOn: Bool?
+
+    func checkPasswordLogin() async { if let isOn = try? await client.isOn("email") { passwordLoginIsOn = isOn } }
+
+    func hasPassword() async throws -> Bool { try await client.hasPassword() }
+
+    func setPassword(_ password: String) async throws { try await client.setPassword(password) }
 
     /// Same person, or a phone never linked: continue. Anyone else has to be confirmed first.
     func accept(_ session: CloudSession) async throws {

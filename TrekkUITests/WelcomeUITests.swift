@@ -1,0 +1,34 @@
+import XCTest
+
+/// The page for first-time users. Needs a store without data, so erase the "Trekk UITest" simulator first.
+/// It never signs in.
+final class WelcomeUITests: XCTestCase {
+    @MainActor func testBothModesThenSkipOnce() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let skip = app.buttons["Continue without an account"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "Erase the simulator: this phone already has data")
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Welcome back"].exists)
+        XCTAssertTrue(app.buttons["Continue with Google"].exists)
+        app.buttons["Create account"].tap()
+        XCTAssertTrue(app.staticTexts["Create your account"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Continue with Google"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "welcome"; shot.lifetime = .keepAlways
+        add(shot)
+        // The notification question comes only after the page. Answered here, or the next install won't be asked.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertFalse(system.buttons["Allow"].exists)
+        skip.tap()
+        XCTAssertTrue(system.buttons["Allow"].waitForExistence(timeout: 30))
+        system.buttons["Don’t Allow"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
+        XCTAssertFalse(skip.exists)
+    }
+}

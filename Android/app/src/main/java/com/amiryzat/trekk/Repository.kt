@@ -243,19 +243,62 @@ fun Edit.dismissReview(id: String) {
     put(Kinds.transactions, t.copy(status = Status.DISCARDED, updatedAt = now))
 }
 
-/**
- * Automatic logs without a real category that nobody has edited: tries history and the shop list again, which may
- * know more by now. The iPhone also asks Apple's on-device model; this phone has no model to ask.
- */
+/** Automatic logs without a real category that nobody has edited. */
+fun Book.unsorted(): List<Transaction> = confirmed.filter {
+    it.type == TransactionType.EXPENSE && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && it.merchant != null &&
+        it.payLaterPurchaseId == null && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
+}
+private fun Book.isOther(id: String?) = category(id)?.let { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(CategoryRules.other) } ?: true
+
+/** Tries history and the shop list again, which may know more by now. [LocalAi] takes the rest. */
 fun Edit.categorizeLogged() {
-    val other = CategoryRules.categoryKey(CategoryRules.other)
-    fun isOther(id: String?) = book.category(id)?.let { CategoryRules.categoryKey(it.name) == other } ?: true
-    for (t in book.confirmed) {
-        if (t.type != TransactionType.EXPENSE || (t.source != Source.NOTIFICATION && t.source != Source.WALLET) || t.merchant == null ||
-            t.payLaterPurchaseId != null || t.subscription != null || t.updatedAt != t.createdAt || !isOther(t.categoryId) || (t.categoryId != null && t.autoCategory != true)) continue
-        val found = AlertPipeline.suggestCategory(t.merchant, book.transactions, book.categories)
-        if (found != t.categoryId && !isOther(found)) put(Kinds.transactions, t.copy(categoryId = found, autoCategory = true, updatedAt = now))
-    }
+    for (t in book.unsorted()) sortLogged(t.id, AlertPipeline.suggestCategory(t.merchant, book.transactions, book.categories) ?: continue)
+}
+
+/** Marked automatic, so it never teaches the shop's history. Does nothing if the row has changed meanwhile. */
+fun Edit.sortLogged(id: String, categoryId: String) {
+    val t = book.unsorted().find { it.id == id } ?: return
+    if (book.category(categoryId) != null && !book.isOther(categoryId)) put(Kinds.transactions, t.copy(categoryId = categoryId, autoCategory = true, updatedAt = now))
+}
+
+/** Alerts no parser knew, still as they arrived. */
+fun Book.unread(): List<Transaction> = review.filter {
+    it.type == null && it.amountSen == null && it.reviewReason?.startsWith("Unrecognised") == true && it.rawText?.let(AiReading::mayHoldPayment) == true
+}
+
+/** Fills in a review item. It stays in Review until the user confirms it. */
+fun Edit.fillReview(id: String, read: AiRead) {
+    val t = book.unread().find { it.id == id } ?: return
+    put(Kinds.transactions, t.copy(type = read.type, amountSen = read.amountSen, merchant = read.who, reviewReason = AiReading.reason, updatedAt = now))
+}
+
+/**
+ * Turns two alerts about one move between the user's own accounts into a transfer. Runs after every alert and sync, and
+ * when Trekk opens, because either half can arrive last. Returns what was paired.
+ */
+fun Edit.pairOwnTransfers(): List<OwnTransfers.Pair> = OwnTransfers.find(book.transactions).onEach { pair ->
+    val all = book[Kinds.transactions]
+    put(Kinds.transactions, all.getValue(pair.keep).copy(type = TransactionType.TRANSFER, status = Status.CONFIRMED, amountSen = pair.outgoing.amountSen, occurredAt = pair.outgoing.occurredAt,
+        accountId = pair.outgoing.accountId, destinationId = pair.incoming.accountId, categoryId = null, autoCategory = null, merchant = pair.outgoing.merchant,
+        method = PaymentMethod.BANK_TRANSFER, reviewReason = null, updatedAt = now))
+    put(Kinds.transactions, all.getValue(pair.remove).copy(status = Status.DISCARDED, reviewReason = OwnTransfers.halfReason, updatedAt = now))
+}
+
+// MARK: Profile
+
+/** Both are optional. An empty name is no name. */
+fun Edit.saveProfile(username: String?, picture: String?) {
+    val name = username?.trim()?.ifEmpty { null }
+    if (name != null && name.length > 60) throw Problem("Names can be at most 60 characters.")
+    put(Kinds.profiles, Profile(name, picture, book.profile?.createdAt ?: now, now))
+}
+
+/** Null when it can be used. The server counts bytes, not letters. */
+fun passwordProblem(password: String, again: String): String? = when {
+    password.length < 8 -> "Use at least 8 characters."
+    password.toByteArray().size > 72 -> "That password is too long."
+    password != again -> "The two passwords aren't the same."
+    else -> null
 }
 
 // MARK: CSV

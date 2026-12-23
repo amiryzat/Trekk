@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 69); Android 0.3
+- **Version:** 1.0 (build 70); Android 0.4
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 70) and Android 0.4, sign-in page, profile, transfers across phones, local AI on Android
+
+- **Welcome page.** A phone with nothing in Trekk asks once: sign in, create an account, or continue without one. Phones already in use never see it.
+- **Profile** in More: username, picture, and creating or changing a password for email login. New Supabase table `profiles`; Email login switched on.
+- **Transfers across phones.** When one phone logs one bank and another phone gets the other bank's alert, the two become one transfer. This now also works when Trekk can't read one bank's wording: same amount, opposite direction, two own accounts, 10 minutes, and only one possible match. Bank Islam and AEON Bank are new account types.
+- **Phone clocks that differ.** When the other phone's clock ran slightly ahead, the cloud dropped pairings and account merges. Changes are now always newer than the row they change.
+- **Local AI on Android** (Gemini Nano). It sorts shops that history and the word lists don't know, reads unknown bank alerts and fills them in for the user to confirm, and words the insights. It never confirms a payment itself. On 58 made-up shop names: 34 right, 1 wrong, 23 left in Other.
+- **`Android/install.sh`** builds and installs on the phone over Wi-Fi.
+- Tests: iPhone 209 unit tests (only the old opening-balance one fails), Android 34 unit tests and 19 on the emulator, plus both apps against the real server with a throwaway account: the balances matched on both. Android 0.4 is installed on the Xiaomi 15T with all records kept, the last time over Wi-Fi. Build 70 is installed on Amvx over build 69: all records kept, and an account and a category made on the Xiaomi arrived on their own. Not tried: real alerts from Maybank, Bank Islam or AEON Bank, and a transfer between the two real phones.
 
 ### Android 0.3, the same app as on iPhone
 

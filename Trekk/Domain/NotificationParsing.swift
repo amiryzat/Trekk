@@ -25,6 +25,9 @@ extension Provider {
         if lower.contains("touch") && lower.contains("go") { return .tng }
         if lower.contains("tng") { return .tng }
         if lower.contains("mae") || lower.contains("maybank") { return .maybank }
+        let words = lower.split { !$0.isLetter && !$0.isNumber }
+        if words.joined().contains("bankislam") || words.contains("bimb") { return .bankIslam }
+        if words.joined().contains("aeonbank") { return .aeon }
         return nil
     }
 
@@ -49,7 +52,8 @@ enum NotificationParser {
         case .gxbank: return GXBankParser.parse(normalized)
         case .tng: return TNGParser.parse(normalized)
         case .maybank: return MaybankParser.parse(normalized)
-        case .cash, .creditCard, .paylater, .other: return .unrecognised
+        // No real anonymised samples yet for Bank Islam and AEON Bank.
+        case .bankIslam, .aeon, .cash, .creditCard, .paylater, .other: return .unrecognised
         }
     }
 

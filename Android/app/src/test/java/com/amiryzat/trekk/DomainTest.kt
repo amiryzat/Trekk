@@ -65,7 +65,7 @@ class DomainTest {
 
     @Test fun providerNames() {
         for ((name, provider) in mapOf("Ryt Bank" to Provider.RYT, "Touch 'n Go eWallet" to Provider.TNG, "TNG eWallet" to Provider.TNG, "MAE" to Provider.MAYBANK,
-            "MAE by Maybank2u" to Provider.MAYBANK, "GXBank" to Provider.GXBANK, "GX Bank" to Provider.GXBANK, "Maestro" to null, "Rytmic" to null))
+            "MAE by Maybank2u" to Provider.MAYBANK, "GXBank" to Provider.GXBANK, "GX Bank" to Provider.GXBANK, "Bank Islam" to Provider.BANK_ISLAM, "BIMB Mobile" to Provider.BANK_ISLAM, "AEON Bank" to Provider.AEON, "Maestro" to null, "Rytmic" to null))
             assertEquals(name, provider, Provider.fromAppName(name))
     }
 
@@ -172,7 +172,7 @@ class DomainTest {
         assertNull(fromWire<Provider>("future"))
         // Exactly the iPhone's raw values.
         assertEquals("expense income transfer refund balanceIncrease balanceDecrease", TransactionType.entries.joinToString(" ") { it.wire })
-        assertEquals(setOf("maybank", "gxbank", "ryt", "tng", "cash", "creditCard", "paylater", "other"), Provider.entries.map { it.wire }.toSet())
+        assertEquals(setOf("maybank", "gxbank", "ryt", "tng", "bankIslam", "aeon", "cash", "creditCard", "paylater", "other"), Provider.entries.map { it.wire }.toSet())
         assertEquals("manual notification wallet receipt screenshot csv", Source.entries.joinToString(" ") { it.wire })
         assertEquals("card qr bankTransfer debitCard mobilePayment webPayment voucher", PaymentMethod.entries.joinToString(" ") { it.wire })
     }

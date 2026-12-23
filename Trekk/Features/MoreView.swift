@@ -9,6 +9,10 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink { ProfileView(repository: repository) } label: { ProfileRow() }
+                        .buttonStyle(.plain)
+                        .cardListRow()
+
                     Button {
                         var transaction = SwiftUI.Transaction(animation: nil)
                         transaction.disablesAnimations = true

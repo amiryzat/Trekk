@@ -225,6 +225,7 @@ class StoreTest {
             saveSubscription(s, s.scheduled, null); tickBill(s.id, s.scheduled)
             tickInstalment(one.purchase.id, 1)
             addAdjustment(one.purchase.id, Adjustment(kind = AdjustmentKind.FEE_CORRECTION, at = 1_800_000_000_500, principalDeltaSen = 0, feeDeltaSen = 7, note = "n"))
+            saveProfile(" Synthetic ", "cGljdHVyZQ==")
             saveCategory(null, "Synthetic hobby", "gift", 0x123456)
         }
         val server = Server()
@@ -237,6 +238,71 @@ class StoreTest {
         val clock = server.clock
         server.pass(two); server.pass(one.store)
         assertEquals(clock, server.clock)
+    }
+
+    /** The iPhone logs one bank, this phone gets an alert it can't read from another: one transfer on both, whichever arrives last. */
+    @Test fun anUnreadAlertPairsWithTheOtherPhonesBank() {
+        for (alertFirst in listOf(true, false)) {
+            val server = Server()
+            val (iphone, android) = phone() to phone()
+            val ryt = iphone.account("Synthetic Ryt", sen = 50_000, now = 1_000)
+            val bank = iphone.account("Synthetic Maybank", Provider.MAYBANK, now = 1_000)
+            iphone.link(); server.pass(iphone); android.link(); server.pass(android)
+            android.write(1_500) { linkApp("com.test.bank", "Maybank2u", bank.id) }
+            val at = 1_800_000_000_000L
+            val pay = { iphone.write(at) { put(Kinds.transactions, Transaction(newId(), TransactionType.EXPENSE, 10_000, at, ryt.id, merchant = "UJIAN", source = Source.NOTIFICATION, method = PaymentMethod.BANK_TRANSFER, createdAt = at, updatedAt = at, loggedBy = "iphone")) }; server.pass(iphone) }
+            val alert = { android.handle("com.test.bank", "Synthetic", "RM100.00 has been credited to your account", at + 60_000, at + 60_000); server.pass(android) }
+            if (alertFirst) { alert(); pay() } else { pay(); alert() }
+            repeat(2) { server.pass(iphone); server.pass(android) }
+            assertEquals(contents(iphone), contents(android))
+            for (book in listOf(iphone.book(), android.book())) {
+                val t = book.confirmed.single()
+                assertEquals(listOf(TransactionType.TRANSFER, ryt.id, bank.id), listOf(t.type, t.accountId, t.destinationId))
+                assertEquals(0L, Ledger.totals(book.confirmed, java.time.YearMonth.from(Ledger.day(at))).spendingSen)
+                assertEquals(0, book.review.size)
+                assertEquals("alert text is kept for the parsers", OwnTransfers.halfReason, book.transactions.single { it.rawText != null }.reviewReason)
+                assertEquals(40_000L to 10_000L, book.balances[ryt.id] to book.balances[bank.id])
+            }
+        }
+    }
+
+    /** The first phone's clock is two minutes ahead, so its rows look newer than this phone's corrections. */
+    @Test fun aClockAheadDoesNotUndoACorrection() {
+        val server = Server()
+        val (ahead, other) = phone() to phone()
+        val now = System.currentTimeMillis()
+        val (a, b) = ahead.account("Synthetic A", now = 1_000) to ahead.account("Synthetic B", Provider.TNG, now = 2_000)
+        ahead.link(); server.pass(ahead); other.link(); server.pass(other)
+        fun leg(type: TransactionType, account: String, at: Long, by: String) = Transaction(newId(), type, 10_000, now, account, merchant = "UJIAN", source = Source.NOTIFICATION, method = PaymentMethod.BANK_TRANSFER, createdAt = at, updatedAt = at, loggedBy = by)
+        ahead.write(now + 120_000) { put(Kinds.transactions, leg(TransactionType.EXPENSE, a.id, now + 120_000, "ahead")) }
+        other.write(now) { put(Kinds.transactions, leg(TransactionType.INCOME, b.id, now, "other")) }
+        server.pass(ahead)
+        repeat(3) { server.pass(other); server.pass(ahead) }
+        for (book in listOf(ahead.book(), other.book())) assertEquals(TransactionType.TRANSFER, book.confirmed.single().type)
+        assertEquals(contents(ahead), contents(other))
+    }
+
+    /** Merging the same bank from two phones moves the payments too, whichever clock is ahead. */
+    @Test fun aClockAheadDoesNotUndoAMerge() {
+        val server = Server()
+        val (ahead, other) = phone() to phone()
+        val later = System.currentTimeMillis() + 120_000
+        val mine = other.account("Synthetic bank", now = 1_000)
+        val theirs = ahead.account("Synthetic bank", now = 2_000)
+        val hobby = listOf(other, ahead).map { p -> p.write(if (p === ahead) later else 3_000) { saveCategory(null, "Synthetic hobby", "gift", 1) }; p.book().categories.first { it.name == "Synthetic hobby" }.id }
+        ahead.write(later) { saveTransaction(expense(theirs.id, 100, hobby[1]).copy(createdAt = later, updatedAt = later)) }
+        ahead.link(); server.pass(ahead); other.link()
+        repeat(3) { server.pass(other); server.pass(ahead) }
+        for (book in listOf(ahead.book(), other.book())) {
+            val t = book.confirmed.single()
+            assertEquals(mine.id to book.categories.single { it.name == "Synthetic hobby" }.id, t.accountId to t.categoryId)
+        }
+        assertEquals(contents(ahead), contents(other))
+    }
+
+    @Test fun passwordRules() {
+        assertNull(passwordProblem("synthetic", "synthetic"))
+        assertNotNull(passwordProblem("short", "short")); assertNotNull(passwordProblem("synthetic", "different")); assertNotNull(passwordProblem("é".repeat(37), "é".repeat(37)))
     }
 
     /** An iPhone row edited here goes back with its own exact times, unknown columns and schedule. */
@@ -290,5 +356,13 @@ class StoreTest {
         assertTrue(Kinds.all.all { store.book()[it].isEmpty() })
         assertTrue(store.readableDatabase.all("SELECT 1 AS x FROM records") { true }.isEmpty())
         assertNull(SyncStore(store).userId)
+    }
+
+    @Test fun onlyAnUntouchedPhoneIsNew() {
+        fun isNew(change: (Store) -> Unit) = SyncStore(phone().also(change)).isNew
+        assertTrue(isNew {})
+        assertFalse(isNew { it.account("Synthetic bank") })
+        assertFalse(isNew { it.write { saveGoal(null, "Synthetic goal", 100, 0) } })
+        assertFalse("signed in, nothing recorded yet", isNew { it.link() })
     }
 }

@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Sets the next bill reminder again after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Asked for by the receipt reader's usage reporting, which is removed below. -->
+    <!-- Asked for by ML Kit's usage reporting, which is removed below. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- Lets the setup screen list apps with a launcher icon, so the user can pick their bank. -->
     <queries>
@@ -72,7 +72,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/files" />
         </provider>
-        <!-- The receipt reader (ML Kit) would report usage to Google through these. Without the first it has nowhere to send. -->
+        <!-- ML Kit (receipt reader, on-device AI) would report usage to Google through these. Without the first it has nowhere to send. -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
         <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
         <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />

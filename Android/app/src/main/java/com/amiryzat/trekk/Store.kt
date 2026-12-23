@@ -144,7 +144,10 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
                     autoCategory = outcome.categoryId?.let { true }, createdAt = now, updatedAt = now, loggedBy = device)
                 is Outcome.Pair -> outcome.transfer.copy(updatedAt = now)
             }
-            result?.also { put(Kinds.transactions, it) }
+            if (result == null) return@write null
+            put(Kinds.transactions, result)
+            val pair = pairOwnTransfers().find { it.keep == result.id || it.remove == result.id }
+            book[Kinds.transactions][pair?.keep ?: result.id]
         }
     }
 }
@@ -159,16 +162,32 @@ class Edit(val db: SQLiteDatabase, private val before: Book, val now: Long) {
         book = Book(before.tables + changed, book.apps)
     }
 
+    /**
+     * Saves and queues a record. When the row's last edit came from a phone whose clock is ahead, this one is stamped just
+     * after it: with plain [now] it would look older, and the cloud would drop it.
+     */
     fun <T : Record> put(kind: Kind<T>, record: T) {
+        val old = db.record(kind, record.id)
+        val before = old?.text("edited_at")?.let(::millis) ?: 0
         val mine = kind.encode(record)
-        db.insertRecord(kind, db.record(kind, record.id)?.let { kind.patch(it, mine) } ?: mine)
-        change(kind) { put(record.id, record) }
-        queue(kind, record.id, mine.text("edited_at")?.let(::millis) ?: now)
+        val row = old?.let { kind.patch(it, mine) } ?: mine
+        var saved = record
+        var edited = mine.text("edited_at")?.let(::millis) ?: now
+        if (edited == now && before > now) {
+            edited = before + 1
+            row.put("edited_at", time(edited))
+            saved = kind.decode(row)
+        }
+        db.insertRecord(kind, row)
+        change(kind) { put(record.id, saved) }
+        queue(kind, record.id, edited)
     }
 
     fun remove(kind: Kind<*>, id: String) {
+        // Newer than the row it removes, also when that came from a phone whose clock is ahead.
+        val edited = db.record(kind, id)?.text("edited_at")?.let(::millis) ?: 0
         drop(kind, id)
-        queue(kind, id, now, deletion = true)
+        queue(kind, id, maxOf(now, edited + 1), deletion = true)
     }
 
     /** Removes without telling the cloud. */

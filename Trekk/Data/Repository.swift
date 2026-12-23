@@ -360,9 +360,10 @@ final class Repository {
         let users = try allTransactionModels().filter { $0.categoryID == id }
         let recurringUsers = try recurringModels().filter { $0.categoryID == id }
         let subscriptionUsers = try subscriptionModels().filter { $0.categoryID == id }
+        let planUsers = try payLaterPurchaseModels().filter { $0.categoryID == id }
         let budgets = try budgetModels()
         let sourceBudgets = budgets.filter { $0.categoryID == id }
-        if !users.isEmpty || !recurringUsers.isEmpty || !subscriptionUsers.isEmpty || !sourceBudgets.isEmpty {
+        if !users.isEmpty || !recurringUsers.isEmpty || !subscriptionUsers.isEmpty || !planUsers.isEmpty || !sourceBudgets.isEmpty {
             guard let reassignment else { throw RepositoryError.inUse(users.count) }
             let newID: UUID?
             switch reassignment {
@@ -384,6 +385,7 @@ final class Repository {
             }
             for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
             for item in subscriptionUsers { item.categoryID = newID }
+            for plan in planUsers { plan.categoryID = newID; plan.updatedAt = stamp }
             for budget in sourceBudgets { budget.categoryID = newID; budget.updatedAt = stamp }
         }
         context.delete(model)
@@ -711,6 +713,35 @@ final class Repository {
         }
     }
 
+    /// Turns two alerts about one move between the user's own accounts into a transfer. Runs after every alert and
+    /// sync, and when Trekk opens, because either half can arrive last. Returns what was paired.
+    @discardableResult
+    func pairOwnTransfers() throws -> [OwnTransfers.Pair] {
+        let pairs = OwnTransfers.find(try transactions())
+        guard !pairs.isEmpty else { return [] }
+        for pair in pairs {
+            guard let keep = try transactionModel(pair.keep), let remove = try transactionModel(pair.remove) else { continue }
+            keep.typeRaw = TransactionType.transfer.rawValue
+            keep.statusRaw = TransactionStatus.confirmed.rawValue
+            keep.amountSen = pair.outgoing.amountSen
+            keep.occurredAt = pair.outgoing.occurredAt
+            keep.accountID = pair.outgoing.accountID
+            keep.destinationAccountID = pair.incoming.accountID
+            keep.categoryID = nil
+            keep.categoryIsAutomatic = nil
+            keep.merchant = pair.outgoing.merchant
+            keep.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
+            keep.reviewReason = nil
+            keep.updatedAt = now()
+            // Discarded, not deleted: its text is kept for the parsers.
+            remove.statusRaw = TransactionStatus.discarded.rawValue
+            remove.reviewReason = OwnTransfers.halfReason
+            remove.updatedAt = now()
+        }
+        try commit()
+        return pairs
+    }
+
     /// Saving an edit confirms the transaction.
     func updateTransaction(id: UUID, _ draft: TransactionDraft) throws {
         guard let model = try transactionModel(id) else { throw RepositoryError.notFound }
@@ -829,6 +860,29 @@ final class Repository {
     func clean(_ text: String?) -> String? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed
+    }
+
+    /// An empty name removes it.
+    func setUsername(_ name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Counted like the server does, where one emoji can be several characters.
+        guard name.unicodeScalars.count <= NameRules.maxLength else { throw RepositoryError.invalidName(.tooLong) }
+        try changeProfile { $0.username = name.isEmpty ? nil : name }
+    }
+
+    /// A small JPEG, or nil to remove it.
+    func setProfilePicture(_ picture: Data?) throws { try changeProfile { $0.picture = picture } }
+
+    private func changeProfile(_ change: (ProfileModel) -> Void) throws {
+        let stamp = now()
+        let profile: ProfileModel
+        if let stored = try context.fetch(FetchDescriptor<ProfileModel>()).first { profile = stored } else {
+            profile = ProfileModel(id: ProfileModel.onlyID, createdAt: stamp)
+            context.insert(profile)
+        }
+        change(profile)
+        profile.updatedAt = stamp
+        try commit()
     }
 
     func commit() throws {

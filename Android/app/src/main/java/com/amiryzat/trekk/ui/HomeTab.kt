@@ -66,11 +66,7 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
                 if (slide) (slideInHorizontally(tween(270)) { it } togetherWith slideOutHorizontally(tween(270)) { -it / 5 }) else (fadeIn(tween(120)) togetherWith fadeOut(tween(90)))
             }, label = "tab") { shown ->
                 kept.SaveableStateProvider(shown.name) {
-                    val glow = c.dark
-                    Box(Modifier.fillMaxSize().background(c.canvas).drawBehind {
-                        if (glow) drawRect(Brush.radialGradient(0f to Color(0xFFE8742E).copy(alpha = 0.55f), 0.5f to Color(0xFF8A2A0C).copy(alpha = 0.28f), 1f to Color.Transparent,
-                            center = Offset(size.width, 0f), radius = 340.dp.toPx()))
-                    }) {
+                    Box(Modifier.fillMaxSize().background(c.canvas).glow()) {
                         when (shown) {
                             Tab.HOME -> HomeTab({ go(Tab.TRANSACTIONS, true) }, { go(Tab.MORE, false) })
                             Tab.TRANSACTIONS -> TransactionsTab()
@@ -97,6 +93,13 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
             }
         }
     }
+}
+
+/** The soft orange light in the top right corner, in Dark only. */
+@Composable
+fun Modifier.glow(): Modifier = if (!c.dark) this else drawBehind {
+    drawRect(Brush.radialGradient(0f to Color(0xFFE8742E).copy(alpha = 0.55f), 0.5f to Color(0xFF8A2A0C).copy(alpha = 0.28f), 1f to Color.Transparent,
+        center = Offset(size.width, 0f), radius = 340.dp.toPx()))
 }
 
 fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1f) }
@@ -140,9 +143,7 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
                     Icon(painterResource(if (waiting) R.drawable.ic_notifications_unread_fill else R.drawable.ic_notifications), if (waiting) "Review inbox, ${book.review.size} waiting" else "Review inbox",
                         Modifier.size(24.dp), if (waiting) c.amber else c.text)
                 }
-                Box(Modifier.size(46.dp).clip(CircleShape).background(c.badge).clickable(role = Role.Button, onClick = onProfile), Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_account_circle_fill), "Profile", Modifier.size(46.dp), c.accentIcon)
-                }
+                Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Open More", onClick = onProfile).semantics { contentDescription = "Profile" }) { Avatar(book.profile, 46.dp) }
             }
         }
         if (book.accounts.isNotEmpty()) item("cards") {

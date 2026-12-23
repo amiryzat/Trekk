@@ -1,0 +1,95 @@
+import Foundation
+
+/// Money moved between the user's own banks is a transfer, not spending. `TransferMatcher` and `CrossPhone` pair two
+/// alerts they can read. This also pairs an alert in a wording Trekk doesn't know (Maybank, Bank Islam, AEON…) with the
+/// other bank's alert: same amount, opposite direction, two of the user's accounts, within 10 minutes, and nothing else
+/// it could belong to. The second bank is the proof, so nobody has to confirm it.
+/// Ported to Android in `domain/OwnTransfers.kt`; change both, or two phones can reach different answers.
+enum OwnTransfers {
+    static let halfReason = "Other half of a transfer"
+    /// Set by Android on a review item its on-device model filled in.
+    static let aiReason = "Read by on-device AI. Check it."
+
+    /// `keep` becomes the transfer. `remove` is always an unread alert, never a payment already recorded.
+    struct Pair: Equatable {
+        var keep: UUID
+        var remove: UUID
+        var outgoing: Transaction
+        var incoming: Transaction
+    }
+
+    static func find(_ transactions: [Transaction]) -> [Pair] {
+        let legs = transactions.compactMap(leg)
+        func others(_ a: Transaction) -> [Transaction] {
+            legs.filter {
+                $0.type != a.type && $0.amountSen == a.amountSen && $0.accountID != a.accountID
+                    && abs($0.occurredAt!.timeIntervalSince(a.occurredAt!)) <= TransferMatcher.window
+            }
+        }
+        return legs.filter { $0.type == .expense }.compactMap { out in
+            let matches = others(out)
+            guard matches.count == 1, let into = matches.first, others(into).count == 1 else { return nil }
+            // Read alerts have their own rules.
+            guard out.status == .needsReview || into.status == .needsReview else { return nil }
+            // Every phone keeps the same one: the recorded payment, else the earlier alert.
+            func order(_ t: Transaction) -> (Int, Date, String) { (t.status == .needsReview ? 1 : 0, t.createdAt, t.id.uuidString) }
+            let outStays = order(out) < order(into)
+            return Pair(keep: outStays ? out.id : into.id, remove: outStays ? into.id : out.id, outgoing: out, incoming: into)
+        }
+    }
+
+    /// One side of a bank transfer, or nil. For an unread alert, what its text says.
+    private static func leg(_ t: Transaction) -> Transaction? {
+        guard t.source == .notification, t.accountID != nil, t.occurredAt != nil, t.destinationAccountID == nil,
+              t.payLaterPurchaseID == nil, t.subscriptionPayment == nil else { return nil }
+        if t.status == .confirmed {
+            return t.paymentMethod == .bankTransfer && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil
+        }
+        guard t.status == .needsReview, let text = t.rawNotificationText,
+              t.reviewReason?.hasPrefix("Unrecognised") == true || t.reviewReason == aiReason, mayHoldPayment(text),
+              let digits = first(money, in: text), case .success(let sen) = Money.parse(digits), sen > 0,
+              let type = direction(text) else { return nil }
+        var leg = t
+        leg.type = type
+        leg.amountSen = sen
+        leg.paymentMethod = .bankTransfer
+        return leg
+    }
+
+    /// Whether money came in or went out, from everyday English and Malay words. Nil for shop payments and when it isn't clear.
+    static func direction(_ text: String) -> TransactionType? {
+        if has(purchase, text) { return nil }
+        if has(youSent, text) { return .expense }
+        let mine = (has(toMe, text), has(fromMe, text))
+        let (inward, outward) = mine.0 != mine.1 ? mine : (has(came, text), has(left, text))
+        return inward == outward ? nil : inward ? .income : .expense
+    }
+
+    /// Android's `AiReading.mayHoldPayment`.
+    private static func mayHoldPayment(_ text: String) -> Bool {
+        has(mentionsMoney, text) && !NotificationFilter.isOTP(text) && !has(notMoved, text)
+    }
+
+    // NSRegularExpression on purpose: it is the engine Android uses (ICU), so both apps read a pattern the same way.
+    private static func regex(_ pattern: String) -> NSRegularExpression {
+        try! NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+    }
+    private static func match(_ regex: NSRegularExpression, _ text: String) -> NSTextCheckingResult? {
+        regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+    private static func has(_ regex: NSRegularExpression, _ text: String) -> Bool { match(regex, text) != nil }
+    private static func first(_ regex: NSRegularExpression, in text: String) -> String? {
+        match(regex, text).flatMap { Range($0.range(at: 1), in: text) }.map { String(text[$0]) }
+    }
+
+    private static let mentionsMoney = regex(#"(?:RM|MYR)\s*[0-9]|[0-9]\s*MYR"#)
+    private static let notMoved = regex(#"\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|"#
+        + #"gagal|tidak berjaya|ditolak|dibatalkan|belum|menunggu|perlu dibayar|tertunggak|peringatan|penyata)\b"#)
+    private static let money = regex(#"(?:RM|MYR)\s*(\d[\d,]*(?:\.\d{1,2})?)"#)
+    private static let purchase = regex(#"\b(purchase|purchased|spent|merchant|card|kad|cashback|reward|pembelian)\b|\bpaid at\b"#)
+    private static let youSent = regex(#"\b(?:you(?:['’]ve| have)?|anda telah) (?:successfully |berjaya )?(?:sent|transferred|memindahkan|menghantar)\b"#)
+    private static let toMe = regex(#"\bto you\b|\bto your (?:\w+ )?(?:account|a/c|wallet|e-?wallet)\b|\b(?:ke|ke dalam) akaun anda\b|\bkepada anda\b"#)
+    private static let fromMe = regex(#"\bfrom your (?:\w+ )?(?:account|a/c|wallet|e-?wallet)\b|\bdari(?:pada)? akaun anda\b"#)
+    private static let came = regex(#"\b(received|credited|deposited|incoming|menerima|diterima|dikreditkan)\b|\b(?:duit|wang|dana) masuk\b|\bmoney in\b"#)
+    private static let left = regex(#"\b(sent|debited|transferred|transfer to|memindahkan|dipindahkan|dihantar|didebitkan|pemindahan|pindahan)\b"#)
+}

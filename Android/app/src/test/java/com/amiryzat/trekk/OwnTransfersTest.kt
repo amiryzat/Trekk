@@ -1,0 +1,50 @@
+package com.amiryzat.trekk
+
+import com.amiryzat.trekk.domain.*
+import com.amiryzat.trekk.domain.TransactionType.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Synthetic wording: not claimed to be any bank's. */
+class OwnTransfersTest {
+    private val now = 1_800_000_000_000L
+    private fun sent(id: String = "ryt", at: Long = now, account: String = "ryt", type: TransactionType = EXPENSE, sen: Long = 10_000) = Transaction(id, type, sen, at, account, merchant = "UJIAN",
+        source = Source.NOTIFICATION, method = PaymentMethod.BANK_TRANSFER, createdAt = at, updatedAt = at)
+    private fun alert(text: String, id: String = "mbb", at: Long = now + 60_000, account: String = "mbb", why: String = "Unrecognised Maybank notification") = Transaction(id, null, null, at, account,
+        source = Source.NOTIFICATION, status = Status.NEEDS_REVIEW, rawText = text, reviewReason = why, createdAt = at, updatedAt = at)
+    private val came = "RM100.00 has been credited to your account. Balance RM812.33"
+
+    @Test fun directions() {
+        for (text in listOf(came, "You have received RM5 from UJIAN", "RM5 was transferred to your account by UJIAN", "Duit masuk RM5 daripada UJIAN", "Anda telah menerima RM5", "Incoming transfer of RM5"))
+            assertEquals(text, INCOME, OwnTransfers.direction(text))
+        for (text in listOf("You've sent RM5 to UJIAN", "RM5 has been debited from your account", "RM5 was sent from your account to UJIAN", "You have transferred RM5 to your account at Bank Ujian", "Pemindahan RM5 kepada UJIAN berjaya", "Anda telah memindahkan RM5"))
+            assertEquals(text, EXPENSE, OwnTransfers.direction(text))
+        for (text in listOf("RM5 paid at KEDAI UJIAN", "Card purchase RM5", "RM5 successful", "RM5 cashback credited", "RM5 received and sent")) assertNull(text, OwnTransfers.direction(text))
+    }
+
+    @Test fun pairsWithTheOtherBank() {
+        for (rows in listOf(listOf(sent(), alert(came)), listOf(alert(came, at = now - 60_000), sent()))) {
+            val pair = OwnTransfers.find(rows).single()
+            assertEquals(listOf("ryt", "mbb", "ryt", "mbb"), listOf(pair.keep, pair.remove, pair.outgoing.accountId, pair.incoming.accountId))
+        }
+        val into = OwnTransfers.find(listOf(alert("RM100.00 was sent from your account"), sent(type = INCOME))).single()
+        assertEquals("mbb" to "ryt", into.outgoing.accountId to into.incoming.accountId)
+        assertEquals("two unread alerts, the earlier stays", "a", OwnTransfers.find(listOf(alert("You sent RM100 to UJIAN", "a", now, "bimb"), alert(came, "b"))).single().keep)
+    }
+
+    @Test fun leavesEverythingElseAlone() {
+        fun none(why: String, vararg rows: Transaction) = assertEquals(why, emptyList<Any>(), OwnTransfers.find(rows.toList()))
+        none("only one half", sent())
+        none("other amount", sent(sen = 9_999), alert(came))
+        none("same account", sent(account = "mbb"), alert(came))
+        none("same direction", sent(), alert("You sent RM100.00 to UJIAN"))
+        none("over 10 minutes", sent(), alert(came, at = now + 10 * 60_000 + 1))
+        none("didn't go through", sent(), alert("Transfer of RM100.00 to your account failed"))
+        none("not a transfer", sent(), alert("RM100.00 cashback credited to your account"))
+        none("could be either", sent(), sent("ryt2"), alert(came))
+        none("could be either", sent(), alert(came), alert(came, "bimb", account = "bimb"))
+        none("handled elsewhere", sent(), alert(came, why = CrossPhone.possibleReason))
+        none("shop payment", sent().copy(method = PaymentMethod.CARD), alert(came))
+        none("both read", sent(), sent("tng", account = "tng", type = INCOME))
+    }
+}
