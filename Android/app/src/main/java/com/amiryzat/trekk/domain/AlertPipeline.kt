@@ -58,16 +58,22 @@ object AlertPipeline {
             accountId = if (outgoing) accountId else existing.accountId,
             destinationId = if (outgoing) existing.accountId else accountId,
             merchant = if (outgoing) p.merchant else existing.merchant,
-            categoryId = null, autoCategory = false))
+            categoryId = null, autoCategory = null))
     }
 
     /** The category last confirmed for this shop, then keyword rules, then Other. */
     fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>): String? {
         val key = CategoryRules.merchantKey(merchant) ?: return null
-        val ids = categories.map { it.id }.toSet()
-        transactions.filter { it.status == Status.CONFIRMED && !it.autoCategory && it.categoryId in ids && CategoryRules.merchantKey(it.merchant) == key }
-            .maxByOrNull { it.updatedAt }?.let { return it.categoryId }
-        return listOfNotNull(CategoryRules.categoryName(merchant), CategoryRules.other)
-            .firstNotNullOfOrNull { name -> categories.find { it.name.equals(name, ignoreCase = true) }?.id }
+        val byId = categories.associateBy { it.id }
+        val keyword = CategoryRules.categoryName(merchant)
+        val subscriptions = CategoryRules.categoryKey("Subscriptions")
+        transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && it.categoryId in byId && CategoryRules.merchantKey(it.merchant) == key }
+            .sortedWith(compareByDescending<Transaction> { it.updatedAt }.thenByDescending { it.createdAt })
+            // Older automatic logs on the iPhone only ever assigned Subscriptions, and didn't record that it was automatic.
+            .firstOrNull { !(it.autoCategory == null && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && keyword == "Subscriptions" &&
+                CategoryRules.categoryKey(byId.getValue(it.categoryId!!).name) == subscriptions) }
+            ?.let { return it.categoryId }
+        return listOfNotNull(keyword, CategoryRules.other).firstNotNullOfOrNull { name ->
+            categories.filter { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(name) }.minWithOrNull(CategoryRules.preferred)?.id }
     }
 }

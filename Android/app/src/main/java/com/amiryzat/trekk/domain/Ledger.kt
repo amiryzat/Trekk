@@ -1,0 +1,142 @@
+package com.amiryzat.trekk.domain
+
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+
+enum class TrendRange(val label: String) { WEEK("W"), MONTH("M"), YEAR("Y") }
+
+/** One chart point. [day] is the start of the bucket: a day, or a month for [TrendRange.YEAR]. */
+data class DailySpend(val day: LocalDate, val amountSen: Long)
+data class CategorySpend(val name: String, val amountSen: Long)
+data class MonthTotals(val spendingSen: Long, val incomeSen: Long)
+
+val LocalDate.startMs: Long get() = atStartOfDay(Ledger.zone).toInstant().toEpochMilli()
+val LocalDate.epochSecond: Long get() = atStartOfDay(Ledger.zone).toEpochSecond()
+private val shortDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+val LocalDate.short: String get() = format(shortDate)
+
+/** Port of Ledger.swift. Months and days use Kuala Lumpur time, whatever the phone is set to. */
+object Ledger {
+    val zone: ZoneId = ZoneId.of("Asia/Kuala_Lumpur")
+    fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    fun today(now: Long = System.currentTimeMillis()): LocalDate = day(now)
+
+    /** Net effect on spending: expenses add, refunds subtract, nothing else counts. */
+    fun spendingSen(t: Transaction): Long = if (t.status != Status.CONFIRMED) 0 else when (t.type) {
+        TransactionType.EXPENSE -> t.amountSen ?: 0
+        TransactionType.REFUND -> -(t.amountSen ?: 0)
+        else -> 0
+    }
+
+    fun totals(transactions: List<Transaction>, month: YearMonth): MonthTotals {
+        val from = month.atDay(1).startMs
+        val to = month.plusMonths(1).atDay(1).startMs
+        var spending = 0L
+        var income = 0L
+        for (t in transactions) {
+            if (t.status != Status.CONFIRMED || t.occurredAt < from || t.occurredAt >= to) continue
+            spending += spendingSen(t)
+            if (t.type == TransactionType.INCOME) income += t.amountSen ?: 0
+        }
+        return MonthTotals(spending, income)
+    }
+
+    /** First day of the Monday to Sunday week, month or year, and the first day after it. */
+    fun period(range: TrendRange, day: LocalDate): Pair<LocalDate, LocalDate> = when (range) {
+        TrendRange.WEEK -> day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).let { it to it.plusDays(7) }
+        TrendRange.MONTH -> day.withDayOfMonth(1).let { it to it.plusMonths(1) }
+        TrendRange.YEAR -> day.withDayOfYear(1).let { it to it.plusYears(1) }
+    }
+
+    /** Net spending per bucket up to today, or up to the last bucket with spending if that is later. Empty ones are 0. */
+    fun spendingTrend(transactions: List<Transaction>, range: TrendRange, today: LocalDate): List<DailySpend> {
+        val (start, end) = period(range, today)
+        val bucket = { d: LocalDate -> if (range == TrendRange.YEAR) d.withDayOfMonth(1) else d }
+        val net = mutableMapOf<LocalDate, Long>()
+        for (t in transactions) {
+            if (t.status != Status.CONFIRMED || (t.type != TransactionType.EXPENSE && t.type != TransactionType.REFUND)) continue
+            if (t.occurredAt < start.startMs || t.occurredAt >= end.startMs) continue
+            net.merge(bucket(day(t.occurredAt)), spendingSen(t), Long::plus)
+        }
+        val last = maxOf(bucket(today), net.keys.maxOrNull() ?: start)
+        return generateSequence(start) { if (range == TrendRange.YEAR) it.plusMonths(1) else it.plusDays(1) }
+            .takeWhile { it <= last }.map { DailySpend(it, net[it] ?: 0) }.toList()
+    }
+
+    fun balanceSen(account: Account, transactions: Collection<Transaction>): Long {
+        var balance = account.startingSen
+        for (t in transactions) {
+            if (t.status != Status.CONFIRMED) continue
+            val sen = t.amountSen ?: continue
+            if (account.baselineAt != null) {
+                // Already part of the balance the user entered, as is the record of that change itself.
+                if (t.createdAt < account.baselineAt) continue
+                if (t.createdAt == account.baselineAt && t.type?.isAdjustment == true) continue
+            }
+            if (t.accountId == account.id) when (t.type) {
+                TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.BALANCE_DECREASE -> balance -= sen
+                TransactionType.INCOME, TransactionType.REFUND, TransactionType.BALANCE_INCREASE -> balance += sen
+                null -> {}
+            } else if (t.destinationId == account.id && t.type == TransactionType.TRANSFER) balance += sen
+        }
+        return balance
+    }
+
+    /** Confirmed transactions inside the dates (both included) that match the search. */
+    fun filter(transactions: List<Transaction>, query: String, dates: Pair<LocalDate, LocalDate>?, accounts: List<Account>,
+        categories: List<Category>): List<Transaction> {
+        val from = dates?.first?.startMs
+        val to = dates?.second?.plusDays(1)?.startMs
+        val q = query.trim().lowercase()
+        val names = (accounts.associate { it.id to it.name } + categories.associate { it.id to it.name }).mapValues { it.value.lowercase() }
+        return transactions.filter { t ->
+            t.status == Status.CONFIRMED && (from == null || (t.occurredAt >= from && t.occurredAt < to!!)) && (q.isEmpty() ||
+                listOfNotNull(t.merchant?.lowercase(), t.note?.lowercase(), names[t.categoryId], names[t.accountId], names[t.destinationId],
+                    t.type?.wire?.lowercase(), t.amountSen?.let(Money::plain)).any { q in it })
+        }
+    }
+
+    /** Categories shown on their own in the spending card; the rest fold into "Other". */
+    const val visibleCategoryCount = 4
+
+    /** Net spending by category, most first, and the net total. One extra category is never hidden behind "Other". */
+    fun categorySpending(transactions: List<Transaction>, categories: List<Category>, month: YearMonth? = null): Pair<List<CategorySpend>, Long> {
+        val names = categories.associate { it.id to it.name }
+        val totals = mutableMapOf<String, Long>()
+        var net = 0L
+        for (t in transactions) {
+            if (month != null && YearMonth.from(day(t.occurredAt)) != month) continue
+            val sen = spendingSen(t)
+            if (sen == 0L) continue
+            net += sen
+            totals.merge(names[t.categoryId] ?: "Uncategorised", sen, Long::plus)
+        }
+        val positive = totals.filter { it.value > 0 }.map { CategorySpend(it.key, it.value) }
+            .sortedWith(compareByDescending<CategorySpend> { it.amountSen }.thenBy { it.name })
+        if (positive.size <= visibleCategoryCount + 1) return positive to net
+        val top = positive.take(visibleCategoryCount)
+        val rest = positive.drop(visibleCategoryCount).sumOf { it.amountSen }
+        return (if (top.any { it.name == "Other" }) top.map { if (it.name == "Other") it.copy(amountSen = it.amountSen + rest) else it }
+            else top + CategorySpend("Other", rest)) to net
+    }
+
+    /** What stops a transaction from being confirmed, or null. Any date is allowed. */
+    fun problem(t: Transaction): String? = when {
+        t.type == null -> "Choose a type."
+        t.amountSen == null -> "Enter an amount."
+        t.amountSen <= 0 -> "Amount must be above RM0.00."
+        t.amountSen > Money.maxSen -> "Amount is too large."
+        t.accountId.isEmpty() -> "Choose an account."
+        t.type == TransactionType.TRANSFER && t.destinationId == null -> "Choose the account the money goes to."
+        t.type == TransactionType.TRANSFER && t.destinationId == t.accountId -> "A transfer needs two different accounts."
+        t.type == TransactionType.TRANSFER && t.categoryId != null -> "Transfers don't have a category."
+        t.type != TransactionType.TRANSFER && t.destinationId != null -> "Only transfers have a second account."
+        else -> null
+    }
+}

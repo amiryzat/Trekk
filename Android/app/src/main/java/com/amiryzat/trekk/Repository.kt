@@ -1,0 +1,305 @@
+package com.amiryzat.trekk
+
+import com.amiryzat.trekk.domain.*
+import org.json.JSONObject
+import java.time.LocalDate
+
+// What can be changed, with the same rules as Repository.swift; change both. Call inside Store.write.
+// A Problem's message is shown to the user as it is.
+
+private const val gone = "That item no longer exists."
+private const val missing = "A selected account or category no longer exists."
+
+private fun checkName(name: String, existing: Collection<String> = emptyList()): String {
+    NameRules.problem(name, existing)?.let { throw Problem(it) }
+    return name.trim()
+}
+private fun checkBalance(sen: Long, ok: Boolean = true) { if (!ok || sen < -Money.maxSen || sen > Money.maxSen) throw Problem("Balance change is too large.") }
+private fun checkAmount(sen: Long) {
+    if (sen <= 0) throw Problem("Amount must be above RM0.00.")
+    if (sen > Money.maxSen) throw Problem("Amount is too large.")
+}
+
+/** Everything about a transaction that must hold before it counts. */
+fun Edit.check(t: Transaction) {
+    Ledger.problem(t)?.let { throw Problem(it) }
+    if (book.account(t.accountId) == null || (t.destinationId != null && book.account(t.destinationId) == null) ||
+        (t.categoryId != null && book.category(t.categoryId) == null)) throw Problem(missing)
+    if (t.linkedId != null) {
+        if (t.linkedId == t.id || t.linkedId !in book[Kinds.transactions]) throw Problem(missing)
+        if (t.type != TransactionType.REFUND) throw Problem("Only refunds can link to another transaction.")
+    }
+}
+
+// MARK: Accounts
+
+/** Transactions, recurring items and subscriptions that would have to move first. */
+fun Book.uses(account: Account) = transactions.count { it.accountId == account.id || it.destinationId == account.id } +
+    recurring.count { it.accountId == account.id } + subscriptions.count { it.accountId == account.id }
+
+fun Edit.createAccount(name: String, provider: Provider, startingSen: Long = 0): Account {
+    checkBalance(startingSen)
+    return Account(newId(), checkName(name, book.accounts.map { it.name }), provider, startingSen, now).also { put(Kinds.accounts, it) }
+}
+
+fun Edit.updateAccount(id: String, name: String, provider: Provider) {
+    val account = book.account(id) ?: throw Problem(gone)
+    put(Kinds.accounts, account.copy(name = checkName(name, book.accounts.filter { it.id != id }.map { it.name }), provider = provider, updatedAt = now))
+}
+
+/** The balance is exactly this from now on. History stays and no record is added. */
+fun Edit.setOpeningBalance(id: String, sen: Long) {
+    checkBalance(sen)
+    val account = book.account(id) ?: throw Problem(gone)
+    put(Kinds.accounts, account.copy(startingSen = sen, baselineAt = now, updatedAt = now))
+}
+
+/** The same, with the difference recorded in history. The record isn't applied again. */
+fun Edit.adjustBalance(id: String, targetSen: Long, reason: String) {
+    checkBalance(targetSen)
+    val account = book.account(id) ?: throw Problem(gone)
+    val difference = targetSen - Ledger.balanceSen(account, book.confirmed)
+    checkBalance(difference)
+    if (difference == 0L) throw Problem("Enter a balance different from the current balance.")
+    put(Kinds.accounts, account.copy(startingSen = targetSen, baselineAt = now, updatedAt = now))
+    put(Kinds.transactions, Transaction(newId(), if (difference > 0) TransactionType.BALANCE_INCREASE else TransactionType.BALANCE_DECREASE,
+        kotlin.math.abs(difference), now, id, note = reason.clean(), createdAt = now, updatedAt = now))
+}
+
+fun Edit.deleteAccount(id: String, moveTo: String? = null) {
+    val account = book.account(id) ?: throw Problem(gone)
+    if (book.purchases.any { it.accountId == id || it.downPaymentAccountId == id }) throw Problem(PayLaterProblem.LINKED)
+    val uses = book.uses(account)
+    if (uses > 0) {
+        if (moveTo == null) throw Problem("Still used by $uses transaction${if (uses == 1) "" else "s"}.")
+        if (moveTo == id || book.account(moveTo) == null) throw Problem("Choose a different item to move the transactions to.")
+        val mine = book.transactions.filter { it.accountId == id || it.destinationId == id }
+            .map { it.copy(accountId = if (it.accountId == id) moveTo else it.accountId, destinationId = if (it.destinationId == id) moveTo else it.destinationId, updatedAt = now) }
+        if (mine.any { it.accountId == it.destinationId }) throw Problem("That would make a transfer go from an account to itself. Edit or delete those transfers first.")
+        mine.forEach { put(Kinds.transactions, it) }
+        book.recurring.filter { it.accountId == id }.forEach { put(Kinds.recurring, it.copy(accountId = moveTo, updatedAt = now)) }
+        book.subscriptions.filter { it.accountId == id }.forEach { put(Kinds.subscriptions, it.copy(accountId = moveTo)) }
+    }
+    // A plan can't be paid from an account that is gone.
+    val payer = moveTo?.takeIf { book.account(it)?.provider != Provider.PAYLATER }
+    book.purchases.filter { it.paidFromAccountId == id }.forEach { put(Kinds.purchases, it.copy(paidFromAccountId = payer, updatedAt = now)) }
+    if (payer != null) db.execSQL("UPDATE apps SET account_id=? WHERE account_id=?", arrayOf(payer, id)) else db.delete("apps", "account_id=?", arrayOf(id))
+    appsChanged()
+    if (id in book[Kinds.payLaterAccounts]) remove(Kinds.payLaterAccounts, id)
+    remove(Kinds.accounts, id)
+}
+
+/** Links a bank app to an account. Moving it to another account keeps the original start date. */
+fun Edit.linkApp(packageName: String, label: String, accountId: String) {
+    val values = values("label" to label, "account_id" to accountId)
+    if (db.update("apps", values, "package=?", arrayOf(packageName)) == 0)
+        db.insertOrThrow("apps", null, values.apply { put("package", packageName); put("linked_at", now) })
+    appsChanged()
+}
+
+fun Edit.unlinkApp(packageName: String) { db.delete("apps", "package=?", arrayOf(packageName)); appsChanged() }
+
+fun Edit.setMoney(name: String, sen: Long) { checkBalance(sen, sen >= 0); put(Kinds.settings, MoneySetting(MoneySetting.id(name), name, sen, now)) }
+
+// MARK: Categories
+
+private fun Edit.categoryName(name: String, except: String? = null): String = checkName(name).also { clean ->
+    if (book.categories.any { it.id != except && CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(clean) }) throw Problem("That name is already used.")
+}
+
+fun Edit.saveCategory(id: String?, name: String, symbol: String, color: Int) {
+    val clean = categoryName(name, id)
+    val old = if (id == null) Category(newId(), clean, now) else book.category(id) ?: throw Problem(gone)
+    put(Kinds.categories, old.copy(name = clean, symbolName = symbol, colorHex = color, updatedAt = now))
+}
+
+/** What refers to a category, besides its budget. */
+fun Book.uses(category: Category) = transactions.count { it.categoryId == category.id } + recurring.count { it.categoryId == category.id } +
+    subscriptions.count { it.categoryId == category.id } + purchases.count { it.categoryId == category.id }
+
+/** Points everything from [id] to [to], in the same save. */
+private fun Edit.moveCategory(id: String, to: String?) {
+    for (t in book.transactions) if (t.categoryId == id) put(Kinds.transactions, t.copy(categoryId = to, autoCategory = t.autoCategory.takeIf { to != null }, updatedAt = now))
+    for (item in book.recurring) if (item.categoryId == id) put(Kinds.recurring, item.copy(categoryId = to, updatedAt = now))
+    for (item in book.subscriptions) if (item.categoryId == id) put(Kinds.subscriptions, item.copy(categoryId = to))
+    for (plan in book.purchases) if (plan.categoryId == id) put(Kinds.purchases, plan.copy(categoryId = to, updatedAt = now))
+}
+
+/** [move]: the user has chosen where linked records go. A null [to] leaves them without a category. */
+fun Edit.deleteCategory(id: String, move: Boolean = false, to: String? = null) {
+    val category = book.category(id) ?: throw Problem(gone)
+    val budget = book.budgets.filter { it.categoryId == id }
+    if (book.uses(category) > 0 || budget.isNotEmpty()) {
+        if (!move) throw Problem("Still used by ${book.uses(category)} transactions.")
+        if (to == id || (to != null && book.category(to) == null)) throw Problem("Choose a different item to move the transactions to.")
+        if (budget.isNotEmpty() && to == null) throw Problem("Choose a category to move the budget to.")
+        if (budget.isNotEmpty() && book.budgets.any { it.categoryId == to }) throw Problem("Both categories have a budget. Choose another category or resolve the two budgets in Goals.")
+        moveCategory(id, to)
+        budget.forEach { put(Kinds.budgets, it.copy(categoryId = to, updatedAt = now)) }
+    }
+    remove(Kinds.categories, id)
+}
+
+/** [resolvingBudgets]: sync can't stop to ask, so the budget changed last wins later on. */
+fun Edit.mergeDuplicateCategories(resolvingBudgets: Boolean = false) {
+    for (group in book.categories.groupBy { CategoryRules.categoryKey(it.name) }.values) {
+        if (group.size < 2) continue
+        val ids = group.map { it.id }.toSet()
+        if (!resolvingBudgets && book.budgets.count { it.categoryId in ids } > 1) continue // two limits need the user's decision
+        val sorted = group.sortedWith(CategoryRules.preferred)
+        for (extra in sorted.drop(1)) {
+            moveCategory(extra.id, sorted[0].id)
+            // Keeps its own date when two budgets meet, so the newer limit can be told apart.
+            book.budgets.filter { it.categoryId == extra.id }.forEach { put(Kinds.budgets, it.copy(categoryId = sorted[0].id, updatedAt = if (resolvingBudgets) it.updatedAt else now)) }
+            remove(Kinds.categories, extra.id)
+        }
+    }
+}
+
+// MARK: Budgets and goals
+
+fun Edit.setBudget(categoryId: String?, limitSen: Long) {
+    checkAmount(limitSen)
+    if (categoryId != null && book.category(categoryId) == null) throw Problem(missing)
+    val old = book.budgets.find { it.categoryId == categoryId } ?: Budget(newId(), categoryId, limitSen, now, now)
+    put(Kinds.budgets, old.copy(limitSen = limitSen, updatedAt = now))
+}
+
+fun Edit.saveGoal(id: String?, name: String, targetSen: Long, savedSen: Long) {
+    checkAmount(targetSen)
+    if (savedSen < 0 || savedSen > Money.maxSen) throw Problem("Amount is too large.")
+    val clean = checkName(name, book.goals.filter { it.id != id }.map { it.name })
+    val old = if (id == null) SavingsGoal(newId(), clean, 0, 0, now, now) else book[Kinds.goals][id] ?: throw Problem(gone)
+    put(Kinds.goals, old.copy(name = clean, targetSen = targetSen, savedSen = savedSen, updatedAt = now))
+}
+
+fun Edit.addToGoal(id: String, sen: Long) {
+    checkAmount(sen)
+    val goal = book[Kinds.goals][id] ?: throw Problem(gone)
+    if (goal.savedSen + sen > Money.maxSen) throw Problem("Amount is too large.")
+    put(Kinds.goals, goal.copy(savedSen = goal.savedSen + sen, updatedAt = now))
+}
+
+// MARK: Recurring
+
+fun Edit.createRecurring(type: TransactionType, sen: Long, accountId: String, categoryId: String?, merchant: String?, note: String?, first: LocalDate) {
+    checkAmount(sen)
+    if (book.account(accountId) == null || (categoryId != null && book.category(categoryId) == null)) throw Problem(missing)
+    put(Kinds.recurring, RecurringItem(newId(), type, sen, accountId, categoryId, merchant.clean(), note.clean(), first.dayOfMonth, first, true, now, now))
+}
+
+/** Records every monthly payment that is due, once each. The same id on every phone, so two phones don't record it twice. */
+fun Edit.generateDueRecurring() {
+    val today = Ledger.today(now)
+    for (item in book.recurring) if (item.isActive && item.nextDue <= today) {
+        var due = item.nextDue
+        while (due <= today) {
+            val id = stableId("recurring|${item.id.uppercase()}|${due.epochSecond}")
+            val t = Transaction(id, item.type, item.amountSen, due.startMs, item.accountId, categoryId = item.categoryId, merchant = item.merchant, note = item.note,
+                createdAt = now, updatedAt = now)
+            check(t)
+            if (id !in book[Kinds.transactions]) put(Kinds.transactions, t)
+            due = CashForecast.nextMonthly(due, item.dayOfMonth)
+        }
+        put(Kinds.recurring, item.copy(nextDue = due, updatedAt = now))
+    }
+}
+
+// MARK: Transactions
+
+/** Written for a plan, so it can only change with the plan. Instalment payments are ordinary expenses. */
+fun Book.isPlanRecord(id: String) = purchases.any { p -> p.expenseTransactionId == id || p.downPaymentTransactionId == id || p.adjustments.any { it.transactionId == id } }
+
+/** Adds a transaction, or saves an edit, which confirms it. */
+fun Edit.saveTransaction(t: Transaction) {
+    val old = book[Kinds.transactions][t.id]
+    if (t.type?.isAdjustment == true || old?.type?.isAdjustment == true) throw Problem("Change the balance from the account screen.")
+    if (book.isPlanRecord(t.id)) throw Problem(PayLaterProblem.LINKED)
+    val transfer = t.type == TransactionType.TRANSFER
+    var csv = t.csvMetadata
+    if (old != null && old.method != t.method && csv != null) csv = JSONObject(csv).put("payment_type", "").put("payment_type_local", "").toString()
+    val saved = t.copy(merchant = t.merchant.clean(), note = t.note.clean(), destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
+        linkedId = t.linkedId.takeIf { t.type == TransactionType.REFUND }, autoCategory = false.takeIf { !transfer && t.categoryId != null },
+        csvMetadata = csv, status = Status.CONFIRMED, reviewReason = null, updatedAt = now, createdAt = old?.createdAt ?: now)
+    check(saved)
+    put(Kinds.transactions, saved)
+}
+
+/** Rows holding notification text are hidden instead of erased: the text is needed to write parsers. */
+fun Edit.deleteTransaction(id: String) {
+    val t = book[Kinds.transactions][id] ?: throw Problem(gone)
+    if (book.transactions.any { it.linkedId == id }) throw Problem("A refund is linked to this transaction. Delete the refund first.")
+    if (book.isPlanRecord(id)) throw Problem(PayLaterProblem.LINKED)
+    // The bill it paid opens again.
+    t.subscription?.let { link -> book[Kinds.subscriptions][link.subscriptionId]?.let { s ->
+        val previous = book[Kinds.transactions][link.previousPaymentId]?.takeIf { it.subscription?.subscriptionId == s.id && it.status == Status.CONFIRMED }?.id
+        put(Kinds.subscriptions, s.copy(reopenedDates = s.reopenedDates + link.date, latestPaymentId = if (s.latestPaymentId == id) previous else s.latestPaymentId))
+    } }
+    if (t.rawText != null) put(Kinds.transactions, t.copy(status = Status.DISCARDED, linkedId = null, updatedAt = now)) else remove(Kinds.transactions, id)
+}
+
+fun Edit.dismissReview(id: String) {
+    val t = book[Kinds.transactions][id] ?: throw Problem(gone)
+    put(Kinds.transactions, t.copy(status = Status.DISCARDED, updatedAt = now))
+}
+
+/**
+ * Automatic logs without a real category that nobody has edited: tries history and the shop list again, which may
+ * know more by now. The iPhone also asks Apple's on-device model; this phone has no model to ask.
+ */
+fun Edit.categorizeLogged() {
+    val other = CategoryRules.categoryKey(CategoryRules.other)
+    fun isOther(id: String?) = book.category(id)?.let { CategoryRules.categoryKey(it.name) == other } ?: true
+    for (t in book.confirmed) {
+        if (t.type != TransactionType.EXPENSE || (t.source != Source.NOTIFICATION && t.source != Source.WALLET) || t.merchant == null ||
+            t.payLaterPurchaseId != null || t.subscription != null || t.updatedAt != t.createdAt || !isOther(t.categoryId) || (t.categoryId != null && t.autoCategory != true)) continue
+        val found = AlertPipeline.suggestCategory(t.merchant, book.transactions, book.categories)
+        if (found != t.categoryId && !isOther(found)) put(Kinds.transactions, t.copy(categoryId = found, autoCategory = true, updatedAt = now))
+    }
+}
+
+// MARK: CSV
+
+class CsvPreview(val rows: List<CsvRow>, val skipped: Int, val newAccounts: List<String>, val newCategories: List<String>) {
+    val expensesSen get() = rows.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountSen }
+    val incomeSen get() = rows.filter { it.type == TransactionType.INCOME }.sumOf { it.amountSen }
+}
+
+fun Book.previewCsv(rows: List<CsvRow>): CsvPreview {
+    val known = mutableSetOf<String>()
+    for (t in transactions) {
+        t.csvImportKey?.let(known::add)
+        val account = account(t.accountId)
+        if (t.status == Status.CONFIRMED && t.type != null && t.amountSen != null && account != null)
+            known += WalletCsv.key(account.name, t.occurredAt, t.amountSen, t.type, t.note, t.merchant)
+    }
+    val fresh = rows.filter { known.add(it.key) }
+    fun missing(names: List<String>, existing: List<String>, key: (String) -> String): List<String> {
+        val seen = existing.map(key).toMutableSet()
+        return names.filter { it.isNotEmpty() && seen.add(key(it)) }.sorted()
+    }
+    return CsvPreview(fresh, rows.size - fresh.size, missing(fresh.flatMap { listOf(it.account, it.destination) }, accounts.map { it.name }, NameRules::fold),
+        missing(fresh.filter { it.type != TransactionType.TRANSFER }.map { it.category }, categories.map { it.name }, CategoryRules::categoryKey))
+}
+
+/** Checks for duplicates again, then saves the whole file or nothing. */
+fun Edit.importCsv(rows: List<CsvRow>): CsvPreview {
+    val preview = book.previewCsv(rows)
+    for (name in preview.newAccounts) createAccount(name, Provider.entries.find { it.label.equals(name, ignoreCase = true) } ?: Provider.OTHER)
+    for (name in preview.newCategories) put(Kinds.categories, Category(newId(), categoryName(name), now))
+    val accounts = book.accounts.associate { NameRules.fold(it.name) to it.id }
+    val categories = book.categories.sortedWith(CategoryRules.preferred.reversed()).associate { CategoryRules.categoryKey(it.name) to it.id }
+    val transfer = TransactionType.TRANSFER
+    for (row in preview.rows) {
+        val t = Transaction(newId(), row.type, row.amountSen, row.at, accounts[NameRules.fold(row.account)].orEmpty(),
+            if (row.type == transfer) accounts[NameRules.fold(row.destination)] else null, if (row.type == transfer) null else categories[CategoryRules.categoryKey(row.category)],
+            row.fields["payee"], row.fields["note"], Source.CSV, method = row.method, createdAt = now, updatedAt = now,
+            csvMetadata = JSONObject(row.fields).toString(), csvImportKey = row.key)
+        check(t)
+        put(Kinds.transactions, t)
+    }
+    return preview
+}
+
+fun csvFields(metadata: String): Map<String, String> = JSONObject(metadata).let { row -> row.keys().asSequence().associateWith(row::getString) }
+fun Book.exportCsv() = WalletCsv.export(transactions, accounts, categories, ::csvFields)

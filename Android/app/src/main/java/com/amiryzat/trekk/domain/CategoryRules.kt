@@ -167,6 +167,54 @@ object CategoryRules {
         return best?.first
     }
 
+    private val personMarkers = listOf("bin", "binti", "a l", "a p")
+    /** Common Malaysian Chinese surnames and Malay first names, as banks spell them. */
+    private val personFirstWords = setOf(
+        "ang", "beh", "chai", "chan", "cheah", "chen", "cheng", "cheong", "chew", "chia", "chin", "chong", "choo",
+        "choong", "chow", "chua", "eng", "fong", "foo", "gan", "goh", "heng", "hew", "ho", "hong", "huang", "kam",
+        "khoo", "khor", "koh", "kok", "kong", "kwan", "lai", "lam", "lau", "law", "lee", "leong", "lew", "li", "liew",
+        "lim", "lin", "ling", "liu", "loh", "loo", "looi", "low", "mok", "neoh", "ng", "ong", "ooi", "pang", "phang",
+        "quek", "saw", "seow", "siew", "sim", "siow", "soh", "tan", "tang", "tay", "tee", "teh", "teo", "teoh",
+        "tham", "thong", "tiong", "toh", "voon", "wang", "wee", "wong", "woo", "yap", "yee", "yeo", "yeoh", "yew",
+        "yip", "yong", "yuen", "zhang",
+        "abdul", "ahmad", "mohamad", "mohamed", "mohammad", "mohd", "muhamad", "muhammad", "nur", "nurul", "siti", "syed",
+    )
+
+    /** Names of people. What they sell can't be told from the name, so it isn't guessed. Ask after [categoryName] finds nothing. */
+    fun looksLikePersonName(merchant: String?): Boolean {
+        val words = normalized(merchant ?: return false).split(" ")
+        val phrase = " ${words.joinToString(" ")} "
+        return (words.size > 1 && words[0] in personFirstWords) || personMarkers.any { " $it " in phrase }
+    }
+
+    /** Icons by the iPhone's names, so a choice made on one phone shows on the other. */
+    private val iconRules = listOf(
+        "ellipsis.circle" to listOf("other", "misc", "miscellaneous", "lain"),
+        "wifi" to listOf("internet", "broadband", "wifi", "wi fi", "telecom"),
+        "arrow.uturn.backward" to listOf("repay", "repayment", "refund", "reimbursement"),
+        "arrow.up.right.circle" to listOf("lent", "lend", "lending", "loan", "pinjaman"),
+        "arrow.down.circle" to listOf("income", "salary", "payroll", "wages", "gaji", "pendapatan"),
+        "heart.circle" to listOf("love", "romance", "dating"),
+        "heart" to listOf("health", "healthy", "beauty", "wellness", "medical", "pharmacy", "fitness", "kesihatan"),
+        "cart" to listOf("groceries", "grocery", "supermarket"),
+        "fork.knife" to listOf("food", "drink", "drinks", "dining", "restaurant", "coffee", "makan", "minuman"),
+        "airplane" to listOf("travel", "flight", "flights", "holiday", "vacation"),
+        "car" to listOf("transport", "fuel", "petrol", "parking", "toll", "commute"),
+        "arrow.triangle.2.circlepath" to listOf("subscription", "subscriptions", "langganan"),
+        "doc.text" to listOf("bill", "bills", "utilities", "electricity", "water", "bil"),
+        "bag" to listOf("shopping", "clothes", "clothing", "fashion"),
+        "film" to listOf("entertainment", "cinema", "movies", "games"),
+        "house" to listOf("home", "housing", "rent", "mortgage", "sewa"),
+        "gift" to listOf("gift", "gifts", "donation", "charity", "hadiah"),
+        "graduationcap" to listOf("education", "school", "tuition", "books"),
+    )
+    val symbols = iconRules.map { it.first }
+    fun suggestedSymbol(name: String): String {
+        val key = normalized(name)
+        val words = key.split(" ").toSet()
+        return iconRules.firstOrNull { rule -> rule.second.any { it == key || it in words } }?.first ?: "tag"
+    }
+
     /** Names that mean the same category, so phones agree on what is a duplicate. */
     fun categoryKey(name: String): String = when (val key = normalized(name)) {
         "health and beauty", "health beauty", "wellness and beauty", "wellness beauty" -> "health"

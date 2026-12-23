@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 69); Android 0.2
+- **Version:** 1.0 (build 69); Android 0.3
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.3, the same app as on iPhone
+
+- Every iPhone screen and feature, with Android's own back gesture, dialogs, pickers and permissions: Home cards, trend and bills, Transactions with search, date range and donut, Goals, subscriptions, Bills, recurring items, Loans & BNPL, Bills & Debt with forecast, affordability and insights, reminders, CSV, receipt scan, Review Inbox, custom categories, balance changes, Dark and Light.
+- Not on Android: the Apple Pay trigger, on-device AI categories and AI wording of insights.
+- Sync now covers every record type. Upgrading from 0.2 keeps the data and downloads everything again once.
+- Receipt text uses ML Kit on the phone, with its usage reporting removed. The app is arm64 only and needs Android 10.
+- 27 unit tests and 13 database tests passed, lint has no errors, and the screens were checked on the emulator with made-up data. Installed on the Xiaomi 15T over 0.2: it opened and kept its records; shipped after the user confirmed by asking to push. Not tried at ship time: Google login on Android, the new record types against the real Supabase project, real bank alerts.
 
 ### 1.0 (build 69) and Android 0.2, optional Google login with backup and sync
 
@@ -19,7 +27,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 - Works offline, merges data from two phones, counts one payment logged by two phones once, asks before another person's login replaces a phone's data, and can delete the account with all cloud data.
 - Android 0.2 also counts balances set on iPhone correctly and keeps subscription and plan payments read-only.
 - Tested with made-up data against the real Supabase project: all record types restored identically on a second phone, iPhone and Android read each other's data with equal balances, a payment logged on Android with Trekk closed was uploaded, and account deletion left nothing behind. Upgrading from build 68 and Android 0.1 kept all data. Built and installed on Amvx; shipped after the user confirmed by asking to push. Not tried at ship time: a real Google login, a real Android phone, real bank alerts.
-- 23 December 2026, no new build: Google login switched on in Supabase. Login and first sync worked on Amvx.
+- 23 December 2026, no new build: Google login switched on in Supabase. Login and first sync worked on Amvx. Android 0.2 installed on the user's Xiaomi 15T, the first real Android phone.
 
 ### Android 0.1, payment detection
 

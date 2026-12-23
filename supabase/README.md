@@ -24,4 +24,4 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing, Email 
 - It isn't end-to-end encrypted: whoever manages this Supabase project can read the data.
 - The free plan pauses unused projects and has no downloadable backups. While paused, the apps keep working and sync after it is restored.
 - The app holds only the project URL and the publishable key. Never add a `service_role` key.
-- New column: add a migration, the field in `SyncModels.swift`, and, if Android shows it, `SyncStore.kt`. Enum values are the iPhone's raw strings; add new cases to both apps.
+- New column: add a migration, the field in `SyncModels.swift`, and the field in `Records.kt` on Android. Enum values are the iPhone's raw strings; add new cases to both apps.

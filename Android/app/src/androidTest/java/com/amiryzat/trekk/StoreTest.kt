@@ -1,0 +1,294 @@
+package com.amiryzat.trekk
+
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.platform.app.InstrumentationRegistry
+import com.amiryzat.trekk.domain.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+/** Own databases, never the app's. Every name and amount is synthetic. Mostly ported from PayLaterTests and SyncTests. */
+class StoreTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private fun day(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d)
+    private fun phone() = Store(context, null)
+    private fun assertProblem(message: String, block: () -> Unit) = assertEquals(message, assertThrows(Problem::class.java) { block() }.message)
+    private fun Store.account(name: String, provider: Provider = Provider.RYT, sen: Long = 0, now: Long = System.currentTimeMillis()) = write(now) { createAccount(name, provider, sen) }
+    private fun expense(account: String, sen: Long, category: String? = null, at: Long = System.currentTimeMillis()) =
+        Transaction(newId(), TransactionType.EXPENSE, sen, at, account, categoryId = category, merchant = "Synthetic shop", createdAt = at, updatedAt = at)
+
+    // MARK: Upgrade
+
+    @Test fun upgradeFrom02KeepsEverything() {
+        context.deleteDatabase("upgrade-test.db")
+        val old = context.openOrCreateDatabase("upgrade-test.db", 0, null)
+        for (sql in listOf("CREATE TABLE accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, provider TEXT NOT NULL, starting_sen INTEGER NOT NULL, created_at INTEGER NOT NULL, baseline_at INTEGER)",
+            "CREATE TABLE categories(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, created_at INTEGER NOT NULL)",
+            "CREATE TABLE transactions(id TEXT PRIMARY KEY, type TEXT, amount_sen INTEGER, occurred_at INTEGER NOT NULL, account_id TEXT NOT NULL, destination_id TEXT, category_id TEXT, merchant TEXT, note TEXT, source TEXT NOT NULL, status TEXT NOT NULL, method TEXT, raw_text TEXT, review_reason TEXT, auto_category INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, linked_id TEXT, locked INTEGER NOT NULL DEFAULT 0, logged_by TEXT)",
+            "CREATE TABLE apps(package TEXT PRIMARY KEY, label TEXT NOT NULL, account_id TEXT NOT NULL, linked_at INTEGER NOT NULL, last_alert_at INTEGER)",
+            "CREATE TABLE seen(package TEXT NOT NULL, hash TEXT NOT NULL, at INTEGER NOT NULL)",
+            "CREATE TABLE outbox(tbl TEXT NOT NULL, id TEXT NOT NULL, deletion INTEGER NOT NULL, edited_at INTEGER NOT NULL, mutation_id TEXT NOT NULL, PRIMARY KEY(tbl, id))",
+            "CREATE TABLE plans(id TEXT PRIMARY KEY, transaction_id TEXT)", "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "INSERT INTO accounts VALUES('a','Synthetic','CREDIT_CARD',5000,1000,2000)", "INSERT INTO categories VALUES('c','Food',1000)",
+            "INSERT INTO transactions VALUES('t','EXPENSE',1250,3000,'a',NULL,'c','Kedai ☕️','n','NOTIFICATION','CONFIRMED','BANK_TRANSFER',NULL,NULL,1,3000,3000,NULL,0,'d')",
+            "INSERT INTO transactions VALUES('r',NULL,NULL,4000,'a',NULL,NULL,NULL,NULL,'NOTIFICATION','NEEDS_REVIEW',NULL,'raw','why',0,4000,4000,NULL,0,'d')",
+            "INSERT INTO apps VALUES('com.test','Test','a',1,2)", "INSERT INTO meta VALUES('user','u')", "INSERT INTO meta VALUES('cursor.accounts','x')",
+            "INSERT INTO outbox VALUES('transactions','t',0,3000,'m')")) old.execSQL(sql)
+        old.version = 2
+        old.close()
+        val store = Store(context, "upgrade-test.db")
+        val book = store.book()
+        assertEquals(Account("a", "Synthetic", Provider.CREDIT_CARD, 5_000, 1_000, 2_000), book.accounts.single())
+        assertEquals(Category("c", "Food", 1_000), book.categories.single())
+        assertEquals(Transaction("t", TransactionType.EXPENSE, 1_250, 3_000, "a", null, "c", "Kedai ☕️", "n", Source.NOTIFICATION, Status.CONFIRMED, PaymentMethod.BANK_TRANSFER,
+            autoCategory = true, createdAt = 3_000, updatedAt = 3_000, loggedBy = "d"), book.confirmed.single())
+        assertEquals("raw", book.review.single().rawText)
+        assertEquals(3_750L, book.balances["a"])
+        assertEquals("a", book.apps.single().accountId)
+        val sync = SyncStore(store)
+        assertEquals("u", sync.userId); assertNull("downloads everything again", sync.cursor("accounts")); assertEquals(1, sync.waiting)
+        // An edit still waiting to go up must not wipe what only the cloud row has.
+        val cloud = Kinds.transactions.encode(book.confirmed.single()).put("csv_metadata", "{}").put("subscription_id", "s").put("subscription_billing_date", "2026-12-01T16:00:00+00:00")
+            .put("edited_at", "1970-01-01T00:00:01+00:00").put("merchant", "Old name").put("created_at", "1970-01-01T00:00:03.000400+00:00").put("deleted_at", JSONObject.NULL).put("updated_at", "2026-12-23T00:00:00+00:00")
+        assertTrue(sync.apply(mapOf("transactions" to JSONArray(listOf(cloud))), false))
+        val sent = sync.outgoing(emptySet()).single().rows.single()
+        assertEquals(listOf("Kedai ☕️", "{}", "s", "1970-01-01T00:00:03.000400+00:00"), listOf("merchant", "csv_metadata", "subscription_id", "created_at").map(sent::getString))
+        store.close()
+        context.deleteDatabase("upgrade-test.db")
+    }
+
+    // MARK: Rules
+
+    @Test fun accountsAndBalances() {
+        val store = phone()
+        val a = store.account("Synthetic A", sen = 10_000)
+        assertProblem("That name is already used.") { store.account("synthetic a") }
+        val t = expense(a.id, 1_500, store.book().categories[0].id)
+        store.write { saveTransaction(t) }
+        Thread.sleep(5) // what is recorded in the same millisecond counts after the change
+        store.write { adjustBalance(a.id, 20_000, " count ") }
+        assertEquals(20_000L, store.book().balances[a.id])
+        assertEquals(11_500L, store.book().confirmed.first { it.type == TransactionType.BALANCE_INCREASE }.amountSen)
+        assertProblem("Enter a balance different from the current balance.") { store.write { adjustBalance(a.id, 20_000, "") } }
+        Thread.sleep(5)
+        store.write { saveTransaction(expense(a.id, 500)) }
+        assertEquals(19_500L, store.book().balances[a.id])
+        assertProblem("Still used by 3 transactions.") { store.write { deleteAccount(a.id) } }
+        val b = store.account("Synthetic B")
+        store.write { deleteAccount(a.id, b.id) }
+        assertTrue(store.book().transactions.all { it.accountId == b.id })
+    }
+
+    @Test fun deletingACategoryMovesEverythingAndItsBudget() {
+        val store = phone()
+        val (food, groceries) = listOf("Food", "Groceries").map { name -> store.book().categories.first { it.name == name } }
+        val a = store.account("Synthetic A")
+        store.write { saveTransaction(expense(a.id, 100, food.id)); setBudget(food.id, 5_000); setBudget(food.id, 6_000) }
+        assertProblem("Choose a category to move the budget to.") { store.write { deleteCategory(food.id, move = true) } }
+        store.write { deleteCategory(food.id, move = true, to = groceries.id) }
+        assertEquals(groceries.id to 6_000L, store.book().budgets.single().let { it.categoryId to it.limitSen })
+        assertEquals(groceries.id, store.book().confirmed.single().categoryId)
+    }
+
+    @Test fun recurringRecordsEachMonthOnceAndKeepsTheDay() {
+        val store = phone()
+        val a = store.account("Synthetic A")
+        store.write { createRecurring(TransactionType.INCOME, 100_000, a.id, null, "Synthetic pay", null, day(2027, 1, 31)) }
+        repeat(2) { store.write(day(2027, 3, 5).startMs) { generateDueRecurring() } }
+        assertEquals(listOf(day(2027, 2, 28), day(2027, 1, 31)), store.book().confirmed.map { Ledger.day(it.occurredAt) })
+        assertEquals(day(2027, 3, 31), store.book().recurring.single().nextDue)
+    }
+
+    @Test fun automaticBillsPayOnceAndUndoReopens() {
+        val store = phone()
+        val a = store.account("Synthetic A", sen = 100_000)
+        val s = Subscription(newId(), "Synthetic music", 1_500, scheduled = day(2027, 1, 10), showsInBills = true, payment = BillPayment.AUTOMATIC, accountId = a.id)
+        store.write(day(2027, 1, 5).startMs) { saveSubscription(s, s.scheduled, null) }
+        repeat(2) { store.write(day(2027, 2, 12).startMs) { payDueSubscriptions() } }
+        val paid = store.book().confirmed
+        assertEquals(listOf(day(2027, 2, 10), day(2027, 1, 10)), paid.map { it.subscription!!.date })
+        assertEquals(day(2027, 3, 10), store.book().subscriptions.single().nextDate)
+        store.write { deleteTransaction(paid[0].id) }
+        assertEquals(day(2027, 2, 10), store.book().subscriptions.single().nextDate)
+        store.write(day(2027, 2, 13).startMs) { payDueSubscriptions() }
+        assertEquals("a reopened bill waits for a tick", 1, store.book().confirmed.size)
+        store.write(day(2027, 2, 13).startMs) { tickBill(s.id, day(2027, 2, 10)); tickBill(s.id, day(2027, 2, 10)) }
+        assertEquals(2, store.book().confirmed.size)
+        // An edit that leaves the date alone keeps the schedule.
+        val now = store.book().subscriptions.single()
+        store.write(day(2027, 2, 13).startMs) { saveSubscription(now.copy(amountSen = 2_000), now.nextDate, now.nextDate) }
+        assertEquals(day(2027, 3, 10) to 2_000L, store.book().subscriptions.single().let { it.nextDate to it.amountSen })
+    }
+
+    private class Plan(val store: Store, val bank: Account, val account: String, val purchase: Purchase)
+    private fun plan(mode: BillPayment = BillPayment.ON_CHECK, paidBefore: Int = 0, down: Long = 0): Plan {
+        val store = phone()
+        val now = day(2027, 1, 5).startMs
+        val bank = store.account("Synthetic bank", sen = 100_000, now = now)
+        return store.write(now) {
+            val account = payLaterAccountId(PayLaterProvider.SPAYLATER, day(2027, 1, 10))
+            assertEquals(account, payLaterAccountId(PayLaterProvider.SPAYLATER, day(2027, 1, 10)))
+            Plan(store, bank, account, savePurchase(Purchase(accountId = account, item = "Synthetic phone", purchasedAt = day(2027, 1, 2).startMs, originalPriceSen = 30_000 + down, downPaymentSen = down,
+                downPaymentAccountId = bank.id, schedule = PayLaterMath.schedule(30_000, 3, day(2027, 1, 10)), paidFromAccountId = bank.id, paidBeforeCount = paidBefore, tracksInBills = true,
+                paymentMode = mode, createdAt = now, updatedAt = now)))
+        }
+    }
+
+    @Test fun onlyPaidInstalmentsAndTheDownPaymentAreSpending() = plan(down = 2_000).run {
+        assertEquals(98_000L, store.book().balances[bank.id])
+        assertEquals(-30_000L, store.book().balances[account])
+        val at = day(2027, 1, 9).startMs
+        store.write(at) { recordPayment(account, bank.id, 12_000, at, null) }
+        assertProblem(PayLaterProblem.DUPLICATE) { store.write(at + 1) { recordPayment(account, bank.id, 12_000, at, null) } }
+        assertEquals(18_000L, store.book().ledger.outstandingSen)
+        assertProblem(PayLaterProblem.LINKED) { store.write { deleteTransaction(purchase.downPaymentTransactionId!!) } }
+        store.write { addAdjustment(purchase.id, Adjustment(kind = AdjustmentKind.REFUND, at = at, principalDeltaSen = -5_000, feeDeltaSen = 0)) }
+        assertEquals(13_000L, store.book().ledger.outstandingSen)
+        store.write { settlePurchase(purchase.id, 12_500, at, bank.id) }
+        assertEquals(0L, store.book().ledger.outstandingSen)
+        assertEquals(100_000L - 2_000 - 12_000 - 12_500, store.book().balances[bank.id])
+        store.write { deletePurchase(purchase.id) }
+        assertEquals("money that left stays", 3, store.book().confirmed.size)
+    }
+
+    @Test fun ticksAndAutomaticPlans() {
+        plan(paidBefore = 1).run {
+            store.write { tickInstalment(purchase.id, 3) }
+            assertEquals(listOf(0L, 10_000L, 0L), store.book().ledger.lines(purchase.id).map { it.remainingSen })
+            store.write { untickInstalment(purchase.id, 3) }
+            assertEquals(20_000L, store.book().ledger.outstandingSen)
+            assertProblem(PayLaterProblem.PAID_BEFORE_TRACKING) { store.write { untickInstalment(purchase.id, 1) } }
+        }
+        plan(BillPayment.AUTOMATIC).run {
+            repeat(2) { store.write(day(2027, 2, 11).startMs) { payDueInstalments() } }
+            assertEquals(2, store.book().confirmed.size)
+            store.write { deleteTransaction(store.book().confirmed[0].id) }
+            store.write(day(2027, 2, 12).startMs) { payDueInstalments() }
+            assertEquals("a removed payment doesn't come back", 1, store.book().confirmed.size)
+        }
+        plan(BillPayment.REMINDER).run {
+            store.write { tickInstalment(purchase.id, 1) }
+            assertEquals(0 to 1, store.book().confirmed.size to store.book().ledger.paidCount(purchase.id))
+        }
+    }
+
+    @Test fun csvImportIsAllOrNothing() {
+        val store = phone()
+        val text = "account;category;currency;amount;type;payment_type;note;date;payee;labels\nTest account;Test custom;MYR;-12.34;Expenses;DEBIT_CARD;n;2026-10-04 13:14:15;Test payee;x/y"
+        val rows = WalletCsv.parse(text)
+        assertEquals(1, store.write { importCsv(rows + rows) }.rows.size)
+        assertEquals(0, store.write { importCsv(rows) }.rows.size)
+        val t = store.book().confirmed.single()
+        assertEquals(rows[0].key, WalletCsv.parse(store.book().exportCsv()).single().key)
+        store.write { saveTransaction(t.copy(method = null)) }
+        assertEquals(listOf("", "x/y"), WalletCsv.parse(store.book().exportCsv()).single().fields.let { listOf(it["payment_type"], it["labels"]) })
+        assertThrows(Problem::class.java) { store.write { importCsv(listOf(rows[0].copy(fields = rows[0].fields + ("account" to "Another"), amountSen = 0))) } }
+        assertEquals(1 to 1, store.book().accounts.size to store.book().confirmed.size)
+    }
+
+    // MARK: Sync, with a server in memory
+
+    private class Server {
+        val tables = mutableMapOf<String, MutableMap<String, JSONObject>>()
+        var clock = 0
+        fun rows(table: String, cursor: String?) = JSONArray(tables[table].orEmpty().values.filter { cursor == null || it.getString("updated_at") > cursor }.sortedBy { it.getString("updated_at") }.map { JSONObject(it.toString()) })
+        fun put(table: String, row: JSONObject) {
+            val saved = JSONObject((tables.getOrPut(table) { mutableMapOf() }[row.getString("id")] ?: JSONObject()).toString())
+            if (saved.has("edited_at") && millis(saved.getString("edited_at")) > millis(row.getString("edited_at"))) return
+            row.keys().forEach { saved.put(it, row.get(it)) }
+            tables.getValue(table)[row.getString("id")] = saved.put("updated_at", "2026-12-23T00:00:00.%06d+00:00".format(++clock))
+        }
+        fun pass(phone: Store) {
+            val sync = SyncStore(phone)
+            var keep = false
+            while (!sync.apply(Kinds.all.reversed().associate { it.table to rows(it.table, sync.cursor(it.table)) }, keep)) keep = true
+            for (batch in sync.outgoing(emptySet())) {
+                assertEquals("one batch, one set of columns", 1, batch.rows.map { it.keys().asSequence().toSet() }.toSet().size.coerceAtLeast(1))
+                batch.rows.forEach { put(batch.table, it) }
+                batch.deletions.forEach { put(batch.table, JSONObject(it.toString()).put("deleted_at", it.get("edited_at"))) }
+                sync.uploaded(batch)
+            }
+            assertEquals(0, sync.waiting)
+        }
+    }
+    private fun Store.link() = SyncStore(this).link("user", "test@example.com")
+    private fun contents(store: Store) = Kinds.all.associate { kind -> kind.table to store.book()[kind].values.map { kind.table to it }.toSet() }
+
+    @Test fun everythingRoundTripsToAnotherPhone() {
+        val one = plan(BillPayment.REMINDER, down = 1_000)
+        one.store.write {
+            setMoney(MoneySetting.buffer, 20_000); saveGoal(null, "Synthetic goal", 50_000, 100); setBudget(null, 90_000)
+            createRecurring(TransactionType.EXPENSE, 100, one.bank.id, null, null, "n", day(2099, 1, 31))
+            val s = Subscription(newId(), "Synthetic", 100, "bG9nbw==", BillingCycle.QUARTERLY, day(2099, 1, 31), showsInBills = true, method = PaymentMethod.QR)
+            saveSubscription(s, s.scheduled, null); tickBill(s.id, s.scheduled)
+            tickInstalment(one.purchase.id, 1)
+            addAdjustment(one.purchase.id, Adjustment(kind = AdjustmentKind.FEE_CORRECTION, at = 1_800_000_000_500, principalDeltaSen = 0, feeDeltaSen = 7, note = "n"))
+            saveCategory(null, "Synthetic hobby", "gift", 0x123456)
+        }
+        val server = Server()
+        one.store.link(); server.pass(one.store)
+        val two = phone()
+        two.link(); server.pass(two)
+        for (kind in Kinds.all) assertEquals(kind.table, contents(one.store)[kind.table], contents(two)[kind.table])
+        assertEquals(20_000L, two.book().setting(MoneySetting.buffer))
+        // Back and forth changes nothing more.
+        val clock = server.clock
+        server.pass(two); server.pass(one.store)
+        assertEquals(clock, server.clock)
+    }
+
+    /** An iPhone row edited here goes back with its own exact times, unknown columns and schedule. */
+    @Test fun editsKeepTheIPhonesExactTimes() {
+        val server = Server()
+        val exact = "2026-12-20T11:56:08.123456+00:00"
+        server.put("accounts", JSONObject("""{"id":"a","name":"Synthetic","provider":"ryt","starting_balance_sen":100,"balance_baseline_at":"$exact","created_at":"$exact","edited_at":"$exact","deleted_at":null,"from_the_future":1}"""))
+        val store = phone()
+        store.link(); server.pass(store)
+        store.write { updateAccount("a", "Renamed", Provider.RYT) }
+        server.pass(store)
+        val row = server.tables.getValue("accounts").getValue("a")
+        assertEquals(listOf("Renamed", exact, exact), listOf("name", "balance_baseline_at", "created_at").map(row::getString))
+        assertEquals(1, row.getInt("from_the_future"))
+    }
+
+    @Test fun phonesMergeDuplicatesTheSameWay() {
+        val server = Server()
+        val phones = listOf(phone(), phone())
+        val accounts = phones.mapIndexed { i, p -> p.account("Synthetic bank", sen = 1_000L * (i + 1), now = 1_000L * (i + 1)) }
+        phones.forEachIndexed { i, p ->
+            val food = p.book().categories.first { it.name == "Food" }.id
+            p.write(5_000L + i) { saveTransaction(expense(accounts[i].id, 100L + i, food)); setBudget(food, 7_000L + i); saveGoal(null, "Synthetic goal", 100, 0); linkApp("com.test", "Test", accounts[i].id) }
+            p.link()
+        }
+        repeat(3) { phones.forEach(server::pass) }
+        assertEquals(contents(phones[0]), contents(phones[1]))
+        val book = phones[1].book()
+        assertEquals(accounts[0].id, book.accounts.single().id)
+        assertEquals("the linked bank app follows", accounts[0].id, book.apps.single().accountId)
+        assertEquals(9, book.categories.size); assertEquals(7_001L, book.budgets.single().limitSen); assertEquals(2, book.confirmed.size)
+        assertEquals(setOf("Synthetic goal", "Synthetic goal 2"), book.goals.map { it.name }.toSet())
+    }
+
+    @Test fun anAccountStillUsedElsewhereComesBack() {
+        val server = Server()
+        val (one, two) = phone() to phone()
+        val a = one.account("Synthetic bank")
+        one.link(); server.pass(one); two.link(); server.pass(two)
+        one.write { deleteAccount(a.id) }
+        two.write { saveTransaction(expense(a.id, 100)) }
+        repeat(2) { server.pass(one); server.pass(two) }
+        assertEquals(a.id, one.book().accounts.single().id)
+        assertEquals(contents(one), contents(two))
+    }
+
+    @Test fun switchingAccountsLeavesNothingBehind() {
+        val store = plan().store
+        store.link()
+        SyncStore(store).eraseForSwitch()
+        assertTrue(Kinds.all.all { store.book()[it].isEmpty() })
+        assertTrue(store.readableDatabase.all("SELECT 1 AS x FROM records") { true }.isEmpty())
+        assertNull(SyncStore(store).userId)
+    }
+}

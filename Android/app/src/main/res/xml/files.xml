@@ -1,0 +1,4 @@
+<paths>
+    <!-- Only the receipt photo being taken, which is deleted once it is read. -->
+    <cache-path name="receipts" path="receipts/" />
+</paths>

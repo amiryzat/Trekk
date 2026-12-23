@@ -1,0 +1,376 @@
+package com.amiryzat.trekk.domain
+
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+
+// Port of PayLater.swift; change both. Buy now, pay later debt in whole sen.
+// Adding a plan spends nothing. Each instalment payment is an expense from the paying account when it is paid.
+
+enum class PayLaterProvider(val title: String, /** Neutral mark for the badge: no brand artwork. */ val initials: String) {
+    SPAYLATER("SPayLater", "SP"), TIKTOK("TikTok PayLater", "TT"), ATOME("Atome", "A"), GRAB("Grab PayLater", "G"),
+    LAZADA("Lazada PayLater", "L"), BOOST("Boost PayFlex", "B"), CUSTOM("Other lender", "•");
+
+    val rule get() = PayLaterRule.latest(this)
+    val tenures get() = rule?.tenures ?: listOf(1, 3, 6, 9, 12, 18, 24, 36)
+    /** Only sourced rules carry rates. */
+    val summary get() = when (this) {
+        SPAYLATER -> "1 month free · 1.5%/mo profit for 3–48 months · 3 months can be 0% at Shopee checkout"
+        TIKTOK -> "1.5% processing fee per month of tenure + 8% SST on the fee (check your checkout)"
+        else -> "No sourced rate in Trekk. Enter the charges from your checkout or statement."
+    }
+    /** Published billing cycles as bill day to due day. Empty means the user chooses. */
+    val publishedCycles get() = if (this == TIKTOK) listOf(1 to 10, 21 to 1) else emptyList()
+}
+
+/**
+ * A provider's published default charges as read on [sourceDate], not a promise for any purchase. Checkout figures
+ * always override it, and plans copy the numbers they used. Never add a rate without a source.
+ */
+data class PayLaterRule(val id: String, val provider: PayLaterProvider, /** Per month of tenure. 150 is 1.5%. */ val monthlyRateBasisPoints: Int,
+    val taxBasisPoints: Int, val freeTenures: Set<Int>, val tenures: List<Int>, val sourceUrl: String, val sourceDate: String, val notes: List<String>) {
+    companion object {
+        val spaylater2026 = PayLaterRule("spaylater-2026-12-12", PayLaterProvider.SPAYLATER, 150, 0, setOf(1), listOf(1, 3, 6, 12, 18, 24, 36, 48),
+            "https://help.shopee.com.my/portal/4/article/169159-%5BSPayLater%5D-What-are-the-charges-to-use-SPayLater",
+            "Read 12 Dec 2026 (the page shows no update date)", listOf(
+                "Nominal profit rate 1.5% per month on the original purchase amount for 3 to 48 months.",
+                "1 month has no charge. 3-month plans at Shopee marketplace checkout can show 0% profit.",
+                "The effective profit rate is another way of showing the same cost. It is never added on top.",
+                "Late charge: the lower of RM10 and the bill principal."))
+        val tiktok2026 = PayLaterRule("tiktok-2026-11-11", PayLaterProvider.TIKTOK, 150, 800, emptySet(), listOf(1, 3, 6, 9, 12),
+            "https://seller-my.tiktok.com/university/essay?knowledge_id=1243424507447056&lang=en",
+            "Page updated 11 Nov 2026, read 12 Dec 2026", listOf(
+                "Buyer processing fee read as 1.5% per month of tenure on the order amount, plus 8% SST on the fee. Check it against your checkout.",
+                "Buyer fees are not the seller transaction fees on the same page.",
+                "Bills on the 1st (due the 10th) or the 21st (due the 1st).",
+                "RM10 for each missed bill or instalment. Paying early does not waive the processing fee."))
+        val all = listOf(spaylater2026, tiktok2026)
+        fun latest(provider: PayLaterProvider) = all.find { it.provider == provider }
+    }
+}
+
+enum class AmountMethod(val title: String) { EXACT_SCHEDULE("Exact instalments"), CONFIRMED_TOTAL("Confirmed total"), ESTIMATE("Estimate") }
+
+enum class ChargeMode(val title: String) {
+    NONE("0%"), PER_MONTH("%/mo"), PER_YEAR("%/yr"),
+    /** Yearly rate on the reducing balance, with equal monthly payments. */
+    REDUCING("Reducing")
+}
+
+data class Instalment(val number: Int, val due: LocalDate, val amountSen: Long)
+
+enum class AdjustmentKind(val title: String) { REFUND("Refund"), CANCELLATION("Cancellation"), FEE_CORRECTION("Fee correction") }
+
+/** A change after purchase. Negative reduces what is owed, positive adds to it. */
+data class Adjustment(val id: String = UUID.randomUUID().toString(), val kind: AdjustmentKind, val at: Long, val principalDeltaSen: Long,
+    val feeDeltaSen: Long, val note: String? = null, val transactionId: String? = null) {
+    val totalDeltaSen get() = principalDeltaSen + feeDeltaSen
+}
+
+/** PayLater settings of the [Account] with the same id. */
+data class PayLaterAccount(override val id: String, val provider: PayLaterProvider, val creditLimitSen: Long? = null, val availableLimitSen: Long? = null,
+    /** When the user last typed the limits. They are never live figures. */ val limitsUpdatedAt: Long? = null,
+    val billingDay: Int, val dueDay: Int, val remindersOn: Boolean = true, val reminderDaysBefore: Int = 3,
+    /** A postpaid line whose bill changes each month; each statement is one purchase. */ val isRunningBalance: Boolean = false,
+    /** Base64 image, as synced. */ val logo: String? = null) : Record
+
+data class Purchase(
+    override val id: String = UUID.randomUUID().toString(),
+    val accountId: String,
+    val item: String = "",
+    val merchant: String? = null,
+    val purchasedAt: Long,
+    val originalPriceSen: Long = 0,
+    val discountSen: Long = 0,
+    val downPaymentSen: Long = 0,
+    val downPaymentAccountId: String? = null,
+    val tenure: Int = 1,
+    /** As entered or estimated, for information: the schedule decides what is owed. */
+    val feesSen: Long = 0,
+    val taxSen: Long = 0,
+    val method: AmountMethod = AmountMethod.CONFIRMED_TOTAL,
+    val ruleId: String? = null,
+    val monthlyRateBasisPoints: Int? = null,
+    val taxBasisPoints: Int? = null,
+    /** The agreed schedule. Adjustments go on top and are never written into it. */
+    val schedule: List<Instalment> = emptyList(),
+    val adjustments: List<Adjustment> = emptyList(),
+    val categoryId: String? = null,
+    val expenseTransactionId: String? = null,
+    val downPaymentTransactionId: String? = null,
+    /** A confirmed late charge rather than a purchase. */
+    val isCharge: Boolean = false,
+    val chargeMode: ChargeMode = ChargeMode.PER_MONTH,
+    val paidFromAccountId: String? = null,
+    /** Instalments paid before tracking started: paid, with no transactions. */
+    val paidBeforeCount: Int = 0,
+    val tracksInBills: Boolean = false,
+    val paymentMode: BillPayment = BillPayment.ON_CHECK,
+    /** Ticked with "Reminder only": paid outside Trekk, no transaction. */
+    val reminderPaidNumbers: List<Int> = emptyList(),
+    /** Automatic payments are recorded for instalments due up to this day. */
+    val autoProcessedThrough: LocalDate? = null,
+    val logo: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+) : Record {
+    val financedSen get() = originalPriceSen - discountSen - downPaymentSen
+    val agreedTotalSen get() = schedule.sumOf { it.amountSen }
+    val totalRepaymentSen get() = agreedTotalSen + adjustments.sumOf { it.totalDeltaSen }
+    /** Everything beyond the price after discount: fees, profit and tax, after corrections. */
+    val extraCostSen get() = if (isCharge) totalRepaymentSen else agreedTotalSen - financedSen + adjustments.sumOf { it.feeDeltaSen }
+    val effectiveInstalments get() = PayLaterMath.apply(adjustments, schedule)
+}
+
+data class Charges(val feeSen: Long, val taxSen: Long) { val totalSen get() = feeSen + taxSen }
+
+object PayLaterMath {
+    private val none = Charges(0, 0)
+
+    /** Fee and tax for an estimate, each rounded half up to the sen. */
+    fun estimatedCharges(financedSen: Long, tenure: Int, monthlyRateBasisPoints: Int, taxBasisPoints: Int, free: Boolean): Charges =
+        if (free) none else charges(financedSen, tenure, ChargeMode.PER_MONTH, monthlyRateBasisPoints, taxBasisPoints)
+
+    fun charges(financedSen: Long, tenure: Int, mode: ChargeMode, rateBasisPoints: Int, taxBasisPoints: Int): Charges {
+        if (financedSen <= 0 || tenure <= 0 || rateBasisPoints <= 0) return none
+        val fee = when (mode) {
+            ChargeMode.NONE -> return none
+            ChargeMode.PER_MONTH -> (financedSen * rateBasisPoints * tenure + 5_000) / 10_000
+            ChargeMode.PER_YEAR -> (financedSen * rateBasisPoints * tenure + 60_000) / 120_000
+            ChargeMode.REDUCING -> reducingMonthlySen(financedSen, tenure, rateBasisPoints) * tenure - financedSen
+        }
+        return Charges(fee, (fee * taxBasisPoints + 5_000) / 10_000)
+    }
+
+    /** Equal monthly payment on a reducing balance: P·r / (1 − (1 + r)^−n) with r a twelfth of the yearly rate, half up. */
+    fun reducingMonthlySen(financedSen: Long, tenure: Int, yearlyBasisPoints: Int): Long {
+        val precise = MathContext(38, RoundingMode.HALF_UP)
+        val rate = BigDecimal(yearlyBasisPoints).divide(BigDecimal(120_000), precise)
+        val growth = (BigDecimal.ONE + rate).pow(tenure, precise)
+        if (growth <= BigDecimal.ONE) return (financedSen + tenure - 1) / tenure
+        return (BigDecimal(financedSen) * rate * growth).divide(growth - BigDecimal.ONE, precise).setScale(0, RoundingMode.HALF_UP).toLong()
+    }
+
+    /** From the lender's figures: the first payment, then the monthly payment. */
+    fun schedule(first: Long, monthly: Long, count: Int, firstDue: LocalDate) =
+        monthlyDates(firstDue, count).mapIndexed { i, date -> Instalment(i + 1, date, if (i == 0) first else monthly) }
+
+    fun schedule(total: Long, count: Int, firstDue: LocalDate) =
+        monthlyDates(firstDue, count).zip(split(total, count)).mapIndexed { i, (date, sen) -> Instalment(i + 1, date, sen) }
+
+    /** Equal parts that sum exactly to [total]; the last carries the leftover sen. */
+    fun split(total: Long, count: Int): List<Long> {
+        if (count <= 0) return emptyList()
+        val base = total / count
+        return List(count) { if (it == count - 1) total - base * (count - 1) else base }
+    }
+
+    /** Monthly on the first date's day, clamped to short months (31 Jan, 28 Feb, 31 Mar). */
+    fun monthlyDates(first: LocalDate, count: Int): List<LocalDate> = (0 until maxOf(count, 0)).map { YearMonth.from(first).plusMonths(it.toLong()).on(first.dayOfMonth) }
+
+    /**
+     * After an edit: instalments due before [today] were billed and stay as they were; the rest of [total] is spread over
+     * the others. Null when every instalment is billed but the totals differ.
+     */
+    fun rebuild(existing: List<Instalment>, total: Long, count: Int, firstDue: LocalDate, today: LocalDate): List<Instalment>? {
+        val kept = existing.sortedBy { it.number }.takeWhile { it.due < today && it.number <= count }
+        val keptSum = kept.sumOf { it.amountSen }
+        val remaining = count - kept.size
+        if (remaining == 0) return kept.takeIf { keptSum == total }
+        return kept + monthlyDates(firstDue, count).drop(kept.size).zip(split(total - keptSum, remaining))
+            .mapIndexed { i, (date, sen) -> Instalment(kept.size + i + 1, date, sen) }
+    }
+
+    /**
+     * Applies adjustments in date order. A reduction is spread over instalments due on or after its date, then comes off the
+     * latest ones. An increase is spread over instalments due on or after its date, or added to the last one.
+     */
+    fun apply(adjustments: List<Adjustment>, schedule: List<Instalment>): List<Instalment> {
+        val lines = schedule.sortedBy { it.number }.toMutableList()
+        if (lines.isEmpty()) return lines
+        fun add(index: Int, sen: Long) { lines[index] = lines[index].copy(amountSen = lines[index].amountSen + sen) }
+        for (adjustment in adjustments.sortedBy { it.at }) {
+            val day = Ledger.day(adjustment.at)
+            val future = lines.indices.filter { lines[it].due >= day }
+            val delta = adjustment.totalDeltaSen
+            if (delta > 0) {
+                val targets = future.ifEmpty { listOf(lines.size - 1) }
+                targets.zip(split(delta, targets.size)).forEach { (index, part) -> add(index, part) }
+            } else if (delta < 0) {
+                val futureTotal = future.sumOf { lines[it].amountSen }
+                val fromFuture = minOf(-delta, futureTotal)
+                // In proportion to what each future instalment still holds.
+                var taken = 0L
+                future.forEachIndexed { position, index ->
+                    val share = if (position == future.size - 1) fromFuture - taken else fromFuture * lines[index].amountSen / maxOf(futureTotal, 1)
+                    val cut = minOf(share, lines[index].amountSen)
+                    add(index, -cut)
+                    taken += cut
+                }
+                var rest = -delta - taken
+                for (index in lines.indices.reversed()) {
+                    if (rest <= 0) break
+                    val cut = minOf(rest, lines[index].amountSen)
+                    add(index, -cut)
+                    rest -= cut
+                }
+            }
+        }
+        return lines
+    }
+
+    /** What a provider describes for an unpaid bill. A warning until the user confirms it was charged. */
+    fun possibleLateCharge(provider: PayLaterProvider, unpaidSen: Long): Long? = when {
+        unpaidSen <= 0 -> null
+        provider == PayLaterProvider.SPAYLATER -> minOf(1_000, unpaidSen)
+        provider == PayLaterProvider.TIKTOK -> 1_000
+        else -> null
+    }
+
+    /** The due day on or after [date]; short months use their last day. */
+    fun nextDueDate(date: LocalDate, dueDay: Int): LocalDate =
+        (0L..2L).map { YearMonth.from(date).plusMonths(it).on(dueDay) }.firstOrNull { it >= date } ?: date
+
+    /** First due date after a purchase. With bill day and due day the same, it's the next due day after the purchase. */
+    fun firstDueDate(purchase: LocalDate, billingDay: Int, dueDay: Int): LocalDate {
+        val dayAfter = purchase.plusDays(1)
+        if (billingDay == dueDay) return nextDueDate(dayAfter, dueDay)
+        val bill = nextDueDate(dayAfter, billingDay)
+        return nextDueDate(if (dueDay > billingDay) bill else bill.plusDays(1), dueDay)
+    }
+}
+
+/** A day of this month, or its last day when the month is shorter. */
+fun YearMonth.on(day: Int): LocalDate = atDay(day.coerceIn(1, lengthOfMonth()))
+
+enum class BillStatus(val title: String) {
+    UPCOMING("Upcoming"), DUE_TODAY("Due today"), PARTIALLY_PAID("Partially paid"), PAID("Paid"), PAID_LATE("Paid late"), OVERDUE("Overdue")
+}
+
+/** One instalment with what has been paid towards it. */
+data class PayLaterLine(val purchaseId: String, val accountId: String, val item: String, val number: Int, val count: Int, val due: LocalDate,
+    val amountSen: Long, val isEstimate: Boolean, val isCharge: Boolean, val paidSen: Long = 0, val paidOn: LocalDate? = null,
+    /** Paid before tracking or as reminder only: no payment behind it. */ val paidOutside: Boolean = false) {
+    val remainingSen get() = amountSen - paidSen
+    val key get() = "$purchaseId#$number"
+}
+
+/** A payment made for one plan or instalment goes there first, then to the oldest unpaid instalment. */
+data class PayLaterPayment(val id: String, val accountId: String, val at: Long, val amountSen: Long, val purchaseId: String? = null, val instalment: Int? = null)
+
+data class BillId(val accountId: String, val month: YearMonth)
+
+/** All instalments of one PayLater account due in the same month: the provider's monthly bill. */
+data class PayLaterBill(val accountId: String, val month: YearMonth, val due: LocalDate, val lines: List<PayLaterLine>) {
+    val id get() = BillId(accountId, month)
+    val totalSen get() = lines.sumOf { it.amountSen }
+    val paidSen get() = lines.sumOf { it.paidSen }
+    val remainingSen get() = totalSen - paidSen
+    val hasEstimate get() = lines.any { it.isEstimate && it.remainingSen > 0 }
+
+    fun status(today: LocalDate): BillStatus = when {
+        remainingSen <= 0 -> if (lines.any { it.paidOn != null && it.paidOn > it.due }) BillStatus.PAID_LATE else BillStatus.PAID
+        due < today -> BillStatus.OVERDUE
+        due == today -> BillStatus.DUE_TODAY
+        paidSen > 0 -> BillStatus.PARTIALLY_PAID
+        else -> BillStatus.UPCOMING
+    }
+}
+
+data class Commitment(val month: YearMonth, val confirmedSen: Long, val estimatedSen: Long)
+
+/** What is owed. Nothing is stored about which payment paid what, so any edit leaves a consistent picture. */
+class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>) {
+    val lines: List<PayLaterLine>
+    val bills: List<PayLaterBill>
+    /** Payments beyond everything owed, per account. */
+    val creditSen: Map<String, Long>
+
+    init {
+        val all = mutableListOf<PayLaterLine>()
+        val credit = mutableMapOf<String, Long>()
+        for ((accountId, plans) in purchases.groupBy { it.accountId }) {
+            val mine = plans.flatMap { p ->
+                val instalments = p.effectiveInstalments
+                val outside = p.reminderPaidNumbers.toSet() + (1..p.paidBeforeCount)
+                instalments.map {
+                    val paid = it.number in outside
+                    PayLaterLine(p.id, accountId, if (p.isCharge) "Late charge" else p.item, it.number, instalments.size, it.due, it.amountSen,
+                        p.method == AmountMethod.ESTIMATE, p.isCharge, if (paid) it.amountSen else 0, if (paid) it.due else null, paid)
+                }
+            }.filter { it.amountSen > 0 }.sortedWith(compareBy({ it.due }, { it.purchaseId }, { it.number })).toMutableList()
+            for (payment in payments.filter { it.accountId == accountId }.sortedWith(compareBy({ it.at }, { it.id }))) {
+                var left = payment.amountSen
+                val plan = mine.indices.filter { mine[it].purchaseId == payment.purchaseId }
+                val target = plan.filter { mine[it].number == payment.instalment }
+                for (index in (target + plan + mine.indices).distinct()) {
+                    val take = minOf(left, mine[index].remainingSen)
+                    if (take <= 0) continue
+                    val line = mine[index].copy(paidSen = mine[index].paidSen + take)
+                    mine[index] = if (line.remainingSen == 0L) line.copy(paidOn = Ledger.day(payment.at)) else line
+                    left -= take
+                }
+                if (left > 0) credit.merge(accountId, left, Long::plus)
+            }
+            all += mine
+        }
+        val known = purchases.map { it.accountId }.toSet()
+        for (payment in payments) if (payment.accountId !in known) credit.merge(payment.accountId, payment.amountSen, Long::plus)
+        lines = all
+        creditSen = credit
+        bills = all.groupBy { BillId(it.accountId, YearMonth.from(it.due)) }
+            .map { (id, lines) -> PayLaterBill(id.accountId, id.month, lines.minOf { it.due }, lines) }
+            .sortedWith(compareBy({ it.due }, { it.accountId }))
+    }
+
+    val outstandingSen get() = lines.sumOf { it.remainingSen }
+    fun outstandingSen(accountId: String) = lines.filter { it.accountId == accountId }.sumOf { it.remainingSen }
+    fun paidSen(purchaseId: String) = lines(purchaseId).sumOf { it.paidSen }
+    fun remainingSen(purchaseId: String) = lines(purchaseId).sumOf { it.remainingSen }
+    fun lines(purchaseId: String) = lines.filter { it.purchaseId == purchaseId }.sortedBy { it.number }
+    fun paidCount(purchaseId: String) = lines(purchaseId).count { it.remainingSen == 0L }
+    fun nextLine(purchaseId: String) = lines(purchaseId).filter { it.remainingSen > 0 }.minByOrNull { it.due }
+    /** The earliest bill with something left to pay, overdue ones first. */
+    val nextBill get() = bills.firstOrNull { it.remainingSen > 0 }
+
+    /** Unpaid amounts due within [days], overdue included: confirmed to estimated. */
+    fun dueWithin(days: Int, today: LocalDate): Pair<Long, Long> {
+        val (estimated, confirmed) = lines.filter { it.due <= today.plusDays(days.toLong()) }.partition { it.isEstimate }
+        return confirmed.sumOf { it.remainingSen } to estimated.sumOf { it.remainingSen }
+    }
+
+    fun monthlyCommitments(from: LocalDate, months: Int): List<Commitment> = (0L until months).map { offset ->
+        val month = YearMonth.from(from).plusMonths(offset)
+        val (estimated, confirmed) = lines.filter { YearMonth.from(it.due) == month }.partition { it.isEstimate }
+        Commitment(month, confirmed.sumOf { it.amountSen }, estimated.sumOf { it.amountSen })
+    }
+
+    /** Possible charges on overdue bills without a confirmed one yet. Never part of the debt. */
+    fun possibleLateCharges(accounts: List<PayLaterAccount>, purchases: List<Purchase>, today: LocalDate): List<Pair<PayLaterBill, Long>> {
+        val charged = purchases.filter { it.isCharge && it.schedule.isNotEmpty() }.map { BillId(it.accountId, YearMonth.from(it.schedule[0].due)) }.toSet()
+        return bills.mapNotNull { bill ->
+            if (bill.status(today) != BillStatus.OVERDUE || bill.id in charged) return@mapNotNull null
+            val provider = accounts.find { it.id == bill.accountId }?.provider ?: return@mapNotNull null
+            PayLaterMath.possibleLateCharge(provider, bill.remainingSen)?.let { bill to it }
+        }
+    }
+
+    companion object {
+        /** Repayments are expenses recorded for a plan, plus transfers into a PayLater account from iPhone builds before 65. */
+        fun payments(transactions: Collection<Transaction>, purchases: List<Purchase>, accountIds: Set<String>): List<PayLaterPayment> {
+            val accountOf = purchases.associate { it.id to it.accountId }
+            return transactions.mapNotNull { t ->
+                if (t.status != Status.CONFIRMED || t.amountSen == null) return@mapNotNull null
+                val account = when (t.type) {
+                    TransactionType.EXPENSE -> accountOf[t.payLaterPurchaseId]
+                    TransactionType.TRANSFER -> t.destinationId?.takeIf { it in accountIds }
+                    else -> null
+                } ?: return@mapNotNull null
+                PayLaterPayment(t.id, account, t.occurredAt, t.amountSen, t.payLaterPurchaseId, t.payLaterInstalment)
+            }
+        }
+    }
+}

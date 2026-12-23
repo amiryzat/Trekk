@@ -1,0 +1,69 @@
+package com.amiryzat.trekk
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.amiryzat.trekk.domain.Ledger
+import com.amiryzat.trekk.domain.Money
+import com.amiryzat.trekk.domain.PayLaterBill
+import com.amiryzat.trekk.ui.dayText
+import java.util.concurrent.Executors
+
+/**
+ * PayLater due-date reminders at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
+ * bills are read again, so a bill paid meanwhile stays quiet. The alarm is inexact (no extra permission) and may be some minutes late.
+ */
+class Reminders : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        // Android forgets alarms on a restart, an update and a clock change; those broadcasts end up here too.
+        if (intent.action != null && intent.action !in system) return
+        val pending = goAsync()
+        worker.execute {
+            try { Store.get(context).book().let { book -> show(context, book); schedule(context, book) } } finally { pending.finish() }
+        }
+    }
+
+    companion object {
+        private val system = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED)
+        private val worker = Executors.newSingleThreadExecutor()
+        private const val lastKey = "reminders.shownUpTo"
+
+        /** Every unpaid bill with reminders on, and when to remind. */
+        fun all(book: Book): List<Pair<Long, PayLaterBill>> {
+            val settings = book.payLaterAccounts.associateBy { it.id }
+            return book.ledger.bills.mapNotNull { bill ->
+                val account = settings[bill.id.accountId]?.takeIf { it.remindersOn && bill.remainingSen > 0 } ?: return@mapNotNull null
+                bill.due.minusDays(account.reminderDaysBefore.toLong()).atTime(9, 0).atZone(Ledger.zone).toInstant().toEpochMilli() to bill
+            }
+        }
+
+        fun schedule(context: Context, book: Book) {
+            val now = System.currentTimeMillis()
+            val prefs = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+            if (!prefs.contains(lastKey)) prefs.edit().putLong(lastKey, now).apply()
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            val alarm = PendingIntent.getBroadcast(context, 0, Intent(context, Reminders::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val next = all(book).map { it.first }.filter { it > now }.minOrNull() ?: return alarms.cancel(alarm)
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
+        }
+
+        private fun show(context: Context, book: Book) {
+            val now = System.currentTimeMillis()
+            val prefs = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+            val from = prefs.getLong(lastKey, now)
+            prefs.edit().putLong(lastKey, now).apply()
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel("reminders", "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            for ((at, bill) in all(book)) if (at in from + 1..now) manager.notify("bill ${bill.id}".hashCode(), Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_trekk)
+                .setContentTitle("${book.account(bill.id.accountId)?.name ?: "PayLater"} bill due ${bill.due.dayText}")
+                .setContentText("${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
+                .setContentIntent(open).setAutoCancel(true).build())
+        }
+    }
+}
