@@ -67,7 +67,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.9 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
@@ -366,6 +366,15 @@ TrekkUITests/
 
 The iPhone tests contain 277 `@Test` functions. On build 76 all passed (3 only run with a throwaway login on the live project), and so did all ten UI test classes, each on a fresh install. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
+## Which app is on which phone (the user, 23 December 2026)
+
+| Phone | Apps the user uses there |
+|---|---|
+| iPhone (Amvx) | Ryt Bank, GXBank, Setel |
+| Xiaomi 15T | Maybank, Bank Islam, AEON Bank, Touch 'n Go |
+
+Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
+
 ## Open items (handoff)
 
 - Build 75: whether the notification automation passes Wallet's and Setel's alerts to Trekk as expected is unconfirmed on the phone. The user has to add both apps to it. How Ryt reports the final fuel charge afterwards, if it does, is unknown.
@@ -387,14 +396,14 @@ The iPhone tests contain 277 `@Test` functions. On build 76 all passed (3 only r
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models. Only optional Supabase sync may transmit financial data.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
 - Maybank: only "Funds Received" and "Scan & Pay" have real samples. Card payments, bills and transfers out still go to Review.
-- The in-app Shortcuts setup depends on the user's automation including Ryt, GXBank and Touch 'n Go eWallet; if auto-log silently stops, check Shortcuts → Automation first.
+- The in-app Shortcuts setup depends on the user's automation including the apps used on the iPhone (Ryt, GXBank, Setel, and Wallet for declined payments); if auto-log silently stops, check Shortcuts → Automation first.
 
 ## Key design patterns
 
 - **Transaction model**: optional fields allow incomplete review items. Confirmed transactions require type + amount + date + account. Review items can have nil type, amount, etc.
 - **Provider parsers**: each bank has its own `parse(_ text:) -> NotificationParseResult` returning `.parsed(...)`, `.skip`, or `.unrecognised`. Parsers are independent and tested individually.
 - **Notification flow**: OTP filter → bare-amount filter → provider resolution → parser → confirmed transaction or review item.
-- **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review. Known limit: back-to-back transfers of the same amount to the same person can pair with the wrong leg if a notification arrives late (Shortcuts can delay runs by 1-2 minutes). A leg only pairs if the other app's automation also fires, so Ryt, GXBank and Touch 'n Go eWallet must all be in the notification automation.
+- **Transfer pairing**: notification bank-transfer legs with the same amount on two owned accounts within 10 minutes become one transfer; ambiguous matches go to review. Known limit: back-to-back transfers of the same amount to the same person can pair with the wrong leg if a notification arrives late (Shortcuts can delay runs by 1-2 minutes). A leg only pairs if the other app's automation also fires, so each bank must be in the iPhone's notification automation or linked on the Android phone, whichever phone has it.
 - **Declined Apple Pay taps (build 75).** The Shortcuts Wallet trigger also runs for a declined tap and has no status field (only Card or Pass, Merchant, Amount; checked in iOS 27.2). Wallet's own notification says "Declined • RM 3.00", so Wallet must be in the notification automation. Each of those cancels one Apple Pay log of that amount within 5 minutes, the earliest first, whichever arrives first (`DeclinedPayment`). A tap the bank's card alert confirmed gets payment method Card and is never cancelled. The wording is English only. iPhone only.
 - **Review item flow**: unrecognised notification → `addReviewItem(rawText:)` → Review Inbox UI → user converts to transaction (edit form) or dismisses (status → `.discarded`).
 - **Subscription payment rollback.** Undo and transaction deletion use the same repository path. The linked billing date reopens in the same save, and later paid cycles and the regular billing cadence stay intact. Reopened automatic cycles wait for a manual tick. Reminder-only completions are stored on the subscription. Overall money in counts confirmed income and refunds. Account coverage also counts transfers into each account.
