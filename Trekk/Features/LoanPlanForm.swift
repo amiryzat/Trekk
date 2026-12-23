@@ -1047,23 +1047,31 @@ struct CompareRatesView: View {
 
 // MARK: - Running balance statement
 
-/// Adds this month's bill to a running balance (postpaid) line.
+/// Adds this month's bill to a running balance (postpaid) line, or changes one.
 struct PayLaterStatementForm: View {
     let repository: Repository
     let accountID: UUID
     let previous: PayLaterPurchase?
+    let editing: PayLaterPurchase?
 
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
-    @State private var amountText = ""
+    @State private var amountText: String
     @State private var dueDate: Date
     @State private var paidFromID: UUID?
     @State private var errorMessage: String?
 
-    init(repository: Repository, accountID: UUID, previous: PayLaterPurchase?, cashAccounts: [Account]) {
+    init(repository: Repository, accountID: UUID, previous: PayLaterPurchase?, cashAccounts: [Account], editing: PayLaterPurchase? = nil) {
         self.repository = repository
         self.accountID = accountID
         self.previous = previous
+        self.editing = editing
+        _amountText = State(initialValue: editing.map { Money.plain($0.agreedTotalSen) } ?? "")
+        if let editing, let due = editing.schedule.first?.dueDate {
+            _dueDate = State(initialValue: due)
+            _paidFromID = State(initialValue: editing.paidFromAccountID)
+            return
+        }
         let lastDue = previous?.schedule.first?.dueDate ?? .now
         let next = Ledger.calendar.date(byAdding: .month, value: 1, to: lastDue) ?? lastDue
         _dueDate = State(initialValue: max(next, Ledger.calendar.startOfDay(for: .now)))
@@ -1096,20 +1104,21 @@ struct PayLaterStatementForm: View {
                 .listRowBackground(Theme.card)
             }
             .themedForm()
-            .navigationTitle("Add this month's bill")
+            .navigationTitle(editing == nil ? "Add this month's bill" : "Edit bill")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button(editing == nil ? "Add" : "Save") {
                         switch Money.parse(amountText) {
                         case .failure(let error): errorMessage = message(for: error)
                         case .success(let sen):
                             do {
                                 try repository.addStatement(accountID: accountID, balanceSen: sen, dueDate: dueDate,
                                                             paidFromAccountID: paidFromID,
-                                                            tracksInBills: previous?.tracksInBills ?? true,
-                                                            paymentMode: previous?.paymentMode ?? .onCheck)
+                                                            tracksInBills: (editing ?? previous)?.tracksInBills ?? true,
+                                                            paymentMode: (editing ?? previous)?.paymentMode ?? .onCheck,
+                                                            editing: editing)
                                 dismiss()
                             } catch { errorMessage = userMessage(for: error) }
                         }

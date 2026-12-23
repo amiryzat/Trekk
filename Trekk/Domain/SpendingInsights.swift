@@ -67,7 +67,7 @@ enum SpendingInsights {
         }
 
         // Unusually high purchases: last 30 days against the median of the 90 days before.
-        let expenses = confirmed.filter { $0.type == .expense }
+        let expenses = confirmed.filter { $0.type == .expense && $0.extra.leftOut != true }
         let sample = expenses.filter { $0.occurredAt! >= daysAgo(120) && $0.occurredAt! < daysAgo(30) }
             .compactMap(\.amountSen).sorted()
         if sample.count >= unusualSampleSize {
@@ -158,13 +158,9 @@ enum SpendingInsights {
                                       names: [UUID: String]) -> [String: Int] {
         var totals: [String: Int] = [:]
         for t in transactions {
-            guard let at = t.occurredAt, at >= from, at < to, let amount = t.amountSen else { continue }
+            guard t.spendingSen != 0, let at = t.occurredAt, at >= from, at < to else { continue }
             let name = t.categoryID.flatMap { names[$0] } ?? "Uncategorised"
-            switch t.type {
-            case .expense: totals[name, default: 0] += amount
-            case .refund: totals[name, default: 0] -= amount
-            default: break
-            }
+            totals[name, default: 0] += t.spendingSen
         }
         return totals
     }

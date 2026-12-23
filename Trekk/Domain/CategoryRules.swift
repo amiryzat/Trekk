@@ -154,15 +154,21 @@ enum CategoryRules {
     /// What to call a merchant: the chain's usual name ("7-ELEVEN MALAYSIA SDN BHD" → "7E", "MIXUE TAPAH" → "Mixue"),
     /// otherwise the name as written minus "(M) SDN BHD", "BERHAD" and anything after it.
     static func shortName(_ merchant: String) -> String {
-        let words = normalizedName(merchant).split(separator: " ")
-        for count in stride(from: min(5, words.count), to: 0, by: -1) {
-            if let brand = brands[words.prefix(count).joined(separator: " ")] { return brand }
-        }
+        if let brand = chain(merchant) { return brand }
         let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let suffix = name.range(
             of: #"(^|[\s,]+)(\(?(m|malaysia)\)?\s*)?\(?(sdn|bhd|berhad)\b.*$"#,
             options: [.regularExpression, .caseInsensitive]), suffix.lowerBound > name.startIndex else { return name }
         return String(name[..<suffix.lowerBound])
+    }
+
+    /// The common chain a name starts with.
+    static func chain(_ merchant: String) -> String? {
+        let words = normalizedName(merchant).split(separator: " ")
+        for count in stride(from: min(5, words.count), to: 0, by: -1) {
+            if let brand = brands[words.prefix(count).joined(separator: " ")] { return brand }
+        }
+        return nil
     }
 
     /// Default category for a merchant, or nil when no keyword applies.

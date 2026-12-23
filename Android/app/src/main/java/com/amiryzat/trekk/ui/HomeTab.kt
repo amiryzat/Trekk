@@ -161,7 +161,7 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
                     Metric("Total Income", totals.incomeSen, R.drawable.ic_arrow_downward, c.accentIcon, c.incomeMetric, Modifier.weight(1f).fillMaxHeight())
                     Metric("Expenses", totals.spendingSen, R.drawable.ic_arrow_upward, c.expenseIcon, c.expenseMetric, Modifier.weight(1f).fillMaxHeight())
                 }
-                book.budgets.find { it.categoryId == null }?.let { Metric("Budget Remaining", it.limitSen - totals.spendingSen, R.drawable.ic_speed, c.income, c.income.copy(alpha = 0.14f), Modifier.fillMaxWidth()) }
+                book.budgets.find { it.categoryId == null }?.let { BudgetPlan.status(it, today, book.confirmed) }?.takeIf { !it.isRestDay }?.let { Metric(if (it.period == RepeatCycle.MONTHLY) "Budget Remaining" else "Budget Left " + it.`when`.split(" ").joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) }, it.remainingSen, R.drawable.ic_speed, c.income, c.income.copy(alpha = 0.14f), Modifier.fillMaxWidth()) }
             }
         }
         item("bills") {
@@ -225,12 +225,10 @@ private fun Metric(title: String, sen: Long, icon: Int, color: Color, fill: Colo
 private fun accountCards(book: com.amiryzat.trekk.Book, month: YearMonth): List<CardData> {
     val name = month.show("MMMM yyyy")
     val byAccount = book.confirmed.groupBy { it.accountId }
-    val cards = book.accounts.map { a ->
+    return book.accounts.map { a ->
         val totals = Ledger.totals(byAccount[a.id].orEmpty(), month)
         CardData(a.name, "${a.provider.label} · $name", a.provider.icon, book.balances[a.id] ?: 0, totals.spendingSen, totals.incomeSen)
     }
-    val totals = Ledger.totals(book.confirmed, month)
-    return listOf(CardData("All Accounts", name, R.drawable.ic_account_balance_wallet, cards.sumOf { it.balance }, totals.spendingSen, totals.incomeSen)) + cards
 }
 
 /** Charcoal in both appearances. */

@@ -55,6 +55,7 @@ class BankListener : NotificationListenerService() {
                 if (store.book().apps.none { it.packageName == app }) return@execute Notices.askToLink(this, app, "$title\n$body", posted)
                 store.handle(app, title, body, at, posted)?.let {
                     Notices.logged(this, store.book(), it)
+                    BudgetAlerts.check(this)
                     Sync.get(this).again()
                 }
             } catch (e: Exception) {

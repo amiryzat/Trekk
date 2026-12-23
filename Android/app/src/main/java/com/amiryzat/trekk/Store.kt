@@ -16,7 +16,7 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
     companion object {
         @Volatile private var instance: Store? = null
         fun get(context: Context): Store = instance ?: synchronized(this) {
-            instance ?: Store(context.applicationContext).also { instance = it }
+            instance ?: Store(context.applicationContext).also { instance = it; SpendingWidget.watch(context.applicationContext, it) }
         }
 
         /** The same text from the same app this close together is one alert being re-posted, not two payments. */
@@ -160,6 +160,8 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
 class Edit(val db: SQLiteDatabase, private val before: Book, val now: Long) {
     private val changed = mutableMapOf<Kind<*>, MutableMap<String, Record>>()
     var book = before; private set
+    /** The user's answer to [LoggedPaymentFound]: the row that is the payment, or [ANOTHER_PAYMENT]. Null asks. */
+    var loggedPayment: String? = null
 
     private fun change(kind: Kind<*>, action: MutableMap<String, Record>.() -> Unit) {
         changed.getOrPut(kind) { before.tables[kind].orEmpty().toMutableMap() }.action()

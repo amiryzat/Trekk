@@ -1,7 +1,6 @@
 package com.amiryzat.trekk.domain
 
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 // Port of CashForecast.swift; change both.
@@ -41,16 +40,14 @@ class CashForecast(today: LocalDate, val startBalanceSen: Long, events: List<Cas
         fun cashBalanceSen(accounts: List<Account>, transactions: List<Transaction>) = cashAccounts(accounts).sumOf { Ledger.balanceSen(it, transactions) }
 
         fun events(today: LocalDate, end: LocalDate, recurring: List<RecurringItem>, subscriptions: List<Subscription>, payLater: PayLaterLedger): List<CashEvent> =
-            recurring.filter { it.isActive && (it.type == TransactionType.INCOME || it.type == TransactionType.EXPENSE) }.flatMap { item ->
+            recurring.filter { it.isRunning && (it.type == TransactionType.INCOME || it.type == TransactionType.EXPENSE) }.flatMap { item ->
                 val income = item.type == TransactionType.INCOME
                 val label = item.merchant ?: item.note ?: if (income) "Income" else "Recurring expense"
-                generateSequence(item.nextDue) { nextMonthly(it, item.dayOfMonth) }.takeWhile { it <= end }.filter { it >= today }
+                generateSequence(item.nextDue) { item.nextDate(it) }.takeWhile { it <= end }.filter { it >= today }
                     .map { CashEvent(it, if (income) item.amountSen else -item.amountSen, label) }.toList()
-            } + subscriptions.flatMap { s -> s.billingDates(end).filter { it >= today }.map { CashEvent(it, -s.amountSen, s.name) } } +
+            } + subscriptions.filter { it.amountSen > 0 }.flatMap { s -> s.billingDates(end).filter { it >= today }.map { CashEvent(it, -s.amountSen, s.name) } } +
                 // Overdue amounts are still owed, so they count from today.
                 payLater.lines.filter { it.remainingSen > 0 && it.due <= end }.map { CashEvent(maxOf(it.due, today), -it.remainingSen, it.item, it.isEstimate) }
-
-        fun nextMonthly(date: LocalDate, day: Int): LocalDate = YearMonth.from(date).plusMonths(1).on(day)
     }
 }
 

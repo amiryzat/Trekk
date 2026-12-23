@@ -31,7 +31,7 @@ struct HomeView: View {
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
     private var reviewItems: [Transaction] { transactions.filter { $0.status == .needsReview } }
-    private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
+    private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
     private var monthTotals: MonthTotals { Ledger.totals(for: confirmedTransactions, inMonthOf: .now) }
     private var trend: [DailySpend] { Ledger.spendingTrend(for: confirmedTransactions, range: trendRange, containing: .now) }
@@ -188,7 +188,7 @@ struct HomeView: View {
         let byAccount = Dictionary(grouping: transactions, by: \.accountID)
         let payLater = payLaterLedger
         let profiled = Set(payLaterProfiles.map(\.id))
-        let cards = accounts.map { account in
+        return accounts.map { account in
             let totals = Ledger.totals(for: byAccount[account.id, default: []], inMonthOf: now)
             return AccountCard(
                 title: account.name,
@@ -202,15 +202,6 @@ struct HomeView: View {
                 income: totals.incomeSen
             )
         }
-        let totals = Ledger.totals(for: transactions, inMonthOf: now)
-        return [AccountCard(
-            title: "All Accounts",
-            subtitle: month,
-            icon: "wallet.bifold",
-            balance: cards.reduce(0) { $0 + $1.balance },
-            spending: totals.spendingSen,
-            income: totals.incomeSen
-        )] + cards
     }
 
     private var overview: some View {
@@ -231,8 +222,8 @@ struct HomeView: View {
                     badgeFill: Theme.expenseMetricFill
                 )
             }
-            if let overallBudget {
-                MetricCard(title: "Budget Remaining", amount: overallBudget.limitSen - monthTotals.spendingSen,
+            if let budget = overallBudget.map({ BudgetPlan.status(of: $0, on: .now, transactions: confirmedTransactions) }), !budget.isRestDay {
+                MetricCard(title: budget.period == .monthly ? "Budget Remaining" : "Budget Left \(budget.when.capitalized)", amount: budget.remainingSen,
                            symbol: "gauge", color: Theme.income, badgeFill: Theme.income.opacity(0.14))
             }
         }
@@ -730,13 +721,15 @@ private struct AccountCardDeck: View {
             }
             .frame(height: AccountCard.height)
 
-            PagerIndicator(count: cards.count, current: current) { target in
-                let difference = target - current
-                if abs(difference) == 1 {
-                    move(to: page + difference)
-                } else {
-                    page += difference
-                    drag = 0
+            if cards.count > 1 {
+                PagerIndicator(count: cards.count, current: current) { target in
+                    let difference = target - current
+                    if abs(difference) == 1 {
+                        move(to: page + difference)
+                    } else {
+                        page += difference
+                        drag = 0
+                    }
                 }
             }
         }
@@ -752,7 +745,7 @@ private struct AccountCardDeck: View {
     }
 
     private func cardIndex(at slot: Int) -> Int {
-        // The exposed edge can cycle from the last card back to All Accounts.
+        // The exposed edge can cycle from the last card back to the first.
         (slot % cards.count + cards.count) % cards.count
     }
 

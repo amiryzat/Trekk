@@ -1,4 +1,13 @@
+import SwiftData
 import SwiftUI
+
+/// One line of the Items editor. The amount is for the whole line.
+private struct ItemLine: Identifiable {
+    let id = UUID()
+    var name = ""
+    var amount = ""
+    var quantity = 1
+}
 
 struct TransactionFormView: View {
     let repository: Repository
@@ -19,34 +28,55 @@ struct TransactionFormView: View {
     @State private var merchant: String
     @State private var paymentMethod: PaymentMethod?
     @State private var note: String
+    @State private var detail: String?
+    @State private var leftOut: Bool
+    @State private var lines: [ItemLine]
+    @State private var sentence = ""
+    /// What the sentence said last.
+    @State private var entry = TransactionDraft()
+    @State private var opened = Date.now
+    /// Fills in the form once, when it opens.
+    @State private var template: Template?
+    @State private var newTemplate: Template?
+    @Query(filter: #Predicate<ItemModel> { $0.kind == "template" }) private var templateModels: [ItemModel]
     @State private var errorMessage: String?
     @State private var showDeleteConfirm = false
 
-    init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil) {
+    init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil,
+         template: Template? = nil) {
         self.repository = repository
         self.accounts = accounts
         self.categories = categories
         self.editing = editing
         self.captureDraft = captureDraft
-        _type = State(initialValue: editing?.type ?? .expense)
+        _type = State(initialValue: editing?.type ?? captureDraft?.type ?? .expense)
         _amountText = State(initialValue: (editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "")
         _date = State(initialValue: editing?.occurredAt ?? captureDraft?.occurredAt ?? .now)
-        _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accounts.first?.id : nil))
-        _destinationID = State(initialValue: editing?.destinationAccountID)
+        _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accounts.first?.id : captureDraft?.accountID))
+        _destinationID = State(initialValue: editing?.destinationAccountID ?? captureDraft?.destinationAccountID)
         _categoryID = State(initialValue: editing?.categoryID ?? captureDraft?.categoryID)
         _showsAutomaticCategory = State(initialValue: editing?.categoryIsAutomatic == true)
         _merchant = State(initialValue: editing?.merchant ?? captureDraft?.merchant ?? "")
-        _note = State(initialValue: editing?.note ?? "")
+        _note = State(initialValue: editing?.note ?? captureDraft?.note ?? "")
         _paymentMethod = State(initialValue: editing?.paymentMethod ?? captureDraft?.paymentMethod)
+        let extra = editing?.extra ?? captureDraft?.extra ?? TransactionExtra()
+        _detail = State(initialValue: extra.detail)
+        _leftOut = State(initialValue: extra.leftOut == true)
+        _lines = State(initialValue: (extra.items ?? []).map {
+            ItemLine(name: $0.name, amount: Money.plain($0.amountSen), quantity: $0.quantity ?? 1)
+        })
+        _template = State(initialValue: template)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                if captureDraft != nil {
+                if editing == nil && captureDraft == nil { quickSection }
+                // A copy of a saved transaction is a draft too, but nothing was scanned.
+                if let captureDraft, captureDraft.source != .manual {
                     Section {
                         Text("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save.")
-                        if captureDraft?.occurredAt == nil { Text("No receipt date was recognised. The date below defaults to today; change it if needed.") }
+                        if captureDraft.occurredAt == nil { Text("No receipt date was recognised. The date below defaults to today; change it if needed.") }
                     }
                         .listRowBackground(Theme.card)
                 }
@@ -95,6 +125,7 @@ struct TransactionFormView: View {
                             Text("None").tag(UUID?.none)
                             ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
                         }
+                        SubcategoryPicker(category: category, detail: $detail)
                         if showsAutomaticCategory {
                             Text("Auto · Save to confirm")
                                 .font(Theme.font(.caption))
@@ -119,6 +150,12 @@ struct TransactionFormView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
+                if type != .transfer { itemsSection; leaveOutSection }
+                Section {
+                    Button("Save as Template") { newTemplate = asTemplate }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+                .listRowBackground(Theme.card)
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
@@ -132,6 +169,15 @@ struct TransactionFormView: View {
                 }
             }
             .onChange(of: merchant, initial: true) { suggestCategory() }
+            .onChange(of: categoryID) {
+                if let detail, category?.extra.details?.contains(detail) != true { self.detail = nil }
+            }
+            .onAppear {
+                if let start = template { template = nil; use(start) }
+            }
+            .sheet(item: $newTemplate) {
+                TemplateFormView(repository: repository, accounts: accounts, categories: categories, template: $0, isNew: true)
+            }
             .tint(Theme.amber)
             .themedForm()
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
@@ -149,6 +195,143 @@ struct TransactionFormView: View {
         }
     }
 
+    // MARK: Sentence and templates
+
+    @ViewBuilder private var quickSection: some View {
+        let templates = templateModels.values(Template.self).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        Section {
+            ClearableTextField(title: "Type it: lunch 15 at mamak", text: $sentence)
+                .autocorrectionDisabled()
+                .onChange(of: sentence) { read() }
+            if !templates.isEmpty {
+                Menu {
+                    ForEach(templates) { template in Button(template.name) { use(template) } }
+                } label: {
+                    HStack {
+                        Label("Use a template", systemImage: "square.on.square")
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    /// Fills in the form as the sentence is typed.
+    private func read() {
+        let old = entry
+        entry = QuickEntry.read(sentence, now: opened, accounts: accounts, categories: categories) {
+            try? repository.suggestedCategoryID(for: $0, type: .expense)
+        }
+        type = QuickEntry.follow(type, new: entry.type, old: old.type, empty: .expense)
+        amountText = QuickEntry.follow(amountText, new: entry.amountSen.map(Money.plain), old: old.amountSen.map(Money.plain), empty: "")
+        date = QuickEntry.follow(date, new: entry.occurredAt, old: old.occurredAt, empty: opened)
+        merchant = QuickEntry.follow(merchant, new: entry.merchant, old: old.merchant, empty: "")
+        note = QuickEntry.follow(note, new: entry.note, old: old.note, empty: "")
+        accountID = QuickEntry.follow(accountID, new: entry.accountID.map(Optional.some), old: old.accountID.map(Optional.some), empty: accounts.first?.id)
+        destinationID = QuickEntry.follow(destinationID, new: entry.destinationAccountID.map(Optional.some), old: old.destinationAccountID.map(Optional.some), empty: nil)
+        askForSource()
+        if type != .transfer && accountID == nil { accountID = accounts.first?.id }
+        suggestCategory()
+    }
+
+    /// The account filled in by default can't also be where the money goes.
+    private func askForSource() {
+        if type == .transfer, destinationID != nil, destinationID == accountID { accountID = nil }
+    }
+
+    private func use(_ template: Template) {
+        // An account or category that is gone counts as none.
+        func account(_ id: UUID?) -> UUID? { accounts.contains { $0.id == id } ? id : nil }
+        type = template.type
+        if let sen = template.amountSen { amountText = Money.plain(sen) }
+        if let id = account(template.accountID) { accountID = id }
+        destinationID = type == .transfer ? account(template.destinationAccountID) : nil
+        askForSource()
+        categoryID = type != .transfer && categories.contains { $0.id == template.categoryID } ? template.categoryID : nil
+        showsAutomaticCategory = false
+        manuallyPickedCategory = categoryID != nil
+        detail = categoryID == nil ? nil : template.detail
+        merchant = template.merchant ?? ""
+        note = template.note ?? ""
+        paymentMethod = template.paymentMethod
+        suggestCategory()
+    }
+
+    private var asTemplate: Template {
+        let names = [merchant, note, category?.name ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let sen = try? Money.parse(amountText).get()
+        return Template(name: names.first { !$0.isEmpty } ?? "", type: type, amountSen: sen, accountID: accountID,
+                        destinationAccountID: type == .transfer ? destinationID : nil,
+                        categoryID: type == .transfer ? nil : categoryID, detail: type == .transfer || categoryID == nil ? nil : detail,
+                        merchant: merchant, note: note, paymentMethod: paymentMethod)
+    }
+
+    // MARK: Items and leaving out
+
+    private var itemsSection: some View {
+        Section {
+            DisclosureGroup {
+                ForEach($lines) { $line in
+                    VStack(spacing: 10) {
+                        HStack(spacing: 12) {
+                            Button { lines.removeAll { $0.id == line.id } } label: {
+                                Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(line.name.isEmpty ? "item" : line.name)")
+                            ClearableTextField(title: "Item name", text: $line.name)
+                        }
+                        HStack(spacing: 12) {
+                            MoneyField(text: $line.amount, allowsNegative: true)
+                            Text("× \(line.quantity)").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                            Stepper("Quantity", value: $line.quantity, in: 1...9999).labelsHidden()
+                        }
+                    }
+                }
+                Button { lines.append(ItemLine()) } label: { Label("Add item", systemImage: "plus") }
+            } label: {
+                LabeledContent("Items", value: lines.isEmpty ? "Optional" : "\(lines.count)")
+            }
+        } footer: {
+            if let hint = itemsHint { Text(hint) }
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    private var leaveOutSection: some View {
+        Section {
+            Toggle("Leave out of spending", isOn: $leftOut)
+        } footer: {
+            Text("It still changes the account's balance, but isn't counted in spending, income or budgets.")
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    /// Nil when an amount can't be read. An empty one is RM0.00, and a line with nothing in it isn't kept.
+    private var receiptLines: [ReceiptLine]? {
+        var result: [ReceiptLine] = []
+        for line in lines {
+            let name = line.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let amount = line.amount.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty && amount.isEmpty { continue }
+            guard let sen = amount.isEmpty ? 0 : try? Money.parseBalance(amount).get() else { return nil }
+            result.append(ReceiptLine(name: name.isEmpty ? "Item" : name, amountSen: sen, quantity: line.quantity == 1 ? nil : line.quantity))
+        }
+        return result
+    }
+
+    private var itemsHint: String? {
+        guard let items = receiptLines, !items.isEmpty, case .success(let total) = Money.parse(amountText) else { return nil }
+        let sum = items.reduce(0) { $0 + $1.amountSen }
+        return sum == total ? nil : "The items add up to \(Money.format(sum)), not \(Money.format(total)). You can still save."
+    }
+
+    // MARK: Category
+
+    private var category: Category? { categories.first { $0.id == categoryID } }
+
     private var categorySelection: Binding<UUID?> {
         Binding(get: { categoryID }, set: { id in
             categoryID = id
@@ -160,7 +343,9 @@ struct TransactionFormView: View {
     private func suggestCategory() {
         guard !manuallyPickedCategory, editing == nil || editing?.status == .needsReview else { return }
         if categoryID != nil && !showsAutomaticCategory { return }
-        categoryID = try? repository.suggestedCategoryID(for: merchant, type: type)
+        // The sentence may say more than the shop's name: "dinner at …".
+        let said = type != .transfer && merchant == entry.merchant ?? "" ? entry.categoryID : nil
+        categoryID = said ?? (try? repository.suggestedCategoryID(for: merchant, type: type))
         showsAutomaticCategory = categoryID != nil
     }
 
@@ -189,13 +374,25 @@ struct TransactionFormView: View {
             errorMessage = message(for: e)
             return
         case .success(let sen):
-            let draft = TransactionDraft(
+            guard let items = receiptLines else {
+                errorMessage = "Check the amounts of the items."
+                return
+            }
+            var draft = TransactionDraft(
                 type: type, amountSen: sen, occurredAt: date, accountID: accountID,
                 destinationAccountID: type == .transfer ? destinationID : nil,
                 categoryID: type == .transfer ? nil : categoryID,
                 merchant: merchant, note: note, source: editing?.source ?? captureDraft?.source ?? .manual,
                 paymentMethod: paymentMethod, linkedTransactionID: editing?.linkedTransactionID)
             do {
+                // Read again, and only change what this form shows: a debt or bill split may be linked to it.
+                var extra = try editing.flatMap { try repository.transactionModel($0.id)?.value.extra } ?? captureDraft?.extra ?? TransactionExtra()
+                if type != .transfer {
+                    extra.leftOut = leftOut ? true : nil
+                    extra.items = items.isEmpty ? nil : items
+                }
+                extra.detail = draft.categoryID == nil ? nil : detail
+                draft.extra = extra
                 if let editing { try repository.updateTransaction(id: editing.id, draft) } else { try repository.addTransaction(draft) }
                 dismiss()
             } catch {

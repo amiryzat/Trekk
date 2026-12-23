@@ -7,11 +7,23 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 75); Android 0.8
-- **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
+- **Version:** 1.0 (build 76); Android 0.9
+- **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 76) and Android 0.9, planning, people, reports and card order
+
+- **Home shows only the account cards.** The All Accounts card is gone. More → Accounts sets the order by dragging.
+- **Planning:** budgets of any length with alerts, goal deadlines and automatic saving, bills with a changing amount or an end date, any repeat cycle, repeating transfers, reminders, a money plan.
+- **People:** Who Owes Who, Bill Split and Trips.
+- **Entry:** templates, a payment typed as a sentence, subcategories, item lines and prices, statement import, duplicate.
+- **Overview:** reports with CSV and PDF, a monthly report with a health score, net worth, a calendar and saved filters.
+- **App Lock** on both, and a home-screen widget on Android.
+- **Fixed:** ticking an instalment offers the payment the bank alert already logged. Running-balance bills can be edited. Setting a balance is exact even when another phone's clock is ahead. One repeating item without its account no longer stops the others.
+- New Supabase table `items`, and an `extra` column on seven tables.
+- Tests: iPhone 277 unit tests and all UI tests, Android 59 unit tests and 47 on the emulator, all passed. Updating from build 75 and Android 0.8 kept every record on the simulator and the emulator. Not tried: real bank statements, sharing a report, the widget on a real phone.
 
 ### 1.0 (build 75) and Android 0.8, declined payments and fuel holds
 

@@ -1,11 +1,48 @@
 import Foundation
 import UserNotifications
 
+/// Every notification Trekk has planned. iOS keeps 64 for one app, so the nearest ones of all kinds go in.
+@MainActor enum PlannedAlerts {
+    struct Alert: Equatable, Sendable {
+        let id: String
+        let title: String
+        var body = ""
+        var sounds = false
+        let fire: Date
+    }
+
+    nonisolated static let limit = 64
+    private static var wanted: [String: [Alert]] = [:]
+
+    /// Replaces the planned notifications whose ids start with `prefix`.
+    static func set(_ alerts: [Alert], for prefix: String) {
+        wanted[prefix] = alerts
+        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            let ids = pending.map(\.identifier)
+            Task { @MainActor in plan(replacing: ids) }
+        }
+    }
+
+    private static func plan(replacing pending: [String]) {
+        let center = UNUserNotificationCenter.current()
+        let mine = pending.filter { id in wanted.keys.contains { id.hasPrefix($0) } }
+        center.removePendingNotificationRequests(withIdentifiers: mine)
+        for alert in wanted.values.joined().sorted(by: { $0.fire < $1.fire }).prefix(max(0, limit - pending.count + mine.count)) {
+            let content = UNMutableNotificationContent()
+            content.title = alert.title
+            content.body = alert.body
+            if alert.sounds { content.sound = .default }
+            var time = Ledger.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: alert.fire)
+            time.timeZone = Ledger.timeZone
+            let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
+            center.add(UNNotificationRequest(identifier: alert.id, content: content, trigger: trigger), withCompletionHandler: nil)
+        }
+    }
+}
+
 /// Local due-date reminders for unpaid PayLater bills, rebuilt whenever bills or settings change.
 enum PayLaterReminders {
     static let prefix = "trekk.paylater."
-    /// iOS keeps at most 64 pending local notifications per app.
-    static let limit = 40
 
     static func key(bills: [PayLaterBill], profiles: [PayLaterAccount], names: [UUID: String]) -> String {
         let billKey = bills.map { "\($0.accountID)|\($0.dueDate.timeIntervalSince1970)|\($0.remainingSen)" }
@@ -13,33 +50,16 @@ enum PayLaterReminders {
         return (billKey + settingsKey).sorted().joined(separator: ";")
     }
 
-    static func schedule(bills: [PayLaterBill], profiles: [PayLaterAccount], names: [UUID: String], now: Date) {
+    @MainActor static func schedule(bills: [PayLaterBill], profiles: [PayLaterAccount], names: [UUID: String], now: Date) {
         let settings = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var requests: [(id: String, title: String, body: String, fire: DateComponents)] = []
-        for bill in bills where bill.remainingSen > 0 && requests.count < limit {
+        PlannedAlerts.set(bills.filter { $0.remainingSen > 0 }.compactMap { bill in
             guard let profile = settings[bill.accountID], profile.remindersOn,
                   let day = Ledger.calendar.date(byAdding: .day, value: -profile.reminderDaysBefore, to: bill.dueDate),
-                  let fire = Ledger.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
-            var components = Ledger.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-            components.timeZone = Ledger.timeZone
-            let name = names[bill.accountID] ?? "PayLater"
-            requests.append((
+                  let fire = Ledger.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { return nil }
+            return PlannedAlerts.Alert(
                 id: prefix + bill.accountID.uuidString + "." + String(Int(bill.dueDate.timeIntervalSince1970)),
-                title: "\(name) bill due \(PayLaterFormat.day(bill.dueDate))",
-                body: "\(Money.format(bill.remainingSen)) left to pay\(bill.hasEstimate ? ", including an estimate" : "").",
-                fire: components))
-        }
-        let scheduled = requests
-        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
-            let center = UNUserNotificationCenter.current()
-            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
-            for request in scheduled {
-                let content = UNMutableNotificationContent()
-                content.title = request.title
-                content.body = request.body
-                let trigger = UNCalendarNotificationTrigger(dateMatching: request.fire, repeats: false)
-                center.add(UNNotificationRequest(identifier: request.id, content: content, trigger: trigger))
-            }
-        }
+                title: "\(names[bill.accountID] ?? "PayLater") bill due \(PayLaterFormat.day(bill.dueDate))",
+                body: "\(Money.format(bill.remainingSen)) left to pay\(bill.hasEstimate ? ", including an estimate" : "").", fire: fire)
+        }, for: prefix)
     }
 }

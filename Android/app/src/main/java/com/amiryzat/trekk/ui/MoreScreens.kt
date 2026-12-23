@@ -12,6 +12,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,12 +26,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
@@ -72,8 +80,27 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
         item { CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "SPayLater, TikTok PayLater and instalments") { ui.push { DebtPage() } } }
         item { CardRow(R.drawable.ic_autorenew, "Recurring", "Salary, subscriptions and bills") { ui.push { RecurringPage() } } }
         item { CardRow(R.drawable.ic_bolt, "Smart Automation", "Log payments from bank notifications", highlighted = true) { ui.push { AutomationPage() } } }
+        group("Everyday")
+        item { CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries") { ui.push { TemplatesPage() } } }
+        item { CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot") { ui.push { StatementImportPage() } } }
+        item { CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before") { ui.push { ItemPricesPage() } } }
+        group("Planning")
+        item { CardRow(R.drawable.ic_percent, "Money Plan", "Needs, wants and savings") { ui.push { MoneyPlanPage() } } }
+        item { CardRow(R.drawable.ic_flight, "Trips", "One trip's spending in one place") { ui.push { TripsPage() } } }
+        item { CardRow(R.drawable.ic_notifications, "Reminders", "Dates you don't want to miss") { ui.push { RemindersPage() } } }
+        group("People")
+        item { CardRow(R.drawable.ic_swap_horiz, "Who Owes Who", "Money lent and borrowed") { ui.push { PeoplePage() } } }
+        item { CardRow(R.drawable.ic_restaurant, "Bill Split", "Share a bill with friends") { ui.push { BillSplitPage() } } }
+        group("Insights")
+        item { CardRow(R.drawable.ic_show_chart, "Reports", "Any week, month or year") { ui.push { ReportsPage() } } }
+        item { CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score") { ui.push { MonthlyReportPage() } } }
+        item { CardRow(R.drawable.ic_balance, "Net Worth", "What you own minus what you owe") { ui.push { NetWorthPage() } } }
+        group("Security")
+        item { CardRow(R.drawable.ic_verified, "App Lock", "Fingerprint or face when Trekk opens") { ui.push { AppLockPage() } } }
     }
 }
+
+private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String) = item { Text(title, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, style = F.headline, color = c.text) }
 
 // MARK: Backup & Sync
 
@@ -288,15 +315,18 @@ fun AccountsPage() {
     val ui = LocalUi.current
     val book = LocalBook.current
     var moving by remember { mutableStateOf<Account?>(null) }
-    Page("Accounts", actions = { IconButton({ ui.push(form = true) { AccountForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add account", tint = c.amber) } }) {
+    var arranging by remember { mutableStateOf(false) }
+    Page("Accounts", actions = {
+        if (book.accounts.size > 1) IconButton({ arranging = !arranging }) { Icon(painterResource(if (arranging) R.drawable.ic_check else R.drawable.ic_swap_vert), if (arranging) "Done" else "Rearrange accounts", tint = c.amber) }
+        IconButton({ ui.push(form = true) { AccountForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add account", tint = c.amber) } }) {
         if (book.accounts.isEmpty()) item { Empty("No accounts", R.drawable.ic_account_balance, "Tap + to add your first account.") }
-        items(book.accounts, { it.id }) { a ->
+        if (arranging) item { ArrangeAccounts() } else items(book.accounts, { it.id }) { a ->
             val used = book.uses(a) > 0
             SwipeDelete(a.name, { if (used) moving = a else ui.write("Couldn't delete") { deleteAccount(a.id) } }, if (used) null else "This account will be permanently removed.") {
                 CardRow(a.provider.icon, a.name, "${a.provider.label} · ${Money.format(book.balances[a.id] ?: 0)}") { ui.push(form = true) { AccountEdit(a.id) } }
             }
         }
-        if (book.accounts.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }
+        if (book.accounts.isNotEmpty()) item { Note(if (arranging) "Hold an account and drag it. Home shows your cards in this order." else "Swipe left to delete.", Modifier.padding(start = 4.dp)) }
     }
     moving?.let { a ->
         AlertDialog({ moving = null }, { TextButton({ moving = null }) { Text("Cancel", color = c.muted) } }, containerColor = c.card, title = { Text("${a.name} is used by ${plural(book.uses(a), "record")}", style = F.title3) }, text = {
@@ -309,22 +339,68 @@ fun AccountsPage() {
     }
 }
 
+/** Hold and drag. ponytail: no scrolling by itself at the edges; lift and drag again on a very long list. */
+@Composable
+private fun ArrangeAccounts() {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val haptic = LocalHapticFeedback.current
+    var ids by remember(book) { mutableStateOf(book.accounts.map { it.id }) }
+    var held by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var step by remember { mutableFloatStateOf(1f) } // one row and its gap
+    val gap = with(LocalDensity.current) { 10.dp.toPx() }
+    fun move(id: String, by: Int): Boolean {
+        val from = ids.indexOf(id); val to = from + by
+        if (from < 0 || to !in ids.indices) return false
+        ids = ids.toMutableList().apply { add(to, removeAt(from)) }
+        return true
+    }
+    fun save() { if (ids != book.accounts.map { it.id }) ui.write("Couldn't save") { arrangeAccounts(ids) } }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (a in ids.mapNotNull(book::account)) key(a.id) {
+            val id = a.id
+            Box(Modifier.zIndex(if (held == id) 1f else 0f).graphicsLayer { translationY = if (held == id) offset else 0f }.onSizeChanged { step = it.height + gap }
+                .semantics { customActions = listOf(CustomAccessibilityAction("Move up") { move(id, -1).also { save() } }, CustomAccessibilityAction("Move down") { move(id, 1).also { save() } }) }
+                .pointerInput(id, book) {
+                    detectDragGesturesAfterLongPress({ held = id; offset = 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, { held = null; save() }, { held = null; save() }) { change, by ->
+                        change.consume()
+                        offset += by.y
+                        while (offset > step / 2 && move(id, 1)) offset -= step
+                        while (offset < -step / 2 && move(id, -1)) offset += step
+                    }
+                }) {
+                CardRow(a.provider.icon, a.name, "${a.provider.label} · ${Money.format(book.balances[a.id] ?: 0)}")
+                Icon(painterResource(R.drawable.ic_swap_vert), null, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(20.dp), c.muted)
+            }
+        }
+    }
+}
+
 @Composable
 fun AccountForm() {
     val ui = LocalUi.current
     var name by remember { mutableStateOf("") }
     var provider by remember { mutableStateOf(Provider.CASH) }
     var balance by remember { mutableStateOf("") }
+    var extra by remember { mutableStateOf(AccountExtra()) }
     FormPage("New account", onSave = {
         val sen = if (balance.isBlank()) 0 else Money.parseBalance(balance)
-        if (sen == null) ui.problem = "Couldn't save" to "Invalid balance amount." else ui.save { createAccount(name, provider, sen) }
+        if (sen == null) ui.problem = "Couldn't save" to "Invalid balance amount." else ui.save { createAccount(name, provider, sen, extra) }
     }) {
         Section(footer = "Current balance. It can be negative, for example for a credit card.") {
             InputRow(name, "Name") { name = it }
             Picker("Provider", Provider.entries, provider, { it.label }) { provider = it }
             MoneyRow(balance, "Balance", negative = true) { balance = it }
         }
+        AccountExtras(extra) { extra = it }
     }
+}
+
+@Composable
+private fun AccountExtras(extra: AccountExtra, onChange: (AccountExtra) -> Unit) = Section(footer = "Switch it off for money that isn't yours, such as a child's savings.") {
+    SwitchRow("Count in Net Worth", extra.leftOutOfNetWorth != true) { onChange(extra.copy(leftOutOfNetWorth = if (it) null else true)) }
+    InputRow(extra.note.orEmpty(), "Note (optional)", 4) { onChange(extra.copy(note = it.ifEmpty { null })) }
 }
 
 @Composable
@@ -336,13 +412,16 @@ private fun AccountEdit(id: String) {
     LaunchedEffect(book.account(id) == null) { if (book.account(id) == null) ui.close(screen) }
     var name by remember { mutableStateOf(account.name) }
     var provider by remember { mutableStateOf(account.provider) }
+    var extra by remember { mutableStateOf(account.extra) }
     val balance = book.balances[id] ?: 0
-    FormPage("Edit account", onSave = { ui.save { updateAccount(id, name, provider) } }) {
+    // Only these two details: the rest, such as its place on Home, may have changed since.
+    FormPage("Edit account", onSave = { ui.save { updateAccount(id, name, provider, this.book.account(id)?.extra?.copy(leftOutOfNetWorth = extra.leftOutOfNetWorth, note = extra.note)) } }) {
         Section("Current balance", "Opening balance plus transactions recorded after it was set.") { Box(Modifier.padding(16.dp, 14.dp)) { Fit(Money.format(balance), F.largeTitle, c.text) } }
         Section("Account details") {
             InputRow(name, "Name") { name = it }
             Picker("Provider", Provider.entries, provider, { it.label }) { provider = it }
         }
+        AccountExtras(extra) { extra = it }
         Section("Balance", "Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.") {
             ValueRow("Opening balance", Money.format(account.startingSen))
             ActionRow("Change Opening Balance") { ui.push(form = true) { OpeningForm(account) } }
@@ -400,7 +479,7 @@ private fun CategoriesPage() {
         items(book.categories, { it.id }) { item ->
             val linked = book.uses(item) > 0 || book.budgets.any { it.categoryId == item.id }
             SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }, if (linked) null else "This category will be permanently removed.") {
-                CardRow(symbolIcon(item.symbol), item.name, iconColor = c.category(item.colorHex)) { ui.push(form = true) { CategoryForm(item) } }
+                CardRow(symbolIcon(item.symbol), item.name, item.extra.details?.joinToString(), iconColor = c.category(item.colorHex)) { ui.push(form = true) { CategoryForm(item) } }
             }
         }
         if (book.categories.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }
@@ -452,8 +531,16 @@ private fun CategoryForm(item: Category?) {
     var name by remember { mutableStateOf(item?.name.orEmpty()) }
     var symbol by remember { mutableStateOf(item?.symbolName ?: "tag") }
     var color by remember { mutableIntStateOf(item?.colorHex ?: 0xFF7938) }
+    // The saved name, or null for a new one, with the name as typed.
+    val details = remember { mutableStateListOf(*item?.extra?.details.orEmpty().map { it as String? to it }.toTypedArray()) }
+    var need by remember { mutableStateOf(item?.extra?.isNeed) }
     val on = if (c.dark) Color.White else Color(0xFF17171C)
-    FormPage(if (item == null) "New category" else "Edit category", onSave = { ui.save { saveCategory(item?.id, name, symbol, color) } }) {
+    FormPage(if (item == null) "New category" else "Edit category", onSave = {
+        val lines = details.map { it.first to it.second.trim() }.filter { it.second.isNotEmpty() }
+        val extra = (item?.extra ?: CategoryExtra()).copy(details = lines.map { it.second }.distinct().ifEmpty { null }, isNeed = need)
+        val renamed = lines.mapNotNull { (old, new) -> old?.takeIf { it != new }?.let { it to new } }.toMap()
+        ui.save { saveCategory(item?.id, name, symbol, color, extra, renamed) }
+    }) {
         Section("Name") { InputRow(name, "Category name") { name = it } }
         Section("Icon") {
             FormRow(Modifier.clickable(role = Role.RadioButton) { symbol = "tag" }.semantics { selected = symbol == "tag" }) {
@@ -478,7 +565,21 @@ private fun CategoryForm(item: Category?) {
                 }
             }
         }
+        Section("Subcategories", if (details.isEmpty()) "Such as Fuel and Parking under Transport." else "A new name also changes the entries using it. Entries keep a removed one.") {
+            details.forEachIndexed { i, (old, text) ->
+                RemovableRow(text.ifEmpty { "subcategory" }, { details.removeAt(i) }) { Input(text, "Subcategory name", Modifier.weight(1f)) { details[i] = old to it } }
+            }
+            ActionRow("Add subcategory", icon = R.drawable.ic_add) { details += null to "" }
+        }
+        Section("Need or want", "Used by Money Plan.") { SegmentRow(listOf(null, true, false), need, { when (it) { null -> "Not set"; true -> "Need"; false -> "Want" } }) { need = it } }
     }
+}
+
+/** A form row with a button that takes it away. */
+@Composable
+fun RemovableRow(name: String, onRemove: () -> Unit, content: @Composable RowScope.() -> Unit) = FormRow {
+    Icon(painterResource(R.drawable.ic_do_not_disturb_on), "Remove $name", Modifier.size(24.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onRemove), c.error)
+    content()
 }
 
 // MARK: Smart Automation

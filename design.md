@@ -108,6 +108,8 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck with a compact gap before the income and expense cards.
+- Home has no total balance card. The account cards come first, in the order set in More → Accounts.
+- Pages added in build 76 (Reports, Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Goals, More.
 - Home "Recent Activity" is one card with a `View >` link. It opens the Transactions tab with a full-width slide in from the right while Home shifts left slightly and dims underneath. The Transactions tab shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.

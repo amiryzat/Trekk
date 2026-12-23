@@ -220,6 +220,7 @@ struct PayLaterPaymentForm: View {
     @State private var note = ""
     @State private var saving = false
     @State private var errorMessage: String?
+    @State private var question: LoggedPaymentQuestion?
 
     init(repository: Repository, snapshot: PayLaterSnapshot, accountID: UUID, suggestedSen: Int?) {
         self.repository = repository
@@ -263,15 +264,16 @@ struct PayLaterPaymentForm: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(saving) }
             }
+            .loggedPaymentQuestion($question)
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
         }
     }
 
-    private func save() {
+    private func save(_ logged: LoggedPaymentFound.Answer = .ask) {
         guard let fromAccountID else { errorMessage = "Choose the account the payment came from."; return }
         switch Money.parse(amountText) {
         case .failure(let error): errorMessage = message(for: error)
@@ -280,11 +282,42 @@ struct PayLaterPaymentForm: View {
             defer { saving = false }
             do {
                 try repository.recordPayLaterPayment(accountID: accountID, fromAccountID: fromAccountID, amountSen: sen,
-                                                     date: date, note: note)
+                                                     date: date, note: note, logged: logged)
                 dismiss()
+            } catch let found as LoggedPaymentFound {
+                question = LoggedPaymentQuestion(payments: found.payments, record: save)
             } catch { errorMessage = userMessage(for: error) }
         }
     }
+}
+
+// MARK: - Payment already logged
+
+/// Asked when a payment may already be in Transactions, such as from a bank alert.
+struct LoggedPaymentQuestion {
+    let payments: [Transaction]
+    let record: (LoggedPaymentFound.Answer) -> Void
+}
+
+extension View {
+    func loggedPaymentQuestion(_ question: Binding<LoggedPaymentQuestion?>) -> some View {
+        alert("Already in Transactions?", isPresented: Binding(get: { question.wrappedValue != nil }, set: { if !$0 { question.wrappedValue = nil } }),
+              presenting: question.wrappedValue) { asked in
+            ForEach(asked.payments) { payment in
+                Button(asked.payments.count == 1 ? "This is that payment" : loggedPaymentTitle(payment)) { asked.record(.this(payment.id)) }
+            }
+            Button("Record another") { asked.record(.another) }
+            Button("Cancel", role: .cancel) {}
+        } message: { asked in
+            let amount = Money.format(asked.payments.first?.amountSen ?? 0)
+            Text(asked.payments.count == 1 ? "\(amount) · \(loggedPaymentTitle(asked.payments[0]))"
+                 : "Choose the one that is this payment. Each is \(amount).")
+        }
+    }
+}
+
+private func loggedPaymentTitle(_ payment: Transaction) -> String {
+    [payment.merchant ?? payment.note ?? "Expense", payment.occurredAt.map(PayLaterFormat.day)].compactMap { $0 }.joined(separator: " · ")
 }
 
 // MARK: - Adjustment

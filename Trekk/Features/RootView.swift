@@ -26,7 +26,7 @@ struct RootView: View {
         _welcoming = State(initialValue: repository.isFirstTime)
     }
 
-    private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
+    private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
     private var tabs: some View {
@@ -126,20 +126,23 @@ struct RootView: View {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
         }
         .preferredColorScheme(appearance.colorScheme)
+        .background { ReminderScheduler() }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in BudgetAlerts.checkSoon(repository) }
         .task {
             do {
                 try repository.seedDefaultCategoriesIfNeeded()
                 try repository.mergeDuplicateCategories()
-                try repository.generateDueRecurringTransactions()
                 try repository.migratePayLaterToPaidAsSpent()
             } catch { errorMessage = userMessage(for: error) }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
+                do { try repository.generateDueRecurringTransactions() } catch { errorMessage = userMessage(for: error) }
                 do {
                     try repository.generateDueSubscriptionPayments()
                     try repository.generateDuePayLaterPayments()
+                    if !SyncEngine.shared.isLoggedIn { try repository.saveDueGoals() }  // otherwise each sync does it
                 }
                 catch { errorMessage = userMessage(for: error) }
                 guard let day = Ledger.calendar.dateInterval(of: .day, for: .now),
@@ -149,6 +152,7 @@ struct RootView: View {
         .task(id: scenePhase) {
             // Separate from the payment loop above so a slow model never delays due payments.
             guard scenePhase == .active else { return }
+            BudgetAlerts.checkSoon(repository)
             _ = try? repository.pairOwnTransfers()  // tried again after the next alert or sync
             _ = try? repository.settleFuelHolds()
             _ = try? repository.removeDeclinedPayments()

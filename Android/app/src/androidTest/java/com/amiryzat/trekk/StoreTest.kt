@@ -238,6 +238,42 @@ class StoreTest {
     private fun Store.link() = SyncStore(this).link("user", "test@example.com")
     private fun contents(store: Store) = Kinds.all.associate { kind -> kind.table to store.book()[kind].values.map { kind.table to it }.toSet() }
 
+    /** The same text is in the iPhone's ItemsTests: both apps must read and write it alike. */
+    @Test fun extrasAndItemsUseTheIPhonesJson() {
+        val wire = """{"debtID":"11111111-2222-4333-8444-55555555AAAA","detail":"Fuel","items":[{"amountSen":1250,"name":"Synthetic A","quantity":2},{"amountSen":-100,"name":"Discount"}],"leftOut":true}"""
+        val goalWire = """{"autoCycle":"fortnightly","autoNext":819820800,"autoSen":5000,"deadline":851356800}"""
+        fun same(a: String, b: String) = assertEquals(JSONObject(a).let { o -> o.keys().asSequence().associateWith { o.get(it).toString() } }, JSONObject(b).let { o -> o.keys().asSequence().associateWith { o.get(it).toString() } })
+        val extra = TransactionExtra(true, "Fuel", "11111111-2222-4333-8444-55555555aaaa", null, listOf(ReceiptLine("Synthetic A", 1250, 2), ReceiptLine("Discount", -100)))
+        val t = expense("a", 100).copy(extra = extra)
+        val row = Kinds.transactions.encode(t)
+        assertEquals(extra, Kinds.transactions.decode(row.put("extra", JSONObject(wire))).extra)
+        assertEquals(extra, Kinds.transactions.decode(JSONObject(Kinds.transactions.encode(t).toString())).extra)
+        assertEquals("nothing filled in is null", JSONObject.NULL, Kinds.transactions.encode(expense("a", 100)).get("extra"))
+        val goal = Kinds.goals.decode(JSONObject(Kinds.goals.encode(SavingsGoal("g", "G", 1, 0, 0, 0)).toString()).put("extra", JSONObject(goalWire)))
+        assertEquals(GoalExtra(day(2027, 12, 25), 5_000, RepeatCycle.FORTNIGHTLY, day(2026, 12, 25)), goal.extra)
+        same(goalWire, Kinds.goals.encode(goal).getJSONObject("extra").toString())
+
+        // A small record of its own, and a moved account inside it.
+        val type = ItemType<Item>("sample", { put("name", it.data); putId("accountID", it.kind) }, { id -> Item(id, id("accountID").orEmpty(), getString("name"), 0, 0) })
+        val store = phone()
+        val old = store.account("Synthetic A"); val new = store.account("Synthetic B")
+        store.write { saveTransaction(expense(old.id, 100)); saveItem(type, Item("i", old.id, "One", 0, 0)) }
+        assertEquals(old.id, store.book().items(type).single().kind)
+        store.write { deleteAccount(old.id, new.id) }
+        assertEquals(new.id, store.book().items(type).single().kind)
+        assertEquals("another kind isn't read", 0, store.book().items(ItemType<Item>("other", {}, { Item(it, "", "", 0, 0) })).size)
+        store.write { deleteItem("i") }
+        assertTrue(store.book().items(type).isEmpty())
+    }
+
+    @Test fun leftOutRowsMoveTheBalanceOnly() {
+        val store = phone()
+        val a = store.account("Synthetic", sen = 10_000)
+        store.write { saveTransaction(expense(a.id, 1_000).copy(extra = TransactionExtra(leftOut = true))); saveTransaction(expense(a.id, 1_000)) }
+        assertEquals(1_000L, Ledger.totals(store.book().transactions, java.time.YearMonth.from(Ledger.today())).spendingSen)
+        assertEquals(8_000L, store.book().balances[a.id])
+    }
+
     @Test fun everythingRoundTripsToAnotherPhone() {
         val one = plan(BillPayment.REMINDER, down = 1_000)
         one.store.write {

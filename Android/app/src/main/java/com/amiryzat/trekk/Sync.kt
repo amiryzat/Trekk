@@ -310,7 +310,7 @@ class Sync private constructor(private val app: Context) {
     // MARK: Sync
 
     private fun run() {
-        if (cloud.session == null) return
+        if (cloud.session == null) { runCatching { store.write { saveDueGoals() } }; return } // tried again in a minute
         state.update { it.copy(busy = true) }
         try { sync() } catch (e: Exception) { fail(e) } finally { state.update { it.copy(busy = false) } }
     }
@@ -333,6 +333,8 @@ class Sync private constructor(private val app: Context) {
             keepUsed = true
         }
         Notices.refresh(app, before, store.book())
+        // Here and not before: a copy of the goal from before the other phone's change would win over it.
+        store.write { saveDueGoals() }
         for (batch in data.outgoing(stuck)) for (part in batch.split(200)) upload(part)
         val now = System.currentTimeMillis()
         data.finished(now)

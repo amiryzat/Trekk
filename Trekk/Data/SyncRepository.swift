@@ -18,7 +18,7 @@ extension Repository {
 
     static var syncModels: [any SyncModel.Type] {
         [AccountModel.self, CategoryModel.self, PayLaterAccountModel.self, PayLaterPurchaseModel.self, SubscriptionModel.self,
-         RecurringTransactionModel.self, BudgetModel.self, SavingsGoalModel.self, TransactionModel.self, ProfileModel.self]
+         RecurringTransactionModel.self, BudgetModel.self, SavingsGoalModel.self, TransactionModel.self, ProfileModel.self, ItemModel.self]
     }
 
     /// The account this phone's data belongs to, also while logged out.
@@ -376,6 +376,7 @@ extension Repository {
                 }
                 for item in try recurringModels() where item.accountID == extra.id { item.accountID = keep.id; item.updatedAt = stamp }
                 for item in try subscriptionModels() where item.accountID == extra.id { item.accountID = keep.id }
+                try replaceReferences([extra.id: keep.id])
                 for plan in try payLaterPurchaseModels() {
                     let before = [plan.accountID, plan.downPaymentAccountID, plan.paidFromAccountID]
                     guard before.contains(extra.id) else { continue }

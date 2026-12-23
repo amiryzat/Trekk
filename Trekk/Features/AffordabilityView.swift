@@ -204,14 +204,12 @@ struct AffordabilityView: View {
                 .listRowBackground(Theme.card)
 
                 Section {
-                    let budget = budgetModels.first { $0.categoryID == nil }?.limitSen
+                    let budget = budgetModels.first { $0.categoryID == nil }.map { BudgetPlan.status(of: $0.value, on: today, transactions: snapshot.transactions) }
                     let total = proposal.priceSen + result.extraCostSen
                     LabeledContent("Total to repay", value: Money.format(total))
-                    if let budget, let first = result.schedule.first {
-                        let spent = Ledger.totals(for: snapshot.transactions, inMonthOf: today).spendingSen
-                        let thisMonth = Ledger.startOfMonth(containing: first.dueDate) == Ledger.startOfMonth(containing: today)
-                        LabeledContent("Overall budget left this month",
-                                       value: Money.format(budget - spent - (thisMonth ? first.amountSen : 0)))
+                    if let budget, !budget.isRestDay, let first = result.schedule.first {
+                        LabeledContent("Overall budget left \(budget.when)",
+                                       value: Money.format(budget.remainingSen - (budget.contains(first.dueDate) ? first.amountSen : 0)))
                     }
                     ForEach(monthlyEffect(snapshot: snapshot, result: result, today: today), id: \.month) { month in
                         LabeledContent(PayLaterFormat.month(month.month),

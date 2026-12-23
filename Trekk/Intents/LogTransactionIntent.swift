@@ -25,7 +25,9 @@ struct LogTransactionIntent: AppIntent {
             repository: repo
         )
         // The transaction is already saved and confirmed; this only fills in its category.
+        BudgetAlerts.check(repo)
         await AICategorizer.run(repo, limit: 3)
+        BudgetAlerts.check(repo)  // the category may have its own budget
         return .result(value: result)
     }
 }
@@ -165,12 +167,12 @@ enum TrekkNotification {
         post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)")
     }
 
-    static func post(title: String, body: String) {
+    static func post(title: String, body: String, identifier: String = UUID().uuidString) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 
@@ -200,7 +202,9 @@ struct LogApplePayIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let repo = Repository(context: Store.shared.mainContext)
         let result = try Self.handle(amount: amount, merchant: merchant, card: card, repository: repo)
+        BudgetAlerts.check(repo)
         await AICategorizer.run(repo, limit: 3)
+        BudgetAlerts.check(repo)  // the category may have its own budget
         return .result(value: result)
     }
 

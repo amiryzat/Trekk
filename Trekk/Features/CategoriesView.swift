@@ -36,7 +36,8 @@ struct CategoriesView: View {
                 ForEach(categories) { category in
                     Button { form = .edit(category) } label: {
                         CardRow(symbol: category.displaySymbol,
-                                iconColor: Theme.categoryIcon(category.colorHex), title: category.name)
+                                iconColor: Theme.categoryIcon(category.colorHex), title: category.name,
+                                subtitle: category.extra.details?.joined(separator: ", "))
                     }
                     .buttonStyle(.plain)
                     .cardListRow()
@@ -231,6 +232,33 @@ private struct CategoryTransferSheet: View {
     }
 }
 
+/// The subcategories of the chosen category. Shows nothing when it has none.
+struct SubcategoryPicker: View {
+    let category: Category?
+    @Binding var detail: String?
+
+    var body: some View {
+        if let category {
+            let details = category.extra.details ?? []
+            // One removed from the category stays on the entries that have it.
+            let options = details + [detail].compactMap { $0 }.filter { !details.contains($0) }
+            if !options.isEmpty {
+                Picker("Subcategory", selection: $detail) {
+                    Text("None").tag(String?.none)
+                    ForEach(options, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+            }
+        }
+    }
+}
+
+private struct DetailLine: Identifiable {
+    let id = UUID()
+    /// The saved name. Nil for a new one.
+    var old: String?
+    var name = ""
+}
+
 private struct CategoryFormView: View {
     let repository: Repository
     let category: Category?
@@ -238,6 +266,8 @@ private struct CategoryFormView: View {
     @State private var name: String
     @State private var symbol: String
     @State private var colorHex: Int
+    @State private var details: [DetailLine]
+    @State private var isNeed: Bool?
     @State private var errorMessage: String?
 
     private let colors = [0xFF7938, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE]
@@ -247,6 +277,8 @@ private struct CategoryFormView: View {
         _name = State(initialValue: category?.name ?? "")
         _symbol = State(initialValue: category?.symbolName ?? "tag")
         _colorHex = State(initialValue: category?.colorHex ?? 0xFF7938)
+        _details = State(initialValue: (category?.extra.details ?? []).map { DetailLine(old: $0, name: $0) })
+        _isNeed = State(initialValue: category?.extra.isNeed)
     }
 
     var body: some View {
@@ -280,6 +312,37 @@ private struct CategoryFormView: View {
                         }
                     }
                 }.listRowBackground(Theme.card)
+                Section {
+                    ForEach($details) { $line in
+                        HStack(spacing: 12) {
+                            Button { details.removeAll { $0.id == line.id } } label: {
+                                Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(line.name.isEmpty ? "subcategory" : line.name)")
+                            ClearableTextField(title: "Subcategory name", text: $line.name)
+                        }
+                    }
+                    Button { details.append(DetailLine()) } label: { Label("Add subcategory", systemImage: "plus") }
+                } header: {
+                    Text("Subcategories")
+                } footer: {
+                    Text(details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.")
+                }
+                .listRowBackground(Theme.card)
+                Section {
+                    Picker("Need or want", selection: $isNeed) {
+                        Text("Not set").tag(Bool?.none)
+                        Text("Need").tag(Bool?.some(true))
+                        Text("Want").tag(Bool?.some(false))
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Need or want")
+                } footer: {
+                    Text("Used by Money Plan.")
+                }
+                .listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm().tint(Theme.amber)
@@ -293,9 +356,19 @@ private struct CategoryFormView: View {
     }
 
     private func save() {
+        var extra = category?.extra ?? CategoryExtra(), names: [String] = [], renamed: [String: String] = [:]
+        for line in details {
+            let name = line.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            if let old = line.old, old != name { renamed[old] = name }
+            if !names.contains(name) { names.append(name) }
+        }
+        extra.details = names.isEmpty ? nil : names
+        extra.isNeed = isNeed
         do {
-            if let category { try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex) }
-            else { try repository.createCategory(name: name, symbolName: symbol, colorHex: colorHex) }
+            if let category {
+                try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra, renamed: renamed)
+            } else { try repository.createCategory(name: name, symbolName: symbol, colorHex: colorHex, extra: extra) }
             dismiss()
         } catch { errorMessage = userMessage(for: error) }
     }

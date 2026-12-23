@@ -32,16 +32,47 @@ data class Subscription(
     val latestPaymentId: String? = null,
     val reminderDates: List<LocalDate> = emptyList(),
     val reopenedDates: List<LocalDate> = emptyList(),
+    val extra: SubscriptionExtra = SubscriptionExtra(),
 ) : Record {
     val nextDate: LocalDate get() = reopenedDates.minOrNull()?.let { minOf(it, scheduled) } ?: scheduled
 
-    fun billingDates(through: LocalDate): List<LocalDate> =
-        (reopenedDates.filter { it <= through } + generateSequence(scheduled) { cycle.next(it, billingDay) }.takeWhile { it <= through }).distinct().sorted()
+    /** Records its own payments. Never when the amount has to be asked for. */
+    val isAutomatic get() = showsInBills && payment == BillPayment.AUTOMATIC && accountId != null && extra.varies != true
+    /** Ticking it needs an amount first. */
+    val asksAmount get() = extra.varies == true && payment != BillPayment.REMINDER
+    fun hasEnded(today: LocalDate = Ledger.today()): Boolean = extra.endsOn?.let { it < today || nextDate > it } ?: false
+    /** The usual amount, when there is one. */
+    val amountText get() = if (extra.varies != true) Money.format(amountSen) else if (amountSen > 0) "About ${Money.format(amountSen)}" else "Changes"
+
+    fun billingDates(limit: LocalDate): List<LocalDate> {
+        val through = minOf(limit, extra.endsOn ?: limit)
+        return (reopenedDates.filter { it <= through } + generateSequence(scheduled) { cycle.next(it, billingDay) }.takeWhile { it <= through }).distinct().sorted()
+    }
 
     companion object {
         /** Summed per year first, so the monthly total is rounded once. */
-        fun monthlyTotal(all: List<Subscription>): Long = (all.sumOf { it.amountSen * it.cycle.chargesPerYear } + 6) / 12
+        fun monthlyTotal(all: List<Subscription>, today: LocalDate = Ledger.today()): Long = (all.filter { !it.hasEnded(today) }.sumOf { it.amountSen * it.cycle.chargesPerYear } + 6) / 12
     }
+}
+
+// MARK: Recurring items
+
+/** What every app version understands. Anything else is stored as not active, see RecurringExtra. */
+val RecurringItem.isPlainMonthly get() = (extra.cycle ?: RepeatCycle.MONTHLY) == RepeatCycle.MONTHLY && (type == TransactionType.EXPENSE || type == TransactionType.INCOME)
+/** Read this, never isActive. */
+val RecurringItem.isRunning get() = if (isPlainMonthly) isActive else extra.active == true
+fun RecurringItem.running(on: Boolean) = copy(isActive = isPlainMonthly && on, extra = extra.copy(active = on.takeIf { !isPlainMonthly }))
+/** Whether a daily item leaves this day out. */
+fun RecurringItem.skips(date: LocalDate) = extra.cycle == RepeatCycle.DAILY && extra.skipDays?.let { it.size < 7 && date.dayOfWeek.value in it } == true
+fun RecurringItem.nextDate(after: LocalDate): LocalDate = generateSequence((extra.cycle ?: RepeatCycle.MONTHLY).next(after, dayOfMonth)) { it.plusDays(1) }.first { !skips(it) }
+/** The average for one month, rounded once. */
+val RecurringItem.monthlySen: Long get() {
+    val perYear = when (extra.cycle) {
+        RepeatCycle.DAILY -> 365; RepeatCycle.WEEKLY -> 52; RepeatCycle.FORTNIGHTLY -> 26; RepeatCycle.QUARTERLY -> 4
+        RepeatCycle.SEMIANNUAL -> 2; RepeatCycle.YEARLY -> 1; RepeatCycle.MONTHLY, null -> 12
+    }
+    val kept = if (extra.cycle == RepeatCycle.DAILY) 7 - (extra.skipDays?.size ?: 0) else 7
+    return (amountSen * perYear * kept + 42) / 84
 }
 
 data class BillOccurrence(val subscription: Subscription, val date: LocalDate, val transaction: Transaction? = null, val reminderDone: Boolean = false) {
@@ -77,7 +108,7 @@ class BillsMonth(val month: YearMonth, subscriptions: List<Subscription>, transa
             if (YearMonth.from(Ledger.day(t.occurredAt)) != month) continue
             val sen = t.amountSen ?: continue
             when (t.type) {
-                TransactionType.INCOME, TransactionType.REFUND -> { outside += sen; perAccount.merge(t.accountId, sen, Long::plus) }
+                TransactionType.INCOME, TransactionType.REFUND -> { if (t.counts) outside += sen; perAccount.merge(t.accountId, sen, Long::plus) }
                 TransactionType.TRANSFER -> t.destinationId?.let { perAccount.merge(it, sen, Long::plus) }
                 else -> {}
             }

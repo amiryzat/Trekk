@@ -1,0 +1,51 @@
+package com.amiryzat.trekk
+
+import androidx.test.platform.app.InstrumentationRegistry
+import com.amiryzat.trekk.domain.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Subcategories and templates in a store of their own. Synthetic data, as in the iPhone's QuickEntryTests. */
+class TemplateStoreTest {
+    private val store = Store(InstrumentationRegistry.getInstrumentation().targetContext, null)
+
+    @Test fun subcategoriesFollowTheirRows() {
+        val account = store.write { createAccount("Synthetic", Provider.CASH) }.id
+        store.write { saveCategory(null, "Synthetic car", "tag", 1, CategoryExtra(listOf("Petrol", "Toll"), true)); saveCategory(null, "Synthetic travel", "tag", 1, CategoryExtra(listOf("Toll", "Hotel"))) }
+        val old = store.book().categories.first { it.name == "Synthetic car" }.id
+        val new = store.book().categories.first { it.name == "Synthetic travel" }.id
+        fun row(id: String, category: String) = store.write { saveTransaction(Transaction(id, TransactionType.EXPENSE, 100, now, account, categoryId = category, createdAt = now, updatedAt = now,
+            extra = TransactionExtra(true, "Petrol", splitId = old, items = listOf(ReceiptLine("Synthetic", 100))))) }
+        val mine = newId(); val other = newId()
+        row(mine, old); row(other, new)
+        store.write { saveItem(TemplateType, Template(newId(), "Synthetic", TransactionType.EXPENSE, categoryId = old, detail = "Petrol")) }
+        fun extra(id: String) = store.book()[Kinds.transactions][id]!!.extra
+
+        store.write { saveCategory(old, "Synthetic car", "tag", 1, CategoryExtra(listOf("Fuel", "Toll"), true), mapOf("Petrol" to "Fuel")) }
+        assertEquals(TransactionExtra(true, "Fuel", splitId = old, items = listOf(ReceiptLine("Synthetic", 100))), extra(mine))
+        assertEquals("Petrol", extra(other).detail)
+        assertEquals("Fuel", store.book().items(TemplateType).single().detail)
+
+        store.write { deleteCategory(old, true, new) }
+        assertEquals(CategoryExtra(listOf("Toll", "Hotel", "Fuel")), store.book().category(new)!!.extra)
+        assertEquals("Fuel", extra(mine).detail)
+        assertEquals(new, store.book().items(TemplateType).single().categoryId)
+
+        store.write { deleteCategory(new, true, null) }
+        assertEquals(TransactionExtra(true, null, splitId = old, items = listOf(ReceiptLine("Synthetic", 100))), extra(mine))
+    }
+
+    /** The same text is in the iPhone's test. */
+    @Test fun templateJson() {
+        val id = "11111111-2222-4333-8444-55555555aaaa"
+        val template = Template(id, "Synthetic", TransactionType.EXPENSE, 1_250, id, categoryId = id, detail = "Fuel", merchant = "Synthetic shop", method = PaymentMethod.BANK_TRANSFER)
+        val wire = """{"accountID":"11111111-2222-4333-8444-55555555AAAA","amountSen":1250,"categoryID":"11111111-2222-4333-8444-55555555AAAA","detail":"Fuel","id":"11111111-2222-4333-8444-55555555AAAA","merchant":"Synthetic shop","name":"Synthetic","paymentMethod":"bankTransfer","type":"expense"}"""
+        store.write { saveItem(TemplateType, template) }
+        val saved = JSONObject(store.book()[Kinds.items][id]!!.data)
+        val expected = JSONObject(wire)
+        assertEquals(expected.keys().asSequence().toSet(), saved.keys().asSequence().toSet())
+        for (key in expected.keys()) assertEquals(key, expected[key].toString(), saved[key].toString())
+        assertEquals(template, TemplateType.read(expected, id))
+    }
+}

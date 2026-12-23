@@ -12,18 +12,20 @@ import SwiftData
     var createdAt: Date
     var updatedAt: Date
     var balanceBaselineAt: Date?
+    var extraData: Data?
 
     init(_ a: Account) {
         id = a.id; name = a.name; providerRaw = a.provider.rawValue
         startingBalanceSen = a.startingBalanceSen
         createdAt = a.createdAt; updatedAt = a.updatedAt
         balanceBaselineAt = a.balanceBaselineAt
+        extraData = a.extra.stored
     }
 
     var value: Account {
         Account(id: id, name: name, provider: Provider(rawValue: providerRaw) ?? .other,
                 startingBalanceSen: startingBalanceSen, createdAt: createdAt, updatedAt: updatedAt,
-                balanceBaselineAt: balanceBaselineAt)
+                balanceBaselineAt: balanceBaselineAt, extra: .read(extraData))
     }
 }
 
@@ -34,13 +36,14 @@ import SwiftData
     var colorHex: Int = 0xE8742E
     var createdAt: Date
     var updatedAt: Date
+    var extraData: Data?
 
     init(_ c: Category) {
         id = c.id; name = c.name; symbolName = c.symbolName; colorHex = c.colorHex
-        createdAt = c.createdAt; updatedAt = c.updatedAt
+        createdAt = c.createdAt; updatedAt = c.updatedAt; extraData = c.extra.stored
     }
 
-    var value: Category { Category(id: id, name: name, symbolName: symbolName, colorHex: colorHex, createdAt: createdAt, updatedAt: updatedAt) }
+    var value: Category { Category(id: id, name: name, symbolName: symbolName, colorHex: colorHex, createdAt: createdAt, updatedAt: updatedAt, extra: .read(extraData)) }
 }
 
 @Model final class BudgetModel {
@@ -49,13 +52,14 @@ import SwiftData
     var limitSen: Int
     var createdAt: Date
     var updatedAt: Date
+    var extraData: Data?
 
     init(_ budget: Budget) {
         id = budget.id; categoryID = budget.categoryID; limitSen = budget.limitSen
-        createdAt = budget.createdAt; updatedAt = budget.updatedAt
+        createdAt = budget.createdAt; updatedAt = budget.updatedAt; extraData = budget.extra.stored
     }
 
-    var value: Budget { Budget(id: id, categoryID: categoryID, limitSen: limitSen, createdAt: createdAt, updatedAt: updatedAt) }
+    var value: Budget { Budget(id: id, categoryID: categoryID, limitSen: limitSen, createdAt: createdAt, updatedAt: updatedAt, extra: .read(extraData)) }
 }
 
 @Model final class SavingsGoalModel {
@@ -65,15 +69,16 @@ import SwiftData
     var savedSen: Int
     var createdAt: Date
     var updatedAt: Date
+    var extraData: Data?
 
     init(_ goal: SavingsGoal) {
         id = goal.id; name = goal.name; targetSen = goal.targetSen; savedSen = goal.savedSen
-        createdAt = goal.createdAt; updatedAt = goal.updatedAt
+        createdAt = goal.createdAt; updatedAt = goal.updatedAt; extraData = goal.extra.stored
     }
 
     var value: SavingsGoal {
         SavingsGoal(id: id, name: name, targetSen: targetSen, savedSen: savedSen,
-                    createdAt: createdAt, updatedAt: updatedAt)
+                    createdAt: createdAt, updatedAt: updatedAt, extra: .read(extraData))
     }
 }
 
@@ -90,12 +95,20 @@ import SwiftData
     var isActive: Bool
     var createdAt: Date
     var updatedAt: Date
+    var extraData: Data?
 
     init(_ item: RecurringTransaction) {
         id = item.id; typeRaw = item.type.rawValue; amountSen = item.amountSen
         accountID = item.accountID; categoryID = item.categoryID; merchant = item.merchant; note = item.note
         dayOfMonth = item.dayOfMonth; nextDueDate = item.nextDueDate; isActive = item.isActive
-        createdAt = item.createdAt; updatedAt = item.updatedAt
+        createdAt = item.createdAt; updatedAt = item.updatedAt; extraData = item.extra.stored
+    }
+
+    func update(from item: RecurringTransaction) {
+        typeRaw = item.type.rawValue; amountSen = item.amountSen
+        accountID = item.accountID; categoryID = item.categoryID; merchant = item.merchant; note = item.note
+        dayOfMonth = item.dayOfMonth; nextDueDate = item.nextDueDate; isActive = item.isActive
+        updatedAt = item.updatedAt; extraData = item.extra.stored
     }
 
     var value: RecurringTransaction {
@@ -103,7 +116,7 @@ import SwiftData
                              amountSen: amountSen, accountID: accountID, categoryID: categoryID,
                              merchant: merchant, note: note, dayOfMonth: dayOfMonth,
                              nextDueDate: nextDueDate, isActive: isActive,
-                             createdAt: createdAt, updatedAt: updatedAt)
+                             createdAt: createdAt, updatedAt: updatedAt, extra: .read(extraData))
     }
 }
 
@@ -137,9 +150,10 @@ import SwiftData
     var payLaterPurchaseID: UUID?
     var payLaterInstalment: Int?
     var loggedBy: String?
+    var extraData: Data?
 
     init(_ t: Transaction) {
-        loggedBy = t.loggedBy
+        loggedBy = t.loggedBy; extraData = t.extra.stored
         payLaterPurchaseID = t.payLaterPurchaseID; payLaterInstalment = t.payLaterInstalment
         csvMetadata = t.csvMetadata; csvImportKey = t.csvImportKey
         categoryIsAutomatic = t.categoryIsAutomatic
@@ -177,7 +191,7 @@ import SwiftData
             csvMetadata: csvMetadata, csvImportKey: csvImportKey, categoryIsAutomatic: categoryIsAutomatic,
             subscriptionPayment: subscriptionPayment,
             payLaterPurchaseID: payLaterPurchaseID, payLaterInstalment: payLaterInstalment,
-            loggedBy: loggedBy)
+            loggedBy: loggedBy, extra: .read(extraData))
     }
 }
 
@@ -197,6 +211,7 @@ import SwiftData
     var latestPaymentID: UUID?
     var reminderDates: [Date]?
     var reopenedDates: [Date]?
+    var extraData: Data?
 
     init(_ subscription: Subscription) {
         id = subscription.id
@@ -216,21 +231,28 @@ import SwiftData
         logo = subscription.logo
         cycleRaw = subscription.cycle.rawValue
         showsInBills = subscription.showsInBills
-        paymentRaw = subscription.payment.rawValue
+        let waits = subscription.payment == .automatic && subscription.extra.endsOn != nil  // see `SubscriptionExtra.automatic`
+        paymentRaw = (waits ? SubscriptionPayment.onCheck : subscription.payment).rawValue
         accountID = subscription.accountID
         paymentMethodRaw = subscription.paymentMethod?.rawValue
         categoryID = subscription.categoryID
+        var extra = subscription.extra
+        extra.automatic = waits ? true : nil
+        extraData = extra.stored
     }
 
     var value: Subscription {
         let reopened = reopenedDates ?? []
+        let extra = SubscriptionExtra.read(extraData)
+        let payment = SubscriptionPayment(rawValue: paymentRaw) ?? .reminder
         return Subscription(id: id, name: name, amountSen: amountSen, logo: logo,
                      cycle: BillingCycle(rawValue: cycleRaw) ?? .monthly,
                      nextBillingDate: min(nextBillingDate, reopened.min() ?? nextBillingDate),
-                     showsInBills: showsInBills, payment: SubscriptionPayment(rawValue: paymentRaw) ?? .reminder,
+                     showsInBills: showsInBills, payment: extra.automatic == true && payment == .onCheck ? .automatic : payment,
                      accountID: accountID, paymentMethod: paymentMethodRaw.flatMap(PaymentMethod.init(rawValue:)),
                      categoryID: categoryID, latestPaymentID: latestPaymentID, billingDay: billingDay,
-                     reminderDates: reminderDates ?? [], reopenedDates: reopened, scheduledBillingDate: nextBillingDate)
+                     reminderDates: reminderDates ?? [], reopenedDates: reopened, scheduledBillingDate: nextBillingDate,
+                     extra: extra)
     }
 }
 
@@ -368,11 +390,38 @@ import SwiftData
     }
 }
 
+/// One `SyncedItem`, with its fields as JSON.
+@Model final class ItemModel {
+    @Attribute(.unique) var id: UUID
+    var kind = ""
+    var data = Data()
+    var createdAt = Date.now
+    var updatedAt = Date.now
+
+    init(id: UUID, kind: String, data: Data, createdAt: Date) {
+        self.id = id
+        self.kind = kind
+        self.data = data
+        self.createdAt = createdAt
+        updatedAt = createdAt
+    }
+
+    /// Nil for another kind, or when this version can't read it.
+    func value<T: SyncedItem>(_ type: T.Type) -> T? {
+        kind == T.kind ? try? JSONDecoder().decode(T.self, from: data) : nil
+    }
+}
+
+extension [ItemModel] {
+    /// For screens: `@Query private var items: [ItemModel]`, then `items.values(Trip.self)`.
+    func values<T: SyncedItem>(_ type: T.Type) -> [T] { compactMap { $0.value(type) } }
+}
+
 enum Store {
     static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self,
                                 BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self, SubscriptionModel.self,
                                 PayLaterAccountModel.self, PayLaterPurchaseModel.self,
-                                SyncChangeModel.self, ProfileModel.self])
+                                SyncChangeModel.self, ProfileModel.self, ItemModel.self])
 
     /// Single container shared between the main app and App Intents.
     static let shared: ModelContainer = {

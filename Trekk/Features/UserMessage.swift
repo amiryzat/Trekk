@@ -2,6 +2,7 @@ import Foundation
 
 /// User-facing text for errors. Never includes record contents.
 func userMessage(for error: Error) -> String {
+    if let problem = error as? PeopleProblem { return problem.message }
     guard let e = error as? RepositoryError else { return "Something went wrong saving your data. Please try again." }
     switch e {
     case .notFound: return "That item no longer exists."

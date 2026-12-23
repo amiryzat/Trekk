@@ -73,7 +73,7 @@ enum CashForecastBuilder {
                        calendar: Calendar = Ledger.calendar) -> [CashEvent] {
         let start = calendar.startOfDay(for: today)
         var events: [CashEvent] = []
-        for item in recurring where item.isActive && (item.type == .income || item.type == .expense) {
+        for item in recurring where item.isRunning && (item.type == .income || item.type == .expense) {
             var date = item.nextDueDate
             while date <= end {
                 if date >= start {
@@ -81,11 +81,11 @@ enum CashForecastBuilder {
                     events.append(CashEvent(date: date, amountSen: item.type == .income ? item.amountSen : -item.amountSen,
                                             label: label, kind: .confirmed))
                 }
-                guard let next = nextMonthlyDate(after: date, day: item.dayOfMonth, calendar: calendar), next > date else { break }
-                date = next
+                date = item.nextDate(after: date)
             }
         }
-        for subscription in subscriptions {
+        // A bill without a usual amount can't be counted.
+        for subscription in subscriptions where subscription.amountSen > 0 {
             for date in subscription.billingDates(through: end) where date >= start {
                 events.append(CashEvent(date: date, amountSen: -subscription.amountSen, label: subscription.name, kind: .confirmed))
             }
@@ -96,13 +96,6 @@ enum CashForecastBuilder {
                                     label: line.item, kind: line.isEstimate ? .estimated : .confirmed))
         }
         return events
-    }
-
-    static func nextMonthlyDate(after date: Date, day: Int, calendar: Calendar = Ledger.calendar) -> Date? {
-        guard let month = calendar.dateInterval(of: .month, for: date)?.start,
-              let next = calendar.date(byAdding: .month, value: 1, to: month),
-              let days = calendar.range(of: .day, in: .month, for: next) else { return nil }
-        return calendar.date(byAdding: .day, value: min(day, days.count) - 1, to: next)
     }
 }
 

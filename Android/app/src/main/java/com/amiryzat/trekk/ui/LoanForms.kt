@@ -359,19 +359,19 @@ private fun ComparePage(draft: () -> LoanDraft, setAmount: (String) -> Unit, set
 
 // MARK: Running balance
 
-/** This month's bill for a running balance. */
+/** This month's bill for a running balance, or changes to one. */
 @Composable
-fun StatementForm(accountId: String) {
+fun StatementForm(accountId: String, editing: Purchase? = null) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
-    val previous = remember { book.purchases.filter { it.accountId == accountId && !it.isCharge }.maxByOrNull { it.purchasedAt } }
-    var amount by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf(maxOf((previous?.schedule?.firstOrNull()?.due ?: today).plusMonths(1), today)) }
+    val previous = remember { editing ?: book.purchases.filter { it.accountId == accountId && !it.isCharge }.maxByOrNull { it.purchasedAt } }
+    var amount by remember { mutableStateOf(editing?.let { Money.plain(it.agreedTotalSen) }.orEmpty()) }
+    var due by remember { mutableStateOf(editing?.schedule?.firstOrNull()?.due ?: maxOf((previous?.schedule?.firstOrNull()?.due ?: today).plusMonths(1), today)) }
     var payer by remember { mutableStateOf(if (previous != null) previous.paidFromAccountId else book.payable.firstOrNull()?.id) }
-    FormPage("Add this month's bill", "Add", {
+    FormPage(if (editing == null) "Add this month's bill" else "Edit bill", if (editing == null) "Add" else "Save", {
         val sen = Money.parse(amount)
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { addStatement(accountId, sen, due, payer, previous?.tracksInBills ?: true, previous?.paymentMode ?: BillPayment.ON_CHECK) }
+        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { addStatement(accountId, sen, due, payer, previous?.tracksInBills ?: true, previous?.paymentMode ?: BillPayment.ON_CHECK, editing) }
     }) {
         HeroAmount("Bill amount", amount, { amount = it })
         Section(footer = "Copy this month's bill from the provider's app. It shows in Bills and counts as spending when you pay it.") {
@@ -461,8 +461,7 @@ fun AffordPage() {
                 Section("Effect on future months", "PayLater instalments due each month: now → with this purchase. Each instalment counts as spending in the month you pay it.") {
                     ValueRow("Total to repay", Money.format(proposal.priceSen + result.extraCostSen))
                     val first = result.schedule.first()
-                    val now = YearMonth.from(today)
-                    book.budgets.find { it.categoryId == null }?.let { ValueRow("Overall budget left this month", Money.format(it.limitSen - Ledger.totals(book.confirmed, now).spendingSen - if (YearMonth.from(first.due) == now) first.amountSen else 0)) }
+                    book.budgets.find { it.categoryId == null }?.let { BudgetPlan.status(it, today, book.confirmed) }?.takeIf { !it.isRestDay }?.let { ValueRow("Overall budget left ${it.`when`}", Money.format(it.remainingSen - if (first.due in it) first.amountSen else 0)) }
                     for (month in book.ledger.monthlyCommitments(first.due, result.schedule.size)) {
                         val have = month.confirmedSen + month.estimatedSen
                         ValueRow(month.month.show("MMM yyyy"), "${Money.format(have)} → ${Money.format(have + result.schedule.filter { YearMonth.from(it.due) == month.month }.sumOf { it.amountSen })}")

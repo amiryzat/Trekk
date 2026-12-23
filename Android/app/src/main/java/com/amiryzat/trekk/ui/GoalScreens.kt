@@ -28,12 +28,10 @@ import java.time.YearMonth
 fun GoalsTab() {
     val ui = LocalUi.current
     val book = LocalBook.current
-    val month = YearMonth.from(Ledger.today())
+    val today = Ledger.today()
     var adding by remember { mutableStateOf<SavingsGoal?>(null) }
     val title = { b: Budget -> book.category(b.categoryId)?.name ?: "Overall budget" }
-    val budgets = remember(book, month) {
-        book.budgets.sortedBy { title(it).lowercase() }.map { b -> Triple(b, title(b), Ledger.totals(if (b.categoryId == null) book.confirmed else book.confirmed.filter { it.categoryId == b.categoryId }, month).spendingSen) }
-    }
+    val budgets = remember(book, today) { book.budgets.sortedBy { title(it).lowercase() }.map { Triple(it, title(it), BudgetPlan.status(it, today, book.confirmed)) } }
     TabList(gap = 10.dp) {
         item {
             TabTitle("Goals") {
@@ -46,17 +44,17 @@ fun GoalsTab() {
         item { Heading("Loans & BNPL") }
         item { LoansCard() }
         if (budgets.isEmpty() && book.goals.isEmpty()) item { Empty("No budgets or goals", R.drawable.ic_target, "Add a monthly budget or savings goal.") }
-        if (budgets.isNotEmpty()) item { Heading("Monthly Budgets") }
-        items(budgets, { it.first.id }) { (budget, name, spent) ->
-            val over = spent > budget.limitSen
+        if (budgets.isNotEmpty()) item { Heading(if (budgets.all { it.third.period == RepeatCycle.MONTHLY }) "Monthly Budgets" else "Budgets") }
+        items(budgets, { it.first.id }) { (budget, name, status) ->
+            val over = status.remainingSen < 0
             SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.budgets, budget.id) } }, "This budget will be removed. Your transactions stay.") {
-                ProgressCard(R.drawable.ic_speed, name, spent, budget.limitSen, "Spent", "Limit", if (over) c.expenseIcon else c.controlAccent, if (over) c.burntOrange else c.apricot) { ui.push(form = true) { BudgetForm(budget) } }
+                ProgressCard(R.drawable.ic_speed, name, status.spentSen, budget.limitSen, "Spent", "Limit", if (over) c.expenseIcon else c.controlAccent, if (over) c.burntOrange else c.apricot, notes = listOf(status.note), noteColor = if (over) c.burntOrange else c.muted) { ui.push(form = true) { BudgetForm(budget) } }
             }
         }
         if (book.goals.isNotEmpty()) item { Heading("Savings Goals") }
         items(book.goals, { it.id }) { goal ->
             SwipeDelete(goal.name, { ui.write("Couldn't delete") { remove(Kinds.goals, goal.id) } }, "This goal will be removed. Your transactions stay.") {
-                ProgressCard(R.drawable.ic_target, goal.name, goal.savedSen, goal.targetSen, "Saved", "Goal", c.income, c.income, { AddPill("Add to ${goal.name}") { adding = goal } }) { ui.push(form = true) { GoalForm(goal) } }
+                ProgressCard(R.drawable.ic_target, goal.name, goal.savedSen, goal.targetSen, "Saved", "Goal", c.income, c.income, { AddPill("Add to ${goal.name}") { adding = goal } }, goalNotes(goal, today)) { ui.push(form = true) { GoalForm(goal) } }
             }
         }
     }
@@ -78,7 +76,8 @@ fun GoalsTab() {
 }
 
 @Composable
-private fun ProgressCard(icon: Int, title: String, part: Long, whole: Long, partName: String, wholeName: String, color: Color, ink: Color, extra: @Composable () -> Unit = {}, onClick: () -> Unit) =
+private fun ProgressCard(icon: Int, title: String, part: Long, whole: Long, partName: String, wholeName: String, color: Color, ink: Color, extra: @Composable () -> Unit = {},
+    notes: List<String> = emptyList(), noteColor: Color = c.muted, onClick: () -> Unit) =
     Column(Modifier.card(18.dp).clickable(onClickLabel = "Edit", onClick = onClick).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, Modifier.size(22.dp), c.text)
@@ -88,7 +87,22 @@ private fun ProgressCard(icon: Int, title: String, part: Long, whole: Long, part
         }
         Track(part.toFloat() / whole, color)
         Row { Note("$partName ${Money.format(part)}", Modifier.weight(1f)); Note("$wholeName ${Money.format(whole)}") }
+        for (note in notes) Note(note, color = noteColor)
     }
+
+/** Only for a goal with a deadline or automatic saving. */
+private fun goalNotes(goal: SavingsGoal, today: LocalDate): List<String> = goal.extra.run {
+    if (this == GoalExtra()) return emptyList()
+    if (goal.savedSen >= goal.targetSen) return listOf("Reached")
+    listOfNotNull(deadline?.let { deadlineNote(goal.targetSen, goal.savedSen, it, today) },
+        if (autoSen != null && autoCycle != null && autoNext != null) "Adds ${Money.format(autoSen)} ${autoCycle.label.lowercase()} · next ${autoNext.short}" else null)
+}
+
+private fun deadlineNote(target: Long, saved: Long, deadline: LocalDate, today: LocalDate) = when {
+    deadline < today -> "The deadline was ${deadline.short}"
+    GoalPlan.monthsLeft(deadline, today) == 1 -> "${Money.format(target - saved)} to go by ${deadline.short}"
+    else -> "${Money.format(GoalPlan.monthlySen(target, saved, deadline, today))} a month to get there by ${deadline.short}"
+}
 
 @Composable
 private fun BudgetForm(budget: Budget?) {
@@ -96,14 +110,40 @@ private fun BudgetForm(budget: Budget?) {
     val book = LocalBook.current
     var category by remember { mutableStateOf(budget?.categoryId) }
     var amount by remember { mutableStateOf(budget?.limitSen?.let(Money::plain).orEmpty()) }
+    var period by remember { mutableStateOf(budget?.extra?.period ?: RepeatCycle.MONTHLY) }
+    var days by remember { mutableStateOf(budget?.extra?.days ?: (1..7).toList()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var alerts by remember { mutableStateOf(BudgetAlerts.isOn(context)) }
     FormPage(if (budget == null) "New budget" else "Edit budget", onSave = {
         val sen = Money.parse(amount)
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
-        else ui.save { setBudget(category, sen); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
+        else ui.save { setBudget(category, sen, budgetExtra(period, days)); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
     }) {
         Section {
             RecordPicker("Applies to", book.categories, category, { it.name }, "All spending") { category = it }
-            LabelRow("Monthly limit") { MoneyInput(amount, label = "Monthly limit") { amount = it } }
+            val limit = if (period == RepeatCycle.FORTNIGHTLY) "2-week limit" else "${period.label} limit"
+            LabelRow(limit) { MoneyInput(amount, label = limit) { amount = it } }
+        }
+        Section(footer = if (period == RepeatCycle.DAILY) "Only spending on these days counts." else null) {
+            Picker("Period", budgetPeriods, period, { it.label }) { period = it }
+            if (period == RepeatCycle.DAILY) WeekdayRow(days) { days = it }
+        }
+        Section(footer = "At 80%, 95% and 100%, for all your budgets on this phone.") {
+            SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
+        }
+    }
+}
+
+/** The days of the week as seven buttons, 1 = Monday to 7 = Sunday. The last one can't be switched off. */
+@Composable
+fun WeekdayRow(days: List<Int>, onChange: (List<Int>) -> Unit) = Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(6.dp)) {
+    for (day in java.time.DayOfWeek.entries) {
+        val on = day.value in days
+        val name = day.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.actionFill else c.raised)
+            .clickable(role = Role.Checkbox) { if (!on) onChange((days + day.value).sorted()) else if (days.size > 1) onChange(days - day.value) }
+            .semantics { contentDescription = name; selected = on }, Alignment.Center) {
+            Text(name.take(1), Modifier.clearAndSetSemantics {}, style = F.subhead.semi, color = if (on) c.onAction else c.text)
         }
     }
 }
@@ -114,61 +154,108 @@ private fun GoalForm(goal: SavingsGoal?) {
     var name by remember { mutableStateOf(goal?.name.orEmpty()) }
     var target by remember { mutableStateOf(goal?.targetSen?.let(Money::plain).orEmpty()) }
     var saved by remember { mutableStateOf(goal?.savedSen?.let(Money::plain).orEmpty()) }
+    val today = Ledger.today()
+    val old = goal?.extra ?: GoalExtra()
+    var hasDeadline by remember { mutableStateOf(old.deadline != null) }
+    var deadline by remember { mutableStateOf(old.deadline ?: today.plusYears(1)) }
+    var savesItself by remember { mutableStateOf(old.autoSen != null) }
+    var auto by remember { mutableStateOf(old.autoSen?.let(Money::plain).orEmpty()) }
+    var cycle by remember { mutableStateOf(old.autoCycle ?: RepeatCycle.MONTHLY) }
+    var next by remember { mutableStateOf(old.autoNext ?: today) }
     FormPage(if (goal == null) "New goal" else "Edit goal", onSave = {
         val to = Money.parse(target)
         val have = optionalSen(saved)
-        when { to == null -> ui.problem = "Couldn't save" to "Enter a valid target."; have == null -> ui.problem = "Couldn't save" to "Enter a valid saved amount."; else -> ui.save { saveGoal(goal?.id, name, to, have) } }
+        val each = Money.parse(auto)
+        // An unchanged date keeps the chosen day, which a short month may not show.
+        val day = if (next != old.autoNext || cycle != old.autoCycle) next.dayOfMonth else old.autoDay
+        val extra = GoalExtra(deadline.takeIf { hasDeadline }).let { if (savesItself) it.copy(autoSen = each, autoCycle = cycle, autoNext = next, autoDay = day) else it }
+        when {
+            to == null -> ui.problem = "Couldn't save" to "Enter a valid target."
+            have == null -> ui.problem = "Couldn't save" to "Enter a valid saved amount."
+            savesItself && each == null -> ui.problem = "Couldn't save" to "Enter a valid amount to add."
+            else -> ui.save { saveGoal(goal?.id, name, to, have, extra) }
+        }
     }) {
         Section {
             InputRow(name, "Goal name") { name = it }
             LabelRow("Target") { MoneyInput(target, label = "Target") { target = it } }
             LabelRow("Already saved") { MoneyInput(saved, label = "Already saved") { saved = it } }
         }
+        val to = Money.parse(target)
+        val have = optionalSen(saved) ?: 0
+        Section(footer = if (hasDeadline && to != null && have < to) deadlineNote(to, have, deadline, today) else null) {
+            SwitchRow("Deadline", hasDeadline) { hasDeadline = it }
+            if (hasDeadline) DateRow("Reach it by", deadline) { deadline = it }
+        }
+        Section(footer = if (savesItself) "Raises the saved amount until the target is reached. It moves no money and adds no transaction." else null) {
+            SwitchRow("Save automatically", savesItself) { savesItself = it }
+            if (savesItself) {
+                LabelRow("Amount to add") { MoneyInput(auto, label = "Amount to add") { auto = it } }
+                Picker("How often", RepeatCycle.entries, cycle, { it.label }) { cycle = it }
+                DateRow("Next date", next, from = minOf(next, today)) { next = it }
+            }
+        }
     }
 }
 
 // MARK: Subscriptions
 
+/** [bills]: electricity, water, rent and so on, listed apart from subscriptions. */
 @Composable
-private fun SubscriptionCard() {
+private fun SubscriptionCard(bills: Boolean = false) {
     val ui = LocalUi.current
     val book = LocalBook.current
+    val mine = book.subscriptions.filter { (it.extra.isBill == true) == bills }
     Column(Modifier.card(18.dp).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Fit("${Money.format(Subscription.monthlyTotal(book.subscriptions))}/mo", F.headline, c.text, Modifier.weight(1f))
-            AddPill("Add Subscription") { ui.push(form = true) { SubscriptionForm(newSubscription(book), false) } }
+            Fit("${Money.format(Subscription.monthlyTotal(mine))}/mo", F.headline, c.text, Modifier.weight(1f))
+            AddPill(if (bills) "Add Bill" else "Add Subscription") { ui.push(form = true) { SubscriptionForm(newSubscription(book, inBills = bills, isBill = bills), false) } }
         }
-        if (book.subscriptions.isEmpty()) Note("Add a subscription to track its monthly cost.")
+        if (mine.isEmpty()) Note(if (bills) "Add electricity, water, rent, internet and other bills." else "Add a subscription to track its monthly cost.")
         Rows(inset = 52.dp) {
-            for (s in book.subscriptions) key(s.id) {
+            for (s in mine) key(s.id) {
                 Row(Modifier.clickable { ui.push(form = true) { SubscriptionForm(s, true) } }.heightIn(min = 58.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Logo(s.logo)
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Note("${s.cycle.title} · ${s.nextDate.dayText}")
+                        Note("${s.cycle.title} · ${if (s.hasEnded()) "Ended" else s.nextDate.dayText}")
                     }
-                    Text(Money.format(s.amountSen), style = F.subhead.semi, color = c.text, maxLines = 1)
+                    Text(s.amountText, style = F.subhead.semi, color = c.text, maxLines = 1)
                 }
             }
         }
     }
 }
 
-private fun newSubscription(book: Book, inBills: Boolean = false, date: LocalDate = Ledger.today()) = Subscription(newId(), scheduled = date, showsInBills = inBills,
-    categoryId = book.categories.find { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(CategoryRules.subscriptions) }?.id)
+private fun newSubscription(book: Book, inBills: Boolean = false, date: LocalDate = Ledger.today(), isBill: Boolean = false) = Subscription(newId(), scheduled = date, showsInBills = inBills,
+    payment = if (isBill) BillPayment.ON_CHECK else BillPayment.REMINDER, categoryId = usualCategory(book, isBill), extra = SubscriptionExtra(isBill = true.takeIf { isBill }))
+private fun usualCategory(book: Book, isBill: Boolean) = book.categories.find { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(if (isBill) "Bills" else CategoryRules.subscriptions) }?.id
 
 @Composable
 private fun SubscriptionForm(start: Subscription, editing: Boolean) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var s by remember { mutableStateOf(start) }
-    var amount by remember { mutableStateOf(if (editing) Money.plain(start.amountSen) else "") }
+    var amount by remember { mutableStateOf(if (editing) moneyText(start.amountSen) else "") }
     var date by remember { mutableStateOf(start.nextDate) }
     var deleting by remember { mutableStateOf(false) }
     val pick = rememberLogoPicker { s = s.copy(logo = it) }
-    FormPage(if (editing) "Edit Subscription" else "Add Subscription", save = null) {
-        Section("Service name") { InputRow(s.name, "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) } }
-        Section("Amount") {
+    val isBill = s.extra.isBill == true
+    val varies = s.extra.varies == true
+    val noun = if (isBill) "Bill" else "Subscription"
+    FormPage(if (editing) "Edit $noun" else "Add $noun", save = null) {
+        if (!editing) Section {
+            SegmentRow(listOf(false, true), isBill, { if (it) "Bill" else "Subscription" }) { bill ->
+                // The category follows unless the user picked another one.
+                val category = if (s.categoryId == usualCategory(book, isBill)) usualCategory(book, bill) else s.categoryId
+                s = s.copy(categoryId = category, extra = s.extra.copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
+            }
+        }
+        Section(if (isBill) "Bill name" else "Service name") { InputRow(s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) } }
+        Section(if (varies) "Usual amount (optional)" else "Amount") {
+            SwitchRow("Amount changes every time", varies, "Trekk asks for it when you tick the bill.") { on ->
+                s = s.copy(extra = s.extra.copy(varies = true.takeIf { on }), payment = if (on && s.payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else s.payment)
+            }
             Row(Modifier.padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { MoneyRow(amount) { amount = it } }
                 Text("MYR", Modifier.clip(CircleShape).background(c.raised).padding(10.dp, 6.dp), style = F.caption.semi, color = c.text)
@@ -178,12 +265,14 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
         Section("Billing cycle") {
             SegmentRow(BillingCycle.entries, s.cycle, { it.title }) { s = s.copy(cycle = it) }
             DateRow("Next billing date", date) { date = it }
+            SwitchRow("Has an end date", s.extra.endsOn != null) { on -> s = s.copy(extra = s.extra.copy(endsOn = if (on) date.plusYears(1) else null)) }
+            s.extra.endsOn?.let { last -> DateRow("Last day", last) { s = s.copy(extra = s.extra.copy(endsOn = it)) } }
         }
         Section {
-            SwitchRow("Show in Bills", s.showsInBills, "Track it in the Bills checklist on Home.") { s = s.copy(showsInBills = it) }
+            if (!isBill) SwitchRow("Show in Bills", s.showsInBills, "Track it in the Bills checklist on Home.") { s = s.copy(showsInBills = it) }
             if (s.showsInBills) {
                 Column(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp)) {
-                    Segments(BillPayment.entries, s.payment, { it.title }) { s = s.copy(payment = it) }
+                    Segments(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, { it.title }) { s = s.copy(payment = it) }
                     Note(when (s.payment) {
                         BillPayment.AUTOMATIC -> "Records an expense on its billing date when Trekk is active."
                         BillPayment.ON_CHECK -> "Tick it in Bills when you pay to record the expense."
@@ -211,14 +300,14 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton(if (editing) "Save changes" else "Add Subscription", enabled = !ui.busy) {
-                val sen = Money.parse(amount)
+            BigButton(if (editing) "Save changes" else "Add $noun", enabled = !ui.busy) {
+                val sen = if (varies && amount.isEmpty()) 0 else Money.parse(amount)
                 if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
             }
-            if (editing) BigButton("Delete Subscription", fill = c.card, color = c.error) { deleting = true }
+            if (editing) BigButton("Delete $noun", fill = c.card, color = c.error) { deleting = true }
         }
     }
-    if (deleting) Ask("Delete Subscription?", "Previously recorded expenses stay in Transactions.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { remove(Kinds.subscriptions, start.id) } }
+    if (deleting) Ask("Delete $noun?", "Previously recorded expenses stay in Transactions.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { remove(Kinds.subscriptions, start.id) } }
 }
 
 @Composable
@@ -241,6 +330,7 @@ fun BillsPage() {
     val today = Ledger.today()
     val current = YearMonth.from(today)
     var month by remember { mutableStateOf(current) }
+    var paying by remember { mutableStateOf<BillOccurrence?>(null) }
     val bills = remember(book, month) { BillsMonth(month, book.subscriptions, book.transactions) }
     val plans = remember(book, month) {
         val tracked = book.purchases.filter { it.tracksInBills }.associateBy { it.id }
@@ -303,18 +393,19 @@ fun BillsPage() {
                     val late = !bill.isPaid && bill.date < today
                     val needsAccount = !bill.isPaid && s.payment != BillPayment.REMINDER && bill.accountId == null
                     val edit = { ui.push(form = true) { SubscriptionForm(s, true) } }
-                    TickRow(bill.isPaid, s.name, bill.isPaid || s.payment != BillPayment.AUTOMATIC || bill.date <= today, {
+                    TickRow(bill.isPaid, s.name, bill.isPaid || s.payment != BillPayment.AUTOMATIC || s.asksAmount || bill.date <= today, {
                         when {
                             payment != null -> ui.write(failed) { deleteTransaction(payment.id) }
                             bill.reminderDone -> ui.write(failed) { untickReminder(s.id, bill.date) }
                             needsAccount -> edit()
+                            s.asksAmount -> paying = bill
                             else -> ui.write(failed) { tickBill(s.id, bill.date) }
                         }
                     }, { Logo(s.logo, 36.dp) }, when {
                         payment?.subscription?.automatic == true -> "Paid automatically"
                         bill.isPaid -> "Paid"
                         else -> (if (late) "Overdue since " else "Due ") + ordinal(bill.date.dayOfMonth) + if (needsAccount) " · Choose account" else ""
-                    }, late || needsAccount, bill.amountSen, edit)
+                    }, late || needsAccount, if (payment != null) Money.format(bill.amountSen) else s.amountText, edit)
                 }
             }
         }
@@ -342,6 +433,26 @@ fun BillsPage() {
             }
         }
     }
+    paying?.let { PayDialog(it) { paying = null } }
+}
+
+/** What a bill whose amount changes was this time. */
+@Composable
+private fun PayDialog(bill: BillOccurrence, close: () -> Unit) {
+    val ui = LocalUi.current
+    var amount by remember { mutableStateOf(moneyText(bill.amountSen)) }
+    AlertDialog(close, {
+        TextButton({
+            val sen = Money.parse(amount)
+            close()
+            if (sen == null) ui.problem = "Couldn't update bill" to Money.problem(amount) else ui.write("Couldn't update bill") { tickBill(bill.subscription.id, bill.date, sen) }
+        }) { Text("Mark paid", style = F.subhead.semi, color = c.amber) }
+    }, dismissButton = { TextButton(close) { Text("Cancel", color = c.muted) } }, title = { Text("Pay ${bill.subscription.name}", style = F.title3) }, containerColor = c.card, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("How much was it this time?", style = F.subhead, color = c.muted)
+            MoneyInput(amount, Modifier.fillMaxWidth().card(12.dp, c.raised).padding(14.dp, 8.dp).heightIn(min = 36.dp)) { amount = it }
+        }
+    })
 }
 
 // MARK: Recurring
@@ -350,16 +461,24 @@ fun BillsPage() {
 fun RecurringPage() {
     val ui = LocalUi.current
     val book = LocalBook.current
-    Page("Recurring", actions = { IconButton({ ui.push(form = true) { RecurringForm() } }, enabled = book.accounts.isNotEmpty()) { Icon(painterResource(R.drawable.ic_add), "Add recurring transaction", tint = if (book.accounts.isEmpty()) c.muted else c.amber) } }) {
+    Page("Recurring", actions = { IconButton({ ui.push(form = true) { RecurringForm(null) } }, enabled = book.accounts.isNotEmpty()) { Icon(painterResource(R.drawable.ic_add), "Add recurring transaction", tint = if (book.accounts.isEmpty()) c.muted else c.amber) } }) {
         item { Heading("Subscriptions") }
         item { SubscriptionCard() }
-        item { Heading("Monthly income and expenses") }
-        if (book.recurring.isEmpty()) item { Empty("No recurring transactions", R.drawable.ic_calendar_clock, "Add monthly salary or other recurring transactions.") }
+        item { Heading("Bills") }
+        item { SubscriptionCard(bills = true) }
+        item { Heading("Income, expenses and transfers") }
+        if (book.recurring.isEmpty()) item { Empty("No recurring transactions", R.drawable.ic_calendar_clock, "Add a salary, a transfer or anything else that repeats.") }
         items(book.recurring, { it.id }) { item ->
             val income = item.type == TransactionType.INCOME
-            val name = item.merchant ?: item.type.label
-            SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.recurring, item.id) } }, "Trekk stops adding it each month. Transactions already recorded stay.") {
-                CardRow(if (income) R.drawable.ic_arrow_circle_down else R.drawable.ic_autorenew, name, "Next: ${item.nextDue.short}", highlighted = income, amount = Money.format(item.amountSen), caption = book.account(item.accountId)?.name)
+            val transfer = item.type == TransactionType.TRANSFER
+            val from = book.account(item.accountId)?.name
+            val to = book.account(item.extra.destinationId)?.name
+            val name = item.merchant ?: if (transfer) "${from ?: "Unknown account"} → ${to ?: "Unknown account"}" else item.type.label
+            val state = when { !item.isRunning -> "Paused"; transfer && to == null -> "Choose an account"; else -> "Next: ${item.nextDue.short}" }
+            SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.recurring, item.id) } }, "Trekk stops adding it. Transactions already recorded stay.") {
+                CardRow(if (income) R.drawable.ic_arrow_circle_down else if (transfer) R.drawable.ic_swap_horiz else R.drawable.ic_autorenew, name,
+                    (if (item.isPlainMonthly) "" else "${(item.extra.cycle ?: RepeatCycle.MONTHLY).label} · ") + state, highlighted = income, amount = Money.format(item.amountSen),
+                    caption = if (transfer) "Transfer" else from, shrink = transfer) { ui.push(form = true) { RecurringForm(item) } }
             }
         }
         if (book.recurring.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }
@@ -367,30 +486,52 @@ fun RecurringPage() {
 }
 
 @Composable
-private fun RecurringForm() {
+private fun RecurringForm(start: RecurringItem?) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
-    var type by remember { mutableStateOf(TransactionType.EXPENSE) }
-    var amount by remember { mutableStateOf("") }
-    var account by remember { mutableStateOf(book.accounts.firstOrNull()?.id) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var first by remember { mutableStateOf(today) }
-    FormPage("New recurring", onSave = {
+    var type by remember { mutableStateOf(start?.type ?: TransactionType.EXPENSE) }
+    var amount by remember { mutableStateOf(moneyText(start?.amountSen)) }
+    var cycle by remember { mutableStateOf(start?.extra?.cycle ?: RepeatCycle.MONTHLY) }
+    /** 1 = Monday to 7 = Sunday. */
+    var skipped by remember { mutableStateOf(start?.extra?.skipDays.orEmpty().toSet()) }
+    var account by remember { mutableStateOf(if (start == null) book.accounts.firstOrNull()?.id else start.accountId) }
+    var destination by remember { mutableStateOf(start?.extra?.destinationId) }
+    var category by remember { mutableStateOf(start?.categoryId) }
+    var name by remember { mutableStateOf(start?.merchant.orEmpty()) }
+    var note by remember { mutableStateOf(start?.note.orEmpty()) }
+    var next by remember { mutableStateOf(start?.nextDue ?: today) }
+    var paused by remember { mutableStateOf(start?.isRunning == false) }
+    val transfer = type == TransactionType.TRANSFER
+    FormPage(if (start == null) "New recurring" else "Edit recurring", onSave = {
         val sen = Money.parse(amount)
         val from = account
         when { from == null -> ui.problem = "Couldn't save" to "Choose an account."; sen == null -> ui.problem = "Couldn't save" to Money.problem(amount)
-            else -> ui.save { createRecurring(type, sen, from, category, name, note, first); generateDueRecurring() } }
+            else -> {
+                val item = RecurringItem(start?.id ?: newId(), type, sen, from, category, name, note, next.dayOfMonth, next, true, 0, 0, RecurringExtra(cycle, skipped.toList(), destination.takeIf { book.account(it) != null }))
+                ui.save { saveRecurring(item, !paused); generateDueRecurring() }
+            } }
     }) {
         Section {
-            SegmentRow(listOf(TransactionType.EXPENSE, TransactionType.INCOME), type, { it.label }) { type = it }
+            SegmentRow(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER), type, { it.label }) { type = it }
             MoneyRow(amount) { amount = it }
-            DateRow("First date", first, from = today) { first = it }
-            RecordPicker("Account", book.accounts, account, { it.name }, null) { account = it }
-            RecordPicker("Category", book.categories, category, { it.name }) { category = it }
+            Picker("Repeat", RepeatCycle.entries, cycle, { it.label }) { cycle = it }
+            if (cycle == RepeatCycle.DAILY) Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), Arrangement.spacedBy(6.dp)) {
+                for ((i, label) in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex()) {
+                    val on = i + 1 !in skipped
+                    // At least one day has to stay.
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(if (on) c.amberWash else c.raised)
+                        .clickable(role = Role.Checkbox) { if (!on) skipped -= i + 1 else if (skipped.size < 6) skipped += i + 1 }.semantics { selected = on }, Alignment.Center) {
+                        Fit(label, F.caption.semi, if (on) c.apricot else c.muted)
+                    }
+                }
+            }
+            DateRow(if (start == null) "First date" else "Next date", next, from = today) { next = it }
+            RecordPicker(if (transfer) "From" else "Account", book.accounts, account, { it.name }, null) { account = it }
+            if (transfer) RecordPicker("To", book.accounts, destination, { it.name }, null) { destination = it }
+            else RecordPicker("Category", book.categories, category, { it.name }) { category = it }
         }
         Section("Details") { InputRow(name, "Name") { name = it }; InputRow(note, "Note (optional)") { note = it } }
+        if (start != null) Section(footer = "Nothing is recorded while it is paused, or for that time afterwards.") { SwitchRow("Paused", paused) { paused = it } }
     }
 }

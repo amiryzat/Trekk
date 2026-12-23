@@ -181,6 +181,7 @@ class SyncStore(private val store: Store) {
                     remove(Kinds.payLaterAccounts, extra.id)
                 }
                 moveApps(extra.id, keep.id)
+                replaceReferences(extra.id, keep.id)
                 remove(Kinds.accounts, extra.id)
             }
         }

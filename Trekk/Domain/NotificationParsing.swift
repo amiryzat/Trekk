@@ -20,12 +20,13 @@ struct ParsedNotification: Equatable, Sendable {
 extension Provider {
     static func from(appName: String) -> Provider? {
         let lower = appName.lowercased()
-        if lower.contains("ryt") { return .ryt }
-        if lower.contains("gxbank") || lower.contains("gx bank") { return .gxbank }
-        if lower.contains("touch") && lower.contains("go") { return .tng }
-        if lower.contains("tng") { return .tng }
-        if lower.contains("mae") || lower.contains("maybank") { return .maybank }
+        // Whole words for the short names, or "Everything" is Ryt and "Maestro" is Maybank.
         let words = lower.split { !$0.isLetter && !$0.isNumber }
+        if words.contains("ryt") || words.joined().contains("rytbank") { return .ryt }
+        if lower.contains("gxbank") || lower.contains("gx bank") { return .gxbank }
+        if words.contains("touch") && words.contains("go") { return .tng }
+        if words.contains(where: { $0.hasPrefix("tng") }) || words.joined().contains("touchngo") { return .tng }
+        if words.contains("mae") || lower.contains("maybank") { return .maybank }
         if words.joined().contains("bankislam") || words.contains("bimb") { return .bankIslam }
         if words.joined().contains("aeonbank") { return .aeon }
         return nil
@@ -53,7 +54,7 @@ extension Provider {
         if lower.contains("ryt bank") { return .ryt }
         if lower.contains("gxbank") || lower.contains("gx bank") { return .gxbank }
         if lower.contains("touch 'n go") || lower.contains("touch n go") || lower.contains("tng ewallet") { return .tng }
-        if lower.contains("maybank") || lower.contains("mae") { return .maybank }
+        if lower.contains("maybank") || lower.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains("mae") { return .maybank }
         return nil
     }
 }
@@ -76,11 +77,11 @@ enum NotificationParser {
 
     static func extractAmountSen(from text: String) -> Int? {
         guard let match = text.firstMatch(of: /(?i)RM\s*(\d[\d,]*(?:\.\d{1,2})?)/) else { return nil }
-        switch Money.parse(String(match.1)) {
-        case .success(let sen) where sen > 0: return sen
-        case .success, .failure: return nil
-        }
+        return amountSen(match.1)
     }
+
+    /// The amount a parser's own wording captured. A text can name another one first, such as the balance.
+    static func amountSen(_ digits: Substring) -> Int? { try? Money.parse(String(digits)).get() }
 }
 
 // MARK: - Ryt Bank
@@ -93,21 +94,19 @@ enum RytBankParser {
         if lower.contains("daily interest") || lower.contains("new balance") { return .skip }
         if lower.contains("on hold") { return .skip }
 
-        guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
-
         let method = PaymentMethodDetector.detect(normalized)
 
-        if let m = normalized.firstMatch(of: /You've sent (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? to (.+?) on \d/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method ?? .bankTransfer))
+        if let m = normalized.firstMatch(of: /You've sent (?i)RM(?-i)\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?) on \d/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: method ?? .bankTransfer))
         }
-        if let m = normalized.firstMatch(of: /You've paid (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? to (.+?) on \d/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method))
+        if let m = normalized.firstMatch(of: /You've paid (?i)RM(?-i)\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?) on \d/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: method))
         }
-        if let m = normalized.firstMatch(of: /(?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? paid at (.+?) using/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method ?? .card))
+        if let m = normalized.firstMatch(of: /(?i)RM(?-i)\s*(\d[\d,]*(?:\.\d{1,2})?) paid at (.+?) using/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: method ?? .card))
         }
-        if let m = normalized.firstMatch(of: /You've received (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? from (.+?) on \d/) {
-            return .parsed(.init(type: .income, amountSen: sen, merchant: trimmed(m.1), paymentMethod: method ?? .bankTransfer))
+        if let m = normalized.firstMatch(of: /You've received (?i)RM(?-i)\s*(\d[\d,]*(?:\.\d{1,2})?) from (.+?) on \d/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .income, amountSen: sen, merchant: trimmed(m.2), paymentMethod: method ?? .bankTransfer))
         }
 
         return .unrecognised
@@ -120,17 +119,15 @@ enum RytBankParser {
 enum GXBankParser {
     static func parse(_ text: String) -> NotificationParseResult {
         let normalized = text.replacingOccurrences(of: "\u{2019}", with: "'")
-        guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
-
-        if let m = normalized.firstMatch(of: /You've received (?i)RM(?-i)\s*\d[\d,]*(?:\.\d{1,2})? from (.+?)\./) {
+        if let m = normalized.firstMatch(of: /You've received (?i)RM(?-i)\s*(\d[\d,]*(?:\.\d{1,2})?) from (.+?)\./), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(
                 type: .income,
                 amountSen: sen,
-                merchant: trimmed(m.1),
+                merchant: trimmed(m.2),
                 paymentMethod: .bankTransfer))
         }
-        if let m = normalized.firstMatch(of: /(?i)Your transaction RM\s*\d[\d,]*(?:\.\d{1,2})? to (.+?) is successful\.?\s*$/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .bankTransfer))
+        if let m = normalized.firstMatch(of: /(?i)Your transaction RM\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?) is successful\.?\s*$/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: .bankTransfer))
         }
 
         return .unrecognised
@@ -143,9 +140,7 @@ enum GXBankParser {
 enum TNGParser {
     static func parse(_ text: String) -> NotificationParseResult {
         let normalized = text.replacingOccurrences(of: "\u{2019}", with: "'")
-        guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
-
-        if let m = normalized.firstMatch(of: /(?i)(?:you've received money!\s*)?(.+?) has transferred rm\s*\d[\d,]*(?:\.\d{1,2})? to you\./) {
+        if let m = normalized.firstMatch(of: /(?i)(?:you've received money!\s*)?(.+?) has transferred rm\s*(\d[\d,]*(?:\.\d{1,2})?) to you\./), let sen = NotificationParser.amountSen(m.2) {
             return .parsed(.init(
                 type: .income,
                 amountSen: sen,
@@ -153,11 +148,11 @@ enum TNGParser {
                 paymentMethod: .bankTransfer))
         }
 
-        if let m = normalized.firstMatch(of: /(?i)You have successfully transferred rm\s*\d[\d,]*(?:\.\d{1,2})? to (.+?)\.?\s*$/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .bankTransfer))
+        if let m = normalized.firstMatch(of: /(?i)You have successfully transferred rm\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?)\.?\s*$/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: .bankTransfer))
         }
         // Names the user, not who paid.
-        if normalized.firstMatch(of: /(?i)rm\s*\d[\d,]*(?:\.\d{1,2})? received for\b/) != nil {
+        if let m = normalized.firstMatch(of: /(?i)rm\s*(\d[\d,]*(?:\.\d{1,2})?) received for\b/), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .qr))
         }
 
@@ -171,13 +166,11 @@ enum TNGParser {
 enum MaybankParser {
     static func parse(_ text: String) -> NotificationParseResult {
         let normalized = text.replacingOccurrences(of: "\u{2019}", with: "'")
-        guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
-
-        if normalized.firstMatch(of: /(?i)You've just received rm\s*\d[\d,]*(?:\.\d{1,2})? in your account/) != nil {
+        if let m = normalized.firstMatch(of: /(?i)You've just received rm\s*(\d[\d,]*(?:\.\d{1,2})?) in your account/), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .bankTransfer))
         }
-        if let m = normalized.firstMatch(of: /(?i)Successful payment of rm\s*\d[\d,]*(?:\.\d{1,2})? to (.+?)\.?\s*REF:\s*QR/) {
-            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .qr))
+        if let m = normalized.firstMatch(of: /(?i)Successful payment of rm\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?)\.?\s*REF:\s*QR/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: .qr))
         }
         return .unrecognised
     }
@@ -187,13 +180,11 @@ enum MaybankParser {
 
 enum AEONParser {
     static func parse(_ text: String) -> NotificationParseResult {
-        guard let sen = NotificationParser.extractAmountSen(from: text) else { return .unrecognised }
-
-        if text.firstMatch(of: /(?i)You have received a DuitNow Transfer of rm\s*\d/) != nil {
+        if let m = text.firstMatch(of: /(?i)You have received a DuitNow Transfer of rm\s*(\d[\d,]*(?:\.\d{1,2})?)/), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .bankTransfer))
         }
         // Says neither how nor to whom. A transfer to another bank reads like this.
-        if text.firstMatch(of: /(?i)You have performed a transaction amounting to rm\s*\d/) != nil {
+        if let m = text.firstMatch(of: /(?i)You have performed a transaction amounting to rm\s*(\d[\d,]*(?:\.\d{1,2})?)/), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(type: .expense, amountSen: sen, merchant: nil, paymentMethod: nil))
         }
         return .unrecognised

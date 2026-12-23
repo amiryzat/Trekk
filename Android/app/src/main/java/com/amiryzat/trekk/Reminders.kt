@@ -11,12 +11,13 @@ import android.content.Intent
 import com.amiryzat.trekk.domain.Ledger
 import com.amiryzat.trekk.domain.Money
 import com.amiryzat.trekk.domain.PayLaterBill
+import com.amiryzat.trekk.domain.ReminderType
 import com.amiryzat.trekk.ui.dayText
 import java.util.concurrent.Executors
 
 /**
- * PayLater due-date reminders at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
- * bills are read again, so a bill paid meanwhile stays quiet. The alarm is inexact (no extra permission) and may be some minutes late.
+ * The user's own reminders, and PayLater due dates at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
+ * records are read again, so a bill paid meanwhile stays quiet. The alarm is inexact (no extra permission) and may be some minutes late.
  */
 class Reminders : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -33,8 +34,16 @@ class Reminders : BroadcastReceiver() {
         private val worker = Executors.newSingleThreadExecutor()
         private const val lastKey = "reminders.shownUpTo"
 
+        private class Alert(val at: Long, val id: Int, val title: String, val text: String)
+
+        /** The next alert after [from] of each reminder and each unpaid bill. */
+        private fun after(from: Long, book: Book): List<Alert> = bills(book).filter { it.first > from }.map { (at, bill) ->
+            Alert(at, "bill ${bill.id}".hashCode(), "${book.account(bill.id.accountId)?.name ?: "PayLater"} bill due ${bill.due.dayText}",
+                "${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
+        } + book.items(ReminderType).mapNotNull { r -> r.next(from)?.let { Alert(it, "reminder ${r.id}".hashCode(), r.title, r.note.orEmpty()) } }
+
         /** Every unpaid bill with reminders on, and when to remind. */
-        fun all(book: Book): List<Pair<Long, PayLaterBill>> {
+        private fun bills(book: Book): List<Pair<Long, PayLaterBill>> {
             val settings = book.payLaterAccounts.associateBy { it.id }
             return book.ledger.bills.mapNotNull { bill ->
                 val account = settings[bill.id.accountId]?.takeIf { it.remindersOn && bill.remainingSen > 0 } ?: return@mapNotNull null
@@ -48,7 +57,7 @@ class Reminders : BroadcastReceiver() {
             if (!prefs.contains(lastKey)) prefs.edit().putLong(lastKey, now).apply()
             val alarms = context.getSystemService(AlarmManager::class.java)
             val alarm = PendingIntent.getBroadcast(context, 0, Intent(context, Reminders::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val next = all(book).map { it.first }.filter { it > now }.minOrNull() ?: return alarms.cancel(alarm)
+            val next = after(now, book).minOfOrNull { it.at } ?: return alarms.cancel(alarm)
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
         }
 
@@ -58,11 +67,10 @@ class Reminders : BroadcastReceiver() {
             val from = prefs.getLong(lastKey, now)
             prefs.edit().putLong(lastKey, now).apply()
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel("reminders", "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            for ((at, bill) in all(book)) if (at in from + 1..now) manager.notify("bill ${bill.id}".hashCode(), Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_trekk)
-                .setContentTitle("${book.account(bill.id.accountId)?.name ?: "PayLater"} bill due ${bill.due.dayText}")
-                .setContentText("${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
+            for (alert in after(from, book)) if (alert.at <= now) manager.notify(alert.id, Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_trekk)
+                .setContentTitle(alert.title).setContentText(alert.text)
                 .setContentIntent(open).setAutoCancel(true).build())
         }
     }

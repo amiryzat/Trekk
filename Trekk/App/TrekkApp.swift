@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 @main struct TrekkApp: App {
     private let container: ModelContainer
@@ -14,6 +15,8 @@ import SwiftUI
             repository.defaults.set(true, forKey: Repository.welcomedKey)
             TrekkNotification.requestPermission()
         }
+        UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
+        AppLock.shared.start()
         _ = SyncEngine.shared  // also when Shortcuts starts Trekk in the background, so logged payments go up
     }
 
