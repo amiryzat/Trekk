@@ -241,19 +241,28 @@ private struct ReportBars: View {
             }
             .chartXSelection(value: $touched)
             .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks(values: report.bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day)) { value in
-                    AxisValueLabel(centered: true) {
-                        if let day = value.as(Date.self) {
-                            Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : report.bars.count <= 7 ? "EEE" : "d"))
-                                .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
+            .chartXAxis(.hidden)
+            // Placed by hand, like Home's trend: an axis label starts at its date instead of being centred on it.
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    if let frame = proxy.plotFrame {
+                        let plot = geometry[frame]
+                        ForEach(report.bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
+                            if let x = proxy.position(forX: day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) {
+                                Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : report.bars.count <= 7 ? "EEE" : "d"))
+                                    .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
+                                    .fixedSize()
+                                    .position(x: plot.minX + x, y: plot.maxY + 10)
+                            }
                         }
                     }
                 }
+                .allowsHitTesting(false)
             }
+            .padding(.bottom, 20)
             .environment(\.calendar, Ledger.calendar)
             .environment(\.timeZone, Ledger.timeZone)
-            .frame(height: 170)
+            .frame(height: 180)
         }
         .padding(18)
         .card(radius: 22)

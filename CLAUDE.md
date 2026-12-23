@@ -19,6 +19,11 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
 | UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Done. The add and edit actions scroll below Category. Phone check of the scrolling actions pending. |
+| 4 | Reports, Monthly Report, Money Plan, Net Worth (More) | Build 76, Android 0.9. Checked on simulators, not yet by the user on a phone. |
+| 5 | App Lock (Face ID or passcode; PIN on Android) | Same |
+| Plans | Budgets of any length, goal deadlines and automatic saving, bills with a changing amount or end date, any repeat cycle, repeating transfers, Reminders | Same |
+| Plans | Templates, typing a payment as a sentence, subcategories, item lines, Item Prices, Statement Import, calendar, saved filters, Duplicate | Same |
+| Plans | Who Owes Who, Bill Split, Trips | Same |
 | UI | More → Appearance switches between Dark and Light and persists the choice | Build 54 refines Light accents and elevation. Installed on Amvx and confirmed by the user. |
 | MVP | Custom category icons and colours | Done |
 | MVP | Bank, cash, e-wallet and credit-card account types | Done |
@@ -62,7 +67,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.8 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
@@ -72,7 +77,7 @@ Version 0.8 has the iPhone app's screens and features, sized for the user's Xiao
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 42 unit tests, and on an emulator `StoreTest` (21: writing, upgrading, two-phone sync against a pretend server) and `AiStoreTest` (1). `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
+- **Tests.** 59 unit tests, and 47 on an emulator: `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
 - **Debugging on the Xiaomi.** The user's bank app refuses to open while developer mode is on. The user accepts that for now (23 December 2026) and wants updates over Wi-Fi, so leave developer mode on. Developer mode alone isn't enough: Wireless debugging is a separate switch. If the phone can't be reached, send the APK as a zip file (the APK is over the 30 MB limit); opening it on the phone updates Trekk and keeps its data.
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST", "TNG eWallet TEST" and "MAE TEST". Never install it on a phone with real data.
@@ -94,6 +99,23 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Fuel holds (build 75, Android 0.8).** Setel holds a round amount and the bank reports the hold as the payment. Setel's own alert ("You've paid RM7.1 using your bank card") corrects that row: `FuelHold`, ported to Kotlin, run by `settleFuelHolds` wherever `pairOwnTransfers` runs. If Setel's alert comes first it waits in Review, filled in. A corrected row carries `FuelHold.doneReason`, so nothing smaller overwrites it. Setel must be in the iPhone's notification automation, or linked on Android.
 - **Late halves.** After a sync, an Android notification that showed one half is replaced by the transfer's (`Notices.refresh`). The iPhone's isn't.
 - **Clocks.** A change to a row last edited by a phone whose clock is ahead is stamped `row's edit time + 1 ms`. With plain `now` it looks older, the cloud drops it, and a transfer turns back into an expense or a merged account's payments are left behind. Android does this in `Edit.put` and `Edit.remove`.
+
+### Planning, people and reports (build 76, Android 0.9)
+
+- **Storage.** New kinds of record are `SyncedItem`s in one synced table, `items` (`kind` + JSON): template, filter, debt, split, trip, reminder, asset, moneyPlan. New fields on old records go in their `extra` JSON (`Extras.swift`, `Extras.kt`). Keys are the Swift property names, dates are seconds since 2001, ids are uppercase and empty values aren't written. A new kind or field needs no migration, only the same name in both apps.
+- **Totals.** Use `spendingSen` / `incomeSen` on a transaction (Kotlin `Ledger.spendingSen(t)`, `t.counts`), never `amountSen` with a type check. `extra.leftOut` rows move a balance and count as neither.
+- **Budgets** can be daily, weekly, fortnightly, monthly or yearly, one per category. Alerts at 80, 95 and 100% are remembered per phone. Monthly Report and the widget use monthly budgets only.
+- **Savings goals** can have a deadline and automatic saving, which only raises the saved amount.
+- **Recurring.** Bills (fixed or changing amount, optional end date), any repeat cycle, and transfers between own accounts. Read `isRunning`, never `isActive`: non-monthly items and transfers are stored inactive with `extra.active`, because older versions would post them monthly. An automatic bill with an end date is stored as When I tick it with `SubscriptionExtra.automatic`, for the same reason. Repeating transfers aren't in the cash forecast.
+- **Reminders** are items. The iPhone schedules the nearest 64.
+- **Who Owes Who and Bill Split.** Their money never counts as spending or income, except a friend's refund, which lowers spending to the user's own share. What is owed is worked out from transactions, so editing or deleting a row updates it. While friends have paid, the expense can't be deleted or change type. Repayments without an account are stored inside the debt: two phones adding one before they sync keep the later only.
+- **Trips** total the spending in their dates, plus payments added and minus those left out.
+- **Entry.** Templates fill the form and never save by themselves. A sentence (English or everyday Malay) is read on the phone by rules. Categories have optional subcategories and Need or Want.
+- **Statement Import** reads PDFs or screenshots without any bank's format. Every row is checked before saving, likely repeats start unticked, and the file isn't kept. Android below 15 can't open a password-protected PDF.
+- **Reports** export CSV and PDF. The health score uses only the parts that have data.
+- **App Lock** is local to each phone. Payments are still logged while locked. Android blocks screenshots while it is on and hides the widget's amounts.
+- **Instalments already logged.** Ticking or recording an instalment offers a logged expense of the same account and amount within 7 days. Undo unlinks it (`extra.matchedPayment`). `Duplicate` must clear that field.
+- **Repeated iPhone alerts can still log twice.** Dropping them could hide a real second payment.
 
 ### Backup & Sync (iPhone build 69, Android 0.2 and later)
 
@@ -121,10 +143,9 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 | 3 | Refund linking to original expense | Confirmed refunds already reduce spending. The data model supports a link, and the app still needs a way to select the original expense. |
 | 4 | Receipt/screenshot scanning (VisionKit + Vision) | Implemented; receipt accuracy and phone verification pending |
 | 4 | AI extraction (Foundation Models) | Not started |
-| 4 | Monthly summary view | Not started |
-| 5 | App lock (Face ID + passcode) | Not started |
-| BNPL | Instalment payments from bank alerts | A Ryt/GX/TNG alert for an instalment payment logs its own expense; ticking the same instalment in Bills logs another. Use Reminder only for plans paid that way. No automatic matching yet. |
-| BNPL | Running balance bill editing | A month's bill can't be edited; delete it and add it again. |
+| BNPL | Instalment payments from bank alerts | Trekk asks, it never links by itself. A payment split over several plans, or one whose logged amount differs, is not offered. Automatic plans still record their own payment, so a bank alert for it logs a second one: use When I tick it or Reminder only there. |
+| Plans | iPhone widget | Android has one. The iPhone's needs an App Group, so a signing change: ask first. |
+| Plans | Left out on purpose | Tax, business mode, shared household, other currencies. |
 | BNPL | Provider rates | Only SPayLater and TikTok have sourced rules. TikTok's buyer fee reading still needs a real checkout. |
 
 ## Git workflow (all agents: Claude Code, Codex, others)
@@ -159,7 +180,9 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
 - **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
 - **Bank cards:** My Cards is a right-peeking stack of flat charcoal account cards. The front card tracks horizontal drags, the next card grows into place, and a velocity-aware spring settles completed and partial swipes. Outward pulls at either end meet resistance.
-- **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to All Accounts.
+- **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to the first. With one account there is no pager.
+- **No total card (build 76).** Home shows only the account cards, no All Accounts balance. Their order is the user's: More → Accounts, drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
+- **Chart labels** are placed with `ChartProxy` at the middle of a bar or point (Home trend, Reports). An `AxisValueLabel` starts at its date instead of being centred on it.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has a compact Bills summary that opens a monthly checklist. Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
@@ -245,6 +268,7 @@ Trekk/
     SyncModels.swift              — the cloud field list of every stored record, the upload queue model, JSON and time formats
     SyncRepository.swift          — queueing, linking an account, applying cloud rows, merging duplicates (Repository extension)
     CloudClient.swift             — Supabase login (PKCE), token refresh, table requests, Keychain
+    PeopleRepository.swift        — debts and bill splits (Repository extension)
     PayLaterRepository.swift      — PayLater accounts, purchases, adjustments, late charges and payments (Repository extension)
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
@@ -266,6 +290,9 @@ Trekk/
     Subscription.swift            — billing cycles, monthly equivalent and subscription values
     Bills.swift                   — monthly bill occurrences, paid totals and account coverage
     ReceiptParsing.swift          — receipt OCR text → draft suggestions (ambiguous totals stay empty)
+    Extras.swift                  — the extra JSON fields of stored records, repeat cycles and `SyncedItem`
+    BudgetPlan, MoneyPlan, NetWorth, Reports, People, Trip, Reminder, Template, TransactionFilter,
+    QuickEntry, StatementParsing, ItemPrices — one file per feature, each ported to Kotlin under the same name
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Goals, More
@@ -297,6 +324,8 @@ Trekk/
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs
+    AppLockView, BudgetAlerts, TemplatesView, StatementImportView, ItemPricesView, MoneyPlanView, TripsView, RemindersView,
+    PeopleView, BillSplitView, ReportsView, MonthlyReportView, NetWorthView, TransactionCalendarView, TransactionFilterView — one file per screen
     UserMessage.swift             — error → user-facing message mapping
   Intents/
     LogTransactionIntent.swift    — LogTransactionIntent, LogApplePayIntent, TrekkNotification, TrekkShortcuts
@@ -318,6 +347,8 @@ TrekkTests/
   DeclinedPaymentTests.swift      — declined taps in every alert order, and payments that must stay
   FuelHoldTests.swift             — Setel hold and final price in both orders, also across two phones
   ProfileTests.swift              — profile sync, password rules and server messages
+  ItemsTests, BudgetPlanTests, BillsAndRecurringTests, PaymentMatchTests, PeopleTests, QuickEntryTests, ReportsTests,
+  StatementImportTests            — the features of build 76
   ThemeTests.swift                — color resolution and light palette contrast
   BasicMVPTests, CategoryRulesTests, ReceiptParsingTests, TransactionRowTitleTests,
   TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
@@ -327,12 +358,13 @@ TrekkUITests/
   AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (passed on build 63)
   PayLaterUITests.swift           — Loans & BNPL flow (plan, Compare rates, running balance, payment, Bills) with screenshots in both appearances
+  PlanningUITests.swift           — opens every page and add form of build 76, and drags an account to the top
   WelcomeUITests.swift            — the welcome page shows once and can be skipped
   CloudSyncUITests.swift          — opens Backup & Sync without logging in
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 221 `@Test` functions. On build 75 all ran (3 need a throwaway login on the live project): every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which has failed on `main` for a long time. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); on build 69 CloudSync, Appearance, DateFilterAnimation and, on an erased simulator, PayLater passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`. On build 70, 7 of 9 passed (Welcome, CloudSync, AccountCardDeck, LoanFormDraft, DateFilterAnimation, PayLater, Appearance); AddTransaction failed as before and Bills at its old place, now line 80 (one run stopped earlier, at line 45, where the number pad hid the button). The notification question doesn't appear on a just-erased simulator, with the old launch path either, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 277 `@Test` functions. On build 76 all passed (3 only run with a throwaway login on the live project), and so did all ten UI test classes, each on a fresh install. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Open items (handoff)
 
@@ -345,8 +377,8 @@ The iPhone tests contain 221 `@Test` functions. On build 75 all ran (3 need a th
 - Build 67 is shipped (user confirmed): short shop names and no category guesses for names of people. The stricter model prompt has not been measured (the model was not ready on the Mac).
 - Build 66 is shipped (user confirmed): bigger shop list and the background on-device category fallback. Whether the model runs inside a Shortcuts-launched intent while the phone is locked is unconfirmed; rows it misses are categorised when Trekk opens.
 - Build 65 is shipped (user confirmed). Loans & BNPL follows the competitor's BNPL screenshots in `References/Belanje/` (git-ignored, outside the app target). Don't copy their logos or exact styling; use Trekk's theme.
-- Loans & BNPL gaps: running-balance bills can't be edited; the reference's snowflake icon isn't implemented (meaning unknown); PayLater due-date reminders still need a real phone check.
-- Stale tests: `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory` (balance −500 expected), `AddTransactionUITests` (looks for a Home navigation bar) and `BillsUITests` line 79 fail on `main` from before the PayLater work. Fix or update them.
+- Loans & BNPL gaps: the reference's snowflake icon isn't implemented (meaning unknown); PayLater due-date reminders still need a real phone check.
+- Not tried yet (build 76, Android 0.9): Statement Import with real bank files (iPhone and Android) and a password-protected PDF, sharing a report, the Android widget on a real home screen, reminders after a restart, App Lock during a Google login.
 - UI tests that open the Loans & BNPL sheet leave a draft unless they tap Cancel; erase the "Trekk UITest" simulator before a full run.
 
 - Receipt OCR: More → Scan Receipt supports a single-page camera scan or photo import. Vision OCR runs off the main actor; extracted merchant/date/total are suggestions in the existing form. Saving requires user confirmation and a paying account. Images and OCR text are not persisted. Test coverage is synthetic (it ran and passed on build 65). Real BM/faded receipt accuracy sampling is still required; Foundation Models extraction remains unimplemented.

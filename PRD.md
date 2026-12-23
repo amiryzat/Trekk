@@ -20,7 +20,9 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Optional backup and sync (FR11).** More → Backup & Sync → Continue with Google. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. A phone used for the first time asks once whether to sign in, create an account or continue without one. See [database setup](supabase/README.md).
 
-**Not in version 1:** web dashboard, bank statement import, Gemma 4 and multiple currencies.
+**Planning, people and reports (FR13 to FR16)** were added in build 76.
+
+**Not in version 1:** web dashboard, Gemma 4, multiple currencies, tax, business mode and shared households.
 
 **Android:** a separate app in `Android/` with the same screens and features as the iPhone app. Both show the same data when they use the same login. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). It has no Apple Pay trigger. Its on-device AI is Gemini Nano, on phones that have it.
 
@@ -67,7 +69,7 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 **Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults: Food, Groceries, Transport, Bills, Subscriptions, Shopping, Entertainment, Health, Other.
 
-**Budget:** `id: UUID`, optional `categoryID` (nil means the overall monthly budget), `limitSen`, `createdAt`, `updatedAt`.
+**Budget:** `id: UUID`, optional `categoryID` (nil means the overall budget), `limitSen`, `createdAt`, `updatedAt`.
 
 **Savings goal:** `id: UUID`, `name`, `targetSen`, `savedSen`, `createdAt`, `updatedAt`.
 
@@ -103,11 +105,15 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 A draft may have missing fields. A confirmed transaction must have a type, an amount above zero, a date and an account. A confirmed transfer needs two different accounts. An incomplete review item must be able to exist without a made-up amount.
 
+**Extra fields:** accounts, categories, budgets, goals, recurring items, subscriptions and transactions carry an optional JSON `extra` (card order, subcategories, need or want, budget length, goal deadline, repeat cycle, item lines, left out of spending).
+
+**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, bill split, trip, reminder, asset, money plan.
+
 ## 7. Calculation rules
 
 - Only `confirmed` transactions count.
 - Monthly spending = expenses minus refunds dated in that month. It can be negative.
-- Transfers and reloads count as neither spending nor income.
+- Transfers and reloads count as neither spending nor income. Neither do money lent, borrowed or paid back, or payments the user leaves out.
 - Income is shown separately.
 - An unlinked refund still reduces spending once confirmed.
 - Months use the Asia/Kuala_Lumpur time zone.
@@ -126,7 +132,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 **Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.
 
 ### FR1A: Basic MVP management
-- The dashboard shows total balance, current-month income and expenses, and remaining overall budget when configured.
+- The dashboard shows the accounts as cards in the order the user chooses, current-month income and expenses, and remaining overall budget when configured.
 - Accounts cover banks, cash, e-wallets and credit cards.
 - Categories can be created with a user-selected icon and colour.
 - Transaction history can be searched, date-filtered and sorted newest or oldest.
@@ -227,6 +233,26 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Someone who is logged in can create or change a password, after unlocking the phone again. They can then log in with email and password instead of Google. New accounts are made with Google.
 
 **Accept when:** a name and picture set on one phone appear on the other, and a password is never stored or logged by the app.
+
+### FR13: Planning
+- Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%.
+- Savings goals can have a deadline, which shows the amount needed each month, and automatic saving.
+- Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date. Reminders are separate from payments.
+- A money plan compares needs, wants and savings with income (50/30/20 unless changed).
+
+### FR14: People
+- Who Owes Who records money lent and borrowed, with part payments. Bill Split shares a bill equally, by amounts, by shares or by items. Trips total the spending between two dates.
+
+**Accept when:** none of it counts as spending or income, except that a friend's repayment of a shared bill lowers it to the user's own share.
+
+### FR15: Faster entry
+- Templates, a payment typed as a sentence, subcategories, item lines with price history, and duplicate.
+- Statement import from a PDF or screenshots, read on the phone. The user checks every row before saving, and the file isn't kept.
+
+### FR16: Reports
+- Reports for any week, month, year or dates, with CSV and PDF. A monthly report with a health score, net worth, a calendar and saved filters.
+
+**Accept when:** every figure matches Transactions for the same dates.
 
 ## 9. Privacy and security
 
