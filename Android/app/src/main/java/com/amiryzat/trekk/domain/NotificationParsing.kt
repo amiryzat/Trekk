@@ -51,6 +51,10 @@ object NotificationParser {
         Provider.MAYBANK to listOf(
             Format("You've just received $RM in your account", TransactionType.INCOME, PaymentMethod.BANK_TRANSFER),
             Format("""Successful payment of $RM to (.+?)\.?\s*REF:\s*QR""", TransactionType.EXPENSE, PaymentMethod.QR)),
+        Provider.AEON to listOf(
+            Format("You have received a DuitNow Transfer of $RM", TransactionType.INCOME, PaymentMethod.BANK_TRANSFER),
+            // Says neither how nor to whom. A transfer to another bank reads like this.
+            Format("You have performed a transaction amounting to $RM", TransactionType.EXPENSE, null)),
     )
 
     fun parse(provider: Provider, text: String): ParseResult {

@@ -18,12 +18,19 @@ object OwnTransfers {
     fun ownNames(transactions: Collection<Transaction>): Set<String> = transactions
         .filter { it.type == TransactionType.TRANSFER && it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION }.mapNotNull { letters(it.merchant) }.toSet()
 
-    /** Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name: any other is a shop. */
+    /** Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name: any other is a shop.
+     *  One that says neither how nor to whom (AEON) might be; [fits] then looks at the other half. */
     fun isMove(type: TransactionType?, method: PaymentMethod?, merchant: String?, ownNames: Set<String>): Boolean = when (method) {
         PaymentMethod.BANK_TRANSFER -> true
-        PaymentMethod.QR -> type == TransactionType.INCOME || (type == TransactionType.EXPENSE && letters(merchant)?.let { who -> ownNames.any { same(it, who) } } == true)
+        PaymentMethod.QR -> type == TransactionType.INCOME || (type == TransactionType.EXPENSE && isOwn(merchant, ownNames))
+        null -> type == TransactionType.EXPENSE && merchant == null
         else -> false
     }
+
+    /** Whether two halves belong together. When the outgoing one names nobody, money that came from somebody else isn't its other half. */
+    fun fits(outMethod: PaymentMethod?, sender: String?, ownNames: Set<String>) = outMethod != null || sender == null || isOwn(sender, ownNames)
+
+    private fun isOwn(name: String?, ownNames: Set<String>) = letters(name)?.let { who -> ownNames.any { same(it, who) } } == true
 
     /** Banks cut a long name off at different lengths, and some leave the spaces out. */
     private fun same(a: String, b: String) = a == b || (minOf(a.length, b.length) >= 12 && (a.startsWith(b) || b.startsWith(a)))
@@ -33,7 +40,8 @@ object OwnTransfers {
         val names = ownNames(transactions)
         val legs = transactions.mapNotNull { leg(it, names) }
         fun others(a: Transaction) = legs.filter {
-            it.type != a.type && it.amountSen == a.amountSen && it.accountId != a.accountId && abs(it.occurredAt - a.occurredAt) <= AlertPipeline.transferWindowMs
+            val (out, into) = if (a.type == TransactionType.EXPENSE) a to it else it to a
+            it.type != a.type && fits(out.method, into.merchant, names) && it.amountSen == a.amountSen && it.accountId != a.accountId && abs(it.occurredAt - a.occurredAt) <= AlertPipeline.transferWindowMs
         }
         return legs.filter { it.type == TransactionType.EXPENSE }.mapNotNull { out ->
             val into = others(out).singleOrNull()?.takeIf { others(it).size == 1 } ?: return@mapNotNull null

@@ -44,6 +44,7 @@ object AlertPipeline {
         val opposite = if (p.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
         val candidates = transactions.filter {
             it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.merchant, names) &&
+                (if (p.type == TransactionType.EXPENSE) OwnTransfers.fits(p.method, it.merchant, names) else OwnTransfers.fits(it.method, p.merchant, names)) &&
                 it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId &&
                 abs(it.occurredAt - at) <= transferWindowMs
         }

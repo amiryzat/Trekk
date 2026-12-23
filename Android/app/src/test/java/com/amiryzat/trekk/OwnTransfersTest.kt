@@ -42,6 +42,31 @@ class OwnTransfersTest {
         assertEquals(emptyList<Any>(), OwnTransfers.find(listOf(past, pay("KEDAI UJIAN"), paid)))
     }
 
+    /** AEON's alert says neither how nor to whom, so the other half decides. Real wording, made-up names. */
+    @Test fun aeonNamesNobody() {
+        val aeon = { text: String -> NotificationParser.parse(Provider.AEON, text) }
+        val body = "You have performed a transaction amounting to RM 100.00 on 01 Jan 2026, 08:38:36 PM."
+        assertEquals(ParseResult.Parsed(EXPENSE, 10_000, null, null), aeon(body))
+        assertEquals(ParseResult.Parsed(INCOME, 100, null, PaymentMethod.BANK_TRANSFER), aeon("You have received a DuitNow Transfer of RM 1.00 on 2026-01-01T20:25:19.846."))
+        val past = sent("past", now - 86_400_000).copy(type = TRANSFER, destinationId = "mbb", merchant = "AHMAD AMIRUL TESTING B")
+        val account = Account("aeon", "Aeon", Provider.AEON, 0, 0)
+        val spent = sent("aeon", account = "aeon").copy(merchant = null, method = null, loggedBy = "X")
+        for ((who, moved) in listOf("AHMAD AMIRUL TESTING BIN UJIAN" to true, null to true, "SITI UJIAN" to false)) {
+            val into = sent(type = INCOME, at = now + 4_000).copy(merchant = who, loggedBy = "I")
+            // Waiting in Review from before.
+            val pair = OwnTransfers.find(listOf(past, alert("Your payment is successful!\n$body", at = now, account = "aeon", why = AiReading.reason), into)).singleOrNull()
+            assertEquals("$who", if (moved) "aeon" to "ryt" else null, pair?.let { it.outgoing.accountId to it.incoming.accountId })
+            // On one phone, either alert first.
+            val outcome = AlertPipeline.decide(Alert("Your payment is successful!", body, now + 8_000), "AEON Bank", account, listOf(past, into), emptyList())
+            assertEquals("$who", moved, outcome is Outcome.Pair)
+            val ryt = AlertPipeline.decide(Alert("", "You've received RM100.00 from ${who ?: "AHMAD AMIRUL TESTING B"} on 01/01/2026", now + 4_000), "Ryt Bank", Account("ryt", "Ryt", Provider.RYT, 0, 0), listOf(past, spent), emptyList())
+            assertEquals("$who", moved, ryt is Outcome.Pair)
+            // On two phones, whichever syncs first.
+            assertEquals("$who", moved, CrossPhone.resolve(listOf(into), listOf(past, spent)).pairs.isNotEmpty())
+            assertEquals("$who", moved, CrossPhone.resolve(listOf(spent), listOf(past, into)).pairs.isNotEmpty())
+        }
+    }
+
     @Test fun leavesEverythingElseAlone() {
         fun none(why: String, vararg rows: Transaction) = assertEquals(why, emptyList<Any>(), OwnTransfers.find(rows.toList()))
         none("only one half", sent())

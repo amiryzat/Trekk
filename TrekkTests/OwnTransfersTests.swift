@@ -50,6 +50,33 @@ import Testing
         #expect(OwnTransfers.find([past, pay("KEDAI UJIAN"), paid]).isEmpty)
     }
 
+    /// AEON's alert says neither how nor to whom, so the other half decides. Real wording, made-up names.
+    @Test(arguments: [("AHMAD AMIRUL TESTING BIN UJIAN", true), (nil, true), ("SITI UJIAN", false)] as [(String?, Bool)])
+    func aeonNamesNobody(who: String?, moved: Bool) throws {
+        let body = "You have performed a transaction amounting to RM 100.00 on 01 Jan 2026, 08:38:36 PM."
+        #expect(NotificationParser.parse(provider: .aeon, text: body) == .parsed(.init(type: .expense, amountSen: 10_000, merchant: nil, paymentMethod: nil)))
+        #expect(NotificationParser.parse(provider: .aeon, text: "You have received a DuitNow Transfer of RM 1.00 on 2026-01-01T20:25:19.846.")
+            == .parsed(.init(type: .income, amountSen: 100, merchant: nil, paymentMethod: .bankTransfer)))
+        var past = sent("past", at: now - 86_400)
+        (past.type, past.destinationAccountID, past.merchant) = (.transfer, id("mbb"), "AHMAD AMIRUL TESTING B")
+        var spent = sent("aeon", account: "aeon")
+        (spent.merchant, spent.paymentMethod, spent.loggedBy) = (nil, nil, "X")
+        var into = sent("ryt", at: now + 4, type: .income)
+        (into.merchant, into.loggedBy) = (who, "I")
+        // Waiting in Review from before.
+        var waiting = alert("Your payment is successful!\n" + body, why: OwnTransfers.aiReason)
+        waiting.accountID = id("aeon")
+        #expect(OwnTransfers.find([past, waiting, into]).map(\.outgoing.accountID) == (moved ? [id("aeon")] : []))
+        // On one phone, either alert first.
+        for (new, old) in [(spent, into), (into, spent)] {
+            let draft = TransactionDraft(type: new.type, amountSen: new.amountSen, occurredAt: new.occurredAt, accountID: new.accountID,
+                                         merchant: new.merchant, source: .notification, paymentMethod: new.paymentMethod)
+            #expect(TransferMatcher.match(draft, against: [past, old]) == (moved ? .matched(old) : .none))
+            // On two phones, whichever syncs first.
+            #expect(CrossPhone.resolve(incoming: [new], existing: [past, old]).pairs.count == (moved ? 1 : 0))
+        }
+    }
+
     @Test func pairsWithTheOtherBank() throws {
         for rows in [[sent(), alert(came)], [alert(came, at: now - 60), sent()]] {
             let pairs = OwnTransfers.find(rows)
