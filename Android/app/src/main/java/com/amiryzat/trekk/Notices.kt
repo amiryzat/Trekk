@@ -21,7 +21,7 @@ object Notices {
         createNotificationChannel(NotificationChannel("payments", "Logged payments", NotificationManager.IMPORTANCE_HIGH))
     }
 
-    private fun build(context: Context, title: String, text: String, open: String? = null, channel: String = "payments") = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_trekk)
+    private fun build(context: Context, title: String, text: String, open: String? = null, channel: String = "payments") = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_notify)
         .setContentTitle(title).setContentText(text).setAutoCancel(true)
         .setContentIntent(PendingIntent.getActivity(context, open.hashCode(), Intent(context, MainActivity::class.java).putExtra("open", open), PendingIntent.FLAG_IMMUTABLE))
 

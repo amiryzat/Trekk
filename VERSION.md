@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 77); Android 0.9.2
+- **Version:** 1.0 (build 78); Android 0.9.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 78) and Android 0.9.3, the logo
+
+- **Trekk has its logo.** The iPhone app had no icon before.
+- **iPhone:** one Icon Composer file with every home-screen style: black on white (Default), white on black (Dark), Clear and Tinted, light and dark. It is also on the welcome page.
+- **Android:** the same logo as the launcher icon, with a one-colour version for themed icons, in notifications, on the lock screen and on the welcome page.
+- Checked: all six iPhone styles in Apple's icon renderer, the home screen in the simulator, and the app drawer and a notification on the emulator. Themed icons on the Xiaomi haven't been checked.
 
 ### 1.0 (build 77) and Android 0.9.2, smoother movement
 

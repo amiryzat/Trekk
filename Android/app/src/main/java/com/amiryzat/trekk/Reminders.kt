@@ -69,7 +69,7 @@ class Reminders : BroadcastReceiver() {
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            for (alert in after(from, book)) if (alert.at <= now) manager.notify(alert.id, Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_trekk)
+            for (alert in after(from, book)) if (alert.at <= now) manager.notify(alert.id, Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(alert.title).setContentText(alert.text)
                 .setContentIntent(open).setAutoCancel(true).build())
         }

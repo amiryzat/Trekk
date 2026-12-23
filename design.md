@@ -109,6 +109,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck with a compact gap before the income and expense cards.
 - Home has no total balance card. The account cards come first, in the order set in More → Accounts.
+- The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
 - Pages added in build 76 (Reports, Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
 - Typography is the system font (SF Pro), not a bundled typeface.

@@ -145,7 +145,7 @@ class LockScreen(private val activity: ComponentActivity) : DefaultLifecycleObse
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setBackgroundColor(if (dark) 0xFF080808.toInt() else 0xFFF2F2F7.toInt())
-            addView(ImageView(activity).apply { setImageResource(R.drawable.ic_trekk); setColorFilter(if (dark) 0xFFFFAA70.toInt() else 0xFFDA5D25.toInt()) }, LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
+            addView(ImageView(activity).apply { setImageResource(R.drawable.ic_trekk); setColorFilter(if (dark) 0xFFEDEDED.toInt() else 0xFF080808.toInt()) }, LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
             addView(label, LinearLayout.LayoutParams(wrap, wrap)); addView(button, LinearLayout.LayoutParams(wrap, wrap))
         }
         return object : ComponentDialog(activity, if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar) {
