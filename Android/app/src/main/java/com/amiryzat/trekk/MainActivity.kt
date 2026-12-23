@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         var welcome by mutableStateOf(!prefs.getBoolean("trekk.welcomed", false) && SyncStore(store).isNew)
         fun welcomed() { welcome = false; prefs.edit().putBoolean("trekk.welcomed", true).apply() }
         if (!welcome) welcomed()
-        if (state == null) finishLogin(intent)
+        if (state == null) arrived(intent)
         lifecycleScope.launch {
             // Also picks up what another phone logged while Trekk stays open here.
             repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { Sync.get(this@MainActivity).now(); delay(60_000) } }
@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            LaunchedEffect(page) { if (page == Notices.openAutomation) ui.push { AutomationPage() }; page = null }
             LaunchedEffect(dark) {
                 val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(bars, bars)
@@ -73,8 +74,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        finishLogin(intent)
+        arrived(intent)
     }
+
+    /** The page a tapped notification asked for. */
+    private var page by mutableStateOf<String?>(null)
+    private fun arrived(intent: Intent?) { finishLogin(intent); page = intent?.getStringExtra("open") }
 
     private fun finishLogin(intent: Intent?) { intent?.data?.let(Sync.get(this)::finishLogin) }
 }

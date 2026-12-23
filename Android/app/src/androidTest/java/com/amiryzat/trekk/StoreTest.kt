@@ -288,6 +288,34 @@ class StoreTest {
         }
     }
 
+    /** What the notifications say, also when the other half comes from another phone after this one's was shown. */
+    @Test fun noticesSayTransfer() {
+        val server = Server()
+        val (iphone, android) = phone() to phone()
+        val at = 1_800_000_000_000L
+        val ryt = iphone.account("Synthetic Ryt", now = 1_000)
+        val mae = iphone.account("Synthetic Maybank", Provider.MAYBANK, now = 1_000)
+        val tng = iphone.account("Synthetic TNG", Provider.TNG, now = 1_000)
+        iphone.link(); server.pass(iphone); android.link(); server.pass(android)
+        android.write(1_500) { linkApp("com.test.mae", "MAE", mae.id); linkApp("com.test.tng", "TNG eWallet", tng.id, since = 1_200) }
+        assertEquals(1_200L, android.book().apps.single { it.packageName == "com.test.tng" }.linkedAt)
+        fun received(at: Long) = android.handle("com.test.mae", "Maybank2u: Funds Received", "You\u2019ve just received RM 1.00 in your account ending ***0000. REF: 20260101TEST$at", at, at)!!
+        val half = received(at)
+        assertEquals("Logged RM 1.00" to "Synthetic Maybank", Notices.text(android.book(), half))
+        val before = android.book()
+        iphone.write(at) { put(Kinds.transactions, Transaction(newId(), TransactionType.EXPENSE, 100, at - 1000, ryt.id, merchant = "UJIAN", source = Source.NOTIFICATION, method = PaymentMethod.BANK_TRANSFER, createdAt = at - 1000, updatedAt = at, loggedBy = "iphone")) }
+        server.pass(iphone); repeat(2) { server.pass(android); server.pass(iphone) }
+        val after = android.book()
+        assertEquals("nothing on screen", emptyList<Any>(), Notices.changed(before, after, emptySet()))
+        val (old, transfer) = Notices.changed(before, after, setOf(half.id.hashCode())).single()
+        assertEquals(half.id, old.id)
+        assertEquals("Saved as a transfer ✓ RM 1.00" to "Synthetic Ryt → Synthetic Maybank", Notices.text(after, transfer!!))
+        // Both on this phone: the second alert is the transfer.
+        android.handle("com.test.tng", "DuitNow Transfer is successful!", "You have successfully transferred RM 1.00 to UJIAN.", at + 3_600_000, at + 3_600_000)
+        assertEquals("Synthetic TNG → Synthetic Maybank", Notices.text(android.book(), received(at + 3_601_000)).second)
+        assertEquals(emptyList<Any>(), Notices.changed(after, after, after.transactions.map { it.id.hashCode() }.toSet()))
+    }
+
     /** The first phone's clock is two minutes ahead, so its rows look newer than this phone's corrections. */
     @Test fun aClockAheadDoesNotUndoACorrection() {
         val server = Server()

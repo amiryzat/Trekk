@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 71); Android 0.4
+- **Version:** 1.0 (build 72); Android 0.5
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 72) and Android 0.5, transfers between Maybank and Touch 'n Go
+
+- **Maybank is read**, from real alerts: money received, and Scan & Pay. So is Touch 'n Go's "You just got paid".
+- **A QR payment to your own name is a transfer** when the money arrives in another of your accounts. QR payments to shops stay spending.
+- **A bank app that isn't linked is no longer silent (Android).** Trekk says so when it sends a payment alert, with a Link button that also logs the alert that was missed.
+- **Notifications** say "Saved as a transfer ✓ RM 1.00" with both accounts, and on Android show on top of the screen. "Needs review" is replaced once the other half arrives from another phone.
+- Alerts waiting in Review are read with new formats too when the other bank's alert is there.
+- Tests: iPhone 213 unit tests (only the old opening-balance one fails), Android 37 unit tests and 21 on the emulator. On the Xiaomi, real Maybank → Touch 'n Go and Touch 'n Go → Maybank alerts became transfers.
 
 ### 1.0 (build 71) and Android 0.4, CSV import uses the account you already have
 

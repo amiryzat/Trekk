@@ -35,6 +35,21 @@ import Testing
         }
     }
 
+    /// Left in Review before Trekk knew the wording, then the other bank's alert arrives.
+    @Test func knownWordingInReview() throws {
+        var past = sent("past", at: now - 86_400)
+        (past.type, past.destinationAccountID, past.merchant) = (.transfer, id("mbb"), "AHMAD AMIRUL TESTING B")
+        var paid = sent("tng", account: "tng", type: .income)
+        (paid.paymentMethod, paid.merchant) = (.qr, nil)
+        func pay(_ who: String) -> Trekk.Transaction {
+            alert("Maybank2u: Scan & Pay\nSuccessful payment of RM 100.00 to \(who). REF: QR00000000.", why: OwnTransfers.aiReason)
+        }
+        let pairs = OwnTransfers.find([past, pay("AHMADAMIRULTESTINGBINUJIAN"), paid])
+        #expect(pairs.map(\.keep) == [id("tng")])
+        #expect(pairs.first?.outgoing.accountID == id("mbb") && pairs.first?.outgoing.merchant == "AHMADAMIRULTESTINGBINUJIAN")
+        #expect(OwnTransfers.find([past, pay("KEDAI UJIAN"), paid]).isEmpty)
+    }
+
     @Test func pairsWithTheOtherBank() throws {
         for rows in [[sent(), alert(came)], [alert(came, at: now - 60), sent()]] {
             let pairs = OwnTransfers.find(rows)

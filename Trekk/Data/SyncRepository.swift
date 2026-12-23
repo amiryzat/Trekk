@@ -422,6 +422,7 @@ extension Repository {
             keep.categoryID = nil
             keep.categoryIsAutomatic = nil
             keep.merchant = pair.outgoing.merchant
+            keep.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
             keep.updatedAt = now()
             context.delete(remove)
         }

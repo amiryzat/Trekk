@@ -90,10 +90,11 @@ fun Edit.deleteAccount(id: String, moveTo: String? = null) {
 }
 
 /** Links a bank app to an account. Moving it to another account keeps the original start date. */
-fun Edit.linkApp(packageName: String, label: String, accountId: String) {
+/** Alerts posted before [since] are left alone. */
+fun Edit.linkApp(packageName: String, label: String, accountId: String, since: Long = now) {
     val values = values("label" to label, "account_id" to accountId)
     if (db.update("apps", values, "package=?", arrayOf(packageName)) == 0)
-        db.insertOrThrow("apps", null, values.apply { put("package", packageName); put("linked_at", now) })
+        db.insertOrThrow("apps", null, values.apply { put("package", packageName); put("linked_at", since) })
     appsChanged()
 }
 

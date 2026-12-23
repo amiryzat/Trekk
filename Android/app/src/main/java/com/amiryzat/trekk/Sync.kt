@@ -189,7 +189,7 @@ class SessionVault(context: Context) {
 }
 
 /** Fetch, apply, tidy, upload. The phone's own database stays the one the app reads, so a failure only means "later". */
-class Sync private constructor(context: Context) {
+class Sync private constructor(private val app: Context) {
     companion object {
         @Volatile private var instance: Sync? = null
         fun get(context: Context): Sync = instance ?: synchronized(this) { instance ?: Sync(context.applicationContext).also { instance = it } }
@@ -202,9 +202,9 @@ class Sync private constructor(context: Context) {
         val switching: Session? = null, val unsaved: Int = 0)
 
     val state = MutableStateFlow(State())
-    private val store = Store.get(context)
+    private val store = Store.get(app)
     private val data = SyncStore(store)
-    private val vault = SessionVault(context)
+    private val vault = SessionVault(app)
     val cloud = Cloud(vault::saveSession, null)
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private val calls = worker.asCoroutineDispatcher()
@@ -226,6 +226,9 @@ class Sync private constructor(context: Context) {
     }
 
     fun now() = worker.execute(::run)
+
+    /** The other half of a transfer may be on another phone that is still uploading it. */
+    fun again() { worker.schedule(::run, 30, TimeUnit.SECONDS) }
 
     // MARK: Account
 
@@ -320,6 +323,7 @@ class Sync private constructor(context: Context) {
 
     /** Only called on [worker], and nothing else changes the login, so one run never mixes two accounts. */
     fun sync() {
+        val before = store.book()
         var keepUsed = false
         while (true) {
             val remote = linkedMapOf<String, JSONArray>()
@@ -328,6 +332,7 @@ class Sync private constructor(context: Context) {
             if (data.apply(remote, keepUsed)) break
             keepUsed = true
         }
+        Notices.refresh(app, before, store.book())
         for (batch in data.outgoing(stuck)) for (part in batch.split(200)) upload(part)
         val now = System.currentTimeMillis()
         data.finished(now)

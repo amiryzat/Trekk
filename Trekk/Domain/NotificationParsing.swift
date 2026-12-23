@@ -155,17 +155,30 @@ enum TNGParser {
         if let m = normalized.firstMatch(of: /(?i)You have successfully transferred rm\s*\d[\d,]*(?:\.\d{1,2})? to (.+?)\.?\s*$/) {
             return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .bankTransfer))
         }
+        // Names the user, not who paid.
+        if normalized.firstMatch(of: /(?i)rm\s*\d[\d,]*(?:\.\d{1,2})? received for\b/) != nil {
+            return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .qr))
+        }
 
         return .unrecognised
     }
 }
 
 // MARK: - Maybank
-// No real anonymised samples yet.
+// Patterns from real anonymised samples: money received and Scan & Pay. Other alerts go to Review.
 
 enum MaybankParser {
     static func parse(_ text: String) -> NotificationParseResult {
-        .unrecognised
+        let normalized = text.replacingOccurrences(of: "\u{2019}", with: "'")
+        guard let sen = NotificationParser.extractAmountSen(from: normalized) else { return .unrecognised }
+
+        if normalized.firstMatch(of: /(?i)You've just received rm\s*\d[\d,]*(?:\.\d{1,2})? in your account/) != nil {
+            return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .bankTransfer))
+        }
+        if let m = normalized.firstMatch(of: /(?i)Successful payment of rm\s*\d[\d,]*(?:\.\d{1,2})? to (.+?)\.?\s*REF:\s*QR/) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .qr))
+        }
+        return .unrecognised
     }
 }
 

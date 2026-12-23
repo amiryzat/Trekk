@@ -14,8 +14,24 @@ object OwnTransfers {
     /** [keep] becomes the transfer. [remove] is always an unread alert, never a payment already recorded. */
     data class Pair(val keep: String, val remove: String, val outgoing: Transaction, val incoming: Transaction)
 
+    /** Who past moves between the user's own accounts were sent to: the user, as each bank spells them. */
+    fun ownNames(transactions: Collection<Transaction>): Set<String> = transactions
+        .filter { it.type == TransactionType.TRANSFER && it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION }.mapNotNull { letters(it.merchant) }.toSet()
+
+    /** Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name: any other is a shop. */
+    fun isMove(type: TransactionType?, method: PaymentMethod?, merchant: String?, ownNames: Set<String>): Boolean = when (method) {
+        PaymentMethod.BANK_TRANSFER -> true
+        PaymentMethod.QR -> type == TransactionType.INCOME || (type == TransactionType.EXPENSE && letters(merchant)?.let { who -> ownNames.any { same(it, who) } } == true)
+        else -> false
+    }
+
+    /** Banks cut a long name off at different lengths, and some leave the spaces out. */
+    private fun same(a: String, b: String) = a == b || (minOf(a.length, b.length) >= 12 && (a.startsWith(b) || b.startsWith(a)))
+    private fun letters(name: String?) = name?.let { CategoryRules.normalized(it).replace(" ", "") }?.ifEmpty { null }
+
     fun find(transactions: List<Transaction>): List<Pair> {
-        val legs = transactions.mapNotNull(::leg)
+        val names = ownNames(transactions)
+        val legs = transactions.mapNotNull { leg(it, names) }
         fun others(a: Transaction) = legs.filter {
             it.type != a.type && it.amountSen == a.amountSen && it.accountId != a.accountId && abs(it.occurredAt - a.occurredAt) <= AlertPipeline.transferWindowMs
         }
@@ -29,11 +45,15 @@ object OwnTransfers {
     }
 
     /** One side of a bank transfer, or null. For an unread alert, what its text says. */
-    private fun leg(t: Transaction): Transaction? {
+    private fun leg(t: Transaction, names: Set<String>): Transaction? {
         if (t.source != Source.NOTIFICATION || t.accountId.isEmpty() || t.destinationId != null || t.payLaterPurchaseId != null || t.subscription != null) return null
-        if (t.status == Status.CONFIRMED) return t.takeIf { it.method == PaymentMethod.BANK_TRANSFER && it.amountSen != null && (it.type == TransactionType.EXPENSE || it.type == TransactionType.INCOME) }
+        if (t.status == Status.CONFIRMED) return t.takeIf { isMove(it.type, it.method, it.merchant, names) && it.amountSen != null && (it.type == TransactionType.EXPENSE || it.type == TransactionType.INCOME) }
         val text = t.rawText ?: return null
         if (t.status != Status.NEEDS_REVIEW || (t.reviewReason?.startsWith("Unrecognised") != true && t.reviewReason != AiReading.reason) || !AiReading.mayHoldPayment(text)) return null
+        // It may have been left there before Trekk knew this wording.
+        Provider.entries.firstNotNullOfOrNull { NotificationParser.parse(it, text) as? ParseResult.Parsed }?.let { read ->
+            return t.copy(type = read.type, amountSen = read.amountSen, method = read.method, merchant = read.merchant).takeIf { isMove(it.type, it.method, it.merchant, names) }
+        }
         val sen = money.find(text)?.groupValues?.get(1)?.let(Money::parse) ?: return null
         return direction(text)?.let { t.copy(type = it, amountSen = sen, method = PaymentMethod.BANK_TRANSFER) }
     }

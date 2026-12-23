@@ -32,6 +32,16 @@ class OwnTransfersTest {
         assertEquals("two unread alerts, the earlier stays", "a", OwnTransfers.find(listOf(alert("You sent RM100 to UJIAN", "a", now, "bimb"), alert(came, "b"))).single().keep)
     }
 
+    /** Left in Review before Trekk knew the wording, then the other bank's alert arrives. */
+    @Test fun knownWordingInReview() {
+        val past = sent("past", now - 86_400_000).copy(type = TRANSFER, destinationId = "mbb", merchant = "AHMAD AMIRUL TESTING B")
+        fun pay(who: String) = alert("Maybank2u: Scan & Pay\nSuccessful payment of RM 100.00 to $who. REF: QR00000000.", why = AiReading.reason)
+        val paid = sent("tng", account = "tng", type = INCOME).copy(method = PaymentMethod.QR, merchant = null)
+        val pair = OwnTransfers.find(listOf(past, pay("AHMADAMIRULTESTINGBINUJIAN"), paid)).single()
+        assertEquals(listOf("tng", "mbb", "AHMADAMIRULTESTINGBINUJIAN"), listOf(pair.keep, pair.outgoing.accountId, pair.outgoing.merchant))
+        assertEquals(emptyList<Any>(), OwnTransfers.find(listOf(past, pay("KEDAI UJIAN"), paid)))
+    }
+
     @Test fun leavesEverythingElseAlone() {
         fun none(why: String, vararg rows: Transaction) = assertEquals(why, emptyList<Any>(), OwnTransfers.find(rows.toList()))
         none("only one half", sent())

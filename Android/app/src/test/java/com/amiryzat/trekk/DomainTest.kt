@@ -13,7 +13,7 @@ class DomainTest {
     private val now = 1_800_000_000_000L
     private val method = PaymentMethod.BANK_TRANSFER
 
-    private fun parsed(type: TransactionType, sen: Long, who: String, m: PaymentMethod?) = ParseResult.Parsed(type, sen, who, m)
+    private fun parsed(type: TransactionType, sen: Long, who: String?, m: PaymentMethod?) = ParseResult.Parsed(type, sen, who, m)
     private fun leg(type: TransactionType, account: String, who: String, at: Long = now) = Transaction(
         "$account-$who", type, 100, at, account, merchant = who, source = Source.NOTIFICATION, method = method, createdAt = at, updatedAt = at)
     private fun decide(body: String, title: String = "", app: String = "Ryt Bank", account: Account = ryt, at: Long = now, rows: List<Transaction> = emptyList()) =
@@ -51,6 +51,39 @@ class DomainTest {
         for (text in listOf("Check your account to see your new balance!", "Cash in! Your daily interest is here!", "RM50.00 is on hold with KEDAI TEST from your Main Account."))
             assertEquals(ParseResult.Skip, p(text))
         assertEquals(ParseResult.Unrecognised, p("Some completely unknown notification."))
+    }
+
+    /** Real wording from the Android apps, with made-up names and numbers. */
+    @Test fun maybankAndTngOnAndroid() {
+        val mae = { text: String -> NotificationParser.parse(Provider.MAYBANK, text) }
+        assertEquals(parsed(TransactionType.INCOME, 100, null, method), mae("You\u2019ve just received RM 1.00 in your account ending ***0000. REF: 20260101TESTMYKL010ORM00000000"))
+        assertEquals(parsed(TransactionType.EXPENSE, 125050, "AHMADAMIRULTESTINGBINUJIAN", PaymentMethod.QR), mae("Successful payment of RM 1,250.50 to AHMADAMIRULTESTINGBINUJIAN. REF: QR00000000."))
+        assertEquals(parsed(TransactionType.EXPENSE, 100, "KEDAI UJIAN SDN. BHD", PaymentMethod.QR), mae("Maybank2u: Scan & Pay\nSuccessful payment of RM 1.00 to KEDAI UJIAN SDN. BHD. REF: QR00000000."))
+        for (text in listOf("The more you transact, the more you can earn.", "Successful payment of RM 1.00 to KEDAI UJIAN.", "RM 1.00 payment failed. REF: QR00000000")) assertEquals(text, ParseResult.Unrecognised, mae(text))
+        assertEquals(parsed(TransactionType.INCOME, 100, null, PaymentMethod.QR), NotificationParser.parse(Provider.TNG, "RM1.00 received for AHMAD AMIRUL TESTING BIN UJIAN."))
+    }
+
+    /** Scan & Pay to the user's own e-wallet is a transfer. The same payment to a shop is spending, whatever else comes in. */
+    @Test fun qrToMyselfIsATransfer() {
+        val mae = Account("mae", "Maybank", Provider.MAYBANK, 0, 0)
+        val past = leg(TransactionType.TRANSFER, "ryt", "AHMAD AMIRUL TESTING B", now - 86_400_000).copy(destinationId = "mae")
+        fun row(o: Outcome, account: String, at: Long) = (o as Outcome.Log).let { Transaction("$account$at", it.type, it.amountSen, at, account, merchant = it.merchant, source = Source.NOTIFICATION, method = it.method, createdAt = at, updatedAt = at) }
+        fun pay(who: String, rows: List<Transaction>, at: Long = now) = decide("Successful payment of RM 1.00 to $who. REF: QR00000000.", "Maybank2u: Scan & Pay", "MAE", mae, at, rows)
+        fun paid(rows: List<Transaction>, at: Long = now + 16_000) = decide("RM1.00 received for AHMAD AMIRUL TESTING BIN UJIAN.", "Ka-ching! You just got paid", "TNG eWallet", tng, at, rows)
+        val me = "AHMADAMIRULTESTINGBINUJIAN"
+        for (rows in listOf(listOf(past), listOf(past.copy(merchant = me)))) {
+            val out = row(pay(me, rows), "mae", now)
+            val pair = (paid(rows + out) as Outcome.Pair).transfer
+            assertEquals(listOf(TransactionType.TRANSFER, "mae", "tng", me, method), listOf(pair.type, pair.accountId, pair.destinationId, pair.merchant, pair.method))
+            val into = row(paid(rows, now), "tng", now)
+            val other = (pay(me, rows + into, now + 1000) as Outcome.Pair).transfer
+            assertEquals("the money can arrive first", listOf("mae", "tng"), listOf(other.accountId, other.destinationId))
+        }
+        for (shop in listOf("KEDAI UJIAN", "AHMAD", "AHMADAMIRUL", "AHMAD ZAKI TESTING BIN UJIAN")) assertTrue(shop, paid(listOf(past, row(pay(shop, listOf(past)), "mae", now))) is Outcome.Log)
+        // And back: both alerts are bank transfers.
+        val back = row(decide("You have successfully transferred RM 1.00 to AHMAD AMIRUL TESTING B.", "DuitNow Transfer is successful!", "TNG eWallet", tng), "tng", now)
+        val home = decide("You\u2019ve just received RM 1.00 in your account ending ***0000. REF: 20260101TNGDMYNB010ORM00000000", "Maybank2u: Funds Received", "MAE", mae, now + 5000, listOf(back)) as Outcome.Pair
+        assertEquals("tng" to "mae", home.transfer.accountId to home.transfer.destinationId)
     }
 
     @Test fun otherBankFormats() {
@@ -150,6 +183,11 @@ class DomainTest {
         val into = logged("i", "B", type = TransactionType.INCOME, account = "tng", m = method, at = now + 1000)
         val pair = CrossPhone.resolve(listOf(into), listOf(out)).pairs.single()
         assertEquals(listOf("o", "i", "o", "i"), listOf(pair.keep, pair.remove, pair.outgoing.id, pair.incoming.id))
+        // A QR payment to the user by name counts too; the past transfer that tells the name is on either phone.
+        val past = out.copy(id = "past", type = TransactionType.TRANSFER, destinationId = "tng", merchant = "AHMAD AMIRUL TESTING B", occurredAt = 0)
+        val qr = logged("q", "A", who = "AHMADAMIRULTESTINGBINUJIAN")
+        assertEquals("q", CrossPhone.resolve(listOf(into), listOf(past, qr)).pairs.single().keep)
+        assertEquals(empty, CrossPhone.resolve(listOf(into), listOf(past, qr.copy(merchant = "Synthetic Shop"))))
         val transfer = out.copy(id = "t", type = TransactionType.TRANSFER, destinationId = "tng")
         assertEquals(listOf("i"), CrossPhone.resolve(listOf(into), listOf(transfer)).discard)
         assertEquals(listOf("i"), CrossPhone.resolve(listOf(transfer), listOf(into)).discard)

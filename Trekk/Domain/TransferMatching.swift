@@ -9,9 +9,11 @@ enum TransferMatch: Equatable, Sendable {
 enum TransferMatcher {
     static let window: TimeInterval = 10 * 60
 
-    static func match(_ draft: TransactionDraft, against transactions: [Transaction]) -> TransferMatch {
+    /// `ownNames` comes from all payments when `transactions` holds only some of them.
+    static func match(_ draft: TransactionDraft, against transactions: [Transaction], ownNames: Set<String>? = nil) -> TransferMatch {
+        let names = ownNames ?? OwnTransfers.ownNames(transactions)
         guard draft.source == .notification,
-              draft.paymentMethod == .bankTransfer,
+              OwnTransfers.isMove(draft.type, draft.paymentMethod, draft.merchant, names),
               draft.type == .expense || draft.type == .income,
               let amount = draft.amountSen,
               let occurredAt = draft.occurredAt,
@@ -21,7 +23,7 @@ enum TransferMatcher {
         let candidates = transactions.filter {
             $0.status == .confirmed &&
             $0.source == .notification &&
-            $0.paymentMethod == .bankTransfer &&
+            OwnTransfers.isMove($0.type, $0.paymentMethod, $0.merchant, names) &&
             $0.type == opposite &&
             $0.amountSen == amount &&
             $0.accountID != nil &&
