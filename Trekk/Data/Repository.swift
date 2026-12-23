@@ -673,7 +673,14 @@ final class Repository {
 
     /// True when an Apple Pay purchase and its bank notification would be logged twice.
     func isDuplicateCardPayment(_ draft: TransactionDraft) throws -> Bool {
-        CardPaymentDuplicate.find(draft, in: try transactions()) != nil
+        guard let logged = CardPaymentDuplicate.find(draft, in: try transactions()) else { return false }
+        // The bank says this Apple Pay tap went through, so a declined one can't take it away. `updatedAt` stays:
+        // nothing the user sees changed, and the row still counts as unedited for its automatic category.
+        if logged.source == .wallet, logged.paymentMethod != .card, let model = try transactionModel(logged.id) {
+            model.paymentMethodRaw = PaymentMethod.card.rawValue
+            try commit()
+        }
+        return true
     }
 
     /// Logs a parsed notification, merging a unique opposite leg into one internal transfer.
@@ -740,6 +747,45 @@ final class Repository {
         }
         try commit()
         return pairs
+    }
+
+    /// Corrects fuel payments the bank reported as the amount on hold. Runs whenever `pairOwnTransfers` does, for the
+    /// same reason. Returns what was corrected.
+    @discardableResult
+    func settleFuelHolds() throws -> [FuelHold.Match] {
+        let matches = FuelHold.find(try transactions())
+        guard !matches.isEmpty else { return [] }
+        for match in matches {
+            guard let payment = try transactionModel(match.payment), let alert = try transactionModel(match.alert) else { continue }
+            if payment.amountSen != match.amountSen || payment.reviewReason != FuelHold.doneReason {
+                payment.amountSen = match.amountSen
+                payment.reviewReason = FuelHold.doneReason
+                payment.updatedAt = now()
+            }
+            // Discarded, not deleted: its text is kept for the parsers.
+            alert.statusRaw = TransactionStatus.discarded.rawValue
+            alert.reviewReason = FuelHold.doneReason
+            alert.updatedAt = now()
+        }
+        try commit()
+        return matches
+    }
+
+    /// Takes back Apple Pay taps that were declined. See `DeclinedPayment`.
+    @discardableResult
+    func removeDeclinedPayments() throws -> [DeclinedPayment.Match] {
+        let matches = DeclinedPayment.find(try transactions())
+        guard !matches.isEmpty else { return [] }
+        for match in matches {
+            guard let payment = try transactionModel(match.payment), let alert = try transactionModel(match.alert) else { continue }
+            payment.statusRaw = TransactionStatus.discarded.rawValue
+            payment.reviewReason = DeclinedPayment.removedReason
+            payment.updatedAt = now()
+            alert.reviewReason = DeclinedPayment.usedReason
+            alert.updatedAt = now()
+        }
+        try commit()
+        return matches
     }
 
     /// Saving an edit confirms the transaction.
@@ -809,13 +855,15 @@ final class Repository {
     /// Create an incomplete transaction for the review inbox. Bypasses draft validation because
     /// review items are intentionally incomplete (no type, amount, etc.).
     @discardableResult
-    func addReviewItem(accountID: UUID, source: TransactionSource, reason: String, rawText: String? = nil) throws -> Transaction {
+    func addReviewItem(accountID: UUID, source: TransactionSource, reason: String, rawText: String? = nil,
+                       type: TransactionType? = nil, amountSen: Int? = nil, merchant: String? = nil,
+                       status: TransactionStatus = .needsReview) throws -> Transaction {
         guard try accountModel(accountID) != nil else { throw RepositoryError.missingReference }
         let t = now()
         let tx = Transaction(
-            id: UUID(), type: nil, amountSen: nil, occurredAt: t,
+            id: UUID(), type: type, amountSen: amountSen, occurredAt: t,
             accountID: accountID, destinationAccountID: nil, categoryID: nil,
-            merchant: nil, note: nil, source: source, status: .needsReview, paymentMethod: nil,
+            merchant: merchant, note: nil, source: source, status: status, paymentMethod: nil,
             rawNotificationText: rawText,
             reviewReason: reason, createdAt: t, updatedAt: t, loggedBy: deviceID)
         context.insert(TransactionModel(tx))

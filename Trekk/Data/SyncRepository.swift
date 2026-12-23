@@ -348,6 +348,7 @@ extension Repository {
         if !newTransactions.isEmpty {
             try resolveCrossPhone(newTransactions)
             try pairOwnTransfers()
+            try settleFuelHolds()
         }
     }
 

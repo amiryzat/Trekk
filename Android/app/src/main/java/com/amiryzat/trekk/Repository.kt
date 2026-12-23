@@ -285,6 +285,15 @@ fun Edit.pairOwnTransfers(): List<OwnTransfers.Pair> = OwnTransfers.find(book.tr
     put(Kinds.transactions, all.getValue(pair.remove).copy(status = Status.DISCARDED, reviewReason = OwnTransfers.halfReason, updatedAt = now))
 }
 
+/** Corrects fuel payments the bank reported as the amount on hold. Runs whenever [pairOwnTransfers] does, for the same reason. Returns what was corrected. */
+fun Edit.settleFuelHolds(): List<FuelHold.Match> = FuelHold.find(book.transactions).onEach { match ->
+    val all = book[Kinds.transactions]
+    val payment = all.getValue(match.payment)
+    if (payment.amountSen != match.amountSen || payment.reviewReason != FuelHold.doneReason) put(Kinds.transactions, payment.copy(amountSen = match.amountSen, reviewReason = FuelHold.doneReason, updatedAt = now))
+    // Discarded, not deleted: its text is kept for the parsers.
+    put(Kinds.transactions, all.getValue(match.alert).copy(status = Status.DISCARDED, reviewReason = FuelHold.doneReason, updatedAt = now))
+}
+
 // MARK: Profile
 
 /** Both are optional. An empty name is no name. */

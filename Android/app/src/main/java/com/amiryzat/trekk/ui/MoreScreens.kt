@@ -489,7 +489,7 @@ private fun launcherApps(context: Context): List<Installed> {
     val pm = context.packageManager
     return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         .map { it.activityInfo.applicationInfo }.filter { it.packageName != context.packageName }.distinctBy { it.packageName }
-        .map { app -> app.loadLabel(pm).toString().let { Installed(app.packageName, it, Provider.fromAppName(it) != null) } }
+        .map { app -> app.loadLabel(pm).toString().let { Installed(app.packageName, it, Provider.fromAppName(it) != null || FuelHold.isSetel(it)) } }
         .sortedWith(compareBy({ !it.known }, { it.label.lowercase() }))
 }
 
@@ -529,7 +529,7 @@ fun AutomationPage() {
             }
         }
         item {
-            Step(2, "Link your bank apps", "Payments are logged from the moment you link an app. Link every app you move money between, so transfers pair up.", book.apps.isNotEmpty()) {
+            Step(2, "Link your bank apps", "Payments are logged from the moment you link an app. Link every app you move money between, so transfers pair up. Link Setel too, to the account of the card it charges, so fuel shows the final price instead of the amount on hold.", book.apps.isNotEmpty()) {
                 if (book.payable.isEmpty()) BigButton("Add an account first") { ui.push(form = true) { AccountForm() } }
                 else {
                     val linked = book.apps.map { it.packageName }.toSet()

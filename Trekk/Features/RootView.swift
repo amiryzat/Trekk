@@ -150,6 +150,8 @@ struct RootView: View {
             // Separate from the payment loop above so a slow model never delays due payments.
             guard scenePhase == .active else { return }
             _ = try? repository.pairOwnTransfers()  // tried again after the next alert or sync
+            _ = try? repository.settleFuelHolds()
+            _ = try? repository.removeDeclinedPayments()
             await AICategorizer.run(repository)
         }
         .task(id: scenePhase) {

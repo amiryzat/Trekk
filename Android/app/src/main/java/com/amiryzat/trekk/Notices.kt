@@ -29,6 +29,7 @@ object Notices {
         fun name(id: String?) = book.account(id)?.name.orEmpty()
         val amount = t.amountSen?.let { "RM " + Money.format(it).drop(2) }
         return when {
+            t.status == Status.NEEDS_REVIEW && t.reviewReason == FuelHold.waitingReason -> "Needs review" to "Setel charged $amount. Waiting for your bank's alert."
             t.status == Status.NEEDS_REVIEW -> "Needs review" to "A payment alert from ${name(t.accountId)} couldn't be read"
             t.type == TransactionType.TRANSFER -> "Saved as a transfer ✓ $amount" to "${name(t.accountId)} → ${name(t.destinationId)}"
             else -> "Logged $amount" to listOfNotNull(t.merchant, name(t.accountId)).joinToString(" · ")
@@ -37,8 +38,9 @@ object Notices {
 
     fun logged(context: Context, book: Book, t: Transaction) {
         val manager = manager(context)
-        // An unread alert that turned out to be the other half has nothing left to review.
-        if (t.type == TransactionType.TRANSFER) book.transactions.filter { it.reviewReason == OwnTransfers.halfReason }.forEach { manager.cancel(it.id.hashCode()) }
+        // An alert that turned out to be the other half, or the final price of this payment, has nothing left to review.
+        val used = if (t.type == TransactionType.TRANSFER) OwnTransfers.halfReason else FuelHold.doneReason
+        book.transactions.filter { it.status == Status.DISCARDED && it.reviewReason == used }.forEach { manager.cancel(it.id.hashCode()) }
         val (title, text) = text(book, t)
         // Same id as the transaction, so a transfer replaces the notification of its first half.
         manager.notify(t.id.hashCode(), build(context, title, text).build())
