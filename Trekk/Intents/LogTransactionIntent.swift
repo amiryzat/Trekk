@@ -54,6 +54,10 @@ enum LogTransactionHandler {
             return "Skipped: Wallet duplicate"
         }
 
+        if let sen = DeclinedPayment.amount(receivedText) { return try declined(sen, receivedText, repository) }
+
+        if FuelHold.isSetel(appName: receivedApp) { return try fuel(receivedText, repository) }
+
         let provider: Provider
         if let fromApp = Provider.from(appName: receivedApp) {
             provider = fromApp
@@ -94,6 +98,7 @@ enum LogTransactionHandler {
             }
             if transaction.type == .transfer { return confirmTransfer(transaction, repository) }
             if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
+            if let settled = settledFuel(transaction.id, repository) { return settled }
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(transaction.merchant ?? provider.displayName)"
             TrekkNotification.post(
                 amountSen: parsed.amountSen,
@@ -101,6 +106,41 @@ enum LogTransactionHandler {
                 accountName: account.name)
             return msg
         }
+    }
+
+    /// Wallet's notification for a tap that didn't go through. Its Apple Pay log may come before or after.
+    private static func declined(_ sen: Int, _ text: String, _ repository: Repository) throws -> String {
+        guard let accountID = try repository.accounts().first?.id else { return "No account in Trekk. Create one first." }
+        let alert = try repository.addReviewItem(accountID: accountID, source: .notification, reason: DeclinedPayment.waitingReason,
+                                                 rawText: text, status: .discarded)
+        if let match = try repository.removeDeclinedPayments().first(where: { $0.alert == alert.id }),
+           let payment = try repository.transactions().first(where: { $0.id == match.payment }) {
+            let account = try repository.accounts().first { $0.id == payment.accountID }?.name
+            TrekkNotification.post(title: "Declined, removed RM \(Money.format(sen).dropFirst(2))",
+                                   body: [payment.merchant, account].compactMap { $0 }.joined(separator: " · "))
+        }
+        return "Skipped: declined payment"
+    }
+
+    /// Setel's alert has the final price; the bank's had the amount on hold. See `FuelHold`.
+    private static func fuel(_ text: String, _ repository: Repository) throws -> String {
+        guard let sen = FuelHold.charged(text) else { return "Skipped: not a transaction" }
+        // Which card Setel charged isn't in the alert. The bank's row knows; until then, the account used last time.
+        let last = try repository.transactions().filter { CategoryRules.merchantKey($0.merchant) == CategoryRules.merchantKey("Setel") && $0.accountID != nil }
+            .max { $0.createdAt < $1.createdAt }?.accountID
+        guard let accountID = try last ?? repository.accounts().first?.id else { return "No account in Trekk. Create one first." }
+        let item = try repository.addReviewItem(accountID: accountID, source: .notification, reason: FuelHold.waitingReason,
+                                                rawText: text, type: .expense, amountSen: sen, merchant: "Setel")
+        return settledFuel(item.id, repository) ?? "Logged for review (Setel)"
+    }
+
+    /// Says so when the row or alert just saved was one half of a fuel payment.
+    private static func settledFuel(_ id: UUID, _ repository: Repository) -> String? {
+        guard let match = try? repository.settleFuelHolds().first(where: { $0.payment == id || $0.alert == id }),
+              let payment = try? repository.transactions().first(where: { $0.id == match.payment }) else { return nil }
+        TrekkNotification.post(amountSen: match.amountSen, counterparty: payment.merchant ?? "Setel",
+                               accountName: (try? repository.accounts())?.first { $0.id == payment.accountID }?.name ?? "")
+        return "Logged \(Money.format(match.amountSen)) — \(payment.merchant ?? "Setel")"
     }
 
     /// The alert is saved by now, so a failure here only means pairing happens later.
@@ -159,13 +199,13 @@ struct LogApplePayIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let repo = Repository(context: Store.shared.mainContext)
-        let result = try handleApplePay(amount: amount, merchant: merchant, card: card, repository: repo)
+        let result = try Self.handle(amount: amount, merchant: merchant, card: card, repository: repo)
         await AICategorizer.run(repo, limit: 3)
         return .result(value: result)
     }
 
     @MainActor
-    private func handleApplePay(amount: String, merchant: String, card: String, repository: Repository) throws -> String {
+    static func handle(amount: String, merchant: String, card: String, repository: Repository, now: Date = Date()) throws -> String {
         let trimmedAmount = amount.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedMerchant = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -189,11 +229,12 @@ struct LogApplePayIntent: AppIntent {
 
         let draft = TransactionDraft(
             type: .expense, amountSen: sen,
-            occurredAt: Date(), accountID: account.id,
+            occurredAt: now, accountID: account.id,
             merchant: trimmedMerchant.isEmpty ? nil : trimmedMerchant,
             source: .wallet)
         if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of a bank notification" }
         let transaction = try repository.addTransaction(draft, automaticallyCategorize: true)
+        if (try? repository.removeDeclinedPayments())?.contains(where: { $0.payment == transaction.id }) == true { return "Skipped: declined payment" }
         let msg = "Logged \(Money.format(sen)) — \(transaction.merchant ?? account.name)"
         TrekkNotification.post(
             amountSen: sen,

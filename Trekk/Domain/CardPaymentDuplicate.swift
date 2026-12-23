@@ -16,7 +16,7 @@ enum CardPaymentDuplicate {
               let accountID = draft.accountID,
               isCardChannel(source: draft.source, method: draft.paymentMethod) else { return nil }
 
-        return transactions.first {
+        let logged = transactions.filter {
             $0.status == .confirmed &&
             $0.type == .expense &&
             $0.accountID == accountID &&
@@ -25,6 +25,8 @@ enum CardPaymentDuplicate {
             isCardChannel(source: $0.source, method: $0.paymentMethod) &&
             $0.occurredAt.map { abs($0.timeIntervalSince(occurredAt)) <= window } == true
         }
+        // One tap the bank hasn't confirmed yet, so two equal purchases use up two taps. See `DeclinedPayment`.
+        return logged.first { $0.source == .wallet && $0.paymentMethod != .card } ?? logged.first
     }
 
     /// Wallet logs, or a bank notification that says "card payment".

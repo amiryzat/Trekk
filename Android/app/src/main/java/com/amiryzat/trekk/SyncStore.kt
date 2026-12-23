@@ -211,6 +211,7 @@ class SyncStore(private val store: Store) {
             remove(Kinds.transactions, pair.remove)
         }
         pairOwnTransfers()
+        settleFuelHolds()
     }
 }
 

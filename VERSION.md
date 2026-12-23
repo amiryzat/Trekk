@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 74); Android 0.7
+- **Version:** 1.0 (build 75); Android 0.8
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 75) and Android 0.8, declined payments and fuel holds
+
+- **Declined Apple Pay payments aren't counted** (iPhone). Wallet's "Declined" notification removes the tap that was logged. Wallet must be added to the notification automation.
+- **Setel fuel shows the final price** instead of the amount on hold. Setel must be added to the automation, or linked on Android.
+- A payment the bank confirmed is never removed by a late "Declined" notification.
+- Tests: iPhone 221 unit tests (only the old opening-balance one fails), Android 42 unit tests and 22 on the emulator.
 
 ### 1.0 (build 74) and Android 0.7, AEON Bank
 

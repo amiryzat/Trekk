@@ -13,7 +13,9 @@ Trekk logs bank and e-wallet notifications through an Apple Shortcuts automation
 ## Notification automation
 
 1. More tab → Notification setup → install the shortcut (**Add Automation**).
-2. In Shortcuts → Automation, open it and pick the apps in the notification trigger: **Ryt Bank, GXBank, Touch 'n Go eWallet** (and any other bank app you use).
+2. In Shortcuts → Automation, open it and pick the apps in the notification trigger: **Ryt Bank, GXBank, Touch 'n Go eWallet** (and any other bank app you use). Add **Wallet** and **Setel** too, if you use them:
+   - **Wallet** tells Trekk when an Apple Pay payment was declined, so it isn't counted.
+   - **Setel** tells Trekk the final fuel price, so it replaces the amount your bank had on hold.
 3. Set it to **Run Immediately**, not "Ask Before Running".
 
 Include every app you move money between. A transfer between two of your accounts is only paired into one Transfer when both apps' notifications reach Trekk. If one app is missing, that side shows up as a separate expense or income.
@@ -27,6 +29,8 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 - OTP/TAC messages are discarded before any parsing.
 - Recognised notifications (Ryt sent/paid/card/received, GXBank received and outgoing transfer, Touch 'n Go received and outgoing transfer) become confirmed transactions, and a local notification confirms each log.
 - Unrecognised notifications go to the Review Inbox with their raw text so you can convert or dismiss them.
+- A declined Apple Pay payment is removed when Wallet's "Declined" notification arrives.
+- Setel's final price replaces the amount on hold. If the bank's alert hasn't come yet, it waits in the Review Inbox.
 - Apple Wallet bare-amount notifications are skipped, because the bank's own notification has the details.
 - Each logged expense gets a category from what you chose for that shop before, then a built-in list of common chains. Common chains are saved under their usual name (7-ELEVEN MALAYSIA SDN BHD becomes 7E), and other shops lose the SDN BHD part. Names of people stay in Other. Shops the list doesn't know are categorised afterwards by the on-device model (Apple Intelligence), right after the log or when you next open Trekk. These show **Auto**; change one and Trekk uses your choice for that shop from then on.
 

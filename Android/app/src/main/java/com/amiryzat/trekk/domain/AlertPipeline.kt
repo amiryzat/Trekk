@@ -22,6 +22,7 @@ object AlertPipeline {
     fun decide(alert: Alert, appLabel: String, account: Account, transactions: List<Transaction>, categories: List<Category>): Outcome {
         val full = "${alert.title}\n${alert.body}"
         if (isOtp(alert)) return Outcome.Ignore
+        if (FuelHold.isSetel(appLabel)) return if (FuelHold.charged(full) != null) Outcome.Review(FuelHold.waitingReason) else Outcome.Ignore
         val provider = Provider.fromAppName(appLabel) ?: account.provider
         // Body first, so an amount or name in the title can't be mistaken for the payment's.
         val parsed = NotificationParser.parse(provider, alert.body).let {

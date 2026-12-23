@@ -316,6 +316,31 @@ class StoreTest {
         assertEquals(emptyList<Any>(), Notices.changed(after, after, after.transactions.map { it.id.hashCode() }.toSet()))
     }
 
+    /** Setel's alert has the final price of a payment the bank reported as the amount on hold, whichever comes first. */
+    @Test fun setelsFinalPriceReplacesTheHold() {
+        val at = 1_800_000_000_000L
+        for (holdFirst in listOf(true, false)) {
+            val store = phone()
+            val ryt = store.account("Synthetic Ryt", sen = 10_000, now = 1_000)
+            store.write(1_500) { linkApp("com.test.ryt", "Ryt Bank", ryt.id); linkApp("com.test.setel", "Setel", ryt.id) }
+            fun bank(at: Long) = store.handle("com.test.ryt", "Synthetic", "RM8.00 paid at SETEL using your Main Account.", at, at)!!
+            fun setel(at: Long) = store.handle("com.test.setel", "Fuelling completed!", "You\u2019ve paid RM7.1 using your bank card and earned 6 Mesra Rewards points.", at, at)!!
+            assertNull(store.handle("com.test.setel", "RM8 is temporarily on hold", "You'll only be charged for the actual fuel you pump.", at, at))
+            val first = if (holdFirst) bank(at) else setel(at)
+            val before = store.book()
+            assertEquals(if (holdFirst) "Logged RM 8.00" to "SETEL \u00B7 Synthetic Ryt" else "Needs review" to "Setel charged RM 7.10. Waiting for your bank's alert.", Notices.text(before, first))
+            if (!holdFirst) assertEquals(listOf(TransactionType.EXPENSE, 710L, "Setel"), before.review.single().let { listOf(it.type, it.amountSen, it.merchant) })
+            val last = if (holdFirst) setel(at + 300_000) else bank(at + 300_000)
+            val book = store.book()
+            assertEquals(last, book.confirmed.single())
+            assertEquals(710L to 9_290L, last.amountSen to book.balances[ryt.id])
+            assertEquals("Logged RM 7.10" to "SETEL \u00B7 Synthetic Ryt", Notices.text(book, last))
+            val alert = book.transactions.single { it.id != last.id }
+            assertEquals(Status.DISCARDED to FuelHold.doneReason, alert.status to alert.reviewReason)
+            if (!holdFirst) assertEquals("its notice goes", listOf(alert.id to null), Notices.changed(before, book, setOf(alert.id.hashCode())).map { it.first.id to it.second })
+        }
+    }
+
     /** The first phone's clock is two minutes ahead, so its rows look newer than this phone's corrections. */
     @Test fun aClockAheadDoesNotUndoACorrection() {
         val server = Server()

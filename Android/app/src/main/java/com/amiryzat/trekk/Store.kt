@@ -138,7 +138,10 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
             val result = when (val outcome = AlertPipeline.decide(alert, app.label, account, book.transactions, book.categories)) {
                 Outcome.Ignore -> null
                 is Outcome.Review -> Transaction(newId(), null, null, occurredAt, account.id, source = Source.NOTIFICATION,
-                    status = Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device)
+                    status = Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device).let {
+                    // Filled in, so it can be confirmed by hand if the bank's alert never comes.
+                    if (outcome.reason == FuelHold.waitingReason) it.copy(type = TransactionType.EXPENSE, amountSen = FuelHold.charged(it.rawText!!), merchant = "Setel") else it
+                }
                 is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, occurredAt, account.id, null,
                     outcome.categoryId, outcome.merchant, source = Source.NOTIFICATION, method = outcome.method,
                     autoCategory = outcome.categoryId?.let { true }, createdAt = now, updatedAt = now, loggedBy = device)
@@ -147,7 +150,8 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
             if (result == null) return@write null
             put(Kinds.transactions, result)
             val pair = pairOwnTransfers().find { it.keep == result.id || it.remove == result.id }
-            book[Kinds.transactions][pair?.keep ?: result.id]
+            val fuel = settleFuelHolds().find { it.payment == result.id || it.alert == result.id }
+            book[Kinds.transactions][pair?.keep ?: fuel?.payment ?: result.id]
         }
     }
 }

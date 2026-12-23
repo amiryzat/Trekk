@@ -57,6 +57,7 @@ object CrossPhone {
             if (old != null) {
                 used += old.id
                 if (old.type != new.type) discard += if (old.type == TransactionType.TRANSFER) new.id else old.id
+                else if (old.amountSen != new.amountSen) discard += if (isHold(old)) old.id else new.id
                 else if (clear(old, new)) discard += later(old, new).id
                 else review += later(old, new).id
                 continue
@@ -87,7 +88,9 @@ object CrossPhone {
     private fun later(a: Transaction, b: Transaction) = maxOf(a, b, order)
 
     private fun samePayment(a: Transaction, b: Transaction, isMove: (Transaction) -> Boolean): Boolean {
-        if (a.amountSen == null || a.amountSen != b.amountSen) return false
+        if (a.amountSen == null || b.amountSen == null) return false
+        // One phone may have the amount on hold and the other the final price.
+        if (a.amountSen != b.amountSen) return FuelHold.isFuel(a) && FuelHold.isFuel(b) && a.accountId == b.accountId && isHold(a) != isHold(b)
         if (a.type == b.type) return a.accountId == b.accountId && a.destinationId == b.destinationId
         val transfer = listOf(a, b).find { it.type == TransactionType.TRANSFER } ?: return false
         val leg = if (transfer === a) b else a
@@ -97,6 +100,8 @@ object CrossPhone {
             else -> false
         }
     }
+
+    private fun isHold(t: Transaction) = t.reviewReason != FuelHold.doneReason
 
     /** Wallet and a bank spell one shop differently, so the name only decides between two of the same kind. */
     private fun clear(a: Transaction, b: Transaction): Boolean {
