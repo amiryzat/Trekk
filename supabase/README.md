@@ -2,9 +2,9 @@
 
 Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). Both migrations are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
-## Switch on Google login (once, by hand)
+## Google login
 
-Until this is done, Continue with Google says "Google login isn't switched on for Trekk yet".
+Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing, Email login off). To let another address log in, add it under **Audience → Test users**. The steps below are only needed to set it up again.
 
 1. Open [Google Cloud → Google Auth Platform](https://console.cloud.google.com/auth/overview) and create a project named Trekk. Choose **Get started**: app name Trekk, your email, audience **External**, then Create.
 2. **Audience → Test users → Add users**: add each Google address that will log in. While the app is in Testing, nobody else can.

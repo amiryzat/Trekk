@@ -80,7 +80,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 
 ### Backup & Sync (iPhone build 69, Android 0.2)
 
-Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login needs the one-time setup there; a real Google login has not been tried yet.**
+Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login is switched on (23 December 2026). Login and first sync worked on Amvx; a Google login on Android and Google-login sync between two phones have not been tried.** Google's app is in Testing, so only listed test users can log in.
 
 - **Local first.** SwiftData and SQLite stay the full stores and the UI reads only them. Saving never waits for the network. Nothing is queued or sent until someone logs in.
 - **Queue.** `Repository.commit()` writes one `SyncChangeModel` per changed record in the same save (Android: `outbox`). Any new write must go through `commit()`, or it won't sync.
@@ -306,7 +306,7 @@ The source contains 192 `@Test` functions across 20 files. On build 69 all ran (
 
 ## Open items (handoff)
 
-- iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was still switched off in Supabase at that point, so login and sync have only run with test logins. Remaining: the Google setup in `supabase/README.md`, then a real login on both phones.
+- iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was switched on afterwards (23 December 2026) and worked on Amvx with its first sync. Remaining: a Google login on an Android phone and a two-phone check.
 - Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check.
 - Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.
 - Build 67 is shipped (user confirmed): short shop names and no category guesses for names of people. The stricter model prompt has not been measured (the model was not ready on the Mac).
