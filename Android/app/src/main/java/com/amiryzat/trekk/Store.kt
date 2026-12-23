@@ -7,24 +7,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 
-data class Snapshot(
-    val accounts: List<Account> = emptyList(),
-    val categories: List<Category> = emptyList(),
-    val transactions: List<Transaction> = emptyList(),
-    val apps: List<LinkedApp> = emptyList(),
-) {
-    val confirmed get() = transactions.filter { it.status == Status.CONFIRMED }
-    /** Accounts money can be paid from here. PayLater accounts only change through plans on the iPhone. */
-    val payable get() = accounts.filter { it.provider != Provider.PAYLATER }
-    val review get() = transactions.filter { it.status == Status.NEEDS_REVIEW }
-}
-
-/** The only place that writes, like Repository on iOS. Uses Android's own SQLite. */
-class Store private constructor(context: Context) : SQLiteOpenHelper(context, "trekk.db", null, 2) {
+/** The phone's data. Screens read [books]; every change goes through [write], like Repository on iOS. */
+class Store internal constructor(context: Context, /** Null keeps it in memory, for tests. */ name: String? = "trekk.db") : SQLiteOpenHelper(context, name, null, 3) {
     companion object {
         @Volatile private var instance: Store? = null
         fun get(context: Context): Store = instance ?: synchronized(this) {
@@ -35,79 +23,96 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context, "t
         const val repeatWindowMs = 10_000L
     }
 
-    /** Goes up after every write so screens reload. */
-    val version = MutableStateFlow(0)
+    /** Null until [book] has loaded it once. */
+    val books = MutableStateFlow<Book?>(null)
 
     /** Set by [Sync]: something is waiting to be uploaded. */
     @Volatile var onQueued: () -> Unit = {}
 
-    // References between rows are checked here, not by the database: synced rows can arrive in any order.
+    // References between rows are checked in code, not by the database: synced rows can arrive in any order.
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE accounts$accountColumns")
-        db.execSQL("CREATE TABLE categories$categoryColumns")
-        db.execSQL("""CREATE TABLE transactions(id TEXT PRIMARY KEY, type TEXT, amount_sen INTEGER, occurred_at INTEGER NOT NULL,
-            account_id TEXT NOT NULL, destination_id TEXT, category_id TEXT, merchant TEXT, note TEXT, source TEXT NOT NULL,
-            status TEXT NOT NULL, method TEXT, raw_text TEXT, review_reason TEXT, auto_category INTEGER NOT NULL,
-            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, linked_id TEXT, locked INTEGER NOT NULL DEFAULT 0, logged_by TEXT)""")
+        createRecords(db)
+        createOutbox(db)
         db.execSQL("CREATE TABLE apps(package TEXT PRIMARY KEY, label TEXT NOT NULL, account_id TEXT NOT NULL, linked_at INTEGER NOT NULL, last_alert_at INTEGER)")
         // Which alerts were handled, as a hash: the text itself is only ever kept on review items.
         db.execSQL("CREATE TABLE seen(package TEXT NOT NULL, hash TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX seen_key ON seen(package, hash)")
-        createSyncTables(db)
-        seedCategories(db)
+        val now = System.currentTimeMillis()
+        for (name in CategoryRules.defaultCategories) db.insertRecord(Kinds.categories, Kinds.categories.encode(Category(newId(), name, now)))
     }
 
-    private val accountColumns = "(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, provider TEXT NOT NULL, starting_sen INTEGER NOT NULL, created_at INTEGER NOT NULL, baseline_at INTEGER)"
-    private val categoryColumns = "(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, created_at INTEGER NOT NULL)"
+    private fun createRecords(db: SQLiteDatabase) = db.execSQL("CREATE TABLE records(tbl TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(tbl, id))")
 
-    private fun createSyncTables(db: SQLiteDatabase) {
+    private fun createOutbox(db: SQLiteDatabase) {
         // One row per changed record, written in the same database transaction as the change.
         db.execSQL("CREATE TABLE outbox(tbl TEXT NOT NULL, id TEXT NOT NULL, deletion INTEGER NOT NULL, edited_at INTEGER NOT NULL, mutation_id TEXT NOT NULL, PRIMARY KEY(tbl, id))")
-        // Down payments of iPhone plans, which only the iPhone app may change.
-        db.execSQL("CREATE TABLE plans(id TEXT PRIMARY KEY, transaction_id TEXT)")
         db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     }
 
-    private fun seedCategories(db: SQLiteDatabase) {
-        val now = System.currentTimeMillis()
-        for (name in CategoryRules.defaultCategories) db.insertOrThrow("categories", null, values("id" to newId(), "name" to name, "created_at" to now))
-    }
-
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        // 0.1 to 0.2. Duplicate names can arrive from another phone and are merged then, so UNIQUE has to go.
-        val now = System.currentTimeMillis()
-        db.execSQL("CREATE TABLE accounts2$accountColumns")
-        db.execSQL("INSERT INTO accounts2 SELECT id, name, provider, starting_sen, created_at, NULL FROM accounts")
-        db.execSQL("DROP TABLE accounts")
-        db.execSQL("ALTER TABLE accounts2 RENAME TO accounts")
-        db.execSQL("CREATE TABLE categories2$categoryColumns")
-        db.execSQL("INSERT INTO categories2 SELECT id, name, $now FROM categories")
-        db.execSQL("DROP TABLE categories")
-        db.execSQL("ALTER TABLE categories2 RENAME TO categories")
-        db.execSQL("ALTER TABLE transactions ADD COLUMN linked_id TEXT")
-        db.execSQL("ALTER TABLE transactions ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE transactions ADD COLUMN logged_by TEXT")
-        createSyncTables(db)
+        // 0.1 had neither sync nor these columns.
+        if (old < 2) {
+            createOutbox(db)
+            db.execSQL("ALTER TABLE accounts ADD COLUMN baseline_at INTEGER")
+            db.execSQL("ALTER TABLE categories ADD COLUMN created_at INTEGER")
+            db.execSQL("ALTER TABLE transactions ADD COLUMN linked_id TEXT")
+            db.execSQL("ALTER TABLE transactions ADD COLUMN logged_by TEXT")
+        }
+        if (old < 3) toRecords(db)
     }
 
-    // ponytail: every read loads everything. Fine for one person's data; add queries if lists get slow.
-    fun snapshot(): Snapshot = readableDatabase.let { db ->
-        Snapshot(
-            db.all("SELECT * FROM accounts ORDER BY name") {
-                Account(str("id")!!, str("name")!!, Provider.valueOf(str("provider")!!), long("starting_sen")!!, long("created_at")!!, long("baseline_at"))
-            },
-            db.all("SELECT * FROM categories ORDER BY name") { Category(str("id")!!, str("name")!!, long("created_at")!!) },
-            db.all("SELECT *, locked OR id IN (SELECT transaction_id FROM plans) AS fixed FROM transactions ORDER BY occurred_at DESC, created_at DESC") {
-                Transaction(str("id")!!, str("type")?.let(TransactionType::valueOf), long("amount_sen"), long("occurred_at")!!,
-                    str("account_id")!!, str("destination_id"), str("category_id"), str("merchant"), str("note"),
-                    Source.valueOf(str("source")!!), Status.valueOf(str("status")!!), str("method")?.let(PaymentMethod::valueOf),
-                    str("raw_text"), str("review_reason"), long("auto_category") == 1L, long("created_at")!!, long("updated_at")!!,
-                    str("linked_id"), str("logged_by"), long("fixed") == 1L)
-            },
-            db.all("SELECT * FROM apps ORDER BY label") {
-                LinkedApp(str("package")!!, str("label")!!, str("account_id")!!, long("linked_at")!!, long("last_alert_at"))
-            },
-        )
+    /**
+     * 0.2 kept three tables with only the columns it understood. Its rows are copied without the others, so
+     * [Edit.receive] can tell "not known here" from "empty", and everything is downloaded again to fill them.
+     */
+    private fun toRecords(db: SQLiteDatabase) {
+        createRecords(db)
+        val now = System.currentTimeMillis()
+        fun Cursor.wire(column: String) = str(column)?.lowercase()?.split("_")?.reduce { all, part -> all + part.replaceFirstChar(Char::uppercase) }
+        fun row(vararg pairs: Pair<String, Any?>) = JSONObject().apply { for ((key, value) in pairs) put(key, value ?: JSONObject.NULL) }
+        db.all("SELECT * FROM accounts") {
+            val created = time(long("created_at")!!)
+            row("id" to str("id"), "name" to str("name"), "provider" to wire("provider"), "starting_balance_sen" to long("starting_sen"),
+                "balance_baseline_at" to long("baseline_at")?.let(::time), "created_at" to created, "edited_at" to created)
+        }.forEach { db.insertRecord(Kinds.accounts, it) }
+        db.all("SELECT * FROM categories") {
+            val created = time(long("created_at") ?: now)
+            row("id" to str("id"), "name" to str("name"), "created_at" to created, "edited_at" to created)
+        }.forEach { db.insertRecord(Kinds.categories, it) }
+        db.all("SELECT * FROM transactions") {
+            row("id" to str("id"), "type" to wire("type"), "amount_sen" to long("amount_sen"), "occurred_at" to time(long("occurred_at")!!),
+                "account_id" to str("account_id")?.ifEmpty { null }, "destination_account_id" to str("destination_id"), "category_id" to str("category_id"),
+                "merchant" to str("merchant"), "note" to str("note"), "source" to wire("source"), "status" to wire("status"), "payment_method" to wire("method"),
+                "raw_notification_text" to str("raw_text"), "review_reason" to str("review_reason"),
+                "category_is_automatic" to if (str("category_id") == null) null else long("auto_category") == 1L,
+                "linked_transaction_id" to str("linked_id"), "logged_by" to str("logged_by"),
+                "created_at" to time(long("created_at")!!), "edited_at" to time(long("updated_at")!!))
+        }.forEach { db.insertRecord(Kinds.transactions, it) }
+        for (table in listOf("accounts", "categories", "transactions", "plans")) db.execSQL("DROP TABLE IF EXISTS $table")
+        db.execSQL("DELETE FROM meta WHERE key LIKE 'cursor.%'")
+    }
+
+    // ponytail: everything is loaded once and kept in memory. Fine for one person's data; add queries if it gets slow.
+    @Synchronized fun book(): Book = books.value ?: readableDatabase.let { db ->
+        val tables = Kinds.all.associateWith { mutableMapOf<String, Record>() }
+        val kinds = Kinds.all.associateBy { it.table }
+        db.rawQuery("SELECT tbl, id, json FROM records", null).use { c ->
+            while (c.moveToNext()) kinds[c.getString(0)]?.let { tables.getValue(it)[c.getString(1)] = it.decode(JSONObject(c.getString(2))) }
+        }
+        Book(tables, db.apps()).also { books.value = it }
+    }
+
+    /** One change: all of it is saved, or none. [now] is only given by tests. */
+    fun <T> write(now: Long = System.currentTimeMillis(), block: Edit.() -> T): T = change(now, block).also { onQueued() }
+
+    /** For [SyncStore]: the same, without asking for another sync. */
+    @Synchronized fun <T> change(now: Long = System.currentTimeMillis(), block: Edit.() -> T): T {
+        val db = writableDatabase
+        val edit = Edit(db, book(), now)
+        db.beginTransaction()
+        val result = try { edit.block().also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
+        books.value = edit.book
+        return result
     }
 
     /**
@@ -117,154 +122,107 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context, "t
     fun handle(packageName: String, title: String, body: String, occurredAt: Long, postedAt: Long): Transaction? {
         val alert = Alert(title, body, occurredAt)
         if (AlertPipeline.isOtp(alert)) return null // before anything is read or written
-        return write { db ->
-            val data = snapshot()
-            val app = data.apps.find { it.packageName == packageName } ?: return@write null
-            if (postedAt < app.linkedAt) return@write null // history from before linking is the user's to enter
-            val hash = MessageDigest.getInstance("SHA-256").digest("$title\n$body".toByteArray())
-                .joinToString("") { "%02x".format(it) }
+        val app = book().apps.find { it.packageName == packageName } ?: return null
+        if (postedAt < app.linkedAt) return null // history from before linking is the user's to enter
+        return write {
+            val hash = MessageDigest.getInstance("SHA-256").digest("$title\n$body".toByteArray()).joinToString("") { "%02x".format(it) }
             val seen = db.all("SELECT 1 AS x FROM seen WHERE package=? AND hash=? AND ABS(at-CAST(? AS INTEGER))<CAST(? AS INTEGER) LIMIT 1",
                 packageName, hash, "$occurredAt", "$repeatWindowMs") { true }
             if (seen.isNotEmpty()) return@write null
             db.insertOrThrow("seen", null, ContentValues().apply { put("package", packageName); put("hash", hash); put("at", occurredAt) })
             db.execSQL("UPDATE apps SET last_alert_at=? WHERE package=?", arrayOf<Any>(postedAt, packageName))
+            appsChanged()
 
-            val account = data.accounts.find { it.id == app.accountId } ?: return@write null
+            val account = book.account(app.accountId) ?: return@write null
             val device = db.deviceId()
-            val now = System.currentTimeMillis()
-            val result = when (val outcome = AlertPipeline.decide(alert, app.label, account, data.transactions, data.categories)) {
+            val result = when (val outcome = AlertPipeline.decide(alert, app.label, account, book.transactions, book.categories)) {
                 Outcome.Ignore -> null
                 is Outcome.Review -> Transaction(newId(), null, null, occurredAt, account.id, source = Source.NOTIFICATION,
                     status = Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device)
                 is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, occurredAt, account.id, null,
                     outcome.categoryId, outcome.merchant, source = Source.NOTIFICATION, method = outcome.method,
-                    autoCategory = outcome.categoryId != null, createdAt = now, updatedAt = now, loggedBy = device)
+                    autoCategory = outcome.categoryId?.let { true }, createdAt = now, updatedAt = now, loggedBy = device)
                 is Outcome.Pair -> outcome.transfer.copy(updatedAt = now)
             }
-            result?.also { db.put(it) }
+            result?.also { put(Kinds.transactions, it) }
         }
     }
+}
 
-    /** Adds or edits a transaction by hand, which confirms it. Returns what's wrong, or null when saved. */
-    fun save(t: Transaction): String? {
-        if (t.locked) return "Change this in Trekk on your iPhone."
-        val clean = t.copy(merchant = t.merchant.clean(), note = t.note.clean(), status = Status.CONFIRMED,
-            reviewReason = null, autoCategory = false, updatedAt = System.currentTimeMillis())
-        Ledger.problem(clean)?.let { return it }
-        return write { db ->
-            for (id in listOfNotNull(clean.accountId, clean.destinationId)) {
-                if (db.all("SELECT 1 AS x FROM accounts WHERE id=?", id) { true }.isEmpty()) return@write "This account no longer exists. Choose another."
-            }
-            db.put(clean)
-            null
-        }
+/** One database transaction. [book] always shows what has been changed so far. */
+class Edit(val db: SQLiteDatabase, private val before: Book, val now: Long) {
+    private val changed = mutableMapOf<Kind<*>, MutableMap<String, Record>>()
+    var book = before; private set
+
+    private fun change(kind: Kind<*>, action: MutableMap<String, Record>.() -> Unit) {
+        changed.getOrPut(kind) { before.tables[kind].orEmpty().toMutableMap() }.action()
+        book = Book(before.tables + changed, book.apps)
     }
 
-    /** Rows holding notification text are hidden instead of erased: the text is needed to write parsers. */
-    fun delete(t: Transaction): String? = write { db ->
-        if (t.locked) return@write "Change this in Trekk on your iPhone."
-        if (db.all("SELECT 1 AS x FROM transactions WHERE linked_id=? LIMIT 1", t.id) { true }.isNotEmpty())
-            return@write "A refund is linked to this. Delete the refund first."
-        if (t.rawText != null) db.put(t.copy(status = Status.DISCARDED, updatedAt = System.currentTimeMillis()))
-        else db.remove("transactions", t.id)
-        null
+    fun <T : Record> put(kind: Kind<T>, record: T) {
+        val mine = kind.encode(record)
+        db.insertRecord(kind, db.record(kind, record.id)?.let { kind.patch(it, mine) } ?: mine)
+        change(kind) { put(record.id, record) }
+        queue(kind, record.id, mine.text("edited_at")?.let(::millis) ?: now)
     }
 
-    fun saveAccount(id: String?, name: String, provider: Provider, startingSen: Long): String? {
-        val clean = name.clean() ?: return "Enter a name."
-        if (clean.length > 60) return "Use 60 characters or fewer."
-        return write { db ->
-            if (db.all("SELECT 1 AS x FROM accounts WHERE name=? COLLATE NOCASE AND id<>?", clean, id ?: "") { true }.isNotEmpty())
-                return@write "You already have an account with this name."
-            val values = ContentValues().apply { put("name", clean); put("provider", provider.name); put("starting_sen", startingSen) }
-            val now = System.currentTimeMillis()
-            val saved = id ?: newId()
-            if (id != null) db.update("accounts", values, "id=?", arrayOf(id))
-            else db.insertOrThrow("accounts", null, values.apply { put("id", saved); put("created_at", now) })
-            db.queue("accounts", saved, now)
-            null
-        }
+    fun remove(kind: Kind<*>, id: String) {
+        drop(kind, id)
+        queue(kind, id, now, deletion = true)
     }
 
-    fun deleteAccount(id: String): String? = write { db ->
-        val used = db.all("SELECT 1 AS x FROM transactions WHERE account_id=? OR destination_id=? LIMIT 1", id, id) { true }
-        if (used.isNotEmpty()) return@write "This account has transactions. Move or delete them first."
-        db.delete("apps", "account_id=?", arrayOf(id))
-        db.remove("accounts", id)
-        null
+    /** Removes without telling the cloud. */
+    fun drop(kind: Kind<*>, id: String) {
+        db.delete("records", "tbl=? AND id=?", arrayOf(kind.table, id))
+        change(kind) { remove(id) }
     }
 
-    /** Links a bank app to an account. Moving it to another account keeps the original start date. */
-    fun link(packageName: String, label: String, accountId: String) = write<Unit> { db ->
-        val values = ContentValues().apply { put("label", label); put("account_id", accountId) }
-        if (db.update("apps", values, "package=?", arrayOf(packageName)) == 0) {
-            db.insertOrThrow("apps", null, values.apply { put("package", packageName); put("linked_at", System.currentTimeMillis()) })
-        }
+    /** A row from the cloud, kept as it was written. */
+    fun receive(kind: Kind<*>, row: JSONObject) {
+        val id = row.getString("id")
+        db.insertRecord(kind, row)
+        val record = kind.decode(row)
+        change(kind) { put(id, record) }
     }
-
-    fun unlink(packageName: String) = write<Unit> { it.delete("apps", "package=?", arrayOf(packageName)) }
-
-    private fun <T> write(block: (SQLiteDatabase) -> T): T {
-        val db = writableDatabase
-        db.beginTransaction()
-        val result = try { block(db).also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
-        version.update { it + 1 }
-        onQueued()
-        return result
-    }
-
-    // MARK: Sync
-
-    /** For [SyncStore]: several changes that belong together, without asking for another sync. */
-    fun <T> transaction(block: (SQLiteDatabase) -> T): T {
-        val db = writableDatabase
-        db.beginTransaction()
-        val result = try { block(db).also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
-        version.update { it + 1 }
-        return result
-    }
-
-    fun SQLiteDatabase.meta(key: String): String? = all("SELECT value FROM meta WHERE key=?", key) { str("value") }.firstOrNull()
-    fun SQLiteDatabase.setMeta(key: String, value: String?) {
-        if (value == null) delete("meta", "key=?", arrayOf(key))
-        else insertWithOnConflict("meta", null, values("key" to key, "value" to value), SQLiteDatabase.CONFLICT_REPLACE)
-    }
-    fun SQLiteDatabase.deviceId(): String = meta("device") ?: newId().also { setMeta("device", it) }
 
     /** Queues a record for upload. Only while this phone is linked to an account, which logging out doesn't change. */
-    fun SQLiteDatabase.queue(table: String, id: String, editedAt: Long, deletion: Boolean = false) {
-        if (meta("user") == null) return
-        insertWithOnConflict("outbox", null, values("tbl" to table, "id" to id, "deletion" to if (deletion) 1L else 0L,
+    fun queue(kind: Kind<*>, id: String, editedAt: Long, deletion: Boolean = false) {
+        if (db.meta("user") == null) return
+        db.insertWithOnConflict("outbox", null, values("tbl" to kind.table, "id" to id, "deletion" to if (deletion) 1L else 0L,
             "edited_at" to editedAt, "mutation_id" to newId()), SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
     }
 
-    fun SQLiteDatabase.remove(table: String, id: String) {
-        delete(table, "id=?", arrayOf(id))
-        queue(table, id, System.currentTimeMillis(), deletion = true)
-    }
+    /** Call after changing the apps table. */
+    fun appsChanged() { book = Book(book.tables, db.apps()) }
 
-    fun resetCategories(db: SQLiteDatabase) = seedCategories(db)
-
-    /** [synced]: the row came from the cloud, so it isn't queued to go back there. */
-    fun SQLiteDatabase.put(t: Transaction, synced: Boolean = false) {
-        val values = ContentValues().apply {
-            put("id", t.id); put("type", t.type?.name); put("amount_sen", t.amountSen); put("occurred_at", t.occurredAt)
-            put("account_id", t.accountId); put("destination_id", t.destinationId); put("category_id", t.categoryId)
-            put("merchant", t.merchant); put("note", t.note); put("source", t.source.name); put("status", t.status.name)
-            put("method", t.method?.name); put("raw_text", t.rawText); put("review_reason", t.reviewReason)
-            put("auto_category", if (t.autoCategory) 1 else 0); put("created_at", t.createdAt); put("updated_at", t.updatedAt)
-            put("linked_id", t.linkedId); put("logged_by", t.loggedBy); put("locked", if (t.locked) 1 else 0)
-        }
-        insertWithOnConflict("transactions", null, values, SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
-        if (!synced) queue("transactions", t.id, t.updatedAt)
+    fun eraseEverything() {
+        for (table in listOf("records", "apps", "seen", "outbox")) db.delete(table, null, null)
+        changed.clear()
+        for (kind in Kinds.all) changed[kind] = mutableMapOf()
+        book = Book(changed.toMap(), emptyList())
     }
 }
+
+fun SQLiteDatabase.insertRecord(kind: Kind<*>, row: JSONObject) {
+    insertWithOnConflict("records", null, values("tbl" to kind.table, "id" to row.getString("id"), "json" to row.toString()), SQLiteDatabase.CONFLICT_REPLACE)
+        .also { check(it != -1L) }
+}
+fun SQLiteDatabase.record(kind: Kind<*>, id: String): JSONObject? = all("SELECT json FROM records WHERE tbl=? AND id=?", kind.table, id) { JSONObject(str("json")!!) }.firstOrNull()
+private fun SQLiteDatabase.apps() = all("SELECT * FROM apps ORDER BY label") {
+    LinkedApp(str("package")!!, str("label")!!, str("account_id")!!, long("linked_at")!!, long("last_alert_at"))
+}
+fun SQLiteDatabase.meta(key: String): String? = all("SELECT value FROM meta WHERE key=?", key) { str("value") }.firstOrNull()
+fun SQLiteDatabase.setMeta(key: String, value: String?) {
+    if (value == null) delete("meta", "key=?", arrayOf(key))
+    else insertWithOnConflict("meta", null, values("key" to key, "value" to value), SQLiteDatabase.CONFLICT_REPLACE)
+}
+fun SQLiteDatabase.deviceId(): String = meta("device") ?: newId().also { setMeta("device", it) }
 
 fun newId(): String = UUID.randomUUID().toString()
 fun values(vararg pairs: Pair<String, Any?>) = ContentValues().apply {
     for ((key, value) in pairs) when (value) { null -> putNull(key); is Long -> put(key, value); else -> put(key, value.toString()) }
 }
-private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 fun Cursor.str(column: String): String? = getColumnIndexOrThrow(column).let { if (isNull(it)) null else getString(it) }
 fun Cursor.long(column: String): Long? = getColumnIndexOrThrow(column).let { if (isNull(it)) null else getLong(it) }
 fun <T> SQLiteDatabase.all(sql: String, vararg args: String, read: Cursor.() -> T): List<T> =

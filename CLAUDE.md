@@ -62,14 +62,16 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.2 covers payment detection, the screens it needs (Home, Transactions, add/edit, Review inbox, Payment detection setup) and Backup & sync. Verified on the Android 17 (API 37) emulator with made-up alerts. Not yet run on a real phone or against real Android bank alerts. Budgets, goals, subscriptions, Loans & BNPL, CSV, receipt scan, charts and AI categories are iPhone only. With the same login both apps share accounts, categories and transactions; rows that belong to a subscription, plan or balance change are read-only on Android (`Transaction.locked`), and PayLater accounts show no balance there.
+Version 0.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. Shipped after the user confirmed by asking to push. Installed on the Xiaomi 15T on 23 December 2026 over 0.2: it opened and kept its records. Checked on the emulator (API 37, at the Xiaomi's screen size) with made-up data in both appearances, and by upgrading a 0.2 database. Not yet tried: daily use on the phone, Google login, sync of the newly added record types against the real Supabase project, real Android bank alerts.
 
-- **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Payment detection; alerts from any other app are ignored. Don't hard-code package names.
+- **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are ignored. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
 - **Repeats.** The `seen` table keeps a hash of each alert, never its text. The same text from the same app within 10 seconds (by the alert's own time) is one payment. Alerts posted before the app was linked are ignored.
-- **Different from iPhone.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`. Linking Google Wallet only produces review items, as there is no sample of its format. Android 15+ may hide alerts it takes for verification codes.
-- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. The database is version 2; `onUpgrade` must keep existing data.
-- **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`. Change parsers, OTP words, keyword lists and brand names in both.
+- **Different from iPhone on purpose.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`; linking Google Wallet only produces review items, as there is no sample of its format. No on-device model: categories use history and `CategoryRules` only, and insights have no AI wording. Android 15+ may hide alerts it takes for verification codes. Swipe-to-delete asks first, form errors are dialogs, and leaving a changed loan form asks before discarding. Deleting an account or category also moves the loan plans that use it.
+- **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
+- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit text recognition is the one third-party library**, for receipts, because Android has no text recognition of its own. It runs on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
+- **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
+- **Tests.** 27 unit tests, and `StoreTest` (13, needs an emulator: writing, upgrading, two-phone sync against a pretend server). `SyncLiveTest` needs a throwaway email login, which is switched off in Supabase.
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST" and "TNG eWallet TEST". Never install it on a phone with real data.
 
 ```
@@ -78,7 +80,7 @@ cd Android && export ANDROID_HOME=~/Library/Android/sdk
 $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Backup & Sync (iPhone build 69, Android 0.2)
+### Backup & Sync (iPhone build 69, Android 0.2 and later)
 
 Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login is switched on (23 December 2026). Login and first sync worked on Amvx; a Google login on Android and Google-login sync between two phones have not been tried.** Google's app is in Testing, so only listed test users can log in.
 
@@ -91,7 +93,7 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 - **Generated payments** use `UUID(stable:)`, so two phones that record the same bill make one row.
 - **Accounts.** Logging out keeps the data and the link. Another person's login asks before replacing the phone's data, and never uploads it. Deleting the account clears the cloud and keeps the phone's data.
 - **Edit times matter.** A new row's `edited_at` equals its `created_at`, because `loggedExpensesNeedingCategory` uses that to find unedited rows.
-- **No packages.** Login (PKCE in the browser) and table access are plain HTTPS in `CloudClient.swift` and `Sync.kt`. Sessions live in the Keychain and the Android Keystore.
+- **No packages for login or sync.** Login (PKCE in the browser) and table access are plain HTTPS in `CloudClient.swift` and `Sync.kt`. Sessions live in the Keychain and the Android Keystore.
 
 ### What is NOT done yet
 
@@ -122,7 +124,7 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 
 ## Stack
 
-Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages (the official Supabase clients are allowed if ever needed). Financial data may go only to Trekk's Supabase project, and only after the user logs in; that includes raw notification text after OTP/TAC filtering. No analytics or cloud AI.
+Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages (the official Supabase clients are allowed if ever needed; the Android app uses ML Kit for receipt text). Financial data may go only to Trekk's Supabase project, and only after the user logs in; that includes raw notification text after OTP/TAC filtering. No analytics or cloud AI.
 
 ## Typography
 
@@ -306,6 +308,8 @@ The source contains 192 `@Test` functions across 20 files. On build 69 all ran (
 
 ## Open items (handoff)
 
+- Android 0.3 (same screens and features as iPhone) is shipped (user confirmed by asking to push). Remaining: a Google login on the Xiaomi 15T, a check of budgets, goals, subscriptions and loans between the two phones, real bank alerts, and a real receipt.
+- iPhone bug found while porting, not fixed: `Repository.deleteCategory` does not move `categoryID` on PayLater plans, so later instalment payments for such a plan fail with "A selected account or category no longer exists".
 - iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was switched on afterwards (23 December 2026) and worked on Amvx with its first sync. Remaining: a Google login on an Android phone and a two-phone check.
 - Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check.
 - Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.

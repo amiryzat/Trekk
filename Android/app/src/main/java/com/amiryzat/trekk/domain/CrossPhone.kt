@@ -1,6 +1,17 @@
 package com.amiryzat.trekk.domain
 
+import java.security.MessageDigest
+import java.util.UUID
 import kotlin.math.abs
+
+/** The same name gives the same id on every phone, so a bill recorded by two phones is one record. Ids inside [name] are upper case. */
+fun stableId(name: String): String {
+    val b = MessageDigest.getInstance("SHA-256").digest(name.toByteArray())
+    b[6] = (b[6].toInt() and 0x0F or 0x80).toByte()
+    b[8] = (b[8].toInt() and 0x3F or 0x80).toByte()
+    fun long(from: Int) = (from until from + 8).fold(0L) { all, i -> (all shl 8) or (b[i].toLong() and 0xFF) }
+    return UUID(long(0), long(8)).toString()
+}
 
 /**
  * Port of CrossPhone.swift; change both. Two phones on one account can both log the same payment, or each log one

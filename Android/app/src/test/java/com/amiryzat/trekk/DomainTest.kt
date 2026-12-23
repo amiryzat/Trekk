@@ -85,7 +85,7 @@ class DomainTest {
         val pair = decide(received, app = "TNG eWallet", account = tng, at = now + 60_000, rows = listOf(sent)) as Outcome.Pair
         assertEquals(listOf("ryt", "tng", TransactionType.TRANSFER, now), pair.transfer.run { listOf(accountId, destinationId, type, occurredAt) })
         assertEquals(-100L to 100L, Ledger.balanceSen(ryt, listOf(pair.transfer)) to Ledger.balanceSen(tng, listOf(pair.transfer)))
-        assertEquals(0L to 0L, Ledger.totals(listOf(pair.transfer), YearMonth.from(Ledger.day(now))))
+        assertEquals(MonthTotals(0, 0), Ledger.totals(listOf(pair.transfer), YearMonth.from(Ledger.day(now))))
         // Income first, then the sending side.
         val reverse = decide("You've sent RM1.00 to ME on 01/01/2026", at = now + 5, rows = listOf(leg(TransactionType.INCOME, "tng", "ME"))) as Outcome.Pair
         assertEquals(listOf("ryt", "tng", now + 5), reverse.transfer.run { listOf(accountId, destinationId, occurredAt) })

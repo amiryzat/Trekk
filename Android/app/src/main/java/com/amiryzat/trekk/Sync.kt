@@ -73,11 +73,10 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
     /** Every row changed since [cursor], oldest first. */
     fun rows(table: String, cursor: String?): JSONArray {
         val result = JSONArray()
-        val columns = if (table == SyncStore.plans) "id,down_payment_transaction_id,deleted_at,updated_at" else "*"
         // A row saved by a slower request can get an earlier time than one already seen, so look back a minute.
         var filter = cursor?.let { "(updated_at.gte.\"${OffsetDateTime.parse(it).minusSeconds(60).toInstant()}\")" }
         while (true) {
-            val parts = listOfNotNull("select" to columns, "order" to "updated_at.asc,id.asc", "limit" to "$page", filter?.let { "or" to it })
+            val parts = listOfNotNull("select" to "*", "order" to "updated_at.asc,id.asc", "limit" to "$page", filter?.let { "or" to it })
             val rows = JSONArray(authorized("GET", "rest/v1/$table?" + query(*parts.toTypedArray())))
             for (i in 0 until rows.length()) result.put(rows.get(i))
             if (rows.length() < page) return result
@@ -290,7 +289,8 @@ class Sync private constructor(context: Context) {
         var keepUsed = false
         while (true) {
             val remote = linkedMapOf<String, JSONArray>()
-            for (table in listOf("transactions", SyncStore.plans, "categories", "accounts")) remote[table] = cloud.rows(table, data.cursor(table))
+            // Children first, so what a row refers to is never older than the row.
+            for (kind in Kinds.all.reversed()) remote[kind.table] = cloud.rows(kind.table, data.cursor(kind.table))
             if (data.apply(remote, keepUsed)) break
             keepUsed = true
         }

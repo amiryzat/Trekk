@@ -22,7 +22,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Not in version 1:** web dashboard, bank statement import, Gemma 4 and multiple currencies.
 
-**Android:** a separate app in `Android/`, started with automatic payment detection. It shares accounts, categories and transactions with the iPhone app when both use the same login. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). Other features follow later.
+**Android:** a separate app in `Android/` with the same screens and features as the iPhone app. Both show the same data when they use the same login. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). It has no Apple Pay trigger and no on-device AI.
 
 ## 4. Platform and stack
 
@@ -38,7 +38,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 | Charts | Swift Charts |
 | Tests | Swift Testing |
 | Sync | Supabase (Postgres, Google login) over plain HTTPS, optional |
-| Dependencies | No third-party packages |
+| Dependencies | No third-party packages on iPhone. Android uses ML Kit for receipt text, on the phone only |
 
 Xcode is required to build, sign and run. VS Code is the editor.
 
@@ -55,9 +55,9 @@ Suggested folders: `App/`, `Features/`, `Domain/`, `Data/`, `Capture/Parsers/`, 
 
 ### Portability
 
-The app is for personal use first. It may later move to Android and public release, so:
+The app is for personal use first. It also runs on Android and may later go public, so:
 
-- `Domain/` stays free of platform types, so it can be ported to Kotlin or shared later.
+- `Domain/` stays free of platform types, so the Kotlin port in `Android/` stays a direct copy.
 - Provider-specific behaviour goes through one lookup, not scattered `switch` statements, so providers can become data later.
 - All user-facing text lives in String Catalogs, so Bahasa Malaysia and English can ship.
 

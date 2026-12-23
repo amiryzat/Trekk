@@ -57,7 +57,7 @@ class BankListener : NotificationListenerService() {
     }
 
     private fun confirm(t: Transaction) {
-        val account = Store.get(this).snapshot().accounts.find { it.id == t.accountId }?.name.orEmpty()
+        val account = Store.get(this).book().account(t.accountId)?.name.orEmpty()
         val (title, text) = when {
             t.status == Status.NEEDS_REVIEW -> "Needs review" to "A payment alert from $account couldn't be read"
             t.type == TransactionType.TRANSFER -> "Transfer ${Money.format(t.amountSen!!)}" to "Between your own accounts"

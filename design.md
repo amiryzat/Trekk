@@ -9,6 +9,8 @@ Design an original iPhone dashboard that pairs minimalist digital banking aesthe
 
 Use both references as visual inspiration and create an original layout.
 
+The Android app uses the same colours, cards and layout (`Android/app/src/main/java/com/amiryzat/trekk/ui/Theme.kt`), with Roboto, Material icons and Android's own dialogs, pickers and back gesture.
+
 ## 1. Visual Identity and Colour Palette
 
 | Role | Value |

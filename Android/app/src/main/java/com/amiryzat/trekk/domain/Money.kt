@@ -24,6 +24,21 @@ object Money {
         return sen.takeIf { it <= maxSen }
     }
 
+    /** Why [parse] said no. */
+    fun problem(input: String): String {
+        val text = input.trim().let { if (it.startsWith("rm", ignoreCase = true)) it.drop(2).trim() else it }
+        return when {
+            text.isEmpty() -> "Enter an amount."
+            Regex("""[0-9,]*\.[0-9]{3,}""").matches(text) -> "Use at most 2 decimal places."
+            !shape.matches(text) -> "Use digits with an optional decimal point, like 12.50."
+            parseMagnitude(text) == 0L -> "Amount must be above RM0.00."
+            else -> "Amount is too large."
+        }
+    }
+
+    /** Typing guard: drops anything after the second decimal place. */
+    fun limitDecimals(input: String): String = input.indexOf('.').let { if (it >= 0) input.take(it + 3) else input }
+
     /** "RM1,250.50", negative as "-RM12.00". */
     fun format(sen: Long): String {
         val (sign, text) = plain(sen).let { if (it.startsWith("-")) "-" to it.drop(1) else "" to it }

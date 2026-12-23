@@ -1,0 +1,569 @@
+package com.amiryzat.trekk.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.amiryzat.trekk.*
+import com.amiryzat.trekk.R
+import com.amiryzat.trekk.domain.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAccessor
+import java.util.Locale
+
+// MARK: Dates
+
+private val formats = java.util.concurrent.ConcurrentHashMap<String, DateTimeFormatter>()
+/** English, like the rest of the app. */
+fun TemporalAccessor.show(pattern: String): String = formats.getOrPut(pattern) { DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH) }.format(this)
+val LocalDate.dayText get() = show("d MMM")
+fun kl(ms: Long) = Instant.ofEpochMilli(ms).atZone(Ledger.zone)!!
+/** The phone's own 12 or 24 hour clock. */
+@Composable fun clock(ms: Long): String = kl(ms).show(if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h:mm a")
+@Composable fun stamp(ms: Long): String = "${kl(ms).show("d MMM yyyy")}, ${clock(ms)}"
+fun plural(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+
+// MARK: Surfaces
+
+@Composable
+fun Modifier.card(radius: Dp = 16.dp, fill: Color = c.card, edge: Color = c.hairline): Modifier =
+    clip(RoundedCornerShape(radius)).background(fill).border(0.5.dp, edge, RoundedCornerShape(radius))
+
+/** Children on top of each other with a hairline between them. */
+@Composable
+fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable () -> Unit) {
+    val line = c.divider
+    val edges = remember { mutableStateOf(emptyList<Int>()) }
+    Layout(content, modifier.drawBehind { for (y in edges.value) drawLine(line, Offset(inset.toPx(), y.toFloat()), Offset(size.width, y.toFloat()), 1f) }) { children, limits ->
+        val placed = children.map { it.measure(limits.copy(minWidth = limits.maxWidth, minHeight = 0)) }.filter { it.height > 0 }
+        val tops = placed.runningFold(0) { y, p -> y + p.height }
+        edges.value = tops.drop(1).dropLast(1)
+        layout(limits.maxWidth, tops.last()) { placed.forEachIndexed { i, p -> p.place(0, tops[i]) } }
+    }
+}
+
+/** A form section: small title, a card of rows, a note below. */
+@Composable
+fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) = Column {
+    if (title != null || trailing != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = F.subhead.semi, color = c.muted)
+        trailing?.invoke()
+    }
+    Rows(Modifier.fillMaxWidth().card(), content = content)
+    if (footer != null) Note(footer, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+}
+
+@Composable fun Note(text: String, modifier: Modifier = Modifier, color: Color = c.muted) = Text(text, modifier, style = F.caption, color = color)
+
+/** Title above a card in a list. */
+@Composable
+fun Heading(title: String, modifier: Modifier = Modifier, note: String? = null, trailing: (@Composable () -> Unit)? = null) =
+    Row(modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text)
+            if (note != null) Note(note)
+        }
+        trailing?.invoke()
+    }
+
+/** Shrinks to stay on one line. */
+@Composable
+fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, least: Float = 0.7f) = BasicText(text, modifier, style.copy(color = color),
+    maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * least, maxFontSize = style.fontSize, stepSize = 0.5.sp))
+
+// MARK: Pages
+
+/** Clears the status bar. Pages close with a back arrow; forms with a cross, like Material's full screen dialogs. */
+@Composable
+private fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+    val ui = LocalUi.current
+    Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(close ?: ui::back) { Icon(painterResource(if (form) R.drawable.ic_close else R.drawable.ic_arrow_back), if (form) "Cancel" else "Back", tint = c.text) }
+        Box(Modifier.weight(1f).padding(horizontal = 6.dp)) { header?.invoke() ?: Text(title, Modifier.semantics { heading() }, style = F.title3, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        actions()
+    }
+}
+
+@Composable
+fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, content: LazyListScope.() -> Unit) =
+    Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
+        Bar(title, false, header, actions = actions)
+        val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
+    }
+
+@Composable
+fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, enabled: Boolean = true, close: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val ui = LocalUi.current
+    Column(Modifier.fillMaxSize().background(c.background).displaySides().imePadding()) {
+        Bar(title, true, null, close) { if (save != null) TextButton(onSave, enabled = enabled && !ui.busy) { Text(save, style = F.headline, color = if (enabled && !ui.busy) c.amber else c.muted) } }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
+            Arrangement.spacedBy(22.dp), content = content)
+    }
+}
+
+private fun Modifier.drawTop(color: Color) = drawBehind { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1f) }
+@Composable private fun Modifier.displaySides() = windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+
+// MARK: Buttons
+
+@Composable
+fun BigButton(title: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, fill: Color = c.actionFill, color: Color = c.onAction, onClick: () -> Unit) =
+    Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(16.dp)).background(if (enabled) fill else c.raised).clickable(enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        val ink = if (enabled) color else c.muted
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), ink)
+        Text(title, style = F.headline, color = ink, textAlign = TextAlign.Center)
+    }
+
+@Composable
+fun AddPill(label: String, onClick: () -> Unit) = Row(Modifier.clip(CircleShape).background(c.raised).clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+    .semantics { contentDescription = label }.padding(start = 8.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp), c.apricot)
+    Text("Add", style = F.caption.semi, color = c.apricot)
+}
+
+/** A row in a form that does something. */
+@Composable
+fun ActionRow(title: String, color: Color = c.amber, icon: Int? = null, center: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled, role = Role.Button, onClick = onClick).padding(16.dp, 12.dp),
+        Arrangement.spacedBy(12.dp, if (center) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
+        val ink = if (enabled) color else c.muted
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp), ink)
+        Text(title, style = F.body, color = ink)
+    }
+
+class MenuItem(val title: String, val icon: Int, val enabled: Boolean = true, val color: Color? = null, val action: () -> Unit)
+
+@Composable
+fun Menu(open: Boolean, close: () -> Unit, items: List<MenuItem>) = DropdownMenu(open, close, containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
+    for (item in items) DropdownMenuItem({ Text(item.title, style = F.subhead, color = if (item.enabled) item.color ?: c.text else c.muted) }, { close(); item.action() },
+        leadingIcon = { Icon(painterResource(item.icon), null, Modifier.size(20.dp), item.color ?: c.accentIcon) }, enabled = item.enabled)
+}
+
+@Composable
+fun MenuButton(icon: Int, label: String, items: List<MenuItem>) {
+    var open by remember { mutableStateOf(false) }
+    Box { IconButton({ open = true }) { Icon(painterResource(icon), label, tint = c.amber) }; Menu(open, { open = false }, items) }
+}
+
+/** Tap opens it; holding it offers one more action, like the iPhone's context menu. */
+@Composable
+fun HoldRow(action: MenuItem, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Box(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = action.title, onLongClick = { open = true }, onClick = onClick)) { content() }
+        Menu(open, { open = false }, listOf(action))
+    }
+}
+
+@Composable
+fun Ask(title: String, text: String, confirm: String, danger: Boolean = true, close: () -> Unit, action: () -> Unit) = AlertDialog(close,
+    { TextButton({ close(); action() }) { Text(confirm, style = F.subhead.semi, color = if (danger) c.error else c.amber) } },
+    dismissButton = { TextButton(close) { Text("Cancel", style = F.subhead.semi, color = c.muted) } },
+    title = { Text(title, style = F.title3) }, text = { Text(text, style = F.subhead, color = c.muted) }, containerColor = c.card)
+
+/** Swiping left asks before deleting. Screen readers get it as an action. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeDelete(name: String, onDelete: () -> Unit, message: String? = null, content: @Composable () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    val swipe = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+    val delete = { if (message == null) onDelete() else asking = true }
+    SwipeToDismissBox(swipe, {
+        // Only while swiping, or its corners show around a rounder card.
+        if (swipe.dismissDirection != SwipeToDismissBoxValue.Settled) Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(c.error).padding(end = 22.dp), Arrangement.End, Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_delete), null, tint = Color.White)
+        }
+    }, Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Delete $name") { delete(); true }) }, enableDismissFromStartToEnd = false,
+        onDismiss = { delete(); scope.launch { swipe.reset() } }) { content() }
+    if (asking) Ask("Delete $name?", message.orEmpty(), "Delete", close = { asking = false }, action = onDelete)
+}
+
+// MARK: Rows
+
+@Composable
+fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIcon, size: Dp = 40.dp) =
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(if (highlighted) c.amberWash else c.badge), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.52f), color) }
+
+/** Badge, title and subtitle, with an optional amount on the right. [small] is for rows inside another card. */
+@Composable
+fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, card: Boolean = !small, onClick: (() -> Unit)? = null) =
+    Row((if (card) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
+        IconBadge(icon, highlighted, iconColor)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(title, style = if (small) F.subhead.semi else F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (amount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(amount, style = if (small) F.footnote.semi else F.callout, color = amountColor, maxLines = 1)
+            if (caption != null) Text(caption, Modifier.widthIn(max = 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+/** One transaction inside a card. Opens the right screen for its kind; hold to delete it. */
+@Composable
+fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete") {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val account = book.account(t.accountId)?.name ?: "Unknown account"
+    val category = book.category(t.categoryId)
+    val title = t.title(category?.name)
+    val transfer = t.type == TransactionType.TRANSFER
+    val detail = when {
+        t.type?.isAdjustment == true -> t.note ?: account
+        transfer -> "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}"
+        else -> category?.name ?: t.type?.label ?: "Transaction"
+    }
+    val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
+    val sen = t.amountSen?.let(Money::format)
+    HoldRow(MenuItem(remove, if (remove == "Delete") R.drawable.ic_delete else R.drawable.ic_undo, color = c.error) { ui.write("Couldn't delete") { deleteTransaction(t.id) } }, { ui.open(t) }) {
+        CardRow(when {
+            transfer -> R.drawable.ic_swap_horiz
+            t.type?.isAdjustment == true -> R.drawable.ic_tune
+            category != null -> symbolIcon(category.symbol)
+            t.type == TransactionType.INCOME -> R.drawable.ic_account_balance
+            t.type == TransactionType.REFUND -> R.drawable.ic_undo
+            else -> R.drawable.ic_sell
+        }, title, listOfNotNull(detail.takeIf { it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
+            if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
+            highlighted = incoming, iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon,
+            amount = when { sen == null -> "—"; transfer || t.type == null -> sen; incoming -> "+$sen"; else -> "-$sen" },
+            amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true)
+    }
+}
+
+@Composable
+fun Empty(title: String, icon: Int, text: String) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Icon(painterResource(icon), null, Modifier.size(44.dp), c.muted)
+    Text(title, style = F.title3, color = c.text, textAlign = TextAlign.Center)
+    Text(text, style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
+}
+
+@Composable
+fun Track(progress: Float, color: Color, modifier: Modifier = Modifier, track: Color = c.raised) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), androidx.compose.animation.core.tween(400), label = "progress")
+    Spacer(modifier.fillMaxWidth().height(8.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }.drawBehind {
+        val round = CornerRadius(size.height / 2)
+        drawRoundRect(track, cornerRadius = round)
+        if (shown > 0) drawRoundRect(color, size = Size(maxOf(size.width * shown, size.height), size.height), cornerRadius = round)
+    })
+}
+
+/** Keeps confirmed, estimated and possible amounts visibly apart: only confirmed ones have a solid outline. */
+enum class AmountKind(val label: String) { ESTIMATE("Estimate"), POSSIBLE("Possible fee"), CONFIRMED("Confirmed") }
+@Composable
+fun KindTag(kind: AmountKind) {
+    val ink = when (kind) { AmountKind.ESTIMATE -> c.apricot; AmountKind.POSSIBLE -> c.warning; AmountKind.CONFIRMED -> c.income }
+    Text(kind.label, Modifier.drawBehind {
+        drawRoundRect(ink, cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx(), pathEffect = if (kind == AmountKind.CONFIRMED) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
+    }.padding(7.dp, 3.dp), style = F.caption2.semi, color = ink, maxLines = 1)
+}
+@Composable fun Tag(text: String, color: Color) = Text(text, Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(8.dp, 3.dp), style = F.caption.semi, color = color, maxLines = 1)
+
+// MARK: Images
+
+/** Logos are kept and synced as Base64 PNG of at most 256 px. */
+@Composable
+fun picture(base64: String?) = remember(base64) {
+    base64?.let { try { Base64.decode(it, Base64.DEFAULT).let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.asImageBitmap() } catch (_: IllegalArgumentException) { null } }
+}
+
+@Composable
+fun Logo(logo: String?, size: Dp = 40.dp) {
+    val image = picture(logo) ?: return IconBadge(R.drawable.ic_autorenew, size = size)
+    Image(image, null, Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.badge), contentScale = ContentScale.Fit)
+}
+
+/** Neutral initials, or the user's cover image. No brand artwork. */
+@Composable
+fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 40.dp, selected: Boolean = false) {
+    val shape = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
+    picture(logo)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
+    Box(shape.background(if (selected) c.onAction.copy(alpha = 0.16f) else c.badge), Alignment.Center) {
+        Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onAction else c.accentIcon)
+    }
+}
+
+/** Opens Android's photo picker, which needs no permission. */
+@Composable
+fun rememberLogoPicker(onPicked: (String) -> Unit): () -> Unit {
+    val ui = LocalUi.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(onPicked)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val logo = withContext(Dispatchers.IO) {
+                try {
+                    val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                        val scale = minOf(256f / maxOf(info.size.width, info.size.height), 1f)
+                        decoder.setTargetSize(maxOf((info.size.width * scale).toInt(), 1), maxOf((info.size.height * scale).toInt(), 1))
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                    Base64.encodeToString(ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP)
+                } catch (_: java.io.IOException) { null }
+            }
+            if (logo != null) latest(logo) else ui.problem = "Couldn't load image" to "Try another photo."
+        }
+    }
+    return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+// MARK: Form rows
+
+private val rowPad = PaddingValues(16.dp, 12.dp)
+
+@Composable
+fun FormRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(rowPad), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content)
+
+@Composable fun FormText(text: String, color: Color = c.muted, style: TextStyle = F.subhead) = Text(text, Modifier.padding(rowPad), style = style, color = color)
+
+@Composable
+fun ValueRow(label: String, value: String, strong: Boolean = false, onClick: (() -> Unit)? = null) =
+    FormRow(Modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).semantics(mergeDescendants = true) {}) {
+        Text(label, Modifier.weight(1f), style = if (strong) F.body.semi else F.body, color = c.text)
+        Text(value, Modifier.widthIn(max = 230.dp), style = if (strong) F.body.semi else F.body, color = if (strong) c.text else c.muted, textAlign = TextAlign.End)
+    }
+
+/** A label with an input on the right. */
+@Composable
+fun LabelRow(label: String, content: @Composable () -> Unit) = FormRow {
+    Text(label, Modifier.weight(1f), style = F.body, color = c.text)
+    Box(Modifier.width(170.dp)) { content() }
+}
+
+@Composable
+private fun Clear(label: String, onClick: () -> Unit) = Box(Modifier.size(28.dp).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Icon(painterResource(R.drawable.ic_cancel_fill), label, Modifier.size(20.dp), c.muted)
+}
+
+/** Text with a one-tap clear button. */
+@Composable
+fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, lines: Int = 1, caps: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    style: TextStyle = F.body, label: String = hint, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = label }, textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber),
+        keyboardOptions = KeyboardOptions(caps, keyboardType = keyboard), singleLine = lines == 1, maxLines = lines, decorationBox = { field ->
+            Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() }
+        })
+    if (value.isNotEmpty()) Clear("Clear $label") { onChange("") }
+}
+@Composable fun InputRow(value: String, hint: String, lines: Int = 1, onChange: (String) -> Unit) = Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), lines = lines, onChange = onChange)
+
+/** "RM", at most two decimals, a clear button, and ± where a balance may be negative (number pads have no minus). */
+@Composable
+fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, onChange: (String) -> Unit) {
+    val style = if (large) F.largeTitle.semi else F.body
+    Row(modifier, Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
+        // Its own row, so "RM" and the digits share a baseline and both stay in the middle of a taller row.
+        Row(if (centered) Modifier else Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+            Text("RM", Modifier.alignByBaseline().clearAndSetSemantics {}, style = if (large) F.title2 else F.body.semi, color = c.amber)
+            BasicTextField(value, { onChange(Money.limitDecimals(it)) },
+                (if (centered) Modifier.width(IntrinsicSize.Min).widthIn(min = 78.dp) else Modifier.weight(1f)).alignByBaseline().semantics { contentDescription = "$label in ringgit" },
+                textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+                decorationBox = { field -> Box { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, softWrap = false); field() } })
+        }
+        if (negative) Box(Modifier.size(28.dp).clip(CircleShape).clickable(role = Role.Button) { onChange(if (value.startsWith("-")) value.drop(1) else "-$value") }, Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_exposure), "Change sign", Modifier.size(20.dp), c.apricot)
+        }
+        if (value.isNotEmpty()) Clear("Clear ${label.lowercase()}") { onChange("") }
+    }
+}
+@Composable
+fun MoneyRow(value: String, label: String = "Amount", hint: String = "0.00", negative: Boolean = false, large: Boolean = false, onChange: (String) -> Unit) =
+    MoneyInput(value, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 8.dp), hint, label, negative, large, onChange = onChange)
+/** The big centred amount at the top of a form. */
+@Composable
+fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, below: @Composable ColumnScope.() -> Unit = {}) =
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Text(title.uppercase(), style = F.caption.spaced, color = c.muted)
+        MoneyInput(value, label = title, large = true, centered = true, onChange = onChange)
+        below()
+    }
+
+/** Shows the choice; tapping opens a menu. */
+@Composable
+fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    FormRow(Modifier.clickable(onClickLabel = "Change", role = Role.DropdownList) { open = true }.semantics(mergeDescendants = true) {}) {
+        Text(label, Modifier.weight(1f), style = F.body, color = c.text)
+        Box(Modifier.widthIn(max = 220.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.apricot, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.apricot)
+            }
+            DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp), containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
+                for (item in options) DropdownMenuItem({ Text(title(item), style = F.subhead, color = if (item == selected) c.apricot else c.text) }, { open = false; onSelect(item) },
+                    trailingIcon = if (item == selected) ({ Icon(painterResource(R.drawable.ic_check), "Selected", Modifier.size(18.dp), c.apricot) }) else null)
+            }
+        }
+    }
+}
+
+/** An account, category and so on, or none. */
+@Composable
+fun <T : Record> RecordPicker(label: String, options: List<T>, selected: String?, title: (T) -> String, none: String? = "None", onSelect: (String?) -> Unit) =
+    Picker(label, (if (none != null || options.none { it.id == selected }) listOf(null) else emptyList()) + options.map { it.id }, selected?.takeIf { id -> options.any { it.id == id } },
+        { id -> options.find { it.id == id }?.let(title) ?: none ?: "Choose…" }, onSelect)
+
+@Composable
+fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) =
+    Row(modifier.fillMaxWidth().clip(CircleShape).background(c.raised).padding(3.dp).semantics { selectableGroup() }) {
+        for (item in options) Box(Modifier.weight(1f).heightIn(min = 38.dp).clip(CircleShape).background(if (item == selected) c.segment else Color.Transparent)
+            .clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = item == selected }.padding(4.dp, 6.dp), Alignment.Center) {
+            Fit(title(item), F.footnote.semi, if (item == selected) c.text else c.muted, least = 0.75f)
+        }
+    }
+@Composable fun <T> SegmentRow(options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) = Segments(options, selected, title, Modifier.padding(12.dp), onSelect)
+
+@Composable
+fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, icon: Int? = null, onChange: (Boolean) -> Unit) =
+    FormRow(Modifier.clickable(role = Role.Switch) { onChange(!on) }.semantics(mergeDescendants = true) { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }) {
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp), c.accentIcon)
+        Column(Modifier.weight(1f)) { Text(title, style = F.body, color = c.text); if (subtitle != null) Note(subtitle) }
+        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = c.controlAccent, checkedThumbColor = Color.White, uncheckedTrackColor = c.raised, uncheckedBorderColor = c.muted, uncheckedThumbColor = c.muted))
+    }
+
+@Composable
+fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), detail: (T) -> String? = { null }, icon: (T) -> Int? = { null }, onSelect: (T) -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).then(modifier).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
+        for (item in items) {
+            val on = item == selected
+            Row(Modifier.clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
+                .heightIn(min = 42.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                icon(item)?.let { Icon(painterResource(it), null, Modifier.size(16.dp), if (on) c.onAction else c.text) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(title(item), style = F.subhead.semi, color = if (on) c.onAction else c.text)
+                    detail(item)?.let { Text(it, style = F.caption2.semi, color = if (on) c.onAction else c.income) }
+                }
+            }
+        }
+    }
+
+/** "Paid from" chips: the accounts money can leave from, and "Not set". */
+@Composable
+fun PayerChips(selected: String?, onSelect: (String?) -> Unit) {
+    val payable = LocalBook.current.payable
+    Chips(payable.map { it.id } + null, selected, { id -> payable.find { it.id == id }?.name ?: "Not set" }, icon = { if (it == null) R.drawable.ic_do_not_disturb_on else R.drawable.ic_credit_card }, onSelect = onSelect)
+}
+
+@Composable private fun Value(text: String, onClick: () -> Unit) = Text(text, Modifier.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = F.subhead, color = c.apricot)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, onChange: (LocalDate) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Value(date.short) { open = true }
+    if (!open) return
+    val day = 86_400_000L
+    val state = rememberDatePickerState(date.toEpochDay() * day, selectableDates = object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = LocalDate.ofEpochDay(utcTimeMillis / day).let { (from == null || it >= from) && (to == null || it <= to) }
+    })
+    DatePickerDialog({ open = false }, { TextButton({ open = false; state.selectedDateMillis?.let { onChange(LocalDate.ofEpochDay(Math.floorDiv(it, day))) } }) { Text("OK", color = c.amber) } },
+        dismissButton = { TextButton({ open = false }) { Text("Cancel", color = c.muted) } }, colors = DatePickerDefaults.colors(containerColor = c.card)) {
+        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.actionFill, selectedDayContentColor = c.onAction, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
+    }
+}
+@Composable
+fun DateRow(label: String, date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, onChange: (LocalDate) -> Unit) =
+    FormRow { Text(label, Modifier.weight(1f), style = F.body, color = c.text); DateButton(date, from, to, onChange) }
+
+/** Date and time, in Kuala Lumpur. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MomentRow(label: String, ms: Long, onChange: (Long) -> Unit) = FormRow {
+    var picking by remember { mutableStateOf(false) }
+    val now = kl(ms)
+    val set = { day: LocalDate, time: LocalTime -> onChange(day.atTime(time).atZone(Ledger.zone).toInstant().toEpochMilli()) }
+    Text(label, Modifier.weight(1f), style = F.body, color = c.text)
+    DateButton(now.toLocalDate()) { set(it, now.toLocalTime()) }
+    Value(clock(ms)) { picking = true }
+    if (picking) {
+        val state = rememberTimePickerState(now.hour, now.minute, android.text.format.DateFormat.is24HourFormat(LocalContext.current))
+        AlertDialog({ picking = false }, { TextButton({ picking = false; set(now.toLocalDate(), LocalTime.of(state.hour, state.minute)) }) { Text("OK", color = c.amber) } },
+            dismissButton = { TextButton({ picking = false }) { Text("Cancel", color = c.muted) } }, containerColor = c.card,
+            text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { TimePicker(state) } })
+    }
+}
+
+/** Something to tick, with its row beside it. */
+@Composable
+fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, badge: @Composable () -> Unit, status: String, warn: Boolean, amount: Long, onClick: (() -> Unit)? = null) =
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onTick, enabled = enabled) {
+            Icon(painterResource(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked), if (done) "Undo payment for $name" else "Mark $name paid", Modifier.size(26.dp),
+                if (done) c.income else if (enabled) c.accentIcon else c.muted.copy(alpha = 0.4f))
+        }
+        Row(Modifier.weight(1f).heightIn(min = 54.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            badge()
+            Column(Modifier.weight(1f)) {
+                Text(name, style = F.subhead.semi.copy(textDecoration = if (done) TextDecoration.LineThrough else null), color = if (done) c.muted else c.text)
+                Note(status, color = if (warn) c.warning else c.muted)
+            }
+            Text(Money.format(amount), style = F.subhead.semi, color = if (done) c.muted else c.text, maxLines = 1)
+        }
+    }
+
+/** Keeps a deleted record on screen while its page slides away. */
+@Composable fun <T : Any> lastKnown(value: T?): T? { val kept = remember { arrayOfNulls<Any>(1) }; if (value != null) kept[0] = value; @Suppress("UNCHECKED_CAST") return kept[0] as T? }
+
+fun moneyText(sen: Long?): String = sen?.takeIf { it != 0L }?.let(Money::plain).orEmpty()

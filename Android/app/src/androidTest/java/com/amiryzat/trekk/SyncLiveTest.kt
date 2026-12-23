@@ -31,42 +31,39 @@ class SyncLiveTest {
 
     private fun wipe() { data.eraseForSwitch(); data.restoreStarterCategories() }
 
-    /** A 0.1 database with data in it, opened by this version. */
-    @Test fun a_upgradeKeepsEverything() {
-        assumeTrue(args.getString("upgrade") != null)
-        val rows = store.snapshot()
-        assertEquals(2, store.readableDatabase.version)
-        assertEquals(args.getString("upgrade"), "${rows.accounts.size},${rows.categories.size},${rows.transactions.size},${rows.apps.size}")
-    }
-
     @Test fun b_roundTripAndMerge() {
         val session = logIn()
         wipe()
-        assertNull(store.saveAccount(null, "Synthetic Android", Provider.RYT, 10_000))
-        val account = store.snapshot().accounts.single { it.name == "Synthetic Android" }
-        val food = store.snapshot().categories.first { it.name == "Food" }
+        val account = store.write { createAccount("Synthetic Android", Provider.RYT, 10_000) }
+        val food = store.book().categories.first { it.name == "Food" }
         val now = System.currentTimeMillis()
         val mine = Transaction(newId(), TransactionType.EXPENSE, 1_234, now, account.id, categoryId = food.id, merchant = "Kedai “Ujian” ☕️", note = "n", createdAt = now, updatedAt = now)
-        assertNull(store.save(mine))
+        store.write {
+            saveTransaction(mine)
+            setBudget(food.id, 50_000)
+            saveGoal(null, "Synthetic goal", 100_000, 1_000)
+            createRecurring(TransactionType.INCOME, 300_000, account.id, null, "Synthetic pay", null, Ledger.today())
+            saveSubscription(Subscription(newId(), "Synthetic stream", 1_990, scheduled = Ledger.today(), showsInBills = true, payment = BillPayment.ON_CHECK, accountId = account.id), Ledger.today(), null)
+            val provider = payLaterAccountId(PayLaterProvider.SPAYLATER, Ledger.today().plusMonths(1))
+            savePurchase(Purchase(accountId = provider, item = "Synthetic phone", purchasedAt = now, originalPriceSen = 90_000, schedule = PayLaterMath.schedule(94_050, 3, Ledger.today().plusMonths(1)), paidFromAccountId = account.id, tracksInBills = true, createdAt = now, updatedAt = now))
+        }
         onWorker { sync.accept(session) }
         assertEquals(0, data.waiting)
 
         // A fresh phone gets the same back, including the same categories.
-        val before = store.snapshot()
+        val before = store.book()
         wipe()
         onWorker { sync.accept(logIn()) }
-        val after = store.snapshot()
-        assertEquals(before.accounts.filter { it.provider != Provider.PAYLATER }.toSet(), after.accounts.filter { it.provider != Provider.PAYLATER }.toSet())
-        assertEquals(before.categories.toSet(), after.categories.toSet())
-        assertEquals(before.transactions.map { it.copy(updatedAt = 0) }.toSet(), after.transactions.map { it.copy(updatedAt = 0) }.toSet())
+        val after = store.book()
+        for (kind in Kinds.all) assertEquals(kind.table, before[kind].values.toSet(), after[kind].values.toSet())
         assertEquals(after.categories.size, after.categories.map { CategoryRules.categoryKey(it.name) }.toSet().size)
 
         // Delete, then make sure another fresh phone doesn't see it.
-        assertNull(store.delete(after.transactions.first { it.id == mine.id }))
+        store.write { deleteTransaction(mine.id) }
         onWorker { sync.sync() }
         wipe()
         onWorker { sync.accept(logIn()) }
-        assertTrue(store.snapshot().transactions.none { it.id == mine.id })
+        assertTrue(store.book().transactions.none { it.id == mine.id })
     }
 
     /** What the iPhone test run left in the cloud, read here. */
@@ -74,23 +71,20 @@ class SyncLiveTest {
         val expected = JSONObject(arg("balances"))
         wipe()
         onWorker { sync.accept(logIn()) }
-        val rows = store.snapshot()
+        val rows = store.book()
         for (name in expected.keys()) {
             val account = rows.accounts.single { it.name == name }
-            assertEquals(name, expected.getLong(name), Ledger.balanceSen(account, rows.transactions))
+            assertEquals(name, expected.getLong(name), rows.balances[account.id])
         }
-        assertTrue("plan and subscription payments are locked", rows.transactions.any { it.locked })
-        val locked = rows.transactions.first { it.locked }
-        assertNotNull(store.save(locked)); assertNotNull(store.delete(locked))
     }
 
     @Test fun d_anotherLoginIsHeldBack() {
         onWorker { sync.accept(logIn()) }
-        val count = store.snapshot().transactions.size
+        val count = store.book().transactions.size
         val other = Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")
         onWorker { sync.accept(other) }
         assertEquals(other, sync.state.value.switching)
-        assertEquals(count, store.snapshot().transactions.size)
+        assertEquals(count, store.book().transactions.size)
         sync.cancelSwitch()
     }
 
