@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 72); Android 0.5
+- **Version:** 1.0 (build 73); Android 0.6
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 73) and Android 0.6, tidier transaction rows
+
+- Transfers are named after the accounts ("Touch N Go → Aeon Bank") instead of the user's own name. A note on a transfer shows before the date.
+- Every row is two lines; the time no longer wraps onto a third.
+- Amounts have their own column, so they line up and titles stop before them.
+- Tests: iPhone 213 unit tests (only the old opening-balance one fails), Android 37 unit tests and 21 on the emulator. Rows checked with very long names and large amounts on both.
 
 ### 1.0 (build 72) and Android 0.5, transfers between Maybank and Touch 'n Go
 

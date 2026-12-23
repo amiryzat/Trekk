@@ -197,12 +197,17 @@ struct CardRow: View {
     /// Tighter vertical padding and no side padding, for rows that sit inside another card.
     var compact = false
     var smallText = false
+    /// How far a long title may shrink before it is cut off.
+    var titleScale: CGFloat = 1
+    /// Every small row keeps this much room for the amount, so titles and amounts line up from row to row.
+    @ScaledMetric(relativeTo: .caption2) var amountColumn: CGFloat = 80
 
     var body: some View {
         HStack(spacing: smallText ? 10 : 12) {
             IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
+                    .minimumScaleFactor(titleScale)
                 if let subtitle {
                     Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
                 }
@@ -216,9 +221,11 @@ struct CardRow: View {
                         .foregroundStyle(amountColor)
                     if let caption {
                         Text(caption).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
+                            .frame(maxWidth: smallText ? amountColumn : nil, alignment: .trailing)
                     }
                 }
                 .lineLimit(1)
+                .frame(minWidth: smallText ? amountColumn : nil, alignment: .trailing)
                 .layoutPriority(1)
             }
         }
@@ -309,7 +316,8 @@ struct TransactionRow: View {
         let category = categoryRecord?.name
         let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
-        let title = transaction.rowTitle(categoryName: category)
+        let isTransfer = transaction.type == .transfer
+        let title = isTransfer ? "\(account) → \(destination ?? "Unknown account")" : transaction.rowTitle(categoryName: category)
         let time = transaction.occurredAt.map { date -> String in
             let zone = Date.FormatStyle(timeZone: Ledger.timeZone)
             if compact {
@@ -318,12 +326,10 @@ struct TransactionRow: View {
             }
             return date.formatted(Date.FormatStyle(date: showDate ? .abbreviated : .omitted, time: .shortened, timeZone: Ledger.timeZone))
         }
-        let detail = isAdjustment ? (transaction.note ?? account) : transaction.type == .transfer
-            ? "\(account) → \(destination ?? "Unknown account")"
-            : category ?? typeName
+        let detail = isAdjustment ? (transaction.note ?? account) : isTransfer ? transaction.note : category ?? typeName
         let incoming = transaction.type == .income || transaction.type == .refund || transaction.type == .balanceIncrease
         let automatic = transaction.categoryIsAutomatic == true && category != nil ? "Auto" : nil
-        let subtitle = [detail == title ? nil : detail, automatic, time].compactMap { $0 }.joined(separator: " · ")
+        let subtitle = [detail == title ? nil : detail, automatic, time].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
 
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord),
@@ -336,7 +342,8 @@ struct TransactionRow: View {
             caption: transaction.type == .transfer ? "Transfer" : account,
             drawsCard: !grouped,
             compact: compact,
-            smallText: smallText
+            smallText: smallText,
+            titleScale: isTransfer ? 0.8 : 1
         )
     }
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -127,7 +128,7 @@ fun Heading(title: String, modifier: Modifier = Modifier, note: String? = null, 
 /** Shrinks to stay on one line. */
 @Composable
 fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, least: Float = 0.7f) = BasicText(text, modifier, style.copy(color = color),
-    maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * least, maxFontSize = style.fontSize, stepSize = 0.5.sp))
+    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * least, maxFontSize = style.fontSize, stepSize = 0.5.sp))
 
 // MARK: Pages
 
@@ -247,21 +248,24 @@ fun SwipeDelete(name: String, onDelete: () -> Unit, message: String? = null, con
 fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIcon, size: Dp = 40.dp) =
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(if (highlighted) c.amberWash else c.badge), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.52f), color) }
 
-/** Badge, title and subtitle, with an optional amount on the right. [small] is for rows inside another card. */
+/** Badge, title and subtitle, with an optional amount on the right. [small] is for rows inside another card.
+ *  [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, card: Boolean = !small, onClick: (() -> Unit)? = null) =
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, onClick: (() -> Unit)? = null) =
     Row((if (card) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
         IconBadge(icon, highlighted, iconColor)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(title, style = if (small) F.subhead.semi else F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val style = if (small) F.subhead.semi else F.headline
+            if (shrink) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = if (aligned) 1 else 2, overflow = TextOverflow.Ellipsis)
         }
-        if (amount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val room = with(LocalDensity.current) { 80.sp.toDp() }
+        if (amount != null) Column(if (aligned) Modifier.widthIn(min = room) else Modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(amount, style = if (small) F.footnote.semi else F.callout, color = amountColor, maxLines = 1)
-            if (caption != null) Text(caption, Modifier.widthIn(max = 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (caption != null) Text(caption, Modifier.widthIn(max = if (aligned) room else 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 
@@ -272,11 +276,11 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete")
     val book = LocalBook.current
     val account = book.account(t.accountId)?.name ?: "Unknown account"
     val category = book.category(t.categoryId)
-    val title = t.title(category?.name)
     val transfer = t.type == TransactionType.TRANSFER
+    val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else t.title(category?.name)
     val detail = when {
         t.type?.isAdjustment == true -> t.note ?: account
-        transfer -> "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}"
+        transfer -> t.note
         else -> category?.name ?: t.type?.label ?: "Transaction"
     }
     val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
@@ -289,11 +293,11 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete")
             t.type == TransactionType.INCOME -> R.drawable.ic_account_balance
             t.type == TransactionType.REFUND -> R.drawable.ic_undo
             else -> R.drawable.ic_sell
-        }, title, listOfNotNull(detail.takeIf { it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
+        }, title, listOfNotNull(detail.takeIf { !it.isNullOrBlank() && it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
             highlighted = incoming, iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon,
             amount = when { sen == null -> "—"; transfer || t.type == null -> sen; incoming -> "+$sen"; else -> "-$sen" },
-            amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true)
+            amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     }
 }
 
