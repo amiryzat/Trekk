@@ -55,14 +55,9 @@ enum Ledger {
         var income = 0
         for t in transactions where t.status == .confirmed {
             // DateInterval.contains includes its end instant, which is the first moment of next month.
-            guard let amount = t.amountSen, let when = t.occurredAt,
-                  when >= month.start, when < month.end else { continue }
-            switch t.type {
-            case .expense: spending += amount
-            case .refund: spending -= amount
-            case .income: income += amount
-            case .transfer, .balanceIncrease, .balanceDecrease, nil: break
-            }
+            guard let when = t.occurredAt, when >= month.start, when < month.end else { continue }
+            spending += t.spendingSen
+            income += t.incomeSen
         }
         return MonthTotals(spendingSen: spending, incomeSen: income)
     }
@@ -108,14 +103,9 @@ enum Ledger {
     private static func dailyNet(_ transactions: [Transaction], in interval: DateInterval) -> [Date: Int] {
         var totals: [Date: Int] = [:]
         for transaction in transactions where transaction.status == .confirmed {
-            guard let amount = transaction.amountSen, let occurredAt = transaction.occurredAt,
+            let delta = transaction.spendingSen
+            guard delta != 0, let occurredAt = transaction.occurredAt,
                   occurredAt >= interval.start, occurredAt < interval.end else { continue }
-            let delta: Int
-            switch transaction.type {
-            case .expense: delta = amount
-            case .refund: delta = -amount
-            case .income, .transfer, .balanceIncrease, .balanceDecrease, nil: continue
-            }
             totals[calendar.startOfDay(for: occurredAt), default: 0] += delta
         }
         return totals
@@ -211,13 +201,8 @@ enum Ledger {
             if let month {
                 guard let date = t.occurredAt, date >= month.start, date < month.end else { continue }
             }
-            guard let amount = t.amountSen else { continue }
-            let delta: Int
-            switch t.type {
-            case .expense: delta = amount
-            case .refund: delta = -amount
-            case .income, .transfer, .balanceIncrease, .balanceDecrease, nil: continue
-            }
+            let delta = t.spendingSen
+            guard delta != 0 else { continue }
             totalNet += delta
             let name = t.categoryID.flatMap { categoryNames[$0] } ?? "Uncategorised"
             byCategory[name, default: 0] += delta

@@ -71,6 +71,14 @@ struct Account: Identifiable, Equatable, Sendable {
     /// recorded at or after this count towards the balance; earlier ones stay in history but are already part
     /// of the amount the user entered, whatever their date. Nil = count all.
     var balanceBaselineAt: Date? = nil
+    var extra = AccountExtra()
+}
+
+extension [Account] {
+    /// The user's own order; by name until they choose one.
+    var inOrder: [Account] {
+        sorted { ($0.extra.order ?? .max, $0.name, $0.id.uuidString) < ($1.extra.order ?? .max, $1.name, $1.id.uuidString) }
+    }
 }
 
 struct Category: Identifiable, Equatable, Sendable {
@@ -80,6 +88,7 @@ struct Category: Identifiable, Equatable, Sendable {
     var colorHex: Int = 0xE8742E
     var createdAt: Date
     var updatedAt: Date
+    var extra = CategoryExtra()
 }
 
 struct Budget: Identifiable, Equatable, Sendable {
@@ -88,6 +97,7 @@ struct Budget: Identifiable, Equatable, Sendable {
     var limitSen: Int
     var createdAt: Date
     var updatedAt: Date
+    var extra = BudgetExtra()
 }
 
 struct SavingsGoal: Identifiable, Equatable, Sendable {
@@ -97,6 +107,7 @@ struct SavingsGoal: Identifiable, Equatable, Sendable {
     var savedSen: Int
     var createdAt: Date
     var updatedAt: Date
+    var extra = GoalExtra()
 }
 
 struct RecurringTransaction: Identifiable, Equatable, Sendable {
@@ -112,6 +123,7 @@ struct RecurringTransaction: Identifiable, Equatable, Sendable {
     var isActive: Bool
     var createdAt: Date
     var updatedAt: Date
+    var extra = RecurringExtra()
 }
 
 /// A saved transaction. Optional fields exist so later phases can store incomplete review items;
@@ -144,6 +156,21 @@ struct Transaction: Identifiable, Equatable, Sendable {
     var payLaterInstalment: Int? = nil
     /// The phone that logged it automatically. Nil for anything typed in or logged before sync existed.
     var loggedBy: String? = nil
+    var extra = TransactionExtra()
+}
+
+extension Transaction {
+    /// What it adds to spending: an expense counts, a refund takes away. Every total goes through here, so a row the
+    /// user left out is left out everywhere.
+    var spendingSen: Int {
+        guard status == .confirmed, extra.leftOut != true, let amountSen else { return 0 }
+        return type == .expense ? amountSen : type == .refund ? -amountSen : 0
+    }
+
+    var incomeSen: Int {
+        guard status == .confirmed, extra.leftOut != true, type == .income else { return 0 }
+        return amountSen ?? 0
+    }
 }
 
 extension Transaction {
@@ -171,4 +198,6 @@ struct TransactionDraft: Equatable, Sendable {
     var source: TransactionSource = .manual
     var paymentMethod: PaymentMethod?
     var linkedTransactionID: UUID?
+    /// Nil keeps what the row already has.
+    var extra: TransactionExtra?
 }

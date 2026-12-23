@@ -167,22 +167,37 @@ final class Repository {
     // MARK: Accounts
 
     @discardableResult
-    func createAccount(name: String, provider: Provider, startingBalanceSen: Int = 0) throws -> Account {
+    func createAccount(name: String, provider: Provider, startingBalanceSen: Int = 0, extra: AccountExtra = AccountExtra()) throws -> Account {
         let clean = try validName(name, existing: accountModels().map(\.name))
         let t = now()
         let account = Account(id: UUID(), name: clean, provider: provider,
-                              startingBalanceSen: startingBalanceSen, createdAt: t, updatedAt: t)
+                              startingBalanceSen: startingBalanceSen, createdAt: t, updatedAt: t, extra: extra)
         context.insert(AccountModel(account))
         try commit()
         return account
     }
 
-    func updateAccount(id: UUID, name: String, provider: Provider) throws {
+    /// Nil `extra` keeps the details it has.
+    func updateAccount(id: UUID, name: String, provider: Provider, extra: AccountExtra? = nil) throws {
         guard let model = try accountModel(id) else { throw RepositoryError.notFound }
         let others = try accountModels().filter { $0.id != id }.map(\.name)
         model.name = try validName(name, existing: others)
         model.providerRaw = provider.rawValue
+        if let extra { model.extraData = extra.stored }
         model.updatedAt = now()
+        try commit()
+    }
+
+    /// The order of the cards on Home and of every account list.
+    func arrangeAccounts(_ ids: [UUID]) throws {
+        for model in try accountModels() {
+            guard let place = ids.firstIndex(of: model.id) else { continue }
+            var extra = AccountExtra.read(model.extraData)
+            guard extra.order != place else { continue }
+            extra.order = place
+            model.extraData = extra.stored
+            model.updatedAt = now()
+        }
         try commit()
     }
 
@@ -190,10 +205,17 @@ final class Repository {
     func setOpeningBalance(accountID: UUID, to balanceSen: Int) throws {
         guard balanceSen.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }
         guard let model = try accountModel(accountID) else { throw RepositoryError.notFound }
-        model.startingBalanceSen = balanceSen
-        model.balanceBaselineAt = now()  // the balance is exactly this from now on; older history is kept
-        model.updatedAt = now()
+        try setBalance(of: model, to: balanceSen, at: now())  // exactly this from now on; older history is kept
         try commit()
+    }
+
+    /// A payment from a phone whose clock is ahead can carry a later time than `stamp`. It would still count on top of
+    /// the balance the user just entered, so its effect comes off here.
+    private func setBalance(of model: AccountModel, to targetSen: Int, at stamp: Date) throws {
+        model.startingBalanceSen = 0
+        model.balanceBaselineAt = stamp
+        model.updatedAt = stamp
+        model.startingBalanceSen = targetSen - Ledger.balanceSen(for: model.value, transactions: try transactions())
     }
 
     func balanceSen(for accountID: UUID) throws -> Int {
@@ -213,11 +235,7 @@ final class Repository {
 
         let stamp = now()
         // The balance becomes exactly `targetSen`; the record below is history only and is not applied again.
-        if let model = try accountModel(accountID) {
-            model.startingBalanceSen = targetSen
-            model.balanceBaselineAt = stamp
-            model.updatedAt = stamp
-        }
+        if let model = try accountModel(accountID) { try setBalance(of: model, to: targetSen, at: stamp) }
         let transaction = Transaction(
             id: UUID(), type: difference > 0 ? .balanceIncrease : .balanceDecrease,
             amountSen: Int(difference.magnitude), occurredAt: stamp, accountID: accountID,
@@ -256,6 +274,7 @@ final class Repository {
             for item in recurringUsers { item.accountID = target; item.updatedAt = stamp }
             for item in subscriptionUsers { item.accountID = target }
         }
+        if let reassignTo { try replaceReferences([id: reassignTo]) }
         if let profile = try payLaterAccountModel(id) { context.delete(profile) }
         context.delete(model)
         try commit()
@@ -264,23 +283,63 @@ final class Repository {
     // MARK: Categories
 
     @discardableResult
-    func createCategory(name: String, symbolName: String = "tag", colorHex: Int = 0xE8742E) throws -> Category {
+    func createCategory(name: String, symbolName: String = "tag", colorHex: Int = 0xE8742E, extra: CategoryExtra = CategoryExtra()) throws -> Category {
         let clean = try validCategoryName(name, existing: categoryModels())
         let t = now()
-        let category = Category(id: UUID(), name: clean, symbolName: symbolName, colorHex: colorHex, createdAt: t, updatedAt: t)
+        let category = Category(id: UUID(), name: clean, symbolName: symbolName, colorHex: colorHex, createdAt: t, updatedAt: t, extra: extra)
         context.insert(CategoryModel(category))
         try commit()
         return category
     }
 
-    func updateCategory(id: UUID, name: String, symbolName: String? = nil, colorHex: Int? = nil) throws {
+    /// `renamed`: subcategories that got another name, old to new. The rows and templates using them follow.
+    func updateCategory(id: UUID, name: String, symbolName: String? = nil, colorHex: Int? = nil,
+                        extra: CategoryExtra? = nil, renamed: [String: String] = [:]) throws {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
         let others = try categoryModels().filter { $0.id != id }
         model.name = try validCategoryName(name, existing: others)
         if let symbolName { model.symbolName = symbolName }
         if let colorHex { model.colorHex = colorHex }
+        if let extra { model.extraData = extra.stored }
+        model.updatedAt = now()
+        if !renamed.isEmpty {
+            for row in try allTransactionModels() where row.categoryID == id {
+                var extra = row.value.extra
+                guard let new = extra.detail.flatMap({ renamed[$0] }) else { continue }
+                extra.detail = new
+                row.extraData = extra.stored
+                row.updatedAt = now()
+            }
+            for var template in try items(Template.self) where template.categoryID == id {
+                guard let new = template.detail.flatMap({ renamed[$0] }) else { continue }
+                template.detail = new
+                try put(template)
+            }
+        }
+        try commit()
+    }
+
+    /// For the Money Plan. Nil goes back to not decided.
+    func setNeed(_ isNeed: Bool?, categoryID: UUID) throws {
+        guard let model = try categoryModel(categoryID) else { throw RepositoryError.notFound }
+        var extra = CategoryExtra.read(model.extraData)
+        guard extra.isNeed != isNeed else { return }
+        extra.isNeed = isNeed
+        model.extraData = extra.stored
         model.updatedAt = now()
         try commit()
+    }
+
+    /// Subcategories go with the rows that move to another category.
+    private func moveDetails(of source: CategoryModel, to target: CategoryModel, mergingNeed: Bool = false) {
+        let old = source.value.extra, before = target.value.extra
+        var extra = before
+        let new = (old.details ?? []).filter { before.details?.contains($0) != true }
+        if !new.isEmpty { extra.details = (before.details ?? []) + new }
+        if mergingNeed { extra.isNeed = before.isNeed ?? old.isNeed }
+        guard extra != before else { return }
+        target.extraData = extra.stored
+        target.updatedAt = now()
     }
 
     private func validCategoryName(_ name: String, existing: [CategoryModel]) throws -> String {
@@ -311,6 +370,7 @@ final class Repository {
             }
             for duplicate in group where duplicate.id != survivor.id {
                 replacements[duplicate.id] = survivor.id
+                moveDetails(of: duplicate, to: survivor, mergingNeed: true)
                 duplicates.append(duplicate)
             }
         }
@@ -350,6 +410,7 @@ final class Repository {
                 plan.updatedAt = stamp
             }
         }
+        try replaceReferences(replacements)
         for duplicate in duplicates { context.delete(duplicate) }
         try commit()
     }
@@ -380,13 +441,22 @@ final class Repository {
             let stamp = now()
             for t in users {
                 t.categoryID = newID
-                if newID == nil { t.categoryIsAutomatic = nil }
+                if newID == nil {
+                    t.categoryIsAutomatic = nil
+                    var extra = t.value.extra
+                    extra.detail = nil
+                    t.extraData = extra.stored
+                }
                 t.updatedAt = stamp
             }
             for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
             for item in subscriptionUsers { item.categoryID = newID }
             for plan in planUsers { plan.categoryID = newID; plan.updatedAt = stamp }
             for budget in sourceBudgets { budget.categoryID = newID; budget.updatedAt = stamp }
+            if let newID {
+                try replaceReferences([id: newID])
+                if let target = try categoryModel(newID) { moveDetails(of: model, to: target) }
+            }
         }
         context.delete(model)
         try commit()
@@ -395,15 +465,16 @@ final class Repository {
     // MARK: Budgets
 
     @discardableResult
-    func setBudget(categoryID: UUID?, limitSen: Int) throws -> Budget {
+    func setBudget(categoryID: UUID?, limitSen: Int, extra: BudgetExtra? = nil) throws -> Budget {
         guard limitSen > 0, limitSen <= Money.maxSen else { throw RepositoryError.balanceOutOfRange }
         if let categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
         let stamp = now()
         if let model = try budgetModels().first(where: { $0.categoryID == categoryID }) {
             model.limitSen = limitSen; model.updatedAt = stamp
+            if let extra { model.extraData = extra.stored }
             try commit(); return model.value
         }
-        let budget = Budget(id: UUID(), categoryID: categoryID, limitSen: limitSen, createdAt: stamp, updatedAt: stamp)
+        let budget = Budget(id: UUID(), categoryID: categoryID, limitSen: limitSen, createdAt: stamp, updatedAt: stamp, extra: extra ?? BudgetExtra())
         context.insert(BudgetModel(budget)); try commit(); return budget
     }
 
@@ -415,7 +486,7 @@ final class Repository {
     // MARK: Savings goals
 
     @discardableResult
-    func saveGoal(id: UUID? = nil, name: String, targetSen: Int, savedSen: Int) throws -> SavingsGoal {
+    func saveGoal(id: UUID? = nil, name: String, targetSen: Int, savedSen: Int, extra: GoalExtra? = nil) throws -> SavingsGoal {
         guard targetSen > 0, targetSen <= Money.maxSen, savedSen >= 0, savedSen <= Money.maxSen else {
             throw RepositoryError.balanceOutOfRange
         }
@@ -425,10 +496,13 @@ final class Repository {
         if let id {
             guard let model = existing.first(where: { $0.id == id }) else { throw RepositoryError.notFound }
             model.name = cleanName; model.targetSen = targetSen; model.savedSen = savedSen; model.updatedAt = stamp
+            if let extra { model.extraData = extra.stored }
+            if let saved = GoalPlan.saved(model.value, through: stamp) { model.savedSen = saved.savedSen; model.extraData = saved.extra.stored }
             try commit(); return model.value
         }
-        let goal = SavingsGoal(id: UUID(), name: cleanName, targetSen: targetSen, savedSen: savedSen,
-                               createdAt: stamp, updatedAt: stamp)
+        var goal = SavingsGoal(id: UUID(), name: cleanName, targetSen: targetSen, savedSen: savedSen,
+                               createdAt: stamp, updatedAt: stamp, extra: extra ?? GoalExtra())
+        goal = GoalPlan.saved(goal, through: stamp) ?? goal
         context.insert(SavingsGoalModel(goal)); try commit(); return goal
     }
 
@@ -443,6 +517,19 @@ final class Repository {
         try commit(); return model.value
     }
 
+    /// Adds what savings goals add by themselves. The amount and the next date are in one row, so two phones that both do
+    /// this still add it once. Run it on synced data (see SyncEngine), or an older copy could undo the other phone's change.
+    func saveDueGoals() throws {
+        let stamp = now()
+        var changed = false
+        for model in try goalModels() {
+            guard let goal = GoalPlan.saved(model.value, through: stamp) else { continue }
+            model.savedSen = goal.savedSen; model.extraData = goal.extra.stored; model.updatedAt = stamp
+            changed = true
+        }
+        if changed { try commit() }
+    }
+
     func deleteGoal(id: UUID) throws {
         guard let model = try goalModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         context.delete(model); try commit()
@@ -453,17 +540,48 @@ final class Repository {
     @discardableResult
     func createRecurringTransaction(type: TransactionType, amountSen: Int, accountID: UUID,
                                     categoryID: UUID?, merchant: String?, note: String?, firstDueDate: Date) throws -> RecurringTransaction {
-        guard type == .expense || type == .income else { throw RepositoryError.invalidLink }
-        guard amountSen > 0, amountSen <= Money.maxSen else { throw RepositoryError.balanceOutOfRange }
-        guard try accountModel(accountID) != nil else { throw RepositoryError.missingReference }
-        if let categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
         let stamp = now()
-        let item = RecurringTransaction(
-            id: UUID(), type: type, amountSen: amountSen, accountID: accountID, categoryID: categoryID,
-            merchant: clean(merchant), note: clean(note), dayOfMonth: Ledger.calendar.component(.day, from: firstDueDate),
-            nextDueDate: Ledger.calendar.startOfDay(for: firstDueDate), isActive: true,
-            createdAt: stamp, updatedAt: stamp)
-        context.insert(RecurringTransactionModel(item)); try commit(); return item
+        return try saveRecurring(RecurringTransaction(
+            id: UUID(), type: type, amountSen: amountSen, accountID: accountID, categoryID: categoryID, merchant: merchant, note: note,
+            dayOfMonth: 1, nextDueDate: firstDueDate, isActive: true, createdAt: stamp, updatedAt: stamp))
+    }
+
+    /// Adds it, or replaces the one with its id. What fell due before an edit, or while it was paused, is never recorded afterwards.
+    @discardableResult
+    func saveRecurring(_ input: RecurringTransaction, running: Bool = true) throws -> RecurringTransaction {
+        var item = input
+        guard item.type == .expense || item.type == .income || item.type == .transfer else { throw RepositoryError.invalidLink }
+        guard item.amountSen > 0, item.amountSen <= Money.maxSen else { throw RepositoryError.balanceOutOfRange }
+        guard try accountModel(item.accountID) != nil else { throw RepositoryError.missingReference }
+        if item.type == .transfer {
+            item.categoryID = nil
+            guard let to = item.extra.destinationAccountID else { throw RepositoryError.invalid([.missingDestination]) }
+            guard to != item.accountID else { throw RepositoryError.invalid([.sameAccount]) }
+            guard try accountModel(to) != nil else { throw RepositoryError.missingReference }
+        } else {
+            item.extra.destinationAccountID = nil
+        }
+        if let categoryID = item.categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
+        item.merchant = clean(item.merchant); item.note = clean(item.note)
+        if item.cycle == .monthly { item.extra.cycle = nil }
+        let skipped = Set(item.extra.skipDays ?? []).intersection(1...7).sorted()
+        item.extra.skipDays = item.cycle == .daily && !skipped.isEmpty ? skipped : nil
+        guard item.extra.skipDays?.count != 7 else { throw RepositoryError.invalid([.missingDate]) }
+
+        let stamp = now(), today = Ledger.calendar.startOfDay(for: stamp)
+        let model = try recurringModels().first { $0.id == item.id }
+        item.nextDueDate = Ledger.calendar.startOfDay(for: item.nextDueDate)
+        // The 31st stays chosen while a short month has moved the date.
+        item.dayOfMonth = model.flatMap { $0.nextDueDate == item.nextDueDate ? $0.dayOfMonth : nil }
+            ?? Ledger.calendar.component(.day, from: item.nextDueDate)
+        while item.skips(item.nextDueDate) || (model != nil && item.nextDueDate < today) {
+            item.nextDueDate = item.nextDate(after: item.nextDueDate)
+        }
+        item.setRunning(running)
+        item.updatedAt = stamp
+        if let model { model.update(from: item) } else { context.insert(RecurringTransactionModel(item)) }
+        try commit()
+        return item
     }
 
     func deleteRecurringTransaction(id: UUID) throws {
@@ -471,30 +589,47 @@ final class Repository {
         context.delete(model); try commit()
     }
 
-    /// Records every due monthly occurrence once, then advances the template beyond `now`.
+    /// Records everything that fell due, once each, then moves the item to its next date.
     func generateDueRecurringTransactions() throws {
         let current = now()
-        for model in try recurringModels() where model.isActive && model.nextDueDate <= current {
-            while model.nextDueDate <= current {
-                let draft = TransactionDraft(type: TransactionType(rawValue: model.typeRaw) ?? .expense,
-                    amountSen: model.amountSen, occurredAt: model.nextDueDate, accountID: model.accountID,
-                    categoryID: model.categoryID, merchant: model.merchant, note: model.note, source: .manual)
-                try checkDraft(draft)
-                let stamp = now()
-                // The same id on every phone, so two phones that both record this month still make one payment.
-                let id = UUID(stable: "recurring|\(model.id)|\(Int(model.nextDueDate.timeIntervalSince1970))")
-                if try transactionModel(id) == nil {
-                    context.insert(TransactionModel(Transaction(
-                        id: id, type: draft.type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
-                        accountID: draft.accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant),
-                        note: clean(draft.note), source: .manual, status: .confirmed,
-                        createdAt: stamp, updatedAt: stamp)))
+        let due = try recurringModels().filter { $0.nextDueDate <= current && $0.value.isRunning }
+        guard !due.isEmpty else { return }
+        let accountIDs = Set(try accountModels().map(\.id))
+        var known = Set(try allTransactionModels().map(\.id))
+        do {
+            for model in due {
+                var item = model.value
+                // One item without its account must not hold up the others.
+                guard accountIDs.contains(item.accountID) else { continue }
+                // Without its second account a transfer waits until the user chooses one.
+                if item.type == .transfer {
+                    guard let to = item.extra.destinationAccountID, to != item.accountID, accountIDs.contains(to) else { continue }
                 }
-                model.nextDueDate = nextMonthlyDate(after: model.nextDueDate, day: model.dayOfMonth)
-                model.updatedAt = stamp
+                let draft = TransactionDraft(type: item.type, amountSen: item.amountSen, occurredAt: item.nextDueDate, accountID: item.accountID,
+                                             destinationAccountID: item.extra.destinationAccountID, categoryID: item.categoryID,
+                                             merchant: item.merchant, note: item.note)
+                try checkDraft(draft)
+                while item.nextDueDate <= current {
+                    let stamp = now()
+                    // The same id on every phone, so two phones that both record this date still make one payment.
+                    let id = UUID(stable: "recurring|\(model.id)|\(Int(item.nextDueDate.timeIntervalSince1970))")
+                    if known.insert(id).inserted {
+                        context.insert(TransactionModel(Transaction(
+                            id: id, type: draft.type, amountSen: draft.amountSen, occurredAt: item.nextDueDate,
+                            accountID: draft.accountID, destinationAccountID: draft.destinationAccountID, categoryID: draft.categoryID,
+                            merchant: clean(draft.merchant), note: clean(draft.note), source: .manual, status: .confirmed,
+                            createdAt: stamp, updatedAt: stamp)))
+                    }
+                    item.nextDueDate = item.nextDate(after: item.nextDueDate)
+                    model.updatedAt = stamp
+                }
+                model.nextDueDate = item.nextDueDate
             }
+            try commit()
+        } catch {
+            context.rollback()
+            throw error
         }
-        try commit()
     }
 
     // MARK: Subscriptions
@@ -502,8 +637,12 @@ final class Repository {
     func saveSubscription(_ input: Subscription, editing: Bool = false, originalBillingDate: Date? = nil) throws {
         var subscription = input
         subscription.name = try validName(subscription.name, existing: [])
-        guard subscription.amountSen > 0 else { throw RepositoryError.invalid([.amountNotPositive]) }
+        let varies = subscription.extra.varies == true
+        guard subscription.amountSen > 0 || (varies && subscription.amountSen == 0) else { throw RepositoryError.invalid([.amountNotPositive]) }
         guard subscription.amountSen <= Money.maxSen else { throw RepositoryError.invalid([.amountTooLarge]) }
+        // Any app version would record the usual amount by itself.
+        if varies, subscription.payment == .automatic { subscription.payment = .onCheck }
+        subscription.extra.endsOn = subscription.extra.endsOn.map { Ledger.calendar.startOfDay(for: $0) }
         if let accountID = subscription.accountID, try accountModel(accountID) == nil { throw RepositoryError.missingReference }
         if let categoryID = subscription.categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
         subscription.nextBillingDate = Ledger.calendar.startOfDay(for: subscription.nextBillingDate)
@@ -521,7 +660,7 @@ final class Repository {
             context.insert(model)
         }
         do {
-            if subscription.showsInBills, subscription.payment == .automatic, subscription.accountID != nil {
+            if subscription.isAutomatic {
                 try processAutomaticBills(model, paid: completedBillDates()[model.id, default: []], through: now())
             }
             try commit()
@@ -537,14 +676,15 @@ final class Repository {
         try commit()
     }
 
+    /// `amountSen`: what was paid, for a bill whose amount changes.
     @discardableResult
-    func tickSubscriptionBill(id: UUID, billingDate: Date) throws -> Transaction? {
+    func tickSubscriptionBill(id: UUID, billingDate: Date, amountSen: Int? = nil) throws -> Transaction? {
         guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         let subscription = model.value
         guard subscription.showsInBills, subscription.billingDates(through: billingDate).last == billingDate else { return nil }
         var completed = try completedBillDates()[id, default: []].union(subscription.reminderDates)
         guard completed.insert(billingDate).inserted else { return nil }
-        let transaction = try completeBill(model, on: billingDate, automatically: false)
+        let transaction = try completeBill(model, on: billingDate, automatically: false, amountSen: amountSen)
         advanceBillSchedule(model, past: completed)
         try commit()
         return transaction
@@ -559,9 +699,7 @@ final class Repository {
     }
 
     func generateDueSubscriptionPayments() throws {
-        let models = try subscriptionModels().filter {
-            $0.showsInBills && $0.paymentRaw == SubscriptionPayment.automatic.rawValue && $0.accountID != nil
-        }
+        let models = try subscriptionModels().filter { $0.showsInBills && $0.accountID != nil && $0.value.isAutomatic }
         guard !models.isEmpty else { return }
         let paid = try completedBillDates()
         let current = now()
@@ -604,14 +742,14 @@ final class Repository {
     }
 
     @discardableResult
-    private func completeBill(_ model: SubscriptionModel, on date: Date, automatically: Bool) throws -> Transaction? {
+    private func completeBill(_ model: SubscriptionModel, on date: Date, automatically: Bool, amountSen: Int? = nil) throws -> Transaction? {
         let subscription = model.value
         if subscription.payment == .reminder {
             model.reminderDates = subscription.reminderDates + [date]
             model.reopenedDates = subscription.reopenedDates.filter { $0 != date }
             return nil
         }
-        let draft = TransactionDraft(type: .expense, amountSen: subscription.amountSen,
+        let draft = TransactionDraft(type: .expense, amountSen: subscription.asksAmount ? amountSen : subscription.amountSen,
                                      occurredAt: automatically ? date : now(), accountID: subscription.accountID,
                                      categoryID: subscription.categoryID, merchant: subscription.name,
                                      paymentMethod: subscription.paymentMethod)
@@ -666,7 +804,8 @@ final class Repository {
             source: draft.source, status: .confirmed, paymentMethod: draft.paymentMethod,
             linkedTransactionID: draft.linkedTransactionID, createdAt: t, updatedAt: t,
             categoryIsAutomatic: draft.categoryID.map { _ in autoCategory }, subscriptionPayment: subscriptionPayment,
-            loggedBy: draft.source == .notification || draft.source == .wallet ? deviceID : nil)
+            loggedBy: draft.source == .notification || draft.source == .wallet ? deviceID : nil,
+            extra: draft.extra ?? TransactionExtra())
         context.insert(TransactionModel(tx))
         return tx
     }
@@ -797,7 +936,11 @@ final class Repository {
             throw RepositoryError.adjustmentOnlyViaAccount
         }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
+        var draft = draft
+        // The expense a refund was for can have been deleted on another phone.
+        if let link = draft.linkedTransactionID, link == model.linkedTransactionID, try transactionModel(link) == nil { draft.linkedTransactionID = nil }
         try checkDraft(draft, editing: id)
+        try checkPeople(model, draft)
         model.typeRaw = draft.type?.rawValue
         model.amountSen = draft.amountSen
         model.occurredAt = draft.occurredAt
@@ -816,6 +959,7 @@ final class Repository {
             model.csvMetadata = String(decoding: try JSONEncoder().encode(fields), as: UTF8.self)
         }
         model.paymentMethodRaw = draft.paymentMethod?.rawValue
+        if let extra = draft.extra { model.extraData = extra.stored }
         model.statusRaw = TransactionStatus.confirmed.rawValue
         model.reviewReason = nil
         model.updatedAt = now()
@@ -825,10 +969,9 @@ final class Repository {
     func deleteTransaction(id: UUID) throws {
         let transactions = try allTransactionModels()
         guard let model = transactions.first(where: { $0.id == id }) else { throw RepositoryError.notFound }
-        if transactions.contains(where: { $0.linkedTransactionID == id }) {
-            throw RepositoryError.hasLinkedRefunds
-        }
+        if let refund = transactions.first(where: { $0.linkedTransactionID == id }) { throw try refundProblem(refund) }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
+        try releasePeople(model)
         if let payment = model.subscriptionPayment,
            let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }) {
             subscription.reopenedDates = (subscription.reopenedDates ?? []) + [payment.billingDate]
@@ -848,6 +991,56 @@ final class Repository {
             context.delete(model)
         }
         try commit()
+    }
+
+    // MARK: Items
+
+    func items<T: SyncedItem>(_ type: T.Type = T.self) throws -> [T] {
+        try context.fetch(FetchDescriptor<ItemModel>(sortBy: [SortDescriptor(\.createdAt)])).values(type)
+    }
+
+    /// Adds it, or replaces the one with its id.
+    func save<T: SyncedItem>(_ item: T) throws {
+        try put(item)
+        try commit()
+    }
+
+    /// The same without saving, for a change that is one part of a larger one. Call `commit()` after it.
+    func put<T: SyncedItem>(_ item: T) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(item), id = item.id, stamp = now()
+        if let model = try context.fetch(FetchDescriptor<ItemModel>(predicate: #Predicate { $0.id == id })).first {
+            model.data = data
+            model.updatedAt = stamp
+        } else {
+            context.insert(ItemModel(id: id, kind: T.kind, data: data, createdAt: stamp))
+        }
+    }
+
+    func deleteItem(_ id: UUID) throws {
+        guard let model = try context.fetch(FetchDescriptor<ItemModel>(predicate: #Predicate { $0.id == id })).first else {
+            throw RepositoryError.notFound
+        }
+        context.delete(model)
+        try commit()
+    }
+
+    /// Points items and details at the account or category that takes another's place. Doesn't save.
+    func replaceReferences(_ replacements: [UUID: UUID]) throws {
+        func replaced(_ data: Data?) -> Data? {
+            guard let data else { return nil }
+            var text = String(decoding: data, as: UTF8.self)
+            for (old, new) in replacements { text = text.replacingOccurrences(of: old.uuidString, with: new.uuidString, options: .caseInsensitive) }
+            let result = Data(text.utf8)
+            return result == data ? nil : result
+        }
+        for model in try context.fetch(FetchDescriptor<ItemModel>()) {
+            if let data = replaced(model.data) { model.data = data; model.updatedAt = now() }
+        }
+        for model in try recurringModels() {
+            if let data = replaced(model.extraData) { model.extraData = data; model.updatedAt = now() }
+        }
     }
 
     // MARK: Review Items
@@ -951,14 +1144,6 @@ final class Repository {
         return try transactionModel(id) == nil ? id : UUID()
     }
 
-    private func nextMonthlyDate(after date: Date, day: Int) -> Date {
-        let nextMonth = Ledger.calendar.date(byAdding: .month, value: 1, to: date) ?? date
-        let range = Ledger.calendar.range(of: .day, in: .month, for: nextMonth) ?? 1..<29
-        var parts = Ledger.calendar.dateComponents([.year, .month], from: nextMonth)
-        parts.day = min(day, range.count)
-        return Ledger.calendar.date(from: parts) ?? nextMonth
-    }
-
     func accountModels() throws -> [AccountModel] { try context.fetch(FetchDescriptor<AccountModel>()) }
     func categoryModels() throws -> [CategoryModel] { try context.fetch(FetchDescriptor<CategoryModel>()) }
     func budgetModels() throws -> [BudgetModel] { try context.fetch(FetchDescriptor<BudgetModel>()) }
@@ -1049,9 +1234,7 @@ extension Repository {
                     merchant: row.fields["payee"], note: row.fields["note"], source: .csv, paymentMethod: row.paymentMethod)
                 try checkDraft(draft)
                 let metadata = String(decoding: try JSONEncoder().encode(row.fields), as: UTF8.self)
-                // A payment from before the user set the balance is already part of it.
-                let balanceSet = [account, destination].compactMap { $0?.balanceBaselineAt }.filter { $0 > row.date }.min()
-                let recorded = balanceSet.map { min(t, $0.addingTimeInterval(-0.001)) } ?? t
+                let recorded = recordedAt(row.date, in: [account, destination], now: t)
                 let transaction = Transaction(id: UUID(), type: draft.type, amountSen: draft.amountSen,
                     occurredAt: draft.occurredAt, accountID: draft.accountID,
                     destinationAccountID: draft.destinationAccountID, categoryID: draft.categoryID,
@@ -1062,6 +1245,40 @@ extension Repository {
             }
             try commit()
             return preview
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// `createdAt` for an imported payment. One from before the user set the balance is already part of it.
+    func recordedAt(_ date: Date, in accounts: [Account?], now t: Date) -> Date {
+        let balanceSet = accounts.compactMap { $0?.balanceBaselineAt }.filter { $0 > date }.min()
+        return balanceSet.map { min(t, $0.addingTimeInterval(-0.001)) } ?? t
+    }
+
+    /// Saves the chosen statement rows as one operation: all of them, or none.
+    func importStatement(_ rows: [StatementRow], accountID: UUID) throws {
+        guard let account = try accounts().first(where: { $0.id == accountID }) else { throw RepositoryError.missingReference }
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+        do {
+            let t = now()
+            var categories: [String: UUID?] = [:]
+            for row in rows {
+                let type: TransactionType = row.isIncoming ? .income : .expense
+                let key = "\(type)|\(row.text)"
+                if categories[key] == nil { categories[key] = .some(try suggestedCategoryID(for: row.text, type: type)) }
+                let draft = TransactionDraft(type: type, amountSen: row.amountSen, occurredAt: row.date, accountID: accountID,
+                                             categoryID: categories[key] ?? nil, merchant: CategoryRules.shortName(row.text), source: .csv)
+                try checkDraft(draft)
+                context.insert(TransactionModel(Transaction(id: UUID(), type: type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
+                    accountID: accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant), source: .csv, status: .confirmed,
+                    createdAt: recordedAt(row.date, in: [account], now: t), updatedAt: t,
+                    categoryIsAutomatic: draft.categoryID.map { _ in true })))
+            }
+            try commit()
         } catch {
             context.rollback()
             throw error

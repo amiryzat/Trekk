@@ -1,0 +1,56 @@
+import Foundation
+import UserNotifications
+
+/// Says when spending passes 80%, 95% or 100% of a budget. The rules are `BudgetPlan.check`; what was already said is kept
+/// on this phone only.
+@MainActor enum BudgetAlerts {
+    static let enabledKey = "trekk.budgetAlerts"
+    static let memoryKey = "trekk.budgetAlerts.seen"
+    private static var isWaiting = false
+
+    /// After a save. Waits a moment, because one alert can be saved as an expense and then become a transfer.
+    static func checkSoon(_ repository: Repository) {
+        guard !isWaiting else { return }
+        isWaiting = true
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            isWaiting = false
+            check(repository)
+        }
+    }
+
+    static func check(_ repository: Repository, post: @MainActor (_ id: UUID, _ title: String, _ body: String) -> Void = notify) {
+        guard let budgets = try? repository.budgets(), !budgets.isEmpty,
+              let transactions = try? repository.transactions(), let categories = try? repository.categories() else { return }
+        let defaults = repository.defaults, now = repository.now()
+        let isOn = defaults.object(forKey: enabledKey) as? Bool ?? true
+        let seen = defaults.data(forKey: memoryKey).flatMap { try? JSONDecoder().decode([UUID: BudgetMemory].self, from: $0) } ?? [:]
+        var memory: [UUID: BudgetMemory] = [:]
+        for budget in budgets {
+            let status = BudgetPlan.status(of: budget, on: now, transactions: transactions)
+            let result = BudgetPlan.check(budget, status, seen[budget.id], now: now)
+            memory[budget.id] = result.memory
+            // Also remembered while switched off, so switching it on doesn't bring up old warnings.
+            guard isOn, result.warns else { continue }
+            let name = budget.categoryID.map { id in categories.first { $0.id == id }?.name ?? "Category" } ?? "Overall"
+            let text = BudgetPlan.warning(name, status)
+            post(budget.id, text.title, text.body)
+        }
+        if memory != seen { defaults.set(try? JSONEncoder().encode(memory), forKey: memoryKey) }
+    }
+
+    /// The same id for each budget, so a higher level replaces the lower one.
+    static func notify(_ id: UUID, _ title: String, _ body: String) {
+        TrekkNotification.post(title: title, body: body, identifier: BudgetAlertPresenter.prefix + id.uuidString)
+    }
+}
+
+/// iOS hides an app's own notifications while it is open, and a payment typed in by hand can pass a level too.
+final class BudgetAlertPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    static let prefix = "trekk.budget."
+    static let shared = BudgetAlertPresenter()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [Self.prefix, ReminderScheduler.prefix].contains { notification.request.identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
+    }
+}

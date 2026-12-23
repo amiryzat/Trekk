@@ -179,6 +179,12 @@ import UIKit
         // After every wait: never mix one login's rows with another's data.
         func check() throws { guard isLoggedIn, repository.linkedUserID == user else { throw CloudError.signedOut } }
 
+        // Versions before `extra` and items existed didn't download them, so everything is fetched once more.
+        if !repository.defaults.bool(forKey: "trekk.sync.extras") {
+            repository.syncCursors = [:]
+            repository.defaults.set(true, forKey: "trekk.sync.extras")
+        }
+
         var keepingUsed = false
         while true {
             var remote: [SyncTable: [SyncRow]] = [:]
@@ -196,6 +202,8 @@ import UIKit
             try repository.reconcile(newTransactions: applied.newTransactions)
             break
         }
+        // Here and not before: a copy of the goal from before the other phone's change would win over it.
+        try? repository.saveDueGoals()
 
         for batch in try repository.outgoing(skipping: stuck) {
             for part in batch.split() {

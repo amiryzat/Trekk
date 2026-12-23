@@ -7,6 +7,8 @@ struct NameFormView: View {
     let showsBalance: Bool
     /// Throws a `RepositoryError` to show a message and keep the sheet open.
     let save: (String, Provider?, Int?) throws -> Void
+    /// More about an account.
+    private var extra: Binding<AccountExtra>?
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
@@ -15,12 +17,13 @@ struct NameFormView: View {
     @State private var errorMessage: String?
 
     init(title: String, initialName: String, initialProvider: Provider?, showsProvider: Bool,
-         initialBalanceSen: Int? = nil,
+         initialBalanceSen: Int? = nil, extra: Binding<AccountExtra>? = nil,
          save: @escaping (String, Provider?, Int?) throws -> Void) {
         self.title = title
         self.showsProvider = showsProvider
         self.showsBalance = initialBalanceSen != nil
         self.save = save
+        self.extra = extra
         _name = State(initialValue: initialName)
         _provider = State(initialValue: initialProvider ?? .other)
         _balanceText = State(initialValue: initialBalanceSen == 0 ? "" : initialBalanceSen.map(Money.plain) ?? "")
@@ -41,6 +44,7 @@ struct NameFormView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
+                if let extra { AccountExtraSection(extra: extra) }
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)

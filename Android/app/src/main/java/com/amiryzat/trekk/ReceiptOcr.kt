@@ -19,7 +19,11 @@ import kotlin.coroutines.resumeWithException
 object ReceiptOcr {
     @Throws(IOException::class)
     suspend fun text(context: Context, uri: Uri): String {
-        val image = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, uri) }
+        return text(withContext(Dispatchers.IO) { InputImage.fromFilePath(context, uri) })
+    }
+
+    @Throws(IOException::class)
+    suspend fun text(image: InputImage): String {
         val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val found = suspendCancellableCoroutine { next ->

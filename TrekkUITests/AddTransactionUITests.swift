@@ -25,7 +25,8 @@ final class AddTransactionUITests: XCTestCase {
         }
 
         app.tabBars.buttons["Home"].tap()
-        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 5), "Home tab did not appear")
+        // Home hides its navigation bar; the Bills card is always there.
+        XCTAssertTrue(app.buttons["open-bills"].waitForExistence(timeout: 5), "Home tab did not appear")
         for amount in ["12.5", "50", "12.00"] {
             app.tabBars.buttons["Add"].tap()
             let field = app.textFields["Amount in ringgit"]

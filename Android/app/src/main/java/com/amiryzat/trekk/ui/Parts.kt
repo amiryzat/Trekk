@@ -210,11 +210,11 @@ fun MenuButton(icon: Int, label: String, items: List<MenuItem>) {
 
 /** Tap opens it; holding it offers one more action, like the iPhone's context menu. */
 @Composable
-fun HoldRow(action: MenuItem, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun HoldRow(action: MenuItem, onClick: () -> Unit, modifier: Modifier = Modifier, first: MenuItem? = null, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Box(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = action.title, onLongClick = { open = true }, onClick = onClick)) { content() }
-        Menu(open, { open = false }, listOf(action))
+        Menu(open, { open = false }, listOfNotNull(first, action))
     }
 }
 
@@ -271,7 +271,7 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
 
 /** One transaction inside a card. Opens the right screen for its kind; hold to delete it. */
 @Composable
-fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete") {
+fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val account = book.account(t.accountId)?.name ?: "Unknown account"
@@ -285,7 +285,8 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete")
     }
     val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
     val sen = t.amountSen?.let(Money::format)
-    HoldRow(MenuItem(remove, if (remove == "Delete") R.drawable.ic_delete else R.drawable.ic_undo, color = c.error) { ui.write("Couldn't delete") { deleteTransaction(t.id) } }, { ui.open(t) }) {
+    val copy = if (duplicates && t.type?.isAdjustment != true) MenuItem("Duplicate", R.drawable.ic_add) { ui.push(form = true) { TransactionForm(copy = remember { t.duplicate(System.currentTimeMillis()) }) } } else null
+    HoldRow(MenuItem(remove, if (remove == "Delete") R.drawable.ic_delete else R.drawable.ic_undo, color = c.error) { ui.write("Couldn't delete") { if (remove == "Delete") deleteTransaction(t.id) else reversePayment(t.id) } }, { ui.open(t) }, first = copy) {
         CardRow(when {
             transfer -> R.drawable.ic_swap_horiz
             t.type?.isAdjustment == true -> R.drawable.ic_tune
@@ -574,6 +575,10 @@ fun MomentRow(label: String, ms: Long, onChange: (Long) -> Unit) = FormRow {
 /** Something to tick, with its row beside it. */
 @Composable
 fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, badge: @Composable () -> Unit, status: String, warn: Boolean, amount: Long, onClick: (() -> Unit)? = null) =
+    TickRow(done, name, enabled, onTick, badge, status, warn, Money.format(amount), onClick)
+
+@Composable
+fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, badge: @Composable () -> Unit, status: String, warn: Boolean, amount: String, onClick: (() -> Unit)? = null) =
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onTick, enabled = enabled) {
             Icon(painterResource(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked), if (done) "Undo payment for $name" else "Mark $name paid", Modifier.size(26.dp),
@@ -585,7 +590,7 @@ fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, b
                 Text(name, style = F.subhead.semi.copy(textDecoration = if (done) TextDecoration.LineThrough else null), color = if (done) c.muted else c.text)
                 Note(status, color = if (warn) c.warning else c.muted)
             }
-            Text(Money.format(amount), style = F.subhead.semi, color = if (done) c.muted else c.text, maxLines = 1)
+            Text(amount, style = F.subhead.semi, color = if (done) c.muted else c.text, maxLines = 1)
         }
     }
 

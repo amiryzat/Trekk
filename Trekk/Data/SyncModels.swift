@@ -12,7 +12,7 @@ enum SyncTable: String, CaseIterable, Sendable {
     case recurringItems = "recurring_items"
     case budgets
     case savingsGoals = "savings_goals"
-    case transactions, profiles
+    case transactions, profiles, items
     case moneySettings = "money_settings"
 }
 
@@ -134,6 +134,17 @@ struct SyncField<Model> {
             model[keyPath: path] = data
         }
     }
+
+    /// The same for a column that can be empty.
+    init(jsonData name: String, _ path: ReferenceWritableKeyPath<Model, Data?>) {
+        func decoded(_ data: Data?) -> JSON { data.flatMap { try? JSONDecoder().decode(JSON.self, from: $0) } ?? .null }
+        self.name = name
+        read = { decoded($0[keyPath: path]) }
+        write = { model, json in
+            guard json != decoded(model[keyPath: path]) else { return }
+            model[keyPath: path] = json == .null ? nil : try? JSONEncoder().encode(json)
+        }
+    }
 }
 
 protocol SyncModel: PersistentModel where ID == UUID {
@@ -177,6 +188,7 @@ extension AccountModel: SyncModel {
     @MainActor static let fields: [SyncField<AccountModel>] = [
         .init("name", \.name), .init("provider", \.providerRaw), .init("starting_balance_sen", \.startingBalanceSen),
         .init("balance_baseline_at", \.balanceBaselineAt), .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+        .init(jsonData: "extra", \.extraData),
     ]
 }
 
@@ -189,6 +201,7 @@ extension CategoryModel: SyncModel {
     @MainActor static let fields: [SyncField<CategoryModel>] = [
         .init("name", \.name), .init("symbol_name", \.symbolName), .init("color_hex", \.colorHex),
         .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+        .init(jsonData: "extra", \.extraData),
     ]
 }
 
@@ -201,6 +214,7 @@ extension BudgetModel: SyncModel {
     @MainActor static let fields: [SyncField<BudgetModel>] = [
         .init("category_id", \.categoryID), .init("limit_sen", \.limitSen),
         .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+        .init(jsonData: "extra", \.extraData),
     ]
 }
 
@@ -213,6 +227,7 @@ extension SavingsGoalModel: SyncModel {
     @MainActor static let fields: [SyncField<SavingsGoalModel>] = [
         .init("name", \.name), .init("target_sen", \.targetSen), .init("saved_sen", \.savedSen),
         .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+        .init(jsonData: "extra", \.extraData),
     ]
 }
 
@@ -228,6 +243,7 @@ extension RecurringTransactionModel: SyncModel {
         .init("category_id", \.categoryID), .init("merchant", \.merchant), .init("note", \.note),
         .init("day_of_month", \.dayOfMonth), .init("next_due_date", \.nextDueDate), .init("is_active", \.isActive),
         .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+        .init(jsonData: "extra", \.extraData),
     ]
 }
 
@@ -243,7 +259,7 @@ extension SubscriptionModel: SyncModel {
         .init("shows_in_bills", \.showsInBills), .init("payment", \.paymentRaw), .init("account_id", \.accountID),
         .init("payment_method", \.paymentMethodRaw), .init("category_id", \.categoryID),
         .init("latest_payment_id", \.latestPaymentID), .init("reminder_dates", \.reminderDates),
-        .init("reopened_dates", \.reopenedDates),
+        .init("reopened_dates", \.reopenedDates), .init(jsonData: "extra", \.extraData),
     ]
 }
 
@@ -253,6 +269,16 @@ extension ProfileModel: SyncModel {
     static func blank(_ id: UUID) -> ProfileModel { ProfileModel(id: id, createdAt: epoch) }
     @MainActor static let fields: [SyncField<ProfileModel>] = [
         .init("username", \.username), .init("picture", \.picture),
+        .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+    ]
+}
+
+extension ItemModel: SyncModel {
+    static var table: SyncTable { .items }
+    var lastEdit: Date { updatedAt }
+    static func blank(_ id: UUID) -> ItemModel { ItemModel(id: id, kind: "", data: Data(), createdAt: epoch) }
+    @MainActor static let fields: [SyncField<ItemModel>] = [
+        .init("kind", \.kind), .init(jsonData: "data", \.data),
         .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
     ]
 }
@@ -317,5 +343,6 @@ extension TransactionModel: SyncModel {
         .init("automatic_subscription_payment", \.automaticSubscriptionPayment),
         .init("pay_later_purchase_id", \.payLaterPurchaseID), .init("pay_later_instalment", \.payLaterInstalment),
         .init("logged_by", \.loggedBy), .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
+        .init(jsonData: "extra", \.extraData),
     ]
 }

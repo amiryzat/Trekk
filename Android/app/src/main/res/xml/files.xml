@@ -1,4 +1,6 @@
 <paths>
     <!-- Only the receipt photo being taken, which is deleted once it is read. -->
     <cache-path name="receipts" path="receipts/" />
+    <!-- The report being shared. Only the last one is kept. -->
+    <cache-path name="reports" path="reports/" />
 </paths>

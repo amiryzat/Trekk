@@ -11,7 +11,7 @@ struct PayLaterSnapshot {
 
     init(accounts: [AccountModel], profiles: [PayLaterAccountModel], purchases: [PayLaterPurchaseModel],
          transactions: [TransactionModel]) {
-        self.accounts = accounts.map(\.value).sorted { $0.name < $1.name }
+        self.accounts = accounts.map(\.value).inOrder
         self.profiles = profiles.map(\.value)
         self.purchases = purchases.map(\.value)
         self.transactions = transactions.map(\.value)
@@ -632,7 +632,7 @@ struct PayLaterBillDetailView: View {
                         .buttonStyle(.plain)
                         .contextMenu {
                             Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
-                                do { try repository.deleteTransaction(id: payment.id) }
+                                do { try repository.reversePayLaterPayment(id: payment.id) }
                                 catch { errorMessage = userMessage(for: error) }
                             }
                         }
@@ -873,7 +873,10 @@ struct PayLaterPurchaseDetailView: View {
         }
         .sheet(isPresented: $editing) {
             if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
-                PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: purchase)
+                if snapshot.profile(purchase.accountID)?.isRunningBalance == true {
+                    PayLaterStatementForm(repository: repository, accountID: purchase.accountID, previous: nil,
+                                          cashAccounts: snapshot.cashAccounts, editing: purchase)
+                } else { PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: purchase) }
             }
         }
         .sheet(item: $adjusting) { kind in
@@ -904,10 +907,11 @@ struct PayLaterPurchaseDetailView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                if !purchase.isCharge && snapshot.profile(purchase.accountID)?.isRunningBalance != true {
+                let running = snapshot.profile(purchase.accountID)?.isRunningBalance == true
+                if !purchase.isCharge && (!running || purchase.schedule.count == 1) {
                     ToolbarItem(placement: .primaryAction) {
                         Button { editing = true } label: { Image(systemName: "square.and.pencil") }
-                            .accessibilityLabel("Edit plan")
+                            .accessibilityLabel(running ? "Edit bill" : "Edit plan")
                     }
                 }
             }
@@ -956,7 +960,7 @@ struct PayLaterPurchaseDetailView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
-                            do { try repository.deleteTransaction(id: payment.id) }
+                            do { try repository.reversePayLaterPayment(id: payment.id) }
                             catch { errorMessage = userMessage(for: error) }
                         }
                     }

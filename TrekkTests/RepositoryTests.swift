@@ -529,10 +529,16 @@ struct RepositoryTests {
     }
 
     @Test func openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory() throws {
-        let repo = try makeRepo()
+        // The clock moves between the steps, as it does on a phone: whatever is recorded at the very moment of the
+        // change counts from the new balance.
+        var clock = now
+        let container = try Store.container(inMemory: true)
+        retained.append(container)
+        let repo = Repository(context: container.mainContext, now: { clock }, defaults: UserDefaults(suiteName: "trekk.tests.\(UUID().uuidString)")!)
         let account = try repo.createAccount(name: "Test", provider: .cash, startingBalanceSen: 1_000)
         try repo.addTransaction(expense(account.id, sen: 250))
         #expect(try repo.balanceSen(for: account.id) == 750)
+        clock += 1
 
         // The balance is exactly what was entered; the earlier expense stays in history but is not applied again.
         try repo.setOpeningBalance(accountID: account.id, to: -500)
@@ -541,6 +547,7 @@ struct RepositoryTests {
         #expect(try repo.transactions().count == 1)
 
         // Transactions recorded afterwards apply from the new balance.
+        clock += 1
         try repo.addTransaction(expense(account.id, sen: 100))
         #expect(try repo.balanceSen(for: account.id) == -600)
         #expect(try repo.transactions().count == 2)

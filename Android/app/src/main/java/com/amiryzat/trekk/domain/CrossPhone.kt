@@ -68,7 +68,7 @@ object CrossPhone {
             val legs = here.filter {
                 val (out, into) = if (new.type == TransactionType.EXPENSE) new to it else it to new
                 it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && isMove(it) && OwnTransfers.fits(out.method, into.merchant, names) &&
-                    it.type == opposite && it.amountSen == new.amountSen && it.accountId != new.accountId && it.destinationId == null &&
+                    it.type == opposite && it.amountSen == new.amountSen && it.accountId != new.accountId && it.destinationId == null && it.payLaterPurchaseId == null &&
                     other(it, AlertPipeline.transferWindowMs)
             }
             if (legs.isEmpty()) continue
@@ -85,7 +85,8 @@ object CrossPhone {
 
     private fun isAutomatic(t: Transaction) = (t.source == Source.NOTIFICATION || t.source == Source.WALLET) && t.loggedBy != null
     private fun near(a: Transaction, b: Transaction, window: Long) = abs(a.occurredAt - b.occurredAt) <= window
-    private fun later(a: Transaction, b: Transaction) = maxOf(a, b, order)
+    /** The copy to drop. One the user linked to a plan's instalment stays, or that instalment would open again. */
+    private fun later(a: Transaction, b: Transaction) = maxOf(a, b, compareBy<Transaction> { it.payLaterPurchaseId == null }.then(order))
 
     private fun samePayment(a: Transaction, b: Transaction, isMove: (Transaction) -> Boolean): Boolean {
         if (a.amountSen == null || b.amountSen == null) return false

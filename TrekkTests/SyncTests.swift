@@ -217,7 +217,7 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
         let shipped: [any PersistentModel.Type] = [
             AccountModel.self, CategoryModel.self, TransactionModel.self, BudgetModel.self, SavingsGoalModel.self,
             RecurringTransactionModel.self, SubscriptionModel.self, PayLaterAccountModel.self, PayLaterPurchaseModel.self, SyncChangeModel.self]
-        let types = Repository.syncModels.filter { $0.table != .profiles }
+        let types = Repository.syncModels.filter { $0.table != .profiles && $0.table != .items }
         #expect(types.count == shipped.count - 1)
 
         func contents(_ repo: Repository) throws -> ([[String: SyncRow]], [Trekk.Transaction], [Int], [String: UUID]) {
@@ -288,6 +288,16 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
         if profile {
             try repo.setUsername("Synthetic 😀")
             try repo.setProfilePicture(Data([1, 2, 3]))
+            // Everything added after profiles: details on each kind of record, and an item.
+            let details = Data(#"{"synthetic":[1,"two",true]}"#.utf8)
+            for model in try repo.context.fetch(FetchDescriptor<AccountModel>()) { model.extraData = details }
+            for model in try repo.context.fetch(FetchDescriptor<CategoryModel>()) { model.extraData = details }
+            for model in try repo.context.fetch(FetchDescriptor<BudgetModel>()) { model.extraData = details }
+            for model in try repo.context.fetch(FetchDescriptor<SavingsGoalModel>()) { model.extraData = details }
+            for model in try repo.context.fetch(FetchDescriptor<RecurringTransactionModel>()) { model.extraData = details }
+            for model in try repo.context.fetch(FetchDescriptor<SubscriptionModel>()) { model.extraData = details }
+            for model in try repo.context.fetch(FetchDescriptor<TransactionModel>()) { model.extraData = details }
+            try repo.save(ItemsTests.Sample(name: "Synthetic", accountID: bank.id))
         }
         repo.defaults.set(50_000, forKey: "trekk.cashBufferSen")
         return plan

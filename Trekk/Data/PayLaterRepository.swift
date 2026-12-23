@@ -47,11 +47,11 @@ extension PayLaterLedger {
             guard t.status == .confirmed, let amount = t.amountSen, let date = t.occurredAt else { return nil }
             if t.type == .expense, let purchaseID = t.payLaterPurchaseID, let account = accountFor[purchaseID] {
                 return PayLaterPayment(id: t.id, accountID: account, date: date, amountSen: amount,
-                                       purchaseID: purchaseID, instalment: t.payLaterInstalment)
+                                       purchaseID: purchaseID, instalment: t.paidInstalment)
             }
             if t.type == .transfer, let to = t.destinationAccountID, accountIDs.contains(to) {
                 return PayLaterPayment(id: t.id, accountID: to, date: date, amountSen: amount,
-                                       purchaseID: t.payLaterPurchaseID, instalment: t.payLaterInstalment)
+                                       purchaseID: t.payLaterPurchaseID, instalment: t.paidInstalment)
             }
             return nil
         }
@@ -168,14 +168,16 @@ extension Repository {
         }
     }
 
-    /// One month's bill on a running balance. It counts as spending on the day it is added.
+    /// One month's bill on a running balance. It counts as spending when it is paid. `editing` changes that bill
+    /// and keeps the payments made for it.
     @discardableResult
     func addStatement(accountID: UUID, balanceSen: Int, dueDate: Date, paidFromAccountID: UUID?,
-                      tracksInBills: Bool, paymentMode: SubscriptionPayment) throws -> PayLaterPurchase {
-        let month = PayLaterFormat.monthTitle(dueDate)
-        var statement = PayLaterPurchase(accountID: accountID, item: "\(month) bill", purchaseDate: now(),
-                                         originalPriceSen: balanceSen, tenure: 1, method: .confirmedTotal,
-                                         schedule: [PayLaterInstalment(number: 1, dueDate: dueDate, amountSen: balanceSen)])
+                      tracksInBills: Bool, paymentMode: SubscriptionPayment, editing: PayLaterPurchase? = nil) throws -> PayLaterPurchase {
+        var statement = editing ?? PayLaterPurchase(accountID: accountID, item: "", purchaseDate: now(),
+                                                    originalPriceSen: 0, tenure: 1, method: .confirmedTotal, schedule: [])
+        statement.item = "\(PayLaterFormat.monthTitle(dueDate)) bill"
+        statement.originalPriceSen = balanceSen
+        statement.schedule = [PayLaterInstalment(number: 1, dueDate: dueDate, amountSen: balanceSen)]
         statement.chargeMode = .none
         statement.paidFromAccountID = paidFromAccountID
         statement.tracksInBills = tracksInBills
@@ -277,8 +279,9 @@ extension Repository {
             if let model = try transactionModel(id) { context.delete(model) }
             purchase.downPaymentTransactionID = nil
         }
-        // Payments made for the plan follow its category.
+        // Payments made for the plan follow its category. A plan that never had one leaves theirs alone.
         for payment in try allTransactionModels() where payment.payLaterPurchaseID == purchase.id
+            && (purchase.categoryID != nil || existing?.categoryID != nil)
             && payment.typeRaw == TransactionType.expense.rawValue && payment.categoryID != purchase.categoryID {
             payment.categoryID = purchase.categoryID
             payment.categoryIsAutomatic = nil
@@ -362,10 +365,12 @@ extension Repository {
     /// A repayment is an expense from the paying account, in the plan's category: that is when the purchase
     /// counts as spending, once. A payment for the whole bill is split per plan, oldest instalment first.
     /// `purchaseID` and `instalment` aim it at one plan or instalment. Edit or delete it like any expense.
+    /// With `logged: .ask` it throws `LoggedPaymentFound` when the payment may already be in Transactions. A row can
+    /// pay one plan only, so a payment split over several plans is never matched.
     @discardableResult
     func recordPayLaterPayment(accountID: UUID, fromAccountID: UUID, amountSen: Int, date: Date, note: String?,
                                purchaseID: UUID? = nil, instalment: Int? = nil, checkRepeat: Bool = true,
-                               stableName: String? = nil) throws -> Transaction {
+                               stableName: String? = nil, logged: LoggedPaymentFound.Answer = .another) throws -> Transaction {
         guard try payLaterAccountModel(accountID) != nil else { throw RepositoryError.invalidPayLater(.notPayLaterAccount) }
         guard let source = try accountModel(fromAccountID), source.providerRaw != Provider.paylater.rawValue else {
             throw RepositoryError.invalidPayLater(.downPaymentAccount)
@@ -414,6 +419,26 @@ extension Repository {
             }
         }
 
+        switch logged {
+        case .another: break
+        case .ask:
+            if parts.count == 1, try canMatch(parts[0].purchase, instalment) { try askAboutLogged(amountSen, from: fromAccountID, on: date) }
+        case .this(let id):
+            guard parts.count == 1, try canMatch(parts[0].purchase, instalment), let model = try transactionModel(id),
+                  !LoggedPaymentFound.candidates(amountSen, from: fromAccountID, on: date, in: [model.value]).isEmpty else {
+                throw RepositoryError.notFound
+            }
+            let part = parts[0]
+            model.payLaterPurchaseID = part.purchase.id
+            if let categoryID = part.purchase.categoryID { model.categoryID = categoryID; model.categoryIsAutomatic = false }
+            var extra = model.details
+            extra.matchedPayment = part.instalment ?? 0
+            model.extraData = extra.stored
+            model.updatedAt = stamp
+            try commit()
+            return model.value
+        }
+
         let accountName = try accountModel(accountID)?.name
         var last: Transaction?
         for part in parts {
@@ -434,6 +459,36 @@ extension Repository {
         guard let last else { throw RepositoryError.invalidPayLater(.noChange) }
         try commit()
         return last
+    }
+
+    /// An older app version counts a matched payment towards the plan's first unpaid instalment. On an automatic plan it
+    /// would then pay a later one again by itself.
+    private func canMatch(_ purchase: PayLaterPurchase, _ instalment: Int?) throws -> Bool {
+        guard purchase.paymentMode == .automatic, let instalment else { return true }
+        return try payLaterLedger().lines(for: purchase.id).first { $0.remainingSen > 0 }?.number == instalment
+    }
+
+    private func askAboutLogged(_ amountSen: Int, from accountID: UUID, on date: Date) throws {
+        let found = try LoggedPaymentFound.candidates(amountSen, from: accountID, on: date, in: transactions())
+            .filter { try !isPayLaterRecord($0.id) }
+        if !found.isEmpty { throw LoggedPaymentFound(payments: Array(found.prefix(3))) }
+    }
+
+    /// Takes a payment back. One that was already in Transactions when it was linked stays there.
+    func reversePayLaterPayment(id: UUID) throws {
+        guard let model = try transactionModel(id) else { throw RepositoryError.notFound }
+        guard unlinkMatched(model) else { return try deleteTransaction(id: id) }
+        try commit()
+    }
+
+    private func unlinkMatched(_ model: TransactionModel) -> Bool {
+        var extra = model.details
+        guard extra.matchedPayment != nil else { return false }
+        extra.matchedPayment = nil
+        model.extraData = extra.stored
+        model.payLaterPurchaseID = nil
+        model.updatedAt = now()
+        return true
     }
 
     /// Moves data written by builds before 65 to the pay-as-you-go model, once: removes the whole-plan expenses
@@ -477,7 +532,7 @@ extension Repository {
 
     /// Ticks one instalment in Bills: reminder-only plans mark it paid; others record its remaining amount
     /// as a payment from the plan's paying account.
-    func tickPayLaterInstalment(purchaseID: UUID, number: Int, on date: Date? = nil) throws {
+    func tickPayLaterInstalment(purchaseID: UUID, number: Int, on date: Date? = nil, logged: LoggedPaymentFound.Answer = .another) throws {
         guard let model = try payLaterPurchaseModels().first(where: { $0.id == purchaseID }) else { throw RepositoryError.notFound }
         var purchase = model.value
         if purchase.paymentMode == .reminder {
@@ -492,7 +547,7 @@ extension Repository {
         guard let line = try payLaterLedger().lines(for: purchaseID).first(where: { $0.number == number }),
               line.remainingSen > 0 else { return }
         try recordPayLaterPayment(accountID: purchase.accountID, fromAccountID: from, amountSen: line.remainingSen,
-                                  date: date ?? now(), note: nil, purchaseID: purchaseID, instalment: number)
+                                  date: date ?? now(), note: nil, purchaseID: purchaseID, instalment: number, logged: logged)
     }
 
     /// Reopens a ticked instalment: removes the reminder tick or the payments made for that instalment.
@@ -508,11 +563,11 @@ extension Repository {
         }
         if number <= purchase.paidBeforeCount { throw RepositoryError.invalidPayLater(.paidBeforeTracking) }
         let payments = try allTransactionModels().filter {
-            $0.payLaterPurchaseID == purchaseID && $0.payLaterInstalment == number
+            $0.payLaterPurchaseID == purchaseID && $0.value.paidInstalment == number
                 && $0.statusRaw == TransactionStatus.confirmed.rawValue
         }
         guard !payments.isEmpty else { throw RepositoryError.invalidPayLater(.paidElsewhere) }
-        for payment in payments { context.delete(payment) }
+        for payment in payments where !unlinkMatched(payment) { context.delete(payment) }
         try commit()
     }
 
@@ -543,11 +598,14 @@ extension Repository {
 
     /// Settles a plan early for the amount the lender quoted. A lower quote becomes an early-settlement rebate
     /// on future instalments, a higher one a fee correction, then one payment clears the rest.
-    func settlePayLaterPurchase(purchaseID: UUID, quotedSen: Int, date: Date, fromAccountID: UUID) throws {
+    func settlePayLaterPurchase(purchaseID: UUID, quotedSen: Int, date: Date, fromAccountID: UUID,
+                                logged: LoggedPaymentFound.Answer = .another) throws {
         guard let model = try payLaterPurchaseModels().first(where: { $0.id == purchaseID }) else { throw RepositoryError.notFound }
         let purchase = model.value
         let remaining = try payLaterLedger().remainingSen(for: purchaseID)
         guard quotedSen > 0 || remaining > 0 else { throw RepositoryError.invalidPayLater(.noChange) }
+        // Asked before the fee correction below is saved.
+        if case .ask = logged, quotedSen > 0 { try askAboutLogged(quotedSen, from: fromAccountID, on: date) }
         if quotedSen != remaining {
             try addPayLaterAdjustment(purchaseID: purchaseID, PayLaterAdjustment(
                 kind: .feeCorrection, date: date, principalDeltaSen: 0, feeDeltaSen: quotedSen - remaining,
@@ -555,7 +613,7 @@ extension Repository {
         }
         if quotedSen > 0 {
             try recordPayLaterPayment(accountID: purchase.accountID, fromAccountID: fromAccountID, amountSen: quotedSen,
-                                      date: date, note: "Settled in full", purchaseID: purchaseID)
+                                      date: date, note: "Settled in full", purchaseID: purchaseID, logged: logged)
         }
     }
 

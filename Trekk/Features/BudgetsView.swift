@@ -32,10 +32,10 @@ struct GoalsView: View {
                         .cardListRow()
                 }
                 if !budgets.isEmpty {
-                    Section("Monthly Budgets") {
+                    Section(budgets.allSatisfy { $0.extra.period == .monthly } ? "Monthly Budgets" : "Budgets") {
                         ForEach(budgets) { budget in
                             Button { editingBudget = budget } label: {
-                                BudgetProgressCard(title: title(for: budget), spentSen: spent(for: budget), limitSen: budget.limitSen)
+                                BudgetProgressCard(title: title(for: budget), status: BudgetPlan.status(of: budget, on: .now, transactions: transactions))
                             }.buttonStyle(.plain).cardListRow()
                         }.onDelete(perform: deleteBudgets)
                     }
@@ -81,11 +81,6 @@ struct GoalsView: View {
         budget.categoryID.flatMap { id in categories.first { $0.id == id }?.name } ?? "Overall budget"
     }
 
-    private func spent(for budget: Budget) -> Int {
-        let scoped = budget.categoryID.map { id in transactions.filter { $0.categoryID == id } } ?? transactions
-        return Ledger.totals(for: scoped, inMonthOf: .now).spendingSen
-    }
-
     private func addToGoal() {
         guard let goal = addingToGoal else { return }
         switch Money.parse(addAmountText) {
@@ -106,8 +101,9 @@ struct GoalsView: View {
 
 private struct BudgetProgressCard: View {
     let title: String
-    let spentSen: Int
-    let limitSen: Int
+    let status: BudgetStatus
+    private var spentSen: Int { status.spentSen }
+    private var limitSen: Int { status.limitSen }
     private var percentage: Int { max(0, spentSen * 100 / limitSen) }
     private var progress: CGFloat { min(max(CGFloat(spentSen) / CGFloat(limitSen), 0), 1) }
     private var overBudget: Bool { spentSen > limitSen }
@@ -129,6 +125,7 @@ private struct BudgetProgressCard: View {
                 Spacer()
                 Text("Limit \(Money.format(limitSen))")
             }.font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            Text(status.note).font(Theme.font(.caption)).foregroundStyle(overBudget ? Theme.burntOrange : Theme.muted)
         }.padding(16).card(radius: 18)
     }
 }
@@ -137,6 +134,17 @@ private struct GoalProgressCard: View {
     let goal: SavingsGoal
     let onAdd: () -> Void
     private var percentage: Int { goal.savedSen * 100 / goal.targetSen }
+    /// Only for a goal with a deadline or automatic saving.
+    private var notes: [String] {
+        guard goal.extra != GoalExtra() else { return [] }
+        if goal.savedSen >= goal.targetSen { return ["Reached"] }
+        var notes: [String] = []
+        if let deadline = goal.extra.deadline { notes.append(deadlineNote(targetSen: goal.targetSen, savedSen: goal.savedSen, deadline: deadline)) }
+        if let sen = goal.extra.autoSen, let cycle = goal.extra.autoCycle.flatMap(RepeatCycle.init), let next = goal.extra.autoNext {
+            notes.append("Adds \(Money.format(sen)) \(cycle.title.lowercased()) · next \(PayLaterFormat.dayYear(next))")
+        }
+        return notes
+    }
     private var progress: CGFloat { min(max(CGFloat(goal.savedSen) / CGFloat(goal.targetSen), 0), 1) }
 
     var body: some View {
@@ -156,8 +164,16 @@ private struct GoalProgressCard: View {
                 Spacer()
                 Text("Goal \(Money.format(goal.targetSen))")
             }.font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            ForEach(notes, id: \.self) { Text($0).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
         }.padding(16).card(radius: 18)
     }
+}
+
+private func deadlineNote(targetSen: Int, savedSen: Int, deadline: Date) -> String {
+    let day = PayLaterFormat.dayYear(deadline)
+    if deadline < Ledger.calendar.startOfDay(for: .now) { return "The deadline was \(day)" }
+    if GoalPlan.monthsLeft(until: deadline, from: .now) == 1 { return "\(Money.format(targetSen - savedSen)) to go by \(day)" }
+    return "\(Money.format(GoalPlan.monthlySen(targetSen: targetSen, savedSen: savedSen, deadline: deadline, from: .now))) a month to get there by \(day)"
 }
 
 private struct ProgressTrack: View {
@@ -181,12 +197,17 @@ private struct BudgetFormView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var categoryID: UUID?
     @State private var amountText: String
+    @State private var period: RepeatCycle
+    @State private var days: Set<Int>
+    @AppStorage(BudgetAlerts.enabledKey) private var alerts = true
     @State private var errorMessage: String?
 
     init(repository: Repository, categories: [Category], budget: Budget?) {
         self.repository = repository; self.categories = categories; self.budget = budget
         _categoryID = State(initialValue: budget?.categoryID)
         _amountText = State(initialValue: budget.map { Money.plain($0.limitSen) } ?? "")
+        _period = State(initialValue: budget?.extra.period ?? .monthly)
+        _days = State(initialValue: Set(budget?.extra.days ?? Array(1...7)))
     }
 
     var body: some View {
@@ -197,7 +218,18 @@ private struct BudgetFormView: View {
                         Text("All spending").tag(UUID?.none)
                         ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
                     }
-                    MoneyField(title: "Monthly limit", text: $amountText)
+                    MoneyField(title: period == .fortnightly ? "2-week limit" : "\(period.title) limit", text: $amountText)
+                }.listRowBackground(Theme.card)
+                Section {
+                    Picker("Period", selection: $period) { ForEach(BudgetExtra.periods, id: \.self) { Text($0.title).tag($0) } }
+                    if period == .daily { WeekdayRow(days: $days) }
+                } footer: {
+                    if period == .daily { Text("Only spending on these days counts.").font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+                }.listRowBackground(Theme.card)
+                Section {
+                    Toggle("Budget alerts", isOn: $alerts).tint(Theme.controlAccent)
+                } footer: {
+                    Text("At 80%, 95% and 100%, for all your budgets on this phone.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
@@ -214,10 +246,36 @@ private struct BudgetFormView: View {
         case .failure(let error): errorMessage = message(for: error)
         case .success(let sen):
             do {
-                try repository.setBudget(categoryID: categoryID, limitSen: sen)
+                try repository.setBudget(categoryID: categoryID, limitSen: sen, extra: BudgetExtra(period: period, days: days.sorted()))
                 if let budget, budget.categoryID != categoryID { try repository.deleteBudget(id: budget.id) }
                 dismiss()
             } catch { errorMessage = userMessage(for: error) }
+        }
+    }
+}
+
+/// The days of the week as seven buttons, 1 = Monday to 7 = Sunday. The last one can't be switched off.
+struct WeekdayRow: View {
+    @Binding var days: Set<Int>
+    private static let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(1...7, id: \.self) { day in
+                let isOn = days.contains(day)
+                Button {
+                    if !isOn { days.insert(day) } else if days.count > 1 { days.remove(day) }
+                } label: {
+                    Text(Self.names[day - 1].prefix(1))
+                        .font(Theme.font(.subheadline, weight: .semibold))
+                        .foregroundStyle(isOn ? Theme.onAction : Theme.text)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(isOn ? Theme.actionFill : Theme.raised, in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.names[day - 1])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
         }
     }
 }
@@ -229,6 +287,12 @@ private struct GoalFormView: View {
     @State private var name: String
     @State private var targetText: String
     @State private var savedText: String
+    @State private var hasDeadline: Bool
+    @State private var deadline: Date
+    @State private var savesItself: Bool
+    @State private var autoText: String
+    @State private var cycle: RepeatCycle
+    @State private var next: Date
     @State private var errorMessage: String?
 
     init(repository: Repository, goal: SavingsGoal?) {
@@ -236,6 +300,20 @@ private struct GoalFormView: View {
         _name = State(initialValue: goal?.name ?? "")
         _targetText = State(initialValue: goal.map { Money.plain($0.targetSen) } ?? "")
         _savedText = State(initialValue: goal.map { Money.plain($0.savedSen) } ?? "")
+        let extra = goal?.extra ?? GoalExtra(), today = Ledger.calendar.startOfDay(for: .now)
+        _hasDeadline = State(initialValue: extra.deadline != nil)
+        _deadline = State(initialValue: extra.deadline ?? Ledger.calendar.date(byAdding: .year, value: 1, to: today) ?? today)
+        _savesItself = State(initialValue: extra.autoSen != nil)
+        _autoText = State(initialValue: extra.autoSen.map(Money.plain) ?? "")
+        _cycle = State(initialValue: extra.autoCycle.flatMap(RepeatCycle.init) ?? .monthly)
+        _next = State(initialValue: extra.autoNext ?? today)
+    }
+
+    /// Nil until the target is typed in.
+    private var hint: String? {
+        guard hasDeadline, case .success(let target) = Money.parse(targetText) else { return nil }
+        let saved = (try? Money.parseBalance(savedText).get()) ?? 0
+        return saved >= target ? nil : deadlineNote(targetSen: target, savedSen: saved, deadline: deadline)
     }
 
     var body: some View {
@@ -246,8 +324,28 @@ private struct GoalFormView: View {
                     MoneyField(title: "Target", text: $targetText)
                     MoneyField(title: "Already saved", text: $savedText)
                 }.listRowBackground(Theme.card)
+                Section {
+                    Toggle("Deadline", isOn: $hasDeadline).tint(Theme.controlAccent)
+                    if hasDeadline { DatePicker("Reach it by", selection: $deadline, displayedComponents: .date) }
+                } footer: {
+                    if let hint { Text(hint).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+                }.listRowBackground(Theme.card)
+                Section {
+                    Toggle("Save automatically", isOn: $savesItself).tint(Theme.controlAccent)
+                    if savesItself {
+                        MoneyField(title: "Amount to add", text: $autoText)
+                        Picker("How often", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }
+                        DatePicker("Next date", selection: $next, in: min(next, Ledger.calendar.startOfDay(for: .now))..., displayedComponents: .date)
+                    }
+                } footer: {
+                    if savesItself {
+                        Text("Raises the saved amount until the target is reached. It moves no money and adds no transaction.")
+                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    }
+                }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
-            }.themedForm().tint(Theme.amber).navigationTitle(goal == nil ? "New goal" : "Edit goal")
+            }.environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
+                .themedForm().tint(Theme.amber).navigationTitle(goal == nil ? "New goal" : "Edit goal")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -262,8 +360,19 @@ private struct GoalFormView: View {
         if savedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { saved = 0 }
         else if case .success(let value) = Money.parseBalance(savedText), value >= 0 { saved = value }
         else { errorMessage = "Enter a valid saved amount."; return }
+        var extra = goal?.extra ?? GoalExtra()
+        extra.deadline = hasDeadline ? Ledger.calendar.startOfDay(for: deadline) : nil
+        if savesItself {
+            guard case .success(let sen) = Money.parse(autoText) else { errorMessage = "Enter a valid amount to add."; return }
+            let day = Ledger.calendar.startOfDay(for: next)
+            // An unchanged date keeps the chosen day, which a short month may not show.
+            if day != extra.autoNext || cycle.rawValue != extra.autoCycle { extra.autoDay = Ledger.calendar.component(.day, from: day) }
+            extra.autoSen = sen; extra.autoCycle = cycle.rawValue; extra.autoNext = day
+        } else {
+            extra.autoSen = nil; extra.autoCycle = nil; extra.autoNext = nil; extra.autoDay = nil
+        }
         do {
-            try repository.saveGoal(id: goal?.id, name: name, targetSen: target, savedSen: saved)
+            try repository.saveGoal(id: goal?.id, name: name, targetSen: target, savedSen: saved, extra: extra)
             dismiss()
         } catch { errorMessage = userMessage(for: error) }
     }

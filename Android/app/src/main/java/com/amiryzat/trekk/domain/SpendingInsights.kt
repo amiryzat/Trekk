@@ -47,7 +47,7 @@ object SpendingInsights {
         } else missing += "Rising categories need at least 60 days of history."
 
         // Unusually high purchases: last 30 days against the median of the 90 days before.
-        val expenses = confirmed.filter { it.type == TransactionType.EXPENSE }
+        val expenses = confirmed.filter { it.type == TransactionType.EXPENSE && it.counts }
         val sample = expenses.between(ago(120), ago(30)).map { it.amountSen!! }.sorted()
         if (sample.size >= unusualSampleSize) {
             val median = if (sample.size % 2 == 1) sample[sample.size / 2] else (sample[sample.size / 2 - 1] + sample[sample.size / 2]) / 2

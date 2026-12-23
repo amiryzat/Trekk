@@ -9,7 +9,7 @@ import java.time.format.ResolverStyle
 import java.util.Locale
 
 /** Something the user has to fix. The message is shown as it is. */
-class Problem(message: String) : Exception(message)
+open class Problem(message: String) : Exception(message)
 
 data class CsvRow(val fields: Map<String, String>, val type: TransactionType, val amountSen: Long, val at: Long, val method: PaymentMethod?) {
     val account get() = fields["account"].orEmpty().trim()

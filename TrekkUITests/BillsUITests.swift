@@ -35,20 +35,25 @@ final class BillsUITests: XCTestCase {
 
         let serviceName = app.textFields["e.g. Netflix, Spotify, Gym"]
         XCTAssertTrue(serviceName.waitForExistence(timeout: 5))
-        serviceName.tap()
-        serviceName.typeText(service)
         let amount = app.textFields["Amount in ringgit"]
         amount.tap()
         amount.typeText("12.30")
+        // The name last: its Return key closes the keyboard, which the number pad can't, so nothing below is covered.
+        serviceName.tap()
+        serviceName.typeText(service + "\n")
         let mode = app.buttons["When I tick it"]
         for _ in 0..<4 where !mode.isHittable { app.swipeUp() }
         mode.tap()
         let accountChip = app.buttons[account]
         for _ in 0..<4 where !accountChip.isHittable { app.swipeUp() }
         accountChip.tap()
-        let addSubscription = app.buttons["Add Subscription"]
-        for _ in 0..<5 where !addSubscription.isHittable { app.swipeUp() }
-        addSubscription.tap()
+        // The Goals card behind the form has a button of the same name, so only the one that can be tapped counts.
+        func addSubscription() -> XCUIElement? {
+            app.buttons.matching(identifier: "Add Subscription").allElementsBoundByIndex.first(where: \.isHittable)
+        }
+        for _ in 0..<5 where addSubscription() == nil { app.swipeUp() }
+        XCTAssertNotNil(addSubscription())
+        addSubscription()?.tap()
 
         let unpaid = app.buttons["Mark \(service) paid"]
         XCTAssertTrue(unpaid.waitForExistence(timeout: 5))
@@ -76,8 +81,8 @@ final class BillsUITests: XCTestCase {
         XCTAssertTrue(addForm.waitForExistence(timeout: 5))
         XCTAssertEqual(amount.placeholderValue, "0.00")
         XCTAssertFalse(app.buttons["Clear amount"].exists)
-        for _ in 0..<5 where !addSubscription.isHittable { app.swipeUp() }
-        XCTAssertTrue(addSubscription.isHittable)
+        for _ in 0..<5 where addSubscription() == nil { app.swipeUp() }
+        XCTAssertNotNil(addSubscription())
         addForm.buttons["Back"].tap()
 
         app.tabBars.buttons["Home"].tap()

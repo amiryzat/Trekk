@@ -28,7 +28,7 @@ object Ledger {
     fun today(now: Long = System.currentTimeMillis()): LocalDate = day(now)
 
     /** Net effect on spending: expenses add, refunds subtract, nothing else counts. */
-    fun spendingSen(t: Transaction): Long = if (t.status != Status.CONFIRMED) 0 else when (t.type) {
+    fun spendingSen(t: Transaction): Long = if (!t.counts) 0 else when (t.type) {
         TransactionType.EXPENSE -> t.amountSen ?: 0
         TransactionType.REFUND -> -(t.amountSen ?: 0)
         else -> 0
@@ -40,7 +40,7 @@ object Ledger {
         var spending = 0L
         var income = 0L
         for (t in transactions) {
-            if (t.status != Status.CONFIRMED || t.occurredAt < from || t.occurredAt >= to) continue
+            if (!t.counts || t.occurredAt < from || t.occurredAt >= to) continue
             spending += spendingSen(t)
             if (t.type == TransactionType.INCOME) income += t.amountSen ?: 0
         }
@@ -60,7 +60,7 @@ object Ledger {
         val bucket = { d: LocalDate -> if (range == TrendRange.YEAR) d.withDayOfMonth(1) else d }
         val net = mutableMapOf<LocalDate, Long>()
         for (t in transactions) {
-            if (t.status != Status.CONFIRMED || (t.type != TransactionType.EXPENSE && t.type != TransactionType.REFUND)) continue
+            if (spendingSen(t) == 0L) continue
             if (t.occurredAt < start.startMs || t.occurredAt >= end.startMs) continue
             net.merge(bucket(day(t.occurredAt)), spendingSen(t), Long::plus)
         }

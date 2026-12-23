@@ -44,7 +44,7 @@
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Scan receipts to suggest expense details on your device.",
-        "INFOPLIST_KEY_NSFaceIDUsageDescription": "Confirm it's you before changing your Trekk password.",
+        "INFOPLIST_KEY_NSFaceIDUsageDescription": "Unlock Trekk, and confirm it's you before changing your password.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",

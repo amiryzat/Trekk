@@ -105,11 +105,45 @@ struct MoreView: View {
                     .cardListRow()
                 }
                 .navigationLinkIndicatorVisibility(.hidden)
+
+                group("Everyday") {
+                    row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
+                    row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }
+                    row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
+                }
+                group("Planning") {
+                    row("Money Plan", "Needs, wants and savings", "chart.pie") { MoneyPlanView(repository: repository) }
+                    row("Trips", "One trip's spending in one place", "airplane") { TripsView(repository: repository) }
+                    row("Reminders", "Dates you don't want to miss", "bell") { RemindersView(repository: repository) }
+                }
+                group("People") {
+                    row("Who Owes Who", "Money lent and borrowed", "person.2") { PeopleView(repository: repository) }
+                    row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }
+                }
+                group("Insights") {
+                    row("Reports", "Any week, month or year", "chart.bar.xaxis") { ReportsView(repository: repository) }
+                    row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
+                    row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
+                }
+                group("Security") {
+                    row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
+                }
             }
             .listStyle(.plain)
             .navigationTitle("More")
             .mainTabBackground()
         }
+    }
+
+    private func group(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+        Section { rows() } header: { Text(title).cardAlignedHeader() }
+            .navigationLinkIndicatorVisibility(.hidden)
+    }
+
+    private func row(_ title: String, _ subtitle: String, _ symbol: String, @ViewBuilder page: @escaping () -> some View) -> some View {
+        NavigationLink(destination: page) { CardRow(symbol: symbol, title: title, subtitle: subtitle) }
+            .buttonStyle(.plain)
+            .cardListRow()
     }
 }
 
@@ -309,7 +343,7 @@ private struct ApplePaySetupView: View {
     }
 }
 
-private struct ShareSheet: UIViewControllerRepresentable {
+struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

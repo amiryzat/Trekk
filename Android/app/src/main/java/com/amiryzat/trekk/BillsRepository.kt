@@ -39,29 +39,32 @@ private fun Edit.freeId(name: String) = stableId(name).takeIf { it !in book[Kind
 
 /** [date]: the next billing date in the form. [shown]: what it said when the form opened, null for a new one. */
 fun Edit.saveSubscription(input: Subscription, date: LocalDate, shown: LocalDate?) {
-    if (input.amountSen <= 0) throw Problem("Amount must be above RM0.00.")
+    val varies = input.extra.varies == true
+    if (input.amountSen < 0 || (input.amountSen == 0L && !varies)) throw Problem("Amount must be above RM0.00.")
     if (input.amountSen > Money.maxSen) throw Problem("Amount is too large.")
     if ((input.accountId != null && book.account(input.accountId) == null) || (input.categoryId != null && book.category(input.categoryId) == null)) throw Problem(missing)
     val old = book[Kinds.subscriptions][input.id]
     if (old == null && shown != null) throw Problem(gone)
     // The bill may have been paid while the form was open; an untouched date follows it.
     val next = if (old != null && date == shown) old.nextDate else date
-    val s = input.copy(name = checkName(input.name)).let {
+    // Any app version would record the usual amount by itself.
+    val payment = if (varies && input.payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else input.payment
+    val s = input.copy(name = checkName(input.name), payment = payment, extra = input.extra.copy(automatic = null)).let {
         if (old != null && next == old.nextDate && it.cycle == old.cycle)
             it.copy(scheduled = old.scheduled, billingDay = old.billingDay, latestPaymentId = old.latestPaymentId, reminderDates = old.reminderDates, reopenedDates = old.reopenedDates)
         else it.copy(scheduled = next, billingDay = next.dayOfMonth, latestPaymentId = null, reminderDates = old?.reminderDates.orEmpty(), reopenedDates = emptyList())
     }
     put(Kinds.subscriptions, s)
-    if (s.showsInBills && s.payment == BillPayment.AUTOMATIC && s.accountId != null) payDueBills(s)
+    if (s.isAutomatic) payDueBills(s)
 }
 
 private fun Edit.paidDates(id: String) = book.confirmed.mapNotNull { t -> t.subscription?.takeIf { it.subscriptionId == id }?.date }.toSet()
 
 /** Reminder only marks the bill; the others record an expense. */
-private fun Edit.completeBill(s: Subscription, date: LocalDate, automatically: Boolean): Subscription {
+private fun Edit.completeBill(s: Subscription, date: LocalDate, automatically: Boolean, sen: Long? = null): Subscription {
     val reopened = s.reopenedDates - date
     if (s.payment == BillPayment.REMINDER) return s.copy(reminderDates = s.reminderDates + date, reopenedDates = reopened)
-    val t = Transaction(freeId("subscription|${s.id.uppercase()}|${date.epochSecond}"), TransactionType.EXPENSE, s.amountSen, if (automatically) date.startMs else now,
+    val t = Transaction(freeId("subscription|${s.id.uppercase()}|${date.epochSecond}"), TransactionType.EXPENSE, if (s.asksAmount) sen else s.amountSen, if (automatically) date.startMs else now,
         s.accountId.orEmpty(), categoryId = s.categoryId, merchant = s.name, method = s.method, autoCategory = s.categoryId?.let { false }, createdAt = now, updatedAt = now,
         subscription = SubscriptionLink(s.id, date, s.latestPaymentId, automatically))
     check(t)
@@ -84,13 +87,14 @@ private fun Edit.payDueBills(start: Subscription) {
     if (s != start) put(Kinds.subscriptions, s)
 }
 
-fun Edit.payDueSubscriptions() = book.subscriptions.filter { it.showsInBills && it.payment == BillPayment.AUTOMATIC && it.accountId != null }.forEach { payDueBills(it) }
+fun Edit.payDueSubscriptions() = book.subscriptions.filter { it.isAutomatic }.forEach { payDueBills(it) }
 
-fun Edit.tickBill(id: String, date: LocalDate) {
+/** [sen]: what was paid, for a bill whose amount changes. */
+fun Edit.tickBill(id: String, date: LocalDate, sen: Long? = null) {
     val s = book[Kinds.subscriptions][id] ?: throw Problem(gone)
     val completed = paidDates(id) + s.reminderDates
     if (!s.showsInBills || s.billingDates(date).lastOrNull() != date || date in completed) return
-    put(Kinds.subscriptions, completeBill(s, date, automatically = false).advanced(completed + date))
+    put(Kinds.subscriptions, completeBill(s, date, automatically = false, sen).advanced(completed + date))
 }
 
 fun Edit.untickReminder(id: String, date: LocalDate) {
@@ -137,11 +141,12 @@ fun Edit.createRunningBalance(name: String, provider: PayLaterProvider, balanceS
     return addStatement(account.id, balanceSen, due, payer, tracks, mode)
 }
 
-/** One month's bill on a running balance. Bills change each month, so they are never paid automatically. */
-fun Edit.addStatement(accountId: String, balanceSen: Long, due: LocalDate, payer: String?, tracks: Boolean, mode: BillPayment): Purchase = savePurchase(
-    Purchase(accountId = accountId, item = "${YearMonth.from(due).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))} bill", purchasedAt = now,
+/** One month's bill on a running balance. Bills change each month, so they are never paid automatically. [editing] changes that bill and keeps the payments made for it. */
+fun Edit.addStatement(accountId: String, balanceSen: Long, due: LocalDate, payer: String?, tracks: Boolean, mode: BillPayment, editing: Purchase? = null): Purchase = savePurchase(
+    (editing ?: Purchase(accountId = accountId, item = "", purchasedAt = now, originalPriceSen = 0, createdAt = now, updatedAt = now)).copy(
+        item = "${YearMonth.from(due).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))} bill",
         originalPriceSen = balanceSen, tenure = 1, schedule = listOf(Instalment(1, due, balanceSen)), chargeMode = ChargeMode.NONE, paidFromAccountId = payer,
-        tracksInBills = tracks, paymentMode = if (mode == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else mode, createdAt = now, updatedAt = now))
+        tracksInBills = tracks, paymentMode = if (mode == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else mode))
 
 // MARK: Plans
 
@@ -194,10 +199,10 @@ fun Edit.savePurchase(input: Purchase): Purchase {
         if (down != null) remove(Kinds.transactions, down.id)
         p = p.copy(downPaymentTransactionId = null)
     }
-    // Payments follow the plan's category and, for transfers from old builds, its provider account.
+    // Payments follow the plan's category (a plan that never had one leaves theirs alone) and, for transfers from old builds, its provider account.
     for (t in book.transactions) if (t.payLaterPurchaseId == p.id) {
         var moved = t
-        if (t.type == TransactionType.EXPENSE && t.categoryId != p.categoryId) moved = moved.copy(categoryId = p.categoryId, autoCategory = null)
+        if (t.type == TransactionType.EXPENSE && t.categoryId != p.categoryId && (p.categoryId != null || old?.categoryId != null)) moved = moved.copy(categoryId = p.categoryId, autoCategory = null)
         if (old != null && old.accountId != p.accountId && t.destinationId == old.accountId) moved = moved.copy(destinationId = p.accountId)
         if (moved != t) put(Kinds.transactions, moved.copy(updatedAt = now))
     }
@@ -238,9 +243,14 @@ fun Edit.confirmLateCharge(accountId: String, due: LocalDate, sen: Long) {
 
 // MARK: Payments
 
+/** For [Edit.loggedPayment]: record a new payment. */
+const val ANOTHER_PAYMENT = ""
+
 /**
  * A repayment is an expense from the paying account, in the plan's category: that is when the purchase counts as
  * spending, once. Without [purchaseId] the payment is for the whole bill and is split per plan, oldest first.
+ * Throws [LoggedPaymentFound] when the payment may already be in Transactions, until [Edit.loggedPayment] has the user's
+ * answer. A row can pay one plan only, so a payment split over several plans is never matched.
  */
 fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, note: String?, purchaseId: String? = null, instalment: Int? = null,
     checkRepeat: Boolean = true, stableName: String? = null) {
@@ -267,6 +277,20 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
         // Paying more than is owed: the rest sits with the latest plan as credit.
         if (left > 0) parts.merge(parts.keys.lastOrNull() ?: plans.maxByOrNull { it.purchasedAt } ?: throw Problem(PayLaterProblem.NO_CHANGE), left, Long::plus)
     }
+    // An older app version counts a matched payment towards the plan's first unpaid instalment. On an automatic plan it
+    // would then pay a later one again by itself.
+    fun canMatch(plan: Purchase) = plan.paymentMode != BillPayment.AUTOMATIC || instalment == null || book.ledger.lines(plan.id).find { it.remainingSen > 0 }?.number == instalment
+    if (checkRepeat && parts.size == 1 && canMatch(parts.keys.single())) {
+        val answer = loggedPayment
+        val found = LoggedPaymentFound.candidates(sen, payer, at, book.confirmed).filter { !book.isPlanRecord(it.id) }
+        if (answer == null && found.isNotEmpty()) throw LoggedPaymentFound(found.take(3))
+        if (answer != null && answer != ANOTHER_PAYMENT) {
+            val t = found.find { it.id == answer } ?: throw Problem(gone)
+            val plan = parts.keys.single()
+            return put(Kinds.transactions, t.copy(payLaterPurchaseId = plan.id, categoryId = plan.categoryId ?: t.categoryId,
+                autoCategory = if (plan.categoryId != null) false else t.autoCategory, extra = t.extra.copy(matchedPayment = instalment ?: 0), updatedAt = now))
+        }
+    }
     val label = "${book.account(accountId)?.name} instalment"
     for ((plan, part) in parts) {
         val t = Transaction(stableName?.let { freeId(it) } ?: newId(), TransactionType.EXPENSE, part, at, payer, categoryId = plan.categoryId, merchant = plan.merchant ?: plan.item,
@@ -274,6 +298,13 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
         check(t)
         put(Kinds.transactions, t)
     }
+}
+
+/** Takes a payment back. One that was already in Transactions when it was linked stays there. */
+fun Edit.reversePayment(id: String) {
+    val t = book[Kinds.transactions][id] ?: throw Problem(gone)
+    if (t.extra.matchedPayment != null) put(Kinds.transactions, t.copy(payLaterPurchaseId = null, extra = t.extra.copy(matchedPayment = null), updatedAt = now))
+    else deleteTransaction(id)
 }
 
 /** Reminder-only plans mark it paid; others record what is left of it from the plan's paying account. */
@@ -293,9 +324,9 @@ fun Edit.untickInstalment(purchaseId: String, number: Int) {
     val p = book[Kinds.purchases][purchaseId] ?: throw Problem(gone)
     if (number in p.reminderPaidNumbers) return put(Kinds.purchases, p.copy(reminderPaidNumbers = p.reminderPaidNumbers - number, updatedAt = now))
     if (number <= p.paidBeforeCount) throw Problem(PayLaterProblem.PAID_BEFORE_TRACKING)
-    val payments = book.confirmed.filter { it.payLaterPurchaseId == purchaseId && it.payLaterInstalment == number }
+    val payments = book.confirmed.filter { it.payLaterPurchaseId == purchaseId && it.paidInstalment == number }
     if (payments.isEmpty()) throw Problem(PayLaterProblem.PAID_ELSEWHERE)
-    payments.forEach { remove(Kinds.transactions, it.id) }
+    payments.forEach { if (it.extra.matchedPayment != null) reversePayment(it.id) else remove(Kinds.transactions, it.id) }
 }
 
 /** Automatic plans: instalments due from the day the plan was added up to today, once each. */

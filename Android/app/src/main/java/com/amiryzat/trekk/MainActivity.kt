@@ -20,12 +20,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        LockScreen(this)
         val store = Store.get(this)
         val prefs = getSharedPreferences("trekk", Context.MODE_PRIVATE)
         var dark by mutableStateOf(prefs.getString("trekk.appearance", "dark") != "light")
@@ -54,7 +56,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            LaunchedEffect(page) { if (page == Notices.openAutomation) ui.push { AutomationPage() }; page = null }
+            LaunchedEffect(page) { 
+                if (page == Notices.openAutomation) ui.push { AutomationPage() }
+                if (page == SpendingWidget.openAdd && !welcome && store.books.filterNotNull().first().accounts.isNotEmpty()) ui.push(form = true) { TransactionForm() }
+                page = null
+            }
             LaunchedEffect(dark) {
                 val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(bars, bars)
@@ -62,9 +68,9 @@ class MainActivity : ComponentActivity() {
             TrekkTheme(dark) {
                 CompositionLocalProvider(LocalUi provides ui) {
                     book?.let { current ->
-                        LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current) } }
+                        LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current); BudgetAlerts.check(this@MainActivity) } }
                         CompositionLocalProvider(LocalBook provides current) {
-                            if (welcome) Welcome(::welcomed) else Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply() }
+                            if (welcome) Welcome(::welcomed) else Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this) }
                         }
                     }
                 }
@@ -77,7 +83,11 @@ class MainActivity : ComponentActivity() {
         arrived(intent)
     }
 
-    /** The page a tapped notification asked for. */
+    // The camera, a picker or the unlock page: coming back from it soon doesn't lock Trekk.
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) { AppLock.trip = true; super.startActivityForResult(intent, requestCode, options) }
+
+    /** The page a tapped notification or the widget asked for. */
     private var page by mutableStateOf<String?>(null)
     private fun arrived(intent: Intent?) { finishLogin(intent); page = intent?.getStringExtra("open") }
 

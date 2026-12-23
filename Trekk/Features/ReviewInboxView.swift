@@ -13,7 +13,7 @@ struct ReviewInboxView: View {
     @State private var errorMessage: String?
     @State private var showExportDone = false
 
-    private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
+    private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
     var body: some View {

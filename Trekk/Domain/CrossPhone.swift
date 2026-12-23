@@ -119,7 +119,9 @@ enum CrossPhone {
         return x == y
     }
 
+    /// The copy to drop. One the user linked to a plan's instalment stays, or that instalment would open again.
     private static func later(_ a: Transaction, _ b: Transaction) -> Transaction {
-        (a.createdAt, a.id.uuidString) > (b.createdAt, b.id.uuidString) ? a : b
+        if (a.payLaterPurchaseID == nil) != (b.payLaterPurchaseID == nil) { return a.payLaterPurchaseID == nil ? a : b }
+        return (a.createdAt, a.id.uuidString) > (b.createdAt, b.id.uuidString) ? a : b
     }
 }

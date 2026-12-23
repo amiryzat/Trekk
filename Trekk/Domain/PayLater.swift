@@ -651,3 +651,26 @@ struct PayLaterLedger: Equatable, Sendable {
         }
     }
 }
+
+extension Transaction {
+    /// The instalment a payment was made for, recorded here or matched.
+    var paidInstalment: Int? { payLaterInstalment ?? extra.matchedPayment.flatMap { $0 > 0 ? $0 : nil } }
+}
+
+/// A bank alert may have logged an instalment's payment before it is recorded here. Trekk only asks; it never links by
+/// itself. Ported to Android in `domain/PayLater.kt`; change both.
+struct LoggedPaymentFound: Error {
+    /// The user's answer: ask, link this row, or record another payment.
+    enum Answer { case ask, this(UUID), another }
+
+    /// Closest to the payment's date first.
+    let payments: [Transaction]
+
+    static func candidates(_ amountSen: Int, from accountID: UUID, on date: Date, in transactions: [Transaction]) -> [Transaction] {
+        func gap(_ t: Transaction) -> TimeInterval { t.occurredAt.map { abs($0.timeIntervalSince(date)) } ?? .infinity }
+        return transactions.filter {
+            $0.status == .confirmed && $0.type == .expense && $0.amountSen == amountSen && $0.accountID == accountID
+                && $0.payLaterPurchaseID == nil && $0.subscriptionPayment == nil && $0.extra.debtID == nil && gap($0) <= 7 * 86_400
+        }.sorted { (gap($0), $0.id.uuidString) < (gap($1), $1.id.uuidString) }
+    }
+}

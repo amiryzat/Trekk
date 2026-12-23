@@ -148,13 +148,16 @@ object CategoryRules {
 
     /** The chain's usual name ("7-ELEVEN MALAYSIA SDN BHD" is "7E"), else the name without its company suffix. */
     fun shortName(merchant: String): String {
-        val words = normalized(merchant).split(" ")
-        for (count in minOf(5, words.size) downTo 1) {
-            brands[words.take(count).joinToString(" ")]?.let { return it }
-        }
+        chain(merchant)?.let { return it }
         val name = merchant.trim()
         val suffix = companySuffix.find(name) ?: return name
         return if (suffix.range.first > 0) name.substring(0, suffix.range.first) else name
+    }
+
+    /** The common chain a name starts with. */
+    fun chain(merchant: String): String? {
+        val words = normalized(merchant).split(" ")
+        return (minOf(5, words.size) downTo 1).firstNotNullOfOrNull { brands[words.take(it).joinToString(" ")] }
     }
 
     /** Default category for a merchant, or null when no keyword applies. Uses the full name, not the short one. */

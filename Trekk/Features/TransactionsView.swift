@@ -2,9 +2,11 @@ import Charts
 import SwiftData
 import SwiftUI
 
-private struct TxFormTarget: Identifiable {
-    let transaction: Transaction
-    var id: UUID { transaction.id }
+/// What the form opens with: a saved transaction, or a copy to save as a new one.
+struct TxFormTarget: Identifiable {
+    var transaction: Transaction?
+    var copy: TransactionDraft?
+    let id = UUID()
 }
 
 private struct TransactionActiveDateKey: PreferenceKey {
@@ -52,9 +54,12 @@ struct TransactionsView: View {
     @State private var filterEnd = Date.now
     @State private var activeScrollDate: Date?
     @State private var sort: TransactionSort = .newest
+    @State private var filter = TransactionFilter()
+    @State private var showFilters = false
+    @State private var showCalendar = false
 
     private var transactions: [Transaction] { txModels.map(\.value) }
-    private var accounts: [Account] { accountModels.map(\.value).sorted { $0.name < $1.name } }
+    private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
     private var activeRange: ClosedRange<Date>? {
@@ -66,7 +71,9 @@ struct TransactionsView: View {
         let range = activeRange
         let now = Date.now
         let categories = categories
-        let filtered = Ledger.filter(transactions, query: searchText, dateRange: range, accounts: accounts, categories: categories)
+        let filter = filter.without(missingFrom: accounts, categories)
+        let found = Ledger.filter(transactions, query: searchText, dateRange: range, accounts: accounts, categories: categories)
+        let filtered = filter.isOn ? found.filter(filter.matches) : found
         let summary = Ledger.categorySpending(for: filtered, categories: categories, inMonthOf: range == nil ? now : nil)
 
         NavigationStack {
@@ -76,6 +83,12 @@ struct TransactionsView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 4)
                         .padding(.bottom, 8)
+
+                    if filter.isOn {
+                        activeFilter(filter.summary(accounts: accounts, categories: categories))
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 5)
+                    }
 
                     // Date range filter, opened from the calendar button; pushes the rows below it down.
                     if showDateFilter {
@@ -101,7 +114,8 @@ struct TransactionsView: View {
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            dayCard(group)
+                            TransactionDayCard(transactions: group.transactions, accounts: accounts, categories: categories,
+                                               repository: repository, form: $form, errorMessage: $errorMessage)
                                 .padding(.horizontal, 20)
                                 .padding(.vertical, 5)
                         }
@@ -112,7 +126,8 @@ struct TransactionsView: View {
                         ContentUnavailableView(
                             "No transactions found",
                             systemImage: "magnifyingglass",
-                            description: Text(searchText.isEmpty && !showDateFilter
+                            description: Text(filter.isOn ? "Try adjusting your filters."
+                                : searchText.isEmpty && !showDateFilter
                                 ? "No confirmed transactions yet."
                                 : "Try adjusting your search or date range."))
                         .padding(.horizontal, 20)
@@ -150,6 +165,12 @@ struct TransactionsView: View {
                 .sharedBackgroundVisibility(.hidden)
 
                 ToolbarItem(placement: .secondaryAction) {
+                    Button("Calendar", systemImage: "calendar") { showCalendar = true }
+                }
+                ToolbarItem(placement: .secondaryAction) {
+                    Button("Filters", systemImage: "line.3.horizontal.decrease") { showFilters = true }
+                }
+                ToolbarItem(placement: .secondaryAction) {
                     Menu {
                         Picker("Sort", selection: $sort) {
                             ForEach(TransactionSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -157,34 +178,58 @@ struct TransactionsView: View {
                     } label: { Label("Sort transactions", systemImage: "arrow.up.arrow.down") }
                 }
             }
-            .sheet(item: $form) { target in
-                if target.transaction.type?.isBalanceAdjustment == true {
-                    BalanceAdjustmentDetailView(transaction: target.transaction, accounts: accounts)
-                } else {
-                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
-                }
+            .modifier(TransactionForms(repository: repository, accounts: accounts, categories: categories, form: $form, errorMessage: $errorMessage))
+            .sheet(isPresented: $showFilters) {
+                TransactionFilterView(repository: repository, accounts: accounts, categories: categories, filter: wholeFilter)
             }
-            .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
+            .navigationDestination(isPresented: $showCalendar) {
+                TransactionCalendarView(repository: repository, filter: wholeFilter.wrappedValue)
             }
         }
+    }
+
+    /// Type, category and account, together with the search and dates that have their own controls on this screen.
+    private var wholeFilter: Binding<TransactionFilter> {
+        Binding {
+            var all = filter.without(missingFrom: accounts, categories)
+            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            all.query = query.isEmpty ? nil : query
+            all.from = activeRange.map { Ledger.calendar.startOfDay(for: $0.lowerBound) }
+            all.to = activeRange.map { Ledger.calendar.startOfDay(for: $0.upperBound) }
+            return all
+        } set: { all in
+            filter = all
+            searchText = all.query ?? ""
+            if let from = all.from {
+                filterStart = from
+                filterEnd = all.to ?? from
+            }
+            showDateFilter = all.from != nil
+        }
+    }
+
+    private func activeFilter(_ summary: String) -> some View {
+        HStack(spacing: 8) {
+            Button { showFilters = true } label: {
+                Label(summary, systemImage: "line.3.horizontal.decrease").lineLimit(1)
+            }
+            Button { filter = TransactionFilter() } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+            }
+            .accessibilityLabel("Clear filters")
+        }
+        .buttonStyle(.plain)
+        .font(Theme.font(.subheadline, weight: .medium))
+        .foregroundStyle(Theme.amber)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 36)
+        .background(Theme.card, in: .capsule)
     }
 
     /// Search field with the date-range toggle beside it.
     private var searchRow: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                ClearableTextField(title: "Search", text: $searchText)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .background(Theme.card, in: .capsule)
+            SearchField(text: $searchText)
 
             Button {
                 withAnimation(.snappy) { showDateFilter.toggle() }
@@ -313,14 +358,37 @@ struct TransactionsView: View {
         .padding(18)
         .card(radius: 22)
     }
+}
 
-    /// One card per day, with faint inset dividers between rows.
-    private func dayCard(_ group: DayGroup) -> some View {
-        let accounts = accounts
-        let categories = categories
+struct SearchField: View {
+    @Binding var text: String
 
-        return VStack(spacing: 0) {
-            ForEach(Array(group.transactions.enumerated()), id: \.element.id) { index, transaction in
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+            ClearableTextField(title: "Search", text: $text)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Theme.card, in: .capsule)
+    }
+}
+
+/// One card per day, with faint inset dividers between rows.
+struct TransactionDayCard: View {
+    let transactions: [Transaction]
+    let accounts: [Account]
+    let categories: [Category]
+    let repository: Repository
+    @Binding var form: TxFormTarget?
+    @Binding var errorMessage: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(transactions.enumerated()), id: \.element.id) { index, transaction in
                 if index > 0 {
                     Rectangle()
                         .fill(Theme.divider)
@@ -334,7 +402,12 @@ struct TransactionsView: View {
                 .buttonStyle(.plain)
                 // Keep deletion one long-press away on each transaction.
                 .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
+                    if transaction.type?.isBalanceAdjustment != true {
+                        Button("Duplicate", systemImage: "plus.square.on.square") { form = TxFormTarget(copy: transaction.duplicate(at: .now)) }
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        do { try repository.deleteTransaction(id: transaction.id) } catch { errorMessage = userMessage(for: error) }
+                    }
                 }
             }
         }
@@ -342,8 +415,30 @@ struct TransactionsView: View {
         .padding(.vertical, 6)
         .card(radius: 24)
     }
+}
 
-    private func delete(_ items: [Transaction]) {
-        do { for t in items { try repository.deleteTransaction(id: t.id) } } catch { errorMessage = userMessage(for: error) }
+/// The form a day card opens, and what it says when a delete is refused.
+struct TransactionForms: ViewModifier {
+    let repository: Repository
+    let accounts: [Account]
+    let categories: [Category]
+    @Binding var form: TxFormTarget?
+    @Binding var errorMessage: String?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $form) { target in
+                if let transaction = target.transaction, transaction.type?.isBalanceAdjustment == true {
+                    BalanceAdjustmentDetailView(transaction: transaction, accounts: accounts)
+                } else {
+                    TransactionFormView(repository: repository, accounts: accounts, categories: categories,
+                                        editing: target.transaction, captureDraft: target.copy)
+                }
+            }
+            .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
     }
 }

@@ -67,7 +67,7 @@ struct BillsMonth {
                   let amount = transaction.amountSen else { continue }
             switch transaction.type {
             case .income, .refund:
-                externalInflow += amount
+                if transaction.extra.leftOut != true { externalInflow += amount }
                 if let id = transaction.accountID { inflowsByAccount[id, default: 0] += amount }
             case .transfer:
                 if let id = transaction.destinationAccountID { inflowsByAccount[id, default: 0] += amount }

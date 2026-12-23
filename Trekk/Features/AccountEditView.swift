@@ -15,6 +15,7 @@ struct AccountEditView: View {
     @Query private var transactionModels: [TransactionModel]
     @State private var name: String
     @State private var provider: Provider
+    @State private var extra: AccountExtra
     @State private var balanceAction: BalanceAction?
     @State private var errorMessage: String?
 
@@ -23,6 +24,7 @@ struct AccountEditView: View {
         self.account = account
         _name = State(initialValue: account.name)
         _provider = State(initialValue: account.provider)
+        _extra = State(initialValue: account.extra)
     }
 
     private var latestAccount: Account {
@@ -55,6 +57,8 @@ struct AccountEditView: View {
                 }
                 .listRowBackground(Theme.card)
 
+                AccountExtraSection(extra: $extra)
+
                 Section {
                     LabeledContent("Opening balance", value: Money.format(latestAccount.startingBalanceSen))
                     Button("Change Opening Balance") { balanceAction = .opening }
@@ -80,7 +84,11 @@ struct AccountEditView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         do {
-                            try repository.updateAccount(id: account.id, name: name, provider: provider)
+                            // Only these two: the rest, such as its place on Home, may have changed since.
+                            var details = latestAccount.extra
+                            details.leftOutOfNetWorth = extra.leftOutOfNetWorth
+                            details.note = extra.note
+                            try repository.updateAccount(id: account.id, name: name, provider: provider, extra: details)
                             dismiss()
                         } catch {
                             errorMessage = userMessage(for: error)
@@ -98,6 +106,21 @@ struct AccountEditView: View {
                 }
             }
         }
+    }
+}
+
+struct AccountExtraSection: View {
+    @Binding var extra: AccountExtra
+
+    var body: some View {
+        Section {
+            Toggle("Count in Net Worth", isOn: Binding(get: { extra.leftOutOfNetWorth != true }, set: { extra.leftOutOfNetWorth = $0 ? nil : true }))
+                .tint(Theme.controlAccent)
+            ClearableTextField(title: "Note (optional)", text: Binding(get: { extra.note ?? "" }, set: { extra.note = $0.isEmpty ? nil : $0 }), axis: .vertical)
+        } footer: {
+            Text("Switch it off for money that isn't yours, such as a child's savings.")
+        }
+        .listRowBackground(Theme.card)
     }
 }
 

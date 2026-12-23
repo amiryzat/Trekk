@@ -85,9 +85,9 @@ struct ReceiptScanView: View {
     }
 }
 
-private enum ReceiptOCRError: Error { case unreadable }
+enum ReceiptOCRError: Error { case unreadable }
 
-private enum ReceiptOCR {
+enum ReceiptOCR {
     static func text(in data: Data) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -97,7 +97,11 @@ private enum ReceiptOCR {
         let preferred = ["en-US", "ms-MY"].filter { supported.contains($0) }
         if !preferred.isEmpty { request.recognitionLanguages = preferred }
         try VNImageRequestHandler(data: data, options: [:]).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return TextPiece.rows((request.results ?? []).compactMap { found in
+            guard let text = found.topCandidates(1).first?.string else { return nil }
+            let box = found.boundingBox  // measured from the bottom
+            return TextPiece(x: box.minX, y: 1 - box.midY, height: box.height, text: text)
+        })
     }
 }
 

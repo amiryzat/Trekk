@@ -280,7 +280,8 @@ fun PlanPage(id: String) {
     val payments = book.confirmed.filter { it.payLaterPurchaseId == id }
 
     Page(p.item, { PlanTitle(profile?.provider, p.logo ?: profile?.logo, p.item, book.nameOf(p.accountId)) }, {
-        if (!p.isCharge && profile?.isRunningBalance != true) IconButton({ ui.push(form = true) { LoanForm(p) } }) { Icon(painterResource(R.drawable.ic_edit_square), "Edit plan", tint = c.amber) }
+        val running = profile?.isRunningBalance == true
+        if (!p.isCharge && (!running || p.schedule.size == 1)) IconButton({ ui.push(form = true) { if (running) StatementForm(p.accountId, p) else LoanForm(p) } }) { Icon(painterResource(R.drawable.ic_edit_square), if (running) "Edit bill" else "Edit plan", tint = c.amber) }
     }, {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(56.dp).card().clickable(role = Role.Button) { deleting = true }, Alignment.Center) { Icon(painterResource(R.drawable.ic_delete), "Delete plan", tint = c.error) }
@@ -411,7 +412,7 @@ fun LoansCard() {
     val today = Ledger.today()
     var explaining by remember { mutableStateOf(false) }
     val due = ledger.monthlyCommitments(today, 1).firstOrNull()?.let { it.confirmedSen + it.estimatedSen } ?: 0
-    val income = remember(book, today) { book.recurring.filter { it.isActive && it.type == TransactionType.INCOME }.sumOf { it.amountSen }.takeIf { it > 0 } ?: Ledger.totals(book.confirmed, YearMonth.from(today).minusMonths(1)).incomeSen }
+    val income = remember(book, today) { book.recurring.filter { it.isRunning && it.type == TransactionType.INCOME }.sumOf { it.monthlySen }.takeIf { it > 0 } ?: Ledger.totals(book.confirmed, YearMonth.from(today).minusMonths(1)).incomeSen }
     val budget = book.setting(MoneySetting.repayment)
     Column(Modifier.card(18.dp).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -596,12 +597,12 @@ private fun ordinalDay(day: Int) = "$day" + when (day) { 1, 21 -> "st"; else -> 
 
 /** Reminders can't show until Android's notification permission is on. */
 @Composable
-private fun NotifyHint() {
+fun NotifyHint(footer: String = "Reminders arrive at about 9 am on the day you chose.") {
     if (android.os.Build.VERSION.SDK_INT < 33) return
     val context = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { on = it }
-    if (!on) Section(footer = "Reminders arrive at about 9 am on the day you chose.") { ActionRow("Allow Trekk to send notifications", icon = R.drawable.ic_notifications) { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
+    if (!on) Section(footer = footer) { ActionRow("Allow Trekk to send notifications", icon = R.drawable.ic_notifications) { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
 }
 
 @Composable

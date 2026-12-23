@@ -21,7 +21,7 @@ object Notices {
         createNotificationChannel(NotificationChannel("payments", "Logged payments", NotificationManager.IMPORTANCE_HIGH))
     }
 
-    private fun build(context: Context, title: String, text: String, open: String? = null) = Notification.Builder(context, "payments").setSmallIcon(R.drawable.ic_trekk)
+    private fun build(context: Context, title: String, text: String, open: String? = null, channel: String = "payments") = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_trekk)
         .setContentTitle(title).setContentText(text).setAutoCancel(true)
         .setContentIntent(PendingIntent.getActivity(context, open.hashCode(), Intent(context, MainActivity::class.java).putExtra("open", open), PendingIntent.FLAG_IMMUTABLE))
 
@@ -44,6 +44,12 @@ object Notices {
         val (title, text) = text(book, t)
         // Same id as the transaction, so a transfer replaces the notification of its first half.
         manager.notify(t.id.hashCode(), build(context, title, text).build())
+    }
+
+    /** The same id for each budget, so a higher level replaces the lower one. */
+    fun budget(context: Context, id: String, text: Pair<String, String>) = manager(context).run {
+        createNotificationChannel(NotificationChannel("budgets", "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT))
+        notify("budget $id".hashCode(), build(context, text.first, text.second, channel = "budgets").build())
     }
 
     /** After a sync: a notification still showing one half of what another phone's alert turned into a transfer says so now. */

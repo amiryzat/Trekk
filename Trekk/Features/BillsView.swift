@@ -20,7 +20,11 @@ struct BillsView: View {
     @Query private var payLaterPurchases: [PayLaterPurchaseModel]
     @State private var month = Ledger.startOfMonth(containing: .now)
     @State private var form: SubscriptionForm.Presentation?
+    /// A bill whose amount changes, waiting for what was paid.
+    @State private var paying: BillOccurrence?
+    @State private var paidText = ""
     @State private var errorMessage: String?
+    @State private var question: LoggedPaymentQuestion?
 
     var body: some View {
         let summary = BillsMonth(containing: month, subscriptions: subscriptionModels.map(\.value),
@@ -85,11 +89,20 @@ struct BillsView: View {
                 SubscriptionForm(repository: repository, accounts: accounts.map(\.value),
                                  categories: categories.map(\.value), presentation: presentation)
             }
+            .alert("Pay \(paying?.subscription.name ?? "bill")", isPresented: Binding(
+                get: { paying != nil }, set: { if !$0 { paying = nil } }
+            ), presenting: paying) { bill in
+                TextField("Amount (RM)", text: $paidText).keyboardType(.decimalPad)
+                    .onChange(of: paidText) { _, value in let limited = Money.limitDecimals(value); if limited != value { paidText = limited } }
+                Button("Mark paid") { pay(bill) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("How much was it this time?") }
             .alert("Couldn't update bill", isPresented: Binding(
                 get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
             )) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
+            .loggedPaymentQuestion($question)
         }
     }
 
@@ -218,13 +231,15 @@ struct BillsView: View {
         .padding(.vertical, 4)
     }
 
-    private func togglePlan(_ purchase: PayLaterPurchase, _ line: PayLaterLine) {
+    private func togglePlan(_ purchase: PayLaterPurchase, _ line: PayLaterLine, logged: LoggedPaymentFound.Answer = .ask) {
         do {
             if line.remainingSen == 0 {
                 try repository.untickPayLaterInstalment(purchaseID: purchase.id, number: line.number)
             } else {
-                try repository.tickPayLaterInstalment(purchaseID: purchase.id, number: line.number)
+                try repository.tickPayLaterInstalment(purchaseID: purchase.id, number: line.number, logged: logged)
             }
+        } catch let found as LoggedPaymentFound {
+            question = LoggedPaymentQuestion(payments: found.payments) { togglePlan(purchase, line, logged: $0) }
         } catch {
             errorMessage = userMessage(for: error)
         }
@@ -309,7 +324,7 @@ struct BillsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(bill.isPaid ? "Undo payment for \(subscription.name)" : "Mark \(subscription.name) paid")
-            .disabled(!bill.isPaid && subscription.payment == .automatic && bill.date > today)
+            .disabled(!bill.isPaid && subscription.payment == .automatic && !subscription.asksAmount && bill.date > today)
             Button {
                 form = .edit(subscription)
             } label: {
@@ -327,7 +342,7 @@ struct BillsView: View {
                             .foregroundStyle(overdue || missingAccount ? Theme.warning : Theme.muted)
                     }
                     Spacer(minLength: 4)
-                    Text(Money.format(bill.amountSen))
+                    Text(bill.isPaid && bill.transaction != nil ? Money.format(bill.amountSen) : subscription.amountText)
                         .font(Theme.font(.subheadline, weight: .semibold))
                         .foregroundStyle(bill.isPaid ? Theme.muted : Theme.text)
                         .lineLimit(1)
@@ -365,11 +380,23 @@ struct BillsView: View {
                 try repository.untickSubscriptionReminder(id: bill.subscription.id, billingDate: bill.date)
             } else if bill.subscription.payment != .reminder && bill.accountID == nil {
                 form = .edit(bill.subscription)
+            } else if bill.subscription.asksAmount {
+                paidText = bill.amountSen > 0 ? Money.plain(bill.amountSen) : ""
+                paying = bill
             } else {
                 try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date)
             }
         } catch {
             errorMessage = userMessage(for: error)
+        }
+    }
+
+    private func pay(_ bill: BillOccurrence) {
+        switch Money.parse(paidText) {
+        case .failure(let error): errorMessage = message(for: error)
+        case .success(let sen):
+            do { try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date, amountSen: sen) }
+            catch { errorMessage = userMessage(for: error) }
         }
     }
 }

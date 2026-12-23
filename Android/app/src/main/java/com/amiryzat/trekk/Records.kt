@@ -36,37 +36,55 @@ class Kind<T : Record>(val table: String, private val write: JSONObject.(T) -> U
 fun time(ms: Long): String = Instant.ofEpochMilli(ms).toString()
 fun millis(text: String): Long = OffsetDateTime.parse(text).toInstant().toEpochMilli()
 fun JSONObject.text(key: String): String? = if (isNull(key)) null else get(key).toString()
-private fun JSONObject.sen(key: String): Long = optLong(key)
-private fun JSONObject.long(key: String): Long? = if (isNull(key)) null else getLong(key)
-private fun JSONObject.int(key: String): Int? = if (isNull(key)) null else getInt(key)
-private fun JSONObject.bool(key: String): Boolean? = if (isNull(key)) null else getBoolean(key)
-private fun JSONObject.ms(key: String): Long? = text(key)?.let(::millis)
-private fun JSONObject.day(key: String): LocalDate? = ms(key)?.let(Ledger::day)
-private fun JSONObject.set(key: String, value: Any?) { put(key, value ?: JSONObject.NULL) }
-private fun JSONArray?.list(): List<Any> = this?.let { a -> (0 until a.length()).map(a::get) }.orEmpty()
+fun JSONObject.sen(key: String): Long = optLong(key)
+fun JSONObject.long(key: String): Long? = if (isNull(key)) null else getLong(key)
+fun JSONObject.int(key: String): Int? = if (isNull(key)) null else getInt(key)
+fun JSONObject.bool(key: String): Boolean? = if (isNull(key)) null else getBoolean(key)
+fun JSONObject.ms(key: String): Long? = text(key)?.let(::millis)
+fun JSONObject.day(key: String): LocalDate? = ms(key)?.let(Ledger::day)
+fun JSONObject.set(key: String, value: Any?) { put(key, value ?: JSONObject.NULL) }
+fun JSONArray?.list(): List<Any> = this?.let { a -> (0 until a.length()).map(a::get) }.orEmpty()
 private val LocalDate.wire get() = time(startMs)
-private inline fun <reified T : Enum<T>> JSONObject.case(key: String, other: T): T = fromWire<T>(text(key)) ?: other
+inline fun <reified T : Enum<T>> JSONObject.case(key: String, other: T): T = fromWire<T>(text(key)) ?: other
 
 /** Dates inside a plan's schedule are Swift's own: seconds since 2001. */
 private const val appleEpoch = 978_307_200L
-private fun apple(ms: Long): Any = if (ms % 1000 == 0L) ms / 1000 - appleEpoch else ms / 1000.0 - appleEpoch
-private fun JSONObject.appleMs(key: String) = Math.round((getDouble(key) + appleEpoch) * 1000)
+fun apple(ms: Long): Any = if (ms % 1000 == 0L) ms / 1000 - appleEpoch else ms / 1000.0 - appleEpoch
+fun JSONObject.appleMs(key: String) = Math.round((getDouble(key) + appleEpoch) * 1000)
+
+// Inside `extra` and items everything is written Swift's way: camelCase names, `apple` dates and uppercase ids. Nothing is
+// written for null, and an empty `extra` is null.
+fun JSONObject.putDay(key: String, day: LocalDate?) = apply { if (day != null) put(key, apple(day.startMs)) }
+fun JSONObject.appleDay(key: String): LocalDate? = if (isNull(key)) null else Ledger.day(appleMs(key))
+fun JSONObject.putId(key: String, id: String?) = apply { if (id != null) put(key, id.uppercase()) }
+fun JSONObject.id(key: String): String? = text(key)?.lowercase()
+fun JSONObject.ints(key: String): List<Int>? = optJSONArray(key)?.list()?.map { (it as Number).toInt() }
+fun JSONObject.texts(key: String): List<String>? = optJSONArray(key)?.list()?.map { it.toString() }
+fun linesJson(lines: List<ReceiptLine>) = JSONArray(lines.map { JSONObject().put("name", it.name).put("amountSen", it.amountSen).putOpt("quantity", it.quantity) })
+fun JSONObject.lines(key: String): List<ReceiptLine>? = optJSONArray(key)?.list()?.map { it as JSONObject; ReceiptLine(it.getString("name"), it.getLong("amountSen"), it.int("quantity")) }
+
+private fun JSONObject.extra(write: JSONObject.() -> Unit) { val it = JSONObject().apply(write); set("extra", it.takeIf { o -> o.length() > 0 }) }
+private fun <T> JSONObject.extra(empty: T, read: JSONObject.() -> T): T = optJSONObject("extra")?.let { runCatching { it.read() }.getOrNull() } ?: empty
 
 object Kinds {
     val accounts = Kind<Account>("accounts", {
         set("name", it.name); set("provider", it.provider.wire); set("starting_balance_sen", it.startingSen)
         set("balance_baseline_at", it.baselineAt?.let(::time)); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
+        extra { putOpt("leftOutOfNetWorth", it.extra.leftOutOfNetWorth); putOpt("note", it.extra.note); putOpt("order", it.extra.order) }
     }, {
         val created = ms("created_at") ?: 0
-        Account(getString("id"), text("name").orEmpty(), case("provider", Provider.OTHER), sen("starting_balance_sen"), created, ms("balance_baseline_at"), ms("edited_at") ?: created)
+        Account(getString("id"), text("name").orEmpty(), case("provider", Provider.OTHER), sen("starting_balance_sen"), created, ms("balance_baseline_at"), ms("edited_at") ?: created,
+            extra(AccountExtra()) { AccountExtra(bool("leftOutOfNetWorth"), text("note"), int("order")) })
     })
 
     val categories = Kind<Category>("categories", {
         set("name", it.name); set("symbol_name", it.symbolName); set("color_hex", it.colorHex)
         set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
+        extra { putOpt("details", it.extra.details?.let(::JSONArray)); putOpt("isNeed", it.extra.isNeed) }
     }, {
         val created = ms("created_at") ?: 0
-        Category(getString("id"), text("name").orEmpty(), created, text("symbol_name") ?: "tag", int("color_hex") ?: Category.defaultColor, ms("edited_at") ?: created)
+        Category(getString("id"), text("name").orEmpty(), created, text("symbol_name") ?: "tag", int("color_hex") ?: Category.defaultColor, ms("edited_at") ?: created,
+            extra(CategoryExtra()) { CategoryExtra(texts("details"), bool("isNeed")) })
     })
 
     val payLaterAccounts = Kind<PayLaterAccount>("pay_later_accounts", {
@@ -109,35 +127,46 @@ object Kinds {
 
     val subscriptions = Kind<Subscription>("subscriptions", {
         set("name", it.name); set("amount_sen", it.amountSen); set("logo", it.logo); set("cycle", it.cycle.wire); set("next_billing_date", it.scheduled.wire)
-        set("billing_day", it.billingDay); set("shows_in_bills", it.showsInBills); set("payment", it.payment.wire); set("account_id", it.accountId)
+        set("billing_day", it.billingDay); set("shows_in_bills", it.showsInBills)
+        val waits = it.payment == BillPayment.AUTOMATIC && it.extra.endsOn != null // see SubscriptionExtra.automatic
+        set("payment", (if (waits) BillPayment.ON_CHECK else it.payment).wire); set("account_id", it.accountId)
         set("payment_method", it.method?.wire); set("category_id", it.categoryId); set("latest_payment_id", it.latestPaymentId)
         set("reminder_dates", it.reminderDates.takeIf { d -> d.isNotEmpty() }?.let { d -> JSONArray(d.map { day -> day.wire }) })
         set("reopened_dates", it.reopenedDates.takeIf { d -> d.isNotEmpty() }?.let { d -> JSONArray(d.map { day -> day.wire }) })
+        extra { putOpt("isBill", it.extra.isBill); putOpt("varies", it.extra.varies); putDay("endsOn", it.extra.endsOn); if (waits) put("automatic", true) }
     }, {
         val next = day("next_billing_date") ?: LocalDate.of(9999, 1, 1)
         fun days(key: String) = optJSONArray(key).list().map { Ledger.day(millis(it as String)) }
+        val extra = extra(SubscriptionExtra()) { SubscriptionExtra(bool("isBill"), bool("varies"), appleDay("endsOn"), bool("automatic")) }
+        val payment = case("payment", BillPayment.REMINDER)
         Subscription(getString("id"), text("name").orEmpty(), sen("amount_sen"), text("logo"), case("cycle", BillingCycle.MONTHLY), next, int("billing_day") ?: next.dayOfMonth,
-            bool("shows_in_bills") ?: false, case("payment", BillPayment.REMINDER), text("account_id"), fromWire<PaymentMethod>(text("payment_method")), text("category_id"),
-            text("latest_payment_id"), days("reminder_dates"), days("reopened_dates"))
+            bool("shows_in_bills") ?: false, if (extra.automatic == true && payment == BillPayment.ON_CHECK) BillPayment.AUTOMATIC else payment, text("account_id"), fromWire<PaymentMethod>(text("payment_method")), text("category_id"),
+            text("latest_payment_id"), days("reminder_dates"), days("reopened_dates"), extra)
     })
 
     val recurring = Kind<RecurringItem>("recurring_items", {
         set("type", it.type.wire); set("amount_sen", it.amountSen); set("account_id", it.accountId); set("category_id", it.categoryId); set("merchant", it.merchant)
         set("note", it.note); set("day_of_month", it.dayOfMonth); set("next_due_date", it.nextDue.wire); set("is_active", it.isActive)
         set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
+        extra { putOpt("cycle", it.extra.cycle?.wire); putOpt("skipDays", it.extra.skipDays?.let(::JSONArray)); putId("destinationAccountID", it.extra.destinationId); putOpt("active", it.extra.active) }
     }, {
         val created = ms("created_at") ?: 0
         RecurringItem(getString("id"), case("type", TransactionType.EXPENSE), sen("amount_sen"), text("account_id").orEmpty(), text("category_id"), text("merchant"), text("note"),
-            int("day_of_month") ?: 1, day("next_due_date") ?: LocalDate.of(9999, 1, 1), bool("is_active") ?: false, created, ms("edited_at") ?: created)
+            int("day_of_month") ?: 1, day("next_due_date") ?: LocalDate.of(9999, 1, 1), bool("is_active") ?: false, created, ms("edited_at") ?: created,
+            extra(RecurringExtra()) { RecurringExtra(fromWire<RepeatCycle>(text("cycle")), ints("skipDays"), id("destinationAccountID"), bool("active")) })
     })
 
     val budgets = Kind<Budget>("budgets", {
         set("category_id", it.categoryId); set("limit_sen", it.limitSen); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-    }, { val created = ms("created_at") ?: 0; Budget(getString("id"), text("category_id"), sen("limit_sen"), created, ms("edited_at") ?: created) })
+        extra { putOpt("cycle", it.extra.cycle?.wire); putOpt("perDay", it.extra.perDay); putOpt("days", it.extra.days?.let(::JSONArray)) }
+    }, { val created = ms("created_at") ?: 0; Budget(getString("id"), text("category_id"), sen("limit_sen"), created, ms("edited_at") ?: created,
+        extra(BudgetExtra()) { BudgetExtra(fromWire<RepeatCycle>(text("cycle")), bool("perDay"), ints("days")) }) })
 
     val goals = Kind<SavingsGoal>("savings_goals", {
         set("name", it.name); set("target_sen", it.targetSen); set("saved_sen", it.savedSen); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-    }, { val created = ms("created_at") ?: 0; SavingsGoal(getString("id"), text("name").orEmpty(), sen("target_sen"), sen("saved_sen"), created, ms("edited_at") ?: created) })
+        extra { putDay("deadline", it.extra.deadline); putOpt("autoSen", it.extra.autoSen); putOpt("autoCycle", it.extra.autoCycle?.wire); putDay("autoNext", it.extra.autoNext); putOpt("autoDay", it.extra.autoDay) }
+    }, { val created = ms("created_at") ?: 0; SavingsGoal(getString("id"), text("name").orEmpty(), sen("target_sen"), sen("saved_sen"), created, ms("edited_at") ?: created,
+        extra(GoalExtra()) { GoalExtra(appleDay("deadline"), long("autoSen"), fromWire<RepeatCycle>(text("autoCycle")), appleDay("autoNext"), int("autoDay")) }) })
 
     val transactions = Kind<Transaction>("transactions", {
         set("type", it.type?.wire); set("amount_sen", it.amountSen); set("occurred_at", time(it.occurredAt)); set("account_id", it.accountId.ifEmpty { null })
@@ -149,6 +178,7 @@ object Kinds {
         set("previous_subscription_payment_id", it.subscription?.previousPaymentId); set("automatic_subscription_payment", it.subscription?.automatic)
         set("pay_later_purchase_id", it.payLaterPurchaseId); set("pay_later_instalment", it.payLaterInstalment)
         set("logged_by", it.loggedBy); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
+        extra { putOpt("leftOut", it.extra.leftOut); putOpt("detail", it.extra.detail); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment) }
     }, {
         val created = ms("created_at") ?: 0
         val billed = day("subscription_billing_date")
@@ -157,7 +187,8 @@ object Kinds {
             fromWire<PaymentMethod>(text("payment_method")), text("raw_notification_text"), text("review_reason"), bool("category_is_automatic"), created, ms("edited_at") ?: created,
             text("linked_transaction_id"), text("logged_by"), text("provider_reference"), text("csv_metadata"), text("csv_import_key"),
             text("subscription_id")?.let { id -> billed?.let { SubscriptionLink(id, it, text("previous_subscription_payment_id"), bool("automatic_subscription_payment") ?: false) } },
-            text("pay_later_purchase_id"), int("pay_later_instalment"))
+            text("pay_later_purchase_id"), int("pay_later_instalment"),
+            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment")) })
     })
 
     val settings = Kind<MoneySetting>("money_settings", { set("setting", it.name); set("value_sen", it.sen); set("edited_at", time(it.updatedAt)) },
@@ -166,16 +197,24 @@ object Kinds {
     val profiles = Kind<Profile>("profiles", { set("username", it.username); set("picture", it.picture); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt)) },
         { val created = ms("created_at") ?: 0; Profile(text("username"), text("picture"), created, ms("edited_at") ?: created, getString("id")) })
 
+    /** `data` is JSON in the cloud and text here. */
+    val items = Kind<Item>("items", { set("kind", it.kind); set("data", JSONObject(it.data)); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt)) },
+        { val created = ms("created_at") ?: 0; Item(getString("id"), text("kind").orEmpty(), (optJSONObject("data") ?: JSONObject()).toString(), created, ms("edited_at") ?: created) })
+
     /** Upload order: what a row refers to goes up before the row. */
-    val all: List<Kind<out Record>> = listOf(accounts, categories, payLaterAccounts, purchases, subscriptions, recurring, budgets, goals, transactions, settings, profiles)
+    val all: List<Kind<out Record>> = listOf(accounts, categories, payLaterAccounts, purchases, subscriptions, recurring, budgets, goals, transactions, settings, profiles, items)
 }
+
+/** One kind of small record, and how it is written: Swift's way, as above. The twin of a `SyncedItem` in Swift. */
+class ItemType<T : Record>(val kind: String, val write: JSONObject.(T) -> Unit, val read: JSONObject.(id: String) -> T)
 
 /** Everything the app shows, in memory. Never changes: a write makes a new one. */
 class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps: List<LinkedApp> = emptyList()) {
     @Suppress("UNCHECKED_CAST")
     operator fun <T : Record> get(kind: Kind<T>): Map<String, T> = tables[kind].orEmpty() as Map<String, T>
 
-    val accounts by lazy { this[Kinds.accounts].values.sortedBy { it.name.lowercase() } }
+    /** The user's own order; by name until they choose one. */
+    val accounts by lazy { this[Kinds.accounts].values.sortedWith(compareBy({ it.extra.order ?: Int.MAX_VALUE }, { it.name.lowercase() }, { it.id })) }
     val categories by lazy { this[Kinds.categories].values.sortedBy { it.name.lowercase() } }
     val payLaterAccounts by lazy { this[Kinds.payLaterAccounts].values.toList() }
     val purchases by lazy { this[Kinds.purchases].values.sortedWith(compareBy({ it.purchasedAt }, { it.id })) }
@@ -192,6 +231,10 @@ class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps:
         // PayLater accounts show what is owed, including instalments paid before tracking started.
         a.id to if (a.id in this[Kinds.payLaterAccounts]) (ledger.creditSen[a.id] ?: 0) - ledger.outstandingSen(a.id) else Ledger.balanceSen(a, confirmed)
     } }
+
+    /** Oldest first. One this version can't read is skipped. */
+    fun <T : Record> items(type: ItemType<T>): List<T> = this[Kinds.items].values.filter { it.kind == type.kind }.sortedBy { it.createdAt }
+        .mapNotNull { runCatching { type.read(JSONObject(it.data), it.id) }.getOrNull() }
 
     fun account(id: String?) = this[Kinds.accounts][id]
     fun category(id: String?) = this[Kinds.categories][id]

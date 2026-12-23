@@ -58,27 +58,34 @@ interface Record { val id: String }
 
 /** [baselineAt]: when the balance was last set directly. Only what was recorded from then on counts towards it. */
 data class Account(override val id: String, val name: String, val provider: Provider, val startingSen: Long, val createdAt: Long,
-    val baselineAt: Long? = null, val updatedAt: Long = createdAt) : Record
+    val baselineAt: Long? = null, val updatedAt: Long = createdAt, val extra: AccountExtra = AccountExtra()) : Record
 
 /** "tag" means the icon follows the name. */
 data class Category(override val id: String, val name: String, val createdAt: Long = 0, val symbolName: String = "tag",
-    val colorHex: Int = defaultColor, val updatedAt: Long = createdAt) : Record {
+    val colorHex: Int = defaultColor, val updatedAt: Long = createdAt, val extra: CategoryExtra = CategoryExtra()) : Record {
     val symbol get() = if (symbolName == "tag") CategoryRules.suggestedSymbol(name) else symbolName
     companion object { const val defaultColor = 0xE8742E }
 }
 
-data class Budget(override val id: String, val categoryId: String?, val limitSen: Long, val createdAt: Long, val updatedAt: Long) : Record
+data class Budget(override val id: String, val categoryId: String?, val limitSen: Long, val createdAt: Long, val updatedAt: Long, val extra: BudgetExtra = BudgetExtra()) : Record
 
-data class SavingsGoal(override val id: String, val name: String, val targetSen: Long, val savedSen: Long, val createdAt: Long, val updatedAt: Long) : Record
+data class SavingsGoal(override val id: String, val name: String, val targetSen: Long, val savedSen: Long, val createdAt: Long, val updatedAt: Long,
+    val extra: GoalExtra = GoalExtra()) : Record
 
 data class RecurringItem(override val id: String, val type: TransactionType, val amountSen: Long, val accountId: String, val categoryId: String?,
     val merchant: String?, val note: String?, val dayOfMonth: Int, val nextDue: LocalDate, val isActive: Boolean,
-    val createdAt: Long, val updatedAt: Long) : Record
+    val createdAt: Long, val updatedAt: Long, val extra: RecurringExtra = RecurringExtra()) : Record
 
 /** The user's own name and picture (Base64 JPEG, square). One per person, so the id is the same on every phone. */
 data class Profile(val username: String?, val picture: String?, val createdAt: Long, val updatedAt: Long = createdAt, override val id: String = Profile.id) : Record {
     companion object { val id = stableId("profile") }
 }
+
+/**
+ * A small record of its own: a template, debt, trip, reminder, asset and so on. All kinds share one synced table.
+ * [data] is the kind's JSON. Screens use Book.items and never this.
+ */
+data class Item(override val id: String, val kind: String, val data: String, val createdAt: Long, val updatedAt: Long) : Record
 
 /** Cash buffer, essential spending, repayment budget. */
 data class MoneySetting(override val id: String, val name: String, val sen: Long, val updatedAt: Long) : Record {
@@ -127,7 +134,10 @@ data class Transaction(
     /** A PayLater repayment made for one plan and, when ticked in Bills, one instalment. */
     val payLaterPurchaseId: String? = null,
     val payLaterInstalment: Int? = null,
+    val extra: TransactionExtra = TransactionExtra(),
 ) : Record {
+    /** Counts in totals: confirmed, and not left out by the user. */
+    val counts get() = status == Status.CONFIRMED && extra.leftOut != true
     fun title(categoryName: String?): String {
         if (type?.isAdjustment == true) return "Balance adjustment"
         val name = listOfNotNull(merchant, categoryName).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: type?.label ?: "Transaction"

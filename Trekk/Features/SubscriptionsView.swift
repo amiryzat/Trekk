@@ -7,13 +7,15 @@ struct SubscriptionCards: View {
     let repository: Repository
     let accounts: [Account]
     let categories: [Category]
+    /// Electricity, water, rent and so on, listed apart from subscriptions.
+    var bills = false
 
     @Query(sort: \SubscriptionModel.nextBillingDate) private var models: [SubscriptionModel]
     @State private var form: SubscriptionForm.Presentation?
 
     var body: some View {
-        let subscriptions = models.map(\.value)
-        Section("Subscriptions") {
+        let subscriptions = models.map(\.value).filter { ($0.extra.isBill == true) == bills }
+        Section(bills ? "Bills" : "Subscriptions") {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Text("\(Money.format(Subscription.monthlyTotal(for: subscriptions)))/mo")
@@ -23,9 +25,9 @@ struct SubscriptionCards: View {
                         .minimumScaleFactor(0.75)
                     Spacer(minLength: 4)
                     AddPill {
-                        form = .add(SubscriptionForm.newSubscription(categories: categories))
+                        form = .add(SubscriptionForm.newSubscription(categories: categories, showsInBills: bills, isBill: bills))
                     }
-                    .accessibilityLabel("Add Subscription")
+                    .accessibilityLabel(bills ? "Add Bill" : "Add Subscription")
                 }
 
                 ForEach(subscriptions) { subscription in
@@ -40,7 +42,7 @@ struct SubscriptionCards: View {
                     .buttonStyle(.plain)
                 }
                 if subscriptions.isEmpty {
-                    Text("Add a subscription to track its monthly cost.")
+                    Text(bills ? "Add electricity, water, rent, internet and other bills." : "Add a subscription to track its monthly cost.")
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.muted)
                 }
@@ -70,13 +72,13 @@ struct SubscriptionCards: View {
                 Text(subscription.name)
                     .font(Theme.font(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                Text("\(subscription.cycle.title) · \(billingDate(subscription))")
+                Text("\(subscription.cycle.title) · \(subscription.hasEnded() ? "Ended" : billingDate(subscription))")
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.muted)
             }
             .lineLimit(1)
             Spacer(minLength: 8)
-            Text(Money.format(subscription.amountSen))
+            Text(subscription.amountText)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
@@ -86,6 +88,11 @@ struct SubscriptionCards: View {
         .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
+}
+
+extension Subscription {
+    /// The usual amount, when there is one.
+    var amountText: String { extra.varies != true ? Money.format(amountSen) : amountSen > 0 ? "About \(Money.format(amountSen))" : "Changes" }
 }
 
 struct SubscriptionLogo: View {
@@ -138,10 +145,15 @@ struct SubscriptionForm: View {
     @State private var errorMessage: String?
     @State private var confirmingDelete = false
 
-    static func newSubscription(categories: [Category], showsInBills: Bool = false) -> Subscription {
-        Subscription(showsInBills: showsInBills, categoryID: categories.first {
-            CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(CategoryRules.subscriptions)
-        }?.id)
+    static func newSubscription(categories: [Category], showsInBills: Bool = false, isBill: Bool = false) -> Subscription {
+        var subscription = Subscription(showsInBills: showsInBills, categoryID: usualCategory(in: categories, isBill: isBill))
+        if isBill { subscription.extra.isBill = true; subscription.payment = .onCheck }
+        return subscription
+    }
+
+    private static func usualCategory(in categories: [Category], isBill: Bool) -> UUID? {
+        let key = CategoryRules.categoryKey(isBill ? "Bills" : CategoryRules.subscriptions)
+        return categories.first { CategoryRules.categoryKey($0.name) == key }?.id
     }
 
     init(repository: Repository, accounts: [Account], categories: [Category], presentation: Presentation) {
@@ -152,18 +164,39 @@ struct SubscriptionForm: View {
         editing = presentation.editing
         originalBillingDate = subscription.nextBillingDate
         _subscription = State(initialValue: subscription)
-        _amountText = State(initialValue: editing ? Money.plain(subscription.amountSen) : "")
+        _amountText = State(initialValue: editing && subscription.amountSen > 0 ? Money.plain(subscription.amountSen) : "")
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Service name") {
-                    ClearableTextField(title: "e.g. Netflix, Spotify, Gym", text: $subscription.name)
+                if !editing {
+                    Picker("Kind", selection: kind) {
+                        Text("Subscription").tag(false)
+                        Text("Bill").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Theme.card)
+                }
+
+                Section(isBill ? "Bill name" : "Service name") {
+                    ClearableTextField(title: isBill ? "e.g. Electricity, Water, Rent" : "e.g. Netflix, Spotify, Gym", text: $subscription.name)
                 }
                 .listRowBackground(Theme.card)
 
-                Section("Amount") {
+                Section(varies ? "Usual amount (optional)" : "Amount") {
+                    Toggle(isOn: Binding(get: { varies }, set: { on in
+                        subscription.extra.varies = on ? true : nil
+                        if on, subscription.payment == .automatic { subscription.payment = .onCheck }
+                    })) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Amount changes every time")
+                            Text("Trekk asks for it when you tick the bill.")
+                                .font(Theme.font(.caption))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .tint(Theme.controlAccent)
                     HStack {
                         MoneyField(text: $amountText)
                         Text("MYR")
@@ -209,22 +242,33 @@ struct SubscriptionForm: View {
                     DatePicker("Next billing date", selection: $subscription.nextBillingDate, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar)
                         .environment(\.timeZone, Ledger.timeZone)
+                    Toggle("Has an end date", isOn: Binding(get: { subscription.extra.endsOn != nil }, set: { on in
+                        subscription.extra.endsOn = on ? Ledger.calendar.date(byAdding: .year, value: 1, to: subscription.nextBillingDate) : nil
+                    }))
+                    .tint(Theme.controlAccent)
+                    if let last = subscription.extra.endsOn {
+                        DatePicker("Last day", selection: Binding(get: { last }, set: { subscription.extra.endsOn = $0 }), displayedComponents: .date)
+                            .environment(\.calendar, Ledger.calendar)
+                            .environment(\.timeZone, Ledger.timeZone)
+                    }
                 }
                 .listRowBackground(Theme.card)
 
                 Section {
-                    Toggle(isOn: $subscription.showsInBills) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Show in Bills")
-                            Text("Track it in the Bills checklist on Home.")
-                                .font(Theme.font(.caption))
-                                .foregroundStyle(Theme.muted)
+                    if !isBill {
+                        Toggle(isOn: $subscription.showsInBills) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Show in Bills")
+                                Text("Track it in the Bills checklist on Home.")
+                                    .font(Theme.font(.caption))
+                                    .foregroundStyle(Theme.muted)
+                            }
                         }
+                        .tint(Theme.controlAccent)
                     }
-                    .tint(Theme.controlAccent)
                     if subscription.showsInBills {
                         Picker("How is it paid?", selection: $subscription.payment) {
-                            ForEach(SubscriptionPayment.allCases, id: \.self) { mode in
+                            ForEach(varies ? [.onCheck, .reminder] : SubscriptionPayment.allCases, id: \.self) { mode in
                                 Text(mode.title).tag(mode)
                             }
                         }
@@ -283,7 +327,7 @@ struct SubscriptionForm: View {
                 Section {
                     VStack(spacing: 8) {
                         Button(action: save) {
-                            Text(editing ? "Save changes" : "Add Subscription")
+                            Text(editing ? "Save changes" : "Add \(noun)")
                                 .font(Theme.font(.headline))
                                 .foregroundStyle(Theme.onAction)
                                 .frame(maxWidth: .infinity)
@@ -295,7 +339,7 @@ struct SubscriptionForm: View {
 
                         if editing {
                             Button(role: .destructive) { confirmingDelete = true } label: {
-                                Text("Delete Subscription")
+                                Text("Delete \(noun)")
                                     .font(Theme.font(.body))
                                     .foregroundStyle(Theme.error)
                                     .multilineTextAlignment(.center)
@@ -313,7 +357,7 @@ struct SubscriptionForm: View {
             .themedForm()
             .font(Theme.font(.body))
             .tint(Theme.amber)
-            .navigationTitle(editing ? "Edit Subscription" : "Add Subscription")
+            .navigationTitle("\(editing ? "Edit" : "Add") \(noun)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -323,13 +367,28 @@ struct SubscriptionForm: View {
                 }
             }
             .task(id: photo) { await loadLogo() }
-            .confirmationDialog("Delete Subscription?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button("Delete Subscription", role: .destructive, action: delete)
+            .confirmationDialog("Delete \(noun)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete \(noun)", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Previously recorded expenses stay in Transactions.")
             }
         }
+    }
+
+    private var isBill: Bool { subscription.extra.isBill == true }
+    private var varies: Bool { subscription.extra.varies == true }
+    private var noun: String { isBill ? "Bill" : "Subscription" }
+
+    /// Subscription or bill. The category follows unless the user picked another one.
+    private var kind: Binding<Bool> {
+        Binding(get: { isBill }, set: { bill in
+            if subscription.categoryID == Self.usualCategory(in: categories, isBill: isBill) {
+                subscription.categoryID = Self.usualCategory(in: categories, isBill: bill)
+            }
+            subscription.extra.isBill = bill ? true : nil
+            if bill, !subscription.showsInBills { subscription.showsInBills = true; subscription.payment = .onCheck }
+        })
     }
 
     private var paymentDescription: String {
@@ -401,7 +460,7 @@ struct SubscriptionForm: View {
     }
 
     private func save() {
-        switch Money.parse(amountText) {
+        switch varies && amountText.isEmpty ? .success(0) : Money.parse(amountText) {
         case .failure(let error): errorMessage = message(for: error)
         case .success(let sen):
             subscription.amountSen = sen

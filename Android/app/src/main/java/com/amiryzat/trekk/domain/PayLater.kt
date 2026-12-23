@@ -369,8 +369,24 @@ class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>)
                     TransactionType.TRANSFER -> t.destinationId?.takeIf { it in accountIds }
                     else -> null
                 } ?: return@mapNotNull null
-                PayLaterPayment(t.id, account, t.occurredAt, t.amountSen, t.payLaterPurchaseId, t.payLaterInstalment)
+                PayLaterPayment(t.id, account, t.occurredAt, t.amountSen, t.payLaterPurchaseId, t.paidInstalment)
             }
         }
+    }
+}
+
+/** The instalment a payment was made for, recorded here or matched. */
+val Transaction.paidInstalment get() = payLaterInstalment ?: extra.matchedPayment?.takeIf { it > 0 }
+
+/**
+ * A bank alert may have logged an instalment's payment before it is recorded here. Trekk only asks which row it is; it
+ * never links by itself. Port of `LoggedPaymentFound` in PayLater.swift; change both. [payments]: closest to the date first.
+ */
+class LoggedPaymentFound(val payments: List<Transaction>) : Problem("This payment is already in Transactions.") {
+    companion object {
+        fun candidates(sen: Long, payer: String, at: Long, transactions: Collection<Transaction>) = transactions.filter {
+            it.status == Status.CONFIRMED && it.type == TransactionType.EXPENSE && it.amountSen == sen && it.accountId == payer &&
+                it.payLaterPurchaseId == null && it.subscription == null && it.extra.debtId == null && kotlin.math.abs(it.occurredAt - at) <= 7 * 86_400_000L
+        }.sortedWith(compareBy({ kotlin.math.abs(it.occurredAt - at) }, { it.id }))
     }
 }
