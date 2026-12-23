@@ -153,6 +153,8 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Two sides of a transfer or reload become one transfer. Unclear matches go to review.
 - Refunds can be linked to the original expense.
 
+A QR payment counts as one half of a transfer only when it goes to the user's own name.
+
 **Accept when:** RM50 moved from Maybank to TNG followed by an RM12 payment shows RM12 spending, and two real RM12 purchases both remain.
 
 ### FR4: Review inbox (Phases 2 and 3)

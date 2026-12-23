@@ -10,6 +10,7 @@ android {
     productFlavors {
         create("ryt") { dimension = "bank"; applicationIdSuffix = ".ryt"; resValue("string", "name", "Ryt Bank TEST") }
         create("tng") { dimension = "bank"; applicationIdSuffix = ".tng"; resValue("string", "name", "TNG eWallet TEST") }
+        create("mae") { dimension = "bank"; applicationIdSuffix = ".mae"; resValue("string", "name", "MAE TEST") }
     }
     buildFeatures { resValues = true }
 }

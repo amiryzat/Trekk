@@ -92,7 +92,7 @@ enum LogTransactionHandler {
             if transaction.status == .needsReview {
                 return "Logged for review (possible transfer)"
             }
-            if transaction.type == .transfer { return confirmTransfer(parsed.amountSen) }
+            if transaction.type == .transfer { return confirmTransfer(transaction, repository) }
             if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(transaction.merchant ?? provider.displayName)"
             TrekkNotification.post(
@@ -106,13 +106,17 @@ enum LogTransactionHandler {
     /// The alert is saved by now, so a failure here only means pairing happens later.
     private static func pairedTransfer(_ id: UUID, _ repository: Repository) -> String? {
         guard let pair = try? repository.pairOwnTransfers().first(where: { $0.keep == id || $0.remove == id }),
-              let amount = pair.outgoing.amountSen else { return nil }
-        return confirmTransfer(amount)
+              let transfer = try? repository.transactions().first(where: { $0.id == pair.keep }) else { return nil }
+        return confirmTransfer(transfer, repository)
     }
 
-    private static func confirmTransfer(_ amountSen: Int) -> String {
-        TrekkNotification.post(title: "Transfer \(Money.format(amountSen))", body: "Between your own accounts")
-        return "Transfer \(Money.format(amountSen)) between your own accounts"
+    private static func confirmTransfer(_ transfer: Transaction, _ repository: Repository) -> String {
+        let accounts = (try? repository.accounts()) ?? []
+        func name(_ id: UUID?) -> String { accounts.first { $0.id == id }?.name ?? "" }
+        let amount = Money.format(transfer.amountSen ?? 0)
+        TrekkNotification.post(title: "Saved as a transfer ✓ RM \(amount.dropFirst(2))",
+                               body: "\(name(transfer.accountID)) → \(name(transfer.destinationAccountID))")
+        return "Transfer \(amount) between your own accounts"
     }
 }
 

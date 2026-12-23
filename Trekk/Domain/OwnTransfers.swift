@@ -18,8 +18,38 @@ enum OwnTransfers {
         var incoming: Transaction
     }
 
+    /// Who past moves between the user's own accounts were sent to: the user, as each bank spells them.
+    static func ownNames(_ transactions: [Transaction]) -> Set<String> {
+        Set(transactions.filter { $0.type == .transfer && $0.status == .confirmed && $0.source == .notification }
+            .compactMap { letters($0.merchant) })
+    }
+
+    /// Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name:
+    /// any other is a shop.
+    static func isMove(_ type: TransactionType?, _ method: PaymentMethod?, _ merchant: String?, _ ownNames: Set<String>) -> Bool {
+        switch method {
+        case .bankTransfer: return true
+        case .qr:
+            if type == .income { return true }
+            guard type == .expense, let who = letters(merchant) else { return false }
+            return ownNames.contains { same($0, who) }
+        default: return false
+        }
+    }
+
+    /// Banks cut a long name off at different lengths, and some leave the spaces out.
+    private static func same(_ a: String, _ b: String) -> Bool {
+        a == b || (min(a.count, b.count) >= 12 && (a.hasPrefix(b) || b.hasPrefix(a)))
+    }
+    private static func letters(_ name: String?) -> String? {
+        guard let name else { return nil }
+        let key = CategoryRules.normalizedName(name).replacingOccurrences(of: " ", with: "")
+        return key.isEmpty ? nil : key
+    }
+
     static func find(_ transactions: [Transaction]) -> [Pair] {
-        let legs = transactions.compactMap(leg)
+        let names = ownNames(transactions)
+        let legs = transactions.compactMap { leg($0, names) }
         func others(_ a: Transaction) -> [Transaction] {
             legs.filter {
                 $0.type != a.type && $0.amountSen == a.amountSen && $0.accountID != a.accountID
@@ -39,17 +69,24 @@ enum OwnTransfers {
     }
 
     /// One side of a bank transfer, or nil. For an unread alert, what its text says.
-    private static func leg(_ t: Transaction) -> Transaction? {
+    private static func leg(_ t: Transaction, _ names: Set<String>) -> Transaction? {
         guard t.source == .notification, t.accountID != nil, t.occurredAt != nil, t.destinationAccountID == nil,
               t.payLaterPurchaseID == nil, t.subscriptionPayment == nil else { return nil }
         if t.status == .confirmed {
-            return t.paymentMethod == .bankTransfer && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil
+            return isMove(t.type, t.paymentMethod, t.merchant, names) && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil
         }
         guard t.status == .needsReview, let text = t.rawNotificationText,
-              t.reviewReason?.hasPrefix("Unrecognised") == true || t.reviewReason == aiReason, mayHoldPayment(text),
-              let digits = first(money, in: text), case .success(let sen) = Money.parse(digits), sen > 0,
-              let type = direction(text) else { return nil }
+              t.reviewReason?.hasPrefix("Unrecognised") == true || t.reviewReason == aiReason, mayHoldPayment(text) else { return nil }
         var leg = t
+        // It may have been left there before Trekk knew this wording.
+        for provider in Provider.allCases {
+            guard case .parsed(let read) = NotificationParser.parse(provider: provider, text: text) else { continue }
+            guard isMove(read.type, read.paymentMethod, read.merchant, names) else { return nil }
+            (leg.type, leg.amountSen, leg.merchant, leg.paymentMethod) = (read.type, read.amountSen, read.merchant, read.paymentMethod)
+            return leg
+        }
+        guard let digits = first(money, in: text), case .success(let sen) = Money.parse(digits), sen > 0,
+              let type = direction(text) else { return nil }
         leg.type = type
         leg.amountSen = sen
         leg.paymentMethod = .bankTransfer

@@ -495,7 +495,7 @@ private fun launcherApps(context: Context): List<Installed> {
 
 /** What the Shortcuts automations are on iPhone: Trekk reads the bank apps' own alerts. */
 @Composable
-private fun AutomationPage() {
+fun AutomationPage() {
     val ui = LocalUi.current
     val book = LocalBook.current
     val context = LocalContext.current
@@ -517,7 +517,7 @@ private fun AutomationPage() {
             }
         }
         item {
-            Step(1, if (allowed) "Notification access is on" else "Allow notification access", "Trekk only reads alerts from the apps you link below. Verification codes are thrown away. Nothing leaves this phone unless you log in under Backup & Sync.", allowed) {
+            Step(1, if (allowed) "Notification access is on" else "Allow notification access", "Trekk only logs alerts from the apps you link below. It tells you when a bank app you have an account for isn't linked. Verification codes are thrown away. Nothing leaves this phone unless you log in under Backup & Sync.", allowed) {
                 BigButton(if (allowed) "Open Settings" else "Allow", fill = if (allowed) c.raised else c.actionFill, color = if (allowed) c.text else c.onAction) {
                     if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -538,7 +538,7 @@ private fun AutomationPage() {
                             Text("${app.label} → ${book.account(app.accountId)?.name ?: "Unknown account"}", style = F.subhead.semi, color = c.text)
                             Note(app.lastAlertAt?.let { "Last alert ${stamp(it)}" } ?: "No alerts yet")
                         }
-                        TextButton({ ui.write { unlinkApp(app.packageName) } }) { Text("Unlink", style = F.subhead, color = c.muted) }
+                        TextButton({ Unlinked.neverAsk(context, app.packageName); ui.write { unlinkApp(app.packageName) } }) { Text("Unlink", style = F.subhead, color = c.muted) }
                     }
                     for (app in installed) if (app.packageName !in linked && (app.known || showAll)) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { picking = app }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_add_circle), null, Modifier.size(20.dp), c.amber)
@@ -560,7 +560,11 @@ private fun AutomationPage() {
     picking?.let { app ->
         AlertDialog({ picking = null }, { TextButton({ picking = null }) { Text("Cancel", color = c.muted) } }, title = { Text("Log ${app.label} to", style = F.title3) }, containerColor = c.card, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (account in book.payable) TextButton({ picking = null; ui.write { linkApp(app.packageName, app.label, account.id) } }, Modifier.fillMaxWidth()) { Text(account.name, style = F.body, color = c.amber) }
+                for (account in book.payable) TextButton({
+                    picking = null
+                    val since = Unlinked.since(context, app.packageName)?.takeIf { it != Unlinked.never }
+                    ui.write(then = { _: Unit -> Unlinked.linked(context, app.packageName) }) { linkApp(app.packageName, app.label, account.id, since ?: now) }
+                }, Modifier.fillMaxWidth()) { Text(account.name, style = F.body, color = c.amber) }
             }
         })
     }

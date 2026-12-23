@@ -16,7 +16,7 @@ object NotificationFilter {
 }
 
 sealed interface ParseResult {
-    data class Parsed(val type: TransactionType, val amountSen: Long, val merchant: String, val method: PaymentMethod?) : ParseResult
+    data class Parsed(val type: TransactionType, val amountSen: Long, val merchant: String?, val method: PaymentMethod?) : ParseResult
     data object Skip : ParseResult
     data object Unrecognised : ParseResult
 }
@@ -45,7 +45,12 @@ object NotificationParser {
         Provider.TNG to listOf(
             Format("""(?:you've received money!\s*)?(.+?) has transferred $RM to you\.""", TransactionType.INCOME,
                 PaymentMethod.BANK_TRANSFER, merchantFirst = true),
-            Format("""You have successfully transferred $RM to (.+?)\.?\s*$""", TransactionType.EXPENSE, PaymentMethod.BANK_TRANSFER)),
+            Format("""You have successfully transferred $RM to (.+?)\.?\s*$""", TransactionType.EXPENSE, PaymentMethod.BANK_TRANSFER),
+            // Names the user, not who paid.
+            Format("$RM received for ", TransactionType.INCOME, PaymentMethod.QR)),
+        Provider.MAYBANK to listOf(
+            Format("You've just received $RM in your account", TransactionType.INCOME, PaymentMethod.BANK_TRANSFER),
+            Format("""Successful payment of $RM to (.+?)\.?\s*REF:\s*QR""", TransactionType.EXPENSE, PaymentMethod.QR)),
     )
 
     fun parse(provider: Provider, text: String): ParseResult {
@@ -54,10 +59,10 @@ object NotificationParser {
         if (provider == Provider.RYT && listOf("daily interest", "new balance", "on hold").any { it in lower }) return ParseResult.Skip
         for (format in formats[provider].orEmpty()) {
             val groups = format.regex.find(clean)?.groupValues ?: continue
-            val (merchant, amount) = if (format.merchantFirst) groups[1] to groups[2] else groups[2] to groups[1]
+            val (merchant, amount) = if (format.merchantFirst) groups[1] to groups[2] else groups.getOrNull(2) to groups[1]
             val sen = Money.parse(amount) ?: continue
             val method = if (provider == Provider.RYT) methodFrom(lower) ?: format.method else format.method
-            return ParseResult.Parsed(format.type, sen, merchant.trim(), method)
+            return ParseResult.Parsed(format.type, sen, merchant?.trim(), method)
         }
         return ParseResult.Unrecognised
     }

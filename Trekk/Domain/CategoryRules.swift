@@ -255,7 +255,7 @@ enum CategoryRules {
         return rank(left) < rank(right)
     }
 
-    private static func normalizedName(_ name: String) -> String {
+    static func normalizedName(_ name: String) -> String {
         let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         let words = folded.split { $0.isWhitespace || $0.isPunctuation || $0 == "+" }
         return words.isEmpty ? folded.trimmingCharacters(in: .whitespacesAndNewlines) : words.joined(separator: " ")

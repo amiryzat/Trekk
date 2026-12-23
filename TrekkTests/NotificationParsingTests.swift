@@ -353,6 +353,54 @@ struct LogTransactionHandlerTests {
         #expect(try repo.reviewItems().isEmpty)
         #expect(try repo.accounts().first { $0.id == islam.id }?.provider == .other)  // left as the user set it
     }
+
+    /// Real wording from the Android apps, with made-up names and numbers.
+    @Test func maybankAndTngWording() {
+        func mae(_ text: String) -> NotificationParseResult { NotificationParser.parse(provider: .maybank, text: text) }
+        #expect(mae("You\u{2019}ve just received RM 1.00 in your account ending ***0000. REF: 20260101TESTMYKL010ORM00000000")
+            == .parsed(.init(type: .income, amountSen: 100, merchant: nil, paymentMethod: .bankTransfer)))
+        #expect(mae("Maybank2u: Scan & Pay\nSuccessful payment of RM 1,250.50 to KEDAI UJIAN SDN. BHD. REF: QR00000000.")
+            == .parsed(.init(type: .expense, amountSen: 125_050, merchant: "KEDAI UJIAN SDN. BHD", paymentMethod: .qr)))
+        for text in ["The more you transact, the more you can earn.", "Successful payment of RM 1.00 to KEDAI UJIAN.",
+                     "RM 1.00 payment failed. REF: QR00000000"] { #expect(mae(text) == .unrecognised, "\(text)") }
+        #expect(TNGParser.parse("RM1.00 received for AHMAD AMIRUL TESTING BIN UJIAN.")
+            == .parsed(.init(type: .income, amountSen: 100, merchant: nil, paymentMethod: .qr)))
+    }
+
+    /// Scan & Pay to the user's own e-wallet is a transfer. The same payment to a shop is spending, whatever else comes in.
+    @Test func qrToMyselfIsATransfer() throws {
+        let repo = try makeRepo()
+        let ryt = try repo.createAccount(name: "Ryt", provider: .ryt)
+        let mae = try repo.createAccount(name: "Maybank", provider: .maybank)
+        let tng = try repo.createAccount(name: "TNG", provider: .tng)
+        var time = Date(timeIntervalSince1970: 1_800_000_000)
+        func log(_ app: String, _ text: String, after seconds: TimeInterval = 5) throws {
+            time += seconds
+            _ = try LogTransactionHandler.handle(appName: app, notificationText: text, repository: repo, now: time)
+        }
+        func pay(_ who: String) throws { try log("MAE", "Successful payment of RM 1.00 to \(who). REF: QR00000000.", after: 3600) }
+        let paid = "RM1.00 received for AHMAD AMIRUL TESTING BIN UJIAN."
+        let received = "You\u{2019}ve just received RM 1.00 in your account ending ***0000. REF: 20260101TEST"
+        func moves() throws -> [[UUID?]] {
+            try repo.transactions().filter { $0.type == .transfer }.sorted { $0.occurredAt! < $1.occurredAt! }.map { [$0.accountID, $0.destinationAccountID] }
+        }
+        // This one teaches the user's own name.
+        try log("Ryt Bank", "You've sent RM1.00 to AHMAD AMIRUL TESTING B on 01/01/2026, 12:00 PM (GMT+8) using your Main Account.")
+        try log("MAE", received)
+        try pay("AHMADAMIRULTESTINGBINUJIAN")
+        try log("TNG eWallet", paid)
+        try log("TNG eWallet", "You have successfully transferred RM 1.00 to AHMAD AMIRUL TESTING B.", after: 3600)
+        try log("MAE", received)
+        let expected = [[ryt.id, mae.id], [mae.id, tng.id], [tng.id, mae.id]]
+        #expect(try moves() == expected)
+        #expect(try repo.transactions().count == 3)
+        for shop in ["KEDAI UJIAN", "AHMADAMIRUL", "AHMAD ZAKI TESTING BIN UJIAN"] {
+            try pay(shop)
+            try log("TNG eWallet", paid)
+        }
+        #expect(try moves() == expected)
+        #expect(try repo.transactions().filter { $0.type == .expense && $0.paymentMethod == .qr }.count == 3)
+    }
 }
 
 @MainActor private var retainedIntentContainers: [ModelContainer] = []

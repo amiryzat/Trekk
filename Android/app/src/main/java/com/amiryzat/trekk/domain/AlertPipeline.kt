@@ -7,7 +7,7 @@ data class Alert(val title: String, val body: String, val occurredAt: Long)
 sealed interface Outcome {
     data object Ignore : Outcome
     data class Review(val reason: String) : Outcome
-    data class Log(val type: TransactionType, val amountSen: Long, val merchant: String, val method: PaymentMethod?, val categoryId: String?) : Outcome
+    data class Log(val type: TransactionType, val amountSen: Long, val merchant: String?, val method: PaymentMethod?, val categoryId: String?) : Outcome
     /** The other half of a move between the user's own accounts: [existing] becomes this transfer. */
     data class Pair(val existing: Transaction, val transfer: Transaction) : Outcome
 }
@@ -32,17 +32,18 @@ object AlertPipeline {
             ParseResult.Unrecognised ->
                 if (NotificationParser.mentionsMoney(full)) Outcome.Review("Unrecognised ${provider.label} notification") else Outcome.Ignore
             is ParseResult.Parsed -> match(parsed, alert.occurredAt, account.id, transactions) ?: Outcome.Log(
-                parsed.type, parsed.amountSen, CategoryRules.shortName(parsed.merchant), parsed.method,
+                parsed.type, parsed.amountSen, parsed.merchant?.let(CategoryRules::shortName), parsed.method,
                 suggestCategory(parsed.merchant, transactions, categories))
         }
     }
 
     /** Port of TransferMatching.swift: opposite bank-transfer alerts, same amount, two owned accounts, within 10 minutes. */
     private fun match(p: ParseResult.Parsed, at: Long, accountId: String, transactions: List<Transaction>): Outcome? {
-        if (p.method != PaymentMethod.BANK_TRANSFER) return null
+        val names = OwnTransfers.ownNames(transactions)
+        if (!OwnTransfers.isMove(p.type, p.method, p.merchant, names)) return null
         val opposite = if (p.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
         val candidates = transactions.filter {
-            it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && it.method == PaymentMethod.BANK_TRANSFER &&
+            it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.merchant, names) &&
                 it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId &&
                 abs(it.occurredAt - at) <= transferWindowMs
         }
@@ -58,7 +59,7 @@ object AlertPipeline {
             accountId = if (outgoing) accountId else existing.accountId,
             destinationId = if (outgoing) existing.accountId else accountId,
             merchant = if (outgoing) p.merchant else existing.merchant,
-            categoryId = null, autoCategory = null))
+            method = PaymentMethod.BANK_TRANSFER, categoryId = null, autoCategory = null))
     }
 
     /** The category last confirmed for this shop, then keyword rules, then Other. */

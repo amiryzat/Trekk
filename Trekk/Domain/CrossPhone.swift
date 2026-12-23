@@ -34,6 +34,7 @@ enum CrossPhone {
     static func resolve(incoming: [Transaction], existing: [Transaction]) -> Result {
         var result = Result()
         var used = Set<UUID>()
+        let names = OwnTransfers.ownNames(existing + incoming)
         let existing = existing.filter(isAutomatic)
         let arrived = incoming.filter(isAutomatic).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
 
@@ -51,7 +52,7 @@ enum CrossPhone {
                 $0.status == .discarded && $0.reviewReason == duplicateReason && $0.loggedBy == new.loggedBy
                     && $0.amountSen == new.amountSen && $0.accountID == new.accountID && isNear($0, new, window)
             }
-            let same = existing.filter { $0.status == .confirmed && isOther($0, new, used) && isSamePayment($0, new) }
+            let same = existing.filter { $0.status == .confirmed && isOther($0, new, used) && isSamePayment($0, new, names) }
                 .sorted { gap($0, new) < gap($1, new) }.dropFirst(spent)
             if let old = same.first {
                 used.insert(old.id)
@@ -67,7 +68,7 @@ enum CrossPhone {
             let draft = TransactionDraft(type: new.type, amountSen: new.amountSen, occurredAt: new.occurredAt,
                                          accountID: new.accountID, merchant: new.merchant, source: new.source,
                                          paymentMethod: new.paymentMethod)
-            switch TransferMatcher.match(draft, against: existing.filter { isOther($0, new, used, within: TransferMatcher.window) }) {
+            switch TransferMatcher.match(draft, against: existing.filter { isOther($0, new, used, within: TransferMatcher.window) }, ownNames: names) {
             case .none: break
             case .ambiguous: result.review.append(new.id)
             case .matched(let old):
@@ -96,11 +97,11 @@ enum CrossPhone {
 
     private static func isNear(_ a: Transaction, _ b: Transaction, _ window: TimeInterval) -> Bool { gap(a, b) <= window }
 
-    private static func isSamePayment(_ a: Transaction, _ b: Transaction) -> Bool {
+    private static func isSamePayment(_ a: Transaction, _ b: Transaction, _ names: Set<String>) -> Bool {
         guard a.amountSen != nil, a.amountSen == b.amountSen else { return false }
         if a.type == b.type { return a.accountID == b.accountID && a.destinationAccountID == b.destinationAccountID }
         guard let transfer = [a, b].first(where: { $0.type == .transfer }),
-              let leg = [a, b].first(where: { $0.type != .transfer }), leg.paymentMethod == .bankTransfer else { return false }
+              let leg = [a, b].first(where: { $0.type != .transfer }), OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.merchant, names) else { return false }
         return leg.type == .expense ? leg.accountID == transfer.accountID
             : leg.type == .income && leg.accountID == transfer.destinationAccountID
     }

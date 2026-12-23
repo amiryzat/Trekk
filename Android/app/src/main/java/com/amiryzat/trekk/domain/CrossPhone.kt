@@ -34,6 +34,8 @@ object CrossPhone {
         val used = mutableSetOf<String>()
         val here = existing.filter(::isAutomatic)
         val arrived = incoming.filter(::isAutomatic).sortedWith(order)
+        val names = OwnTransfers.ownNames(existing + incoming)
+        fun isMove(t: Transaction) = OwnTransfers.isMove(t.type, t.method, t.merchant, names)
 
         for (new in arrived) {
             fun other(old: Transaction, window: Long = windowMs) =
@@ -50,7 +52,7 @@ object CrossPhone {
                 it.status == Status.DISCARDED && it.reviewReason == duplicateReason && it.loggedBy == new.loggedBy &&
                     it.amountSen == new.amountSen && it.accountId == new.accountId && near(it, new, windowMs)
             }
-            val old = here.filter { it.status == Status.CONFIRMED && other(it) && samePayment(it, new) }
+            val old = here.filter { it.status == Status.CONFIRMED && other(it) && samePayment(it, new, ::isMove) }
                 .sortedBy { abs(it.occurredAt - new.occurredAt) }.drop(spent).firstOrNull()
             if (old != null) {
                 used += old.id
@@ -59,11 +61,11 @@ object CrossPhone {
                 else review += later(old, new).id
                 continue
             }
-            if (new.source != Source.NOTIFICATION || new.method != PaymentMethod.BANK_TRANSFER || new.destinationId != null ||
+            if (new.source != Source.NOTIFICATION || !isMove(new) || new.destinationId != null ||
                 (new.type != TransactionType.EXPENSE && new.type != TransactionType.INCOME)) continue
             val opposite = if (new.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
             val legs = here.filter {
-                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && it.method == PaymentMethod.BANK_TRANSFER &&
+                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && isMove(it) &&
                     it.type == opposite && it.amountSen == new.amountSen && it.accountId != new.accountId && it.destinationId == null &&
                     other(it, AlertPipeline.transferWindowMs)
             }
@@ -83,12 +85,12 @@ object CrossPhone {
     private fun near(a: Transaction, b: Transaction, window: Long) = abs(a.occurredAt - b.occurredAt) <= window
     private fun later(a: Transaction, b: Transaction) = maxOf(a, b, order)
 
-    private fun samePayment(a: Transaction, b: Transaction): Boolean {
+    private fun samePayment(a: Transaction, b: Transaction, isMove: (Transaction) -> Boolean): Boolean {
         if (a.amountSen == null || a.amountSen != b.amountSen) return false
         if (a.type == b.type) return a.accountId == b.accountId && a.destinationId == b.destinationId
         val transfer = listOf(a, b).find { it.type == TransactionType.TRANSFER } ?: return false
         val leg = if (transfer === a) b else a
-        return leg.method == PaymentMethod.BANK_TRANSFER && when (leg.type) {
+        return isMove(leg) && when (leg.type) {
             TransactionType.EXPENSE -> leg.accountId == transfer.accountId
             TransactionType.INCOME -> leg.accountId == transfer.destinationId
             else -> false
