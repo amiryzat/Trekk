@@ -24,6 +24,8 @@ enum TransferMatcher {
             $0.status == .confirmed &&
             $0.source == .notification &&
             OwnTransfers.isMove($0.type, $0.paymentMethod, $0.merchant, names) &&
+            (draft.type == .expense ? OwnTransfers.fits(draft.paymentMethod, sender: $0.merchant, names)
+                : OwnTransfers.fits($0.paymentMethod, sender: draft.merchant, names)) &&
             $0.type == opposite &&
             $0.amountSen == amount &&
             $0.accountID != nil &&

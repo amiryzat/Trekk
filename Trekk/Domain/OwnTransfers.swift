@@ -25,16 +25,27 @@ enum OwnTransfers {
     }
 
     /// Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name:
-    /// any other is a shop.
+    /// any other is a shop. One that says neither how nor to whom (AEON) might be; `fits` then looks at the other half.
     static func isMove(_ type: TransactionType?, _ method: PaymentMethod?, _ merchant: String?, _ ownNames: Set<String>) -> Bool {
         switch method {
         case .bankTransfer: return true
         case .qr:
             if type == .income { return true }
-            guard type == .expense, let who = letters(merchant) else { return false }
-            return ownNames.contains { same($0, who) }
+            return type == .expense && isOwn(merchant, ownNames)
+        case nil: return type == .expense && merchant == nil
         default: return false
         }
+    }
+
+    /// Whether two halves belong together. When the outgoing one names nobody, money that came from somebody else
+    /// isn't its other half.
+    static func fits(_ outMethod: PaymentMethod?, sender: String?, _ ownNames: Set<String>) -> Bool {
+        outMethod != nil || sender == nil || isOwn(sender, ownNames)
+    }
+
+    private static func isOwn(_ name: String?, _ ownNames: Set<String>) -> Bool {
+        guard let who = letters(name) else { return false }
+        return ownNames.contains { same($0, who) }
     }
 
     /// Banks cut a long name off at different lengths, and some leave the spaces out.
@@ -52,7 +63,8 @@ enum OwnTransfers {
         let legs = transactions.compactMap { leg($0, names) }
         func others(_ a: Transaction) -> [Transaction] {
             legs.filter {
-                $0.type != a.type && $0.amountSen == a.amountSen && $0.accountID != a.accountID
+                let (out, into) = a.type == .expense ? (a, $0) : ($0, a)
+                return $0.type != a.type && fits(out.paymentMethod, sender: into.merchant, names) && $0.amountSen == a.amountSen && $0.accountID != a.accountID
                     && abs($0.occurredAt!.timeIntervalSince(a.occurredAt!)) <= TransferMatcher.window
             }
         }

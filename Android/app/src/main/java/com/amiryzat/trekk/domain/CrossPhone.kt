@@ -65,7 +65,8 @@ object CrossPhone {
                 (new.type != TransactionType.EXPENSE && new.type != TransactionType.INCOME)) continue
             val opposite = if (new.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
             val legs = here.filter {
-                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && isMove(it) &&
+                val (out, into) = if (new.type == TransactionType.EXPENSE) new to it else it to new
+                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && isMove(it) && OwnTransfers.fits(out.method, into.merchant, names) &&
                     it.type == opposite && it.amountSen == new.amountSen && it.accountId != new.accountId && it.destinationId == null &&
                     other(it, AlertPipeline.transferWindowMs)
             }

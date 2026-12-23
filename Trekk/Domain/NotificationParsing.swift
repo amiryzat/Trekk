@@ -68,8 +68,9 @@ enum NotificationParser {
         case .gxbank: return GXBankParser.parse(normalized)
         case .tng: return TNGParser.parse(normalized)
         case .maybank: return MaybankParser.parse(normalized)
-        // No real anonymised samples yet for Bank Islam and AEON Bank.
-        case .bankIslam, .aeon, .cash, .creditCard, .paylater, .other: return .unrecognised
+        case .aeon: return AEONParser.parse(normalized)
+        // No real anonymised samples yet for Bank Islam.
+        case .bankIslam, .cash, .creditCard, .paylater, .other: return .unrecognised
         }
     }
 
@@ -177,6 +178,23 @@ enum MaybankParser {
         }
         if let m = normalized.firstMatch(of: /(?i)Successful payment of rm\s*\d[\d,]*(?:\.\d{1,2})? to (.+?)\.?\s*REF:\s*QR/) {
             return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.1), paymentMethod: .qr))
+        }
+        return .unrecognised
+    }
+}
+
+// MARK: - AEON Bank
+
+enum AEONParser {
+    static func parse(_ text: String) -> NotificationParseResult {
+        guard let sen = NotificationParser.extractAmountSen(from: text) else { return .unrecognised }
+
+        if text.firstMatch(of: /(?i)You have received a DuitNow Transfer of rm\s*\d/) != nil {
+            return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .bankTransfer))
+        }
+        // Says neither how nor to whom. A transfer to another bank reads like this.
+        if text.firstMatch(of: /(?i)You have performed a transaction amounting to rm\s*\d/) != nil {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: nil, paymentMethod: nil))
         }
         return .unrecognised
     }

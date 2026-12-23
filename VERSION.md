@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 73); Android 0.6
+- **Version:** 1.0 (build 74); Android 0.7
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 74) and Android 0.7, AEON Bank
+
+- **AEON Bank is read**, from real alerts: DuitNow transfers received, and payments.
+- AEON's payment alert doesn't say who was paid. It becomes a transfer when the same amount reaches another of the user's accounts within 10 minutes, unless that money came from somebody else. Otherwise it is an expense.
+- AEON alerts already waiting in Review are paired by the same rule.
+- Tests: iPhone 214 unit tests (only the old opening-balance one fails), Android 38 unit tests and 21 on the emulator.
 
 ### 1.0 (build 73) and Android 0.6, tidier transaction rows
 
