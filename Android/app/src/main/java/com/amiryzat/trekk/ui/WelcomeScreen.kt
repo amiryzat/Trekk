@@ -49,7 +49,7 @@ fun Welcome(done: () -> Unit) {
         // At least as tall as the screen, so the buttons sit at the bottom; taller content scrolls.
         Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = maxHeight).padding(horizontal = 20.dp, vertical = 24.dp), Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(c.amberWash), Alignment.Center) { Icon(painterResource(R.drawable.ic_trekk), null, Modifier.size(64.dp), c.controlAccent) }
+                Box(Modifier.size(64.dp).card(18.dp), Alignment.Center) { Icon(painterResource(R.drawable.ic_trekk), null, Modifier.size(64.dp), c.text) }
                 Text("Welcome to Trekk", Modifier.semantics { heading() }, style = F.largeTitle, color = c.text)
                 if (!signedIn) Segments(listOf(false, true), creating, { if (it) "Create account" else "Sign in" }) { creating = it }
                 Column(Modifier.fillMaxWidth().card().padding(16.dp), Arrangement.spacedBy(8.dp)) {

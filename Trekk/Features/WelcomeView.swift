@@ -29,6 +29,10 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
+                TrekkMark()
+                    .fill(Theme.text)
+                    .frame(width: 52, height: 52)
+                    .accessibilityHidden(true)
                 Text("Trekk")
                     .font(Theme.font(.largeTitle, weight: .bold))
                     .foregroundStyle(Theme.amber)
@@ -103,5 +107,32 @@ struct WelcomeView: View {
                 try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme), additionalHeaderFields: [:])
             }
         }
+    }
+}
+
+/// The logo. The same shape is in AppIcon.icon and Android's ic_trekk.
+struct TrekkMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        // Arms measured from the original artwork: the upright is slightly wider than the crossbar.
+        let left = rect.width * 0.396, right = rect.width - left
+        let top = rect.height * 0.4051, bottom = rect.height - top
+        var path = Path()
+        path.move(to: CGPoint(x: left, y: 0))
+        path.addLine(to: CGPoint(x: right, y: 0))
+        path.addLine(to: CGPoint(x: right, y: top))
+        path.addLine(to: CGPoint(x: rect.width, y: top))
+        path.addLine(to: CGPoint(x: rect.width, y: bottom))
+        let k = 0.5523  // how far a curve's handles reach to draw a quarter circle
+        path.addCurve(to: CGPoint(x: right, y: rect.height),
+                      control1: CGPoint(x: rect.width - left * k, y: bottom),
+                      control2: CGPoint(x: right, y: rect.height - top * k))
+        path.addLine(to: CGPoint(x: left, y: rect.height))
+        path.addLine(to: CGPoint(x: left, y: bottom))
+        path.addLine(to: CGPoint(x: 0, y: bottom))
+        path.addLine(to: CGPoint(x: 0, y: top))
+        path.addCurve(to: CGPoint(x: left, y: 0),
+                      control1: CGPoint(x: left * k, y: top),
+                      control2: CGPoint(x: left, y: top * k))
+        return path.offsetBy(dx: rect.minX, dy: rect.minY)
     }
 }
