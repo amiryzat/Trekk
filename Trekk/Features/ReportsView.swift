@@ -144,7 +144,7 @@ struct ReportsView: View {
                                     amount: Money.format(line.spendingSen), caption: line.incomeSen > 0 ? "+" + Money.format(line.incomeSen) : nil,
                                     drawsCard: false, compact: true, smallText: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                     }
                 }
             }
@@ -337,7 +337,7 @@ struct PeriodStepper: View {
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .disabled(action == nil)
         .accessibilityLabel(label)
     }
@@ -404,7 +404,7 @@ struct ReportRows: View {
                     TransactionRow(transaction: row, accounts: accounts, categories: categories, showDate: showDate,
                                    grouped: true, compact: true, smallText: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         }
     }

@@ -22,7 +22,7 @@ struct RecurringTransactionsView: View {
                     .cardListRow()
             }
             ForEach(items) { item in
-                Button { form = item } label: { row(item) }.buttonStyle(.plain).cardListRow()
+                Button { form = item } label: { row(item) }.buttonStyle(.press).cardListRow()
             }
             .onDelete { offsets in
                 for index in offsets { do { try repository.deleteRecurringTransaction(id: items[index].id) } catch { errorMessage = userMessage(for: error) } }
@@ -149,7 +149,7 @@ private struct RecurringFormView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(on ? Theme.amberWash : Theme.raised, in: .rect(cornerRadius: 10))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }

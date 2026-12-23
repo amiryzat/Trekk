@@ -1,5 +1,9 @@
 package com.amiryzat.trekk.ui
 
+import kotlinx.coroutines.CoroutineStart
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Animatable
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -346,24 +350,32 @@ private fun ArrangeAccounts() {
     val book = LocalBook.current
     val haptic = LocalHapticFeedback.current
     var ids by remember(book) { mutableStateOf(book.accounts.map { it.id }) }
+    val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
+    val slides = remember { mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>() } // rows gliding to their place
     var step by remember { mutableFloatStateOf(1f) } // one row and its gap
     val gap = with(LocalDensity.current) { 10.dp.toPx() }
+    fun glide(id: String, from: Float) {
+        val slide = slides.getOrPut(id) { Animatable(0f) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { slide.snapTo(slide.value + from); slide.animateTo(0f, spring(dampingRatio = 1f, stiffness = 400f)) }
+    }
     fun move(id: String, by: Int): Boolean {
         val from = ids.indexOf(id); val to = from + by
         if (from < 0 || to !in ids.indices) return false
+        glide(ids[to], by * step)
         ids = ids.toMutableList().apply { add(to, removeAt(from)) }
         return true
     }
     fun save() { if (ids != book.accounts.map { it.id }) ui.write("Couldn't save") { arrangeAccounts(ids) } }
+    fun drop() { held?.let { glide(it, offset) }; held = null; save() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (a in ids.mapNotNull(book::account)) key(a.id) {
             val id = a.id
-            Box(Modifier.zIndex(if (held == id) 1f else 0f).graphicsLayer { translationY = if (held == id) offset else 0f }.onSizeChanged { step = it.height + gap }
+            Box(Modifier.zIndex(if (held == id) 1f else 0f).graphicsLayer { translationY = if (held == id) offset else slides[id]?.value ?: 0f }.onSizeChanged { step = it.height + gap }
                 .semantics { customActions = listOf(CustomAccessibilityAction("Move up") { move(id, -1).also { save() } }, CustomAccessibilityAction("Move down") { move(id, 1).also { save() } }) }
                 .pointerInput(id, book) {
-                    detectDragGesturesAfterLongPress({ held = id; offset = 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, { held = null; save() }, { held = null; save() }) { change, by ->
+                    detectDragGesturesAfterLongPress({ held = id; offset = slides[id]?.value ?: 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, ::drop, ::drop) { change, by ->
                         change.consume()
                         offset += by.y
                         while (offset > step / 2 && move(id, 1)) offset -= step

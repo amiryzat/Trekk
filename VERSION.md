@@ -7,11 +7,24 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 76); Android 0.9.1
+- **Version:** 1.0 (build 77); Android 0.9.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 77) and Android 0.9.2, smoother movement
+
+The look is unchanged. Reviewed with the `apple-design` skill.
+
+- **Account cards (both).** A moving card can be caught and swiped again, so two quick swipes move two cards. Flicking back after a long pull stays on the card. Very short flicks count on Android.
+- **Press feedback (iPhone).** Buttons, cards and rows shrink and dim slightly as soon as they are touched. Android already had its ripple.
+- **Pages (Android).** Pages settle on springs, and a back swipe that is called off glides back instead of jumping.
+- **Arranging accounts (Android).** Rows glide to their place.
+- **Bills (both).** The phone vibrates once when a bill is marked paid.
+- **Reduce Motion (iPhone).** The date filter fades, and the W / M / Y switch changes at once.
+- **Large titles (Android)** have slightly tighter letters, as on the iPhone.
+- Tests: iPhone 279 unit tests and all ten UI test classes; Android unit tests, 36 emulator tests and scripted swipes. How it feels on a real phone, and the vibration, can't be tested that way.
 
 ### Android 0.9.1, swiping back through the cards
 

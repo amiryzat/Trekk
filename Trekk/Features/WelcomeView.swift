@@ -62,7 +62,7 @@ struct WelcomeView: View {
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(Theme.actionFill, in: .rect(cornerRadius: 16))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .disabled(isBusy)
                 if mode == .signIn, !engine.isLoggedIn { PasswordLogin(engine: engine, boxed: true) }
                 Button(engine.isLoggedIn ? "Continue to Trekk" : "Continue without an account", action: onDone)

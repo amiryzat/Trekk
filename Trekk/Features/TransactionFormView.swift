@@ -279,7 +279,7 @@ struct TransactionFormView: View {
                             Button { lines.removeAll { $0.id == line.id } } label: {
                                 Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                             .accessibilityLabel("Remove \(line.name.isEmpty ? "item" : line.name)")
                             ClearableTextField(title: "Item name", text: $line.name)
                         }

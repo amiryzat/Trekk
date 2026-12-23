@@ -10,7 +10,7 @@ struct MoreView: View {
             List {
                 Section {
                     NavigationLink { ProfileView(repository: repository) } label: { ProfileRow() }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .cardListRow()
 
                     Button {
@@ -23,7 +23,7 @@ struct MoreView: View {
                         CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title)
                             .contentTransition(.identity)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
                     .accessibilityIdentifier("appearance-setting")
                     .accessibilityLabel("Appearance")
@@ -34,19 +34,19 @@ struct MoreView: View {
                         CardRow(symbol: "arrow.triangle.2.circlepath.icloud", title: "Backup & Sync",
                                 subtitle: SyncEngine.shared.email ?? "Optional Google login")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink { CSVTransferView(repository: repository) } label: {
                         CardRow(symbol: "arrow.up.arrow.down.document", title: "CSV Import & Export", subtitle: "Wallet-compatible transactions")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink { ReceiptScanView(repository: repository) } label: {
                         CardRow(symbol: "doc.viewfinder", title: "Scan Receipt", subtitle: "Camera or receipt image")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink {
@@ -56,7 +56,7 @@ struct MoreView: View {
                                 title: "Review Inbox",
                                 subtitle: "Unrecognised notifications")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink {
@@ -66,7 +66,7 @@ struct MoreView: View {
                                 title: "Accounts",
                                 subtitle: "Manage your accounts")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink {
@@ -74,7 +74,7 @@ struct MoreView: View {
                     } label: {
                         CardRow(symbol: "tag", title: "Categories", subtitle: "Manage icons and colours")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink {
@@ -83,7 +83,7 @@ struct MoreView: View {
                         CardRow(symbol: "calendar.badge.clock", title: "Bills & Debt",
                                 subtitle: "SPayLater, TikTok PayLater and instalments")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink {
@@ -91,7 +91,7 @@ struct MoreView: View {
                     } label: {
                         CardRow(symbol: "calendar.badge.clock", title: "Recurring", subtitle: "Salary, subscriptions and bills")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
 
                     NavigationLink {
@@ -101,7 +101,7 @@ struct MoreView: View {
                                 title: "Smart Automation",
                                 subtitle: "Apple Pay and bank notifications")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
                 }
                 .navigationLinkIndicatorVisibility(.hidden)
@@ -142,7 +142,7 @@ struct MoreView: View {
 
     private func row(_ title: String, _ subtitle: String, _ symbol: String, @ViewBuilder page: @escaping () -> some View) -> some View {
         NavigationLink(destination: page) { CardRow(symbol: symbol, title: title, subtitle: subtitle) }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .cardListRow()
     }
 }

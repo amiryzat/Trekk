@@ -24,7 +24,7 @@ struct BillSplitView: View {
                             amount: Money.format(state.waitingSen > 0 ? state.waitingSen : split.totalSen),
                             amountColor: state.waitingSen > 0 ? Theme.text : Theme.muted, caption: state.waitingSen > 0 ? "to come back" : "all paid")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
             }
         }
@@ -89,7 +89,7 @@ private struct SplitDetailView: View {
                                            showDate: true, grouped: true, compact: true, smallText: true)
                                 .padding(.horizontal, 18).padding(.vertical, 6).card(radius: 24)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .cardListRow()
                     } header: { Text("Expense").cardAlignedHeader() }
                 }
@@ -144,7 +144,7 @@ private struct SplitDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(text, systemImage: "exclamationmark.circle").font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
             if let action {
-                Button(action) { editing = true }.buttonStyle(.plain).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.amber)
+                Button(action) { editing = true }.buttonStyle(.press).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.amber)
             }
         }
         .padding(14)
@@ -181,7 +181,7 @@ private struct SplitDetailView: View {
                     .padding(.vertical, 10)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .disabled(isMe)
                 .accessibilityHint(isMe ? "" : paid ? "Takes the tick back" : "Marks as paid")
             }
@@ -333,7 +333,7 @@ private struct SplitForm: View {
                                         .padding(.horizontal, 12).padding(.vertical, 7)
                                         .background(on ? Theme.actionFill : Theme.raised, in: .capsule)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.press)
                                 .accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }

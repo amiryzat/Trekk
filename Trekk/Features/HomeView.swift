@@ -169,13 +169,13 @@ struct HomeView: View {
                     .background(Theme.card, in: .circle)
                     .overlay(Circle().strokeBorder(Theme.hairline))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityLabel("Review inbox")
 
             Button(action: onProfile) {
                 ProfileAvatar(size: 46)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityLabel("Profile")
         }
         .padding(.top, 8)
@@ -260,7 +260,7 @@ struct HomeView: View {
             .card(radius: 18)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityIdentifier("open-bills")
     }
 
@@ -302,7 +302,7 @@ struct HomeView: View {
             .card(radius: 18)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityIdentifier("open-debt")
     }
 
@@ -540,7 +540,7 @@ struct HomeView: View {
                     .font(Theme.font(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.apricot)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel("View history")
             }
 
@@ -557,7 +557,7 @@ struct HomeView: View {
                             smallText: true
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     // The card is one list row, so swipe-to-delete is gone; keep delete one long-press away.
                     .contextMenu {
                         Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
@@ -619,12 +619,13 @@ private struct MetricCard: View {
 /// W / M / Y switch: amber capsule on the selected range.
 private struct TrendRangePicker: View {
     @Binding var selection: TrendRange
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(TrendRange.allCases, id: \.self) { range in
                 Button {
-                    withAnimation(.snappy) { selection = range }
+                    withAnimation(reduceMotion ? nil : .snappy) { selection = range }
                 } label: {
                     Text(letter(range))
                         .font(Theme.font(.caption, weight: .bold))
@@ -634,7 +635,7 @@ private struct TrendRangePicker: View {
                             if selection == range { Capsule().fill(Theme.actionFill) }
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel(name(range))
                 .accessibilityAddTraits(selection == range ? .isSelected : [])
             }
@@ -667,6 +668,9 @@ private struct AccountCardDeck: View {
     @State private var page = 0
     @State private var drag: CGFloat = 0
     @State private var isHorizontalDrag: Bool?
+    /// Where the finger took hold: the cards may still have been moving.
+    @State private var grab: (drag: CGFloat, x: CGFloat) = (0, 0)
+    @State private var settling: DeckSettle?
     @GestureState private var dragging = false
 
     private let inset: CGFloat = 20
@@ -712,7 +716,7 @@ private struct AccountCardDeck: View {
                                 .frame(width: peekWidth, height: AccountCard.height - peek)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .padding(.trailing, inset)
                         .accessibilityLabel("Next account card")
                     }
@@ -736,6 +740,7 @@ private struct AccountCardDeck: View {
         .onChange(of: cards.count) {
             page = 0
             drag = 0
+            settling = nil
         }
         .onChange(of: dragging) {
             guard !dragging else { return }
@@ -760,9 +765,11 @@ private struct AccountCardDeck: View {
                 let x = value.translation.width
                 if isHorizontalDrag == nil {
                     isHorizontalDrag = abs(x) > abs(value.translation.height)
+                    grab = ((settling?.position(at: .now)).map { $0 - CGFloat(page) } ?? drag, x)
+                    settling = nil
                 }
                 guard isHorizontalDrag == true, travel > 0 else { return }
-                let progress = -x / travel
+                let progress = grab.drag - (x - grab.x) / travel
                 if canSwipe(progress > 0 ? 1 : -1) {
                     drag = min(1, max(-1, progress))
                 } else {
@@ -771,23 +778,46 @@ private struct AccountCardDeck: View {
             }
             .onEnded { value in
                 guard isHorizontalDrag == true, travel > 0 else { return }
-                let progress = -value.translation.width / travel
-                let projected = -value.predictedEndTranslation.width / travel
-                let direction = progress > 0 ? 1 : -1
-                let projectedDistance = projected * CGFloat(direction)
-                let shouldAdvance = canSwipe(direction) && (abs(progress) > 0.26 || projectedDistance > 0.26)
-                move(to: shouldAdvance ? page + direction : page, velocity: -value.velocity.width / travel)
+                let progress = grab.drag - (value.translation.width - grab.x) / travel
+                let projected = grab.drag - (value.predictedEndTranslation.width - grab.x) / travel
+                let step = DeckSettle.step(from: grab.drag, to: progress, projected: projected)
+                move(to: canSwipe(step) ? page + step : page, velocity: -value.velocity.width / travel)
             }
     }
 
     private func move(to target: Int, velocity: CGFloat = 0) {
         let distance = CGFloat(target - page) - drag
         let initialVelocity = abs(distance) > 0.02 ? min(4, max(-4, velocity / distance)) : 0
-        let spring = Animation.interpolatingSpring(duration: 0.4, bounce: 0.14, initialVelocity: Double(initialVelocity))
+        let spring = Animation.interpolatingSpring(duration: DeckSettle.duration, bounce: DeckSettle.bounce, initialVelocity: Double(initialVelocity))
+        settling = reduceMotion ? nil : DeckSettle(from: settling?.position(at: .now) ?? CGFloat(page) + drag, to: CGFloat(target), velocity: initialVelocity, start: .now)
         withAnimation(reduceMotion ? nil : spring) {
             page = target
             drag = 0
         }
+    }
+}
+
+/// Where the cards are on screen while they spring to a page, so a finger can take hold of them there.
+struct DeckSettle {
+    static let duration = 0.4, bounce = 0.14
+    let from: CGFloat
+    let to: CGFloat
+    /// Relative to the distance, as `interpolatingSpring` wants it.
+    let velocity: CGFloat
+    let start: Date
+
+    func position(at date: Date) -> CGFloat {
+        let spring = Spring(duration: Self.duration, bounce: Self.bounce)
+        let time = max(0, date.timeIntervalSince(start))
+        guard time < 2 else { return to }
+        return from + (to - from) * spring.value(target: 1, initialVelocity: velocity, time: time)
+    }
+
+    /// How many cards a swipe moves: -1, 0 or 1. The finger's own movement gives the direction, because the cards may
+    /// still be settling from the last swipe. Where it is heading decides, so flicking back after a long pull stays.
+    static func step(from start: CGFloat, to end: CGFloat, projected: CGFloat) -> Int {
+        let direction = end > start ? 1 : -1
+        return projected * CGFloat(direction) > 0.26 ? direction : 0
     }
 }
 

@@ -22,7 +22,7 @@ struct RemindersView: View {
                 } label: {
                     CardRow(symbol: "bell.slash", title: "Notifications are off", subtitle: "Turn them on in Settings to be reminded")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
             }
             if reminders.isEmpty {
@@ -65,7 +65,7 @@ struct RemindersView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel(done ? "Mark \(reminder.title) not done" : "Mark \(reminder.title) done")
                 Button { form = reminder } label: {
                     VStack(alignment: .leading, spacing: 3) {
@@ -83,7 +83,7 @@ struct RemindersView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 10, trailing: 14))
             .card()

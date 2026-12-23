@@ -51,7 +51,7 @@ struct PeopleView: View {
                     amount: Money.format(abs(person.netSen)), amountColor: person.isSettled ? Theme.muted : person.netSen > 0 ? Theme.income : Theme.text,
                     caption: person.netSen > 0 ? "owes you" : person.netSen < 0 ? "you owe" : person.isSettled ? "settled" : "even")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .cardListRow()
     }
 }
@@ -203,7 +203,7 @@ private struct PersonView: View {
                         Text("Record payment").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
                             .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.raised, in: .capsule)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
         }
@@ -227,7 +227,7 @@ private struct PersonView: View {
                             amountColor: incoming ? Theme.income : Theme.text, caption: account ?? "No account",
                             drawsCard: false, compact: true, smallText: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .contextMenu {
                     if entry.isPayment { Button("Delete payment", systemImage: "trash", role: .destructive) { remove(entry) } }
                 }

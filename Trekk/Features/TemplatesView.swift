@@ -23,7 +23,7 @@ struct TemplatesView: View {
         List {
             ForEach(templates) { template in
                 Button { using = template } label: { row(template, accounts, categories) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
                     .accessibilityHint("Opens a new transaction")
                     .swipeActions(allowsFullSwipe: false) {

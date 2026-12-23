@@ -39,7 +39,7 @@ struct CategoriesView: View {
                                 iconColor: Theme.categoryIcon(category.colorHex), title: category.name,
                                 subtitle: category.extra.details?.joined(separator: ", "))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
                     .swipeActions(allowsFullSwipe: false) {
                         // A destructive swipe button removes the row before reassignment is confirmed.
@@ -290,7 +290,7 @@ private struct CategoryFormView: View {
                         Label("Automatic", systemImage: CategoryRules.suggestedSymbol(for: name))
                             .foregroundStyle(symbol == "tag" ? Theme.amber : Theme.text)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityAddTraits(symbol == "tag" ? .isSelected : [])
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                         ForEach(CategoryRules.symbols, id: \.self) { item in
@@ -298,7 +298,7 @@ private struct CategoryFormView: View {
                                 Image(systemName: item).frame(width: 36, height: 36)
                                     .foregroundStyle(symbol == item ? Theme.onCategorySwatch : Theme.muted)
                                     .background(symbol == item ? Color(hex: UInt32(colorHex)) : Theme.raised, in: .circle)
-                            }.buttonStyle(.plain).accessibilityLabel(item)
+                            }.buttonStyle(.press).accessibilityLabel(item)
                         }
                     }.padding(.vertical, 6)
                 }.listRowBackground(Theme.card)
@@ -308,7 +308,7 @@ private struct CategoryFormView: View {
                             Button { colorHex = item } label: {
                                 Circle().fill(Color(hex: UInt32(item))).frame(width: 28, height: 28)
                                     .overlay { if colorHex == item { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Theme.onCategorySwatch) } }
-                            }.buttonStyle(.plain).accessibilityLabel("Category colour")
+                            }.buttonStyle(.press).accessibilityLabel("Category colour")
                         }
                     }
                 }.listRowBackground(Theme.card)
@@ -318,7 +318,7 @@ private struct CategoryFormView: View {
                             Button { details.removeAll { $0.id == line.id } } label: {
                                 Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                             .accessibilityLabel("Remove \(line.name.isEmpty ? "subcategory" : line.name)")
                             ClearableTextField(title: "Subcategory name", text: $line.name)
                         }

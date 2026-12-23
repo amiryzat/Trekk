@@ -61,7 +61,7 @@ struct LoansCard: View {
                         .font(Theme.font(.caption, weight: .semibold))
                         .foregroundStyle(Theme.muted)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityLabel(income > 0 ? "Debt service ratio \(dueThisMonth * 100 / income) percent" : "Debt service ratio unavailable")
                     Spacer(minLength: 4)
                     Menu {
@@ -97,7 +97,7 @@ struct LoansCard: View {
                     } label: {
                         row(group, snapshot: snapshot)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
                 if groups.isEmpty {
                     Text("Add a PayLater plan or loan to see what's left and what's due each month.")
@@ -113,7 +113,7 @@ struct LoansCard: View {
                     }
                     .foregroundStyle(Theme.apricot)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
             .padding(16)
             .card(radius: 18)
@@ -328,7 +328,7 @@ struct PayLaterProviderView: View {
                         ForEach(bill.lines) { line in
                             if line.id != bill.lines.first?.id { Divider() }
                             Button { route = .purchase(line.purchaseID) } label: { planLine(line, ledger: ledger, running: running) }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.press)
                                 .disabled(line.isCharge)
                         }
                     }
@@ -361,7 +361,7 @@ struct PayLaterProviderView: View {
                                         overdue: false)
                                     .padding(.vertical, 10)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -445,7 +445,7 @@ struct PayLaterProviderView: View {
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .background(Theme.actionFill, in: .rect(cornerRadius: 16))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)

@@ -45,7 +45,7 @@ private struct TenureTiles: View {
                                 .foregroundStyle(free.contains(months) ? Theme.income : selected ? Theme.onAction : Theme.muted),
                              selected: selected)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityLabel("\(months) months\(free.contains(months) ? ", no charges" : "")")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -94,7 +94,7 @@ private struct ProviderChips: View {
                         .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
                         .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -764,7 +764,7 @@ struct PayLaterPurchaseForm: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             if logo != nil {
                 Button("Remove cover image", role: .destructive) { photo = nil; logo = nil }
             }
@@ -970,7 +970,7 @@ struct CompareRatesView: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                     }
                     let notOffered = PayLaterRule.all.filter { !$0.tenures.contains(tenure) }.map(\.provider)
                     ForEach(notOffered, id: \.self) { item in
@@ -998,7 +998,7 @@ struct CompareRatesView: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                     }
                 } header: { Text("Check at checkout") } footer: {
                     Text("Trekk has no published rate for these, so it doesn't rank them. Pick one and enter the charges your checkout shows.")

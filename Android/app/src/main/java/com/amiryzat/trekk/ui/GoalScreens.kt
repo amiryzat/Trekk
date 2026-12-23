@@ -339,6 +339,7 @@ fun BillsPage() {
     val total = bills.totalSen + plans.sumOf { it.second.amountSen }
     val paid = bills.paidSen + plans.sumOf { (_, line) -> if (line.remainingSen == 0L) line.amountSen else line.paidSen }
     val failed = "Couldn't update bill"
+    val felt = feltWhenPaid()
 
     Page("Bills", actions = { TextButton({ ui.push(form = true) { SubscriptionForm(newSubscription(book, true, if (month == current) today else month.atDay(1)), false) } }) { Text("Add", style = F.headline, color = c.amber) } }) {
         item { Text("Monthly paid / unpaid checklist", Modifier.fillMaxWidth(), style = F.subhead, color = c.muted, textAlign = TextAlign.Center) }
@@ -399,7 +400,7 @@ fun BillsPage() {
                             bill.reminderDone -> ui.write(failed) { untickReminder(s.id, bill.date) }
                             needsAccount -> edit()
                             s.asksAmount -> paying = bill
-                            else -> ui.write(failed) { tickBill(s.id, bill.date) }
+                            else -> ui.write(failed, felt) { tickBill(s.id, bill.date) }
                         }
                     }, { Logo(s.logo, 36.dp) }, when {
                         payment?.subscription?.automatic == true -> "Paid automatically"
@@ -421,7 +422,7 @@ fun BillsPage() {
                         val running = profile?.isRunningBalance == true
                         val day = ordinal(line.due.dayOfMonth)
                         TickRow(done, if (running) book.account(plan.accountId)?.name ?: plan.item else plan.item, done || plan.paymentMode != BillPayment.AUTOMATIC || line.due <= today, {
-                            ui.write(failed) { if (done) untickInstalment(plan.id, line.number) else tickInstalment(plan.id, line.number) }
+                            ui.write(failed, { it: Unit -> if (!done) felt(it) }) { if (done) untickInstalment(plan.id, line.number) else tickInstalment(plan.id, line.number) }
                         }, { ProviderBadge(profile?.provider, plan.logo ?: profile?.logo, 36.dp) }, (if (running) plan.item else "${line.number} of ${line.count}") + " · " + when {
                             done -> if (line.paidOutside) "Paid" else "Paid · ${Money.format(line.amountSen)}"
                             late -> "Overdue since $day"
@@ -436,16 +437,24 @@ fun BillsPage() {
     paying?.let { PayDialog(it) { paying = null } }
 }
 
+/** A bill was paid: the phone confirms it with a tap. */
+@Composable
+private fun feltWhenPaid(): (Unit) -> Unit {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    return { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm) }
+}
+
 /** What a bill whose amount changes was this time. */
 @Composable
 private fun PayDialog(bill: BillOccurrence, close: () -> Unit) {
     val ui = LocalUi.current
+    val felt = feltWhenPaid()
     var amount by remember { mutableStateOf(moneyText(bill.amountSen)) }
     AlertDialog(close, {
         TextButton({
             val sen = Money.parse(amount)
             close()
-            if (sen == null) ui.problem = "Couldn't update bill" to Money.problem(amount) else ui.write("Couldn't update bill") { tickBill(bill.subscription.id, bill.date, sen) }
+            if (sen == null) ui.problem = "Couldn't update bill" to Money.problem(amount) else ui.write("Couldn't update bill", felt) { tickBill(bill.subscription.id, bill.date, sen) }
         }) { Text("Mark paid", style = F.subhead.semi, color = c.amber) }
     }, dismissButton = { TextButton(close) { Text("Cancel", color = c.muted) } }, title = { Text("Pay ${bill.subscription.name}", style = F.title3) }, containerColor = c.card, text = {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

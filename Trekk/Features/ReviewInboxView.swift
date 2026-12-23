@@ -30,7 +30,7 @@ struct ReviewInboxView: View {
                 Button { selected = tx } label: {
                     reviewRow(tx)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
             }
         }

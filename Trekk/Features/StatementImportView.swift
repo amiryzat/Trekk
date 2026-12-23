@@ -155,7 +155,7 @@ struct StatementImportView: View {
             .accessibilityLabel("\(Money.format(value.amountSen)) \(value.isIncoming ? "in" : "out")")
             .accessibilityHint("Switches between money in and out")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 
     private enum Source: Sendable { case pdf(Data), images([Data]) }

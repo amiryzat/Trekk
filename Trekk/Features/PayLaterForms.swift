@@ -197,7 +197,7 @@ struct ChoiceChips<Item: Hashable>: View {
                         .padding(.vertical, 9)
                         .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }

@@ -39,7 +39,7 @@ struct SubscriptionCards: View {
                     } label: {
                         subscriptionRow(subscription)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
                 if subscriptions.isEmpty {
                     Text(bills ? "Add electricity, water, rent, internet and other bills." : "Add a subscription to track its monthly cost.")
@@ -221,7 +221,7 @@ struct SubscriptionForm: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     if subscription.logo != nil {
                         Button("Remove logo", role: .destructive) {
                             photo = nil
@@ -347,7 +347,7 @@ struct SubscriptionForm: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .background(Theme.card, in: .capsule)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         }
                     }
                 }
@@ -411,7 +411,7 @@ struct SubscriptionForm: View {
                 .frame(minHeight: 44)
                 .background(selected ? Theme.amberWash : Theme.raised, in: .capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -431,7 +431,7 @@ struct SubscriptionForm: View {
             .frame(width: 64)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
