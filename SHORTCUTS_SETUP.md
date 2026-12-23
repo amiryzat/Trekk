@@ -27,7 +27,7 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 ## What gets logged
 
 - OTP/TAC messages are discarded before any parsing.
-- Recognised notifications (Ryt sent/paid/card/received, GXBank received and outgoing transfer, Touch 'n Go received and outgoing transfer) become confirmed transactions, and a local notification confirms each log.
+- Recognised notifications (Ryt sent/paid/card/received, GXBank received and outgoing transfer, Touch 'n Go received and outgoing transfer, Maybank received and Scan & Pay, AEON Bank received and payments) become confirmed transactions, and a local notification confirms each log.
 - Unrecognised notifications go to the Review Inbox with their raw text so you can convert or dismiss them.
 - A declined Apple Pay payment is removed when Wallet's "Declined" notification arrives.
 - Setel's final price replaces the amount on hold. If the bank's alert hasn't come yet, it waits in the Review Inbox.

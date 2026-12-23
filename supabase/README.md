@@ -32,3 +32,13 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email
 - The app holds only the project URL and the publishable key. Never add a `service_role` key.
 - `items` holds the newer kinds of record (`kind` + JSON), and `extra` holds newer fields of older tables. Adding to those needs no migration, only the same name in both apps.
 - New column: add a migration, the field in `SyncModels.swift`, and the field in `Records.kt` on Android. Enum values are the iPhone's raw strings; add new cases to both apps.
+
+## Setting a balance from here
+
+Only when the user asks. It does the same as Change Opening Balance in the app, and both phones pick it up at their next sync. In one `update` of the account's row:
+
+- `starting_balance_sen`: the new balance in sen.
+- `balance_baseline_at` and `edited_at`: the same current time. Payments recorded before it no longer move the balance; the history stays.
+- `mutation_id`: a new `gen_random_uuid()`.
+
+First check that no payment on that account has a `created_at` at or after that time, because it would count on top. Never write real balances in this repository.

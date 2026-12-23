@@ -63,6 +63,9 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 3 | Apple Pay + bank card-payment notification logged once (`CardPaymentDuplicate`: account + amount + different channel within 5 min; merchant ignored) | Done (build 20), not yet verified on the phone |
 | Debt | Bills & Debt (More, Home card): PayLater accounts, purchases (exact / confirmed total / estimate), monthly bills, payments as transfers, refunds, cancellations, fee corrections, possible late charges, reminders, 90-day cash forecast, affordability check, deterministic spending insights with optional on-device AI wording | Shipped in build 63 (user confirmed by asking to push). |
 | Debt | Goals → Loans & BNPL: add sheet (Instalment plan / Running balance), provider chips with auto-created accounts, Compare rates, tenure tiles, charge modes incl. reducing balance, lender figures, instalments already paid, Track in Bills (Automatically / When I tick it / Reminder only), Settle in full, provider and plan screens, DSR and repayment budget | Shipped in build 63. Build 65: only paid instalments (and down payments) count as spending; form drafts survive leaving the app (build 64). Shipped after the user confirmed on the phone. |
+| UI | Logo on both apps, with every iPhone home-screen style (Default, Dark, Clear, Tinted) and an Android themed icon | Build 78, Android 0.9.3. Installed on both phones; styles not yet confirmed by the user. |
+| UI | Movement and press feedback: cards caught while moving, `PressStyle`, springs on Android pages, vibration when a bill is paid | Build 77, Android 0.9.2. Installed on both phones; the feel isn't confirmed by the user yet. |
+| 2 | Declined Apple Pay taps removed, Setel's final price replaces the hold | Build 75, Android 0.8. Needs Wallet and Setel in the iPhone's automation; not confirmed on the phone. |
 | UI | Date Range card and Spending by Category card on the original `.snappy` / opacity+move transition; top 4 categories + Other (builds 17–18) | Done; phone check not recorded |
 
 ### Android (`Android/`)
@@ -96,7 +99,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **`OwnTransfers`** (Domain, ported to Kotlin) pairs an alert Trekk can't read with the other bank's alert. The second bank is the proof, so nobody confirms it. It never touches shop payments, and two alerts Trekk can read stay with `TransferMatcher` and `CrossPhone`. It runs after every alert, sync and opening. The leftover alert is discarded, not deleted, so its text stays for the parsers.
 - **QR to yourself.** A QR payment is one half of a transfer only when it goes to the user's own name (`OwnTransfers.isMove`); any other QR payment is a shop. The names come from past transfers (`ownNames`), so the first QR payment to yourself, before any transfer was ever paired, is still logged as an expense and an income.
 - **Payments that name nobody (AEON).** "You have performed a transaction amounting to RM…" says neither how nor to whom, so it is logged as an expense and becomes a transfer only when the same amount arrives in another account within 10 minutes and the sender is the user or isn't named (`OwnTransfers.fits`). A shop payment can still be paired by mistake when the other bank doesn't name the sender.
-- **Fuel holds (build 75, Android 0.8).** Setel holds a round amount and the bank reports the hold as the payment. Setel's own alert ("You've paid RM7.1 using your bank card") corrects that row: `FuelHold`, ported to Kotlin, run by `settleFuelHolds` wherever `pairOwnTransfers` runs. If Setel's alert comes first it waits in Review, filled in. A corrected row carries `FuelHold.doneReason`, so nothing smaller overwrites it. Setel must be in the iPhone's notification automation, or linked on Android.
+- **Fuel holds (build 75, Android 0.8).** Setel holds a round amount and the bank reports the hold as the payment. Setel's own alert ("You've paid RM7.1 using your bank card") corrects that row: `FuelHold`, ported to Kotlin, run by `settleFuelHolds` wherever `pairOwnTransfers` runs. If Setel's alert comes first it waits in Review, filled in. A corrected row carries `FuelHold.doneReason`, so nothing smaller overwrites it. Setel must be in the iPhone's notification automation: the user has Setel only on the iPhone.
 - **Late halves.** After a sync, an Android notification that showed one half is replaced by the transfer's (`Notices.refresh`). The iPhone's isn't.
 - **Clocks.** A change to a row last edited by a phone whose clock is ahead is stamped `row's edit time + 1 ms`. With plain `now` it looks older, the cloud drops it, and a transfer turns back into an expense or a merged account's payments are left behind. Android does this in `Edit.put` and `Edit.remove`.
 
@@ -314,7 +317,7 @@ Trekk/
     LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, Compare rates, running-balance bill form, provider badges
     LoansView.swift               — Goals Loans & BNPL card, provider screen, Settle in full, repayment budget
     SyncEngine.swift              — when and in which order to sync, account switching, errors
-    WelcomeView.swift             — first-launch sign in / create account page
+    WelcomeView.swift             — first-launch sign in / create account page, and `TrekkMark` (the logo's shape)
     ProfileView.swift             — username, picture and password
     CloudSyncView.swift           — More → Backup & Sync
     MoreView.swift                — Appearance, Backup & Sync, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
@@ -325,12 +328,13 @@ Trekk/
     AICategorizer.swift           — fills categories for logged expenses after saving: chain list, then the on-device model
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     NameFormView.swift            — shared name+provider form for accounts/categories
-    Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs
+    Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
     AppLockView, BudgetAlerts, TemplatesView, StatementImportView, ItemPricesView, MoneyPlanView, TripsView, RemindersView,
     PeopleView, BillSplitView, ReportsView, MonthlyReportView, NetWorthView, TransactionCalendarView, TransactionFilterView — one file per screen
     UserMessage.swift             — error → user-facing message mapping
   Intents/
     LogTransactionIntent.swift    — LogTransactionIntent, LogApplePayIntent, TrekkNotification, TrekkShortcuts
+  AppIcon.icon/                   — the app icon (Icon Composer): one shape, colours per home-screen style
   LogBankAlert.shortcut           — signed shortcut for notification trigger automation
   LogApplePay.shortcut            — signed shortcut for Wallet trigger automation
 TrekkTests/
@@ -342,7 +346,7 @@ TrekkTests/
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
-  PagerMathTests.swift            — pager tap/scrub position to page index
+  PagerMathTests.swift            — pager tap/scrub position to page index, and how the account cards settle and change
   SmokeTests.swift                — basic sanity checks
   SyncTests.swift                 — two phones and an in-memory server: restore, merge, conflicts, deletions, double logging, account switching. Three more run only against the live project (TEST_RUNNER_TREKK_LIVE_*)
   OwnTransfersTests.swift         — transfers where one bank's alert can't be read, also across two phones
@@ -366,7 +370,7 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 279 `@Test` functions. On build 77 all passed (3 only run with a throwaway login on the live project), and so did all ten UI test classes, each on a fresh install. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 279 `@Test` functions. On build 78 all passed (3 only run with a throwaway login on the live project). All ten UI test classes last ran on build 77, each on a fresh install; after its last swipe fix only the card one ran again, and on build 78 only the Welcome one. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -379,6 +383,8 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Builds 77 and 78, Android 0.9.2 and 0.9.3: tested on simulators and installed on both phones on 24 December 2026. Waiting for the user: how the cards and the press effect feel, the vibration when a bill is paid, the icon in Dark, Clear and Tinted on the iPhone, and the themed icon on the Xiaomi.
+- The opening balances of the Ryt, GXBank, Touch 'n Go, Maybank and AEON accounts were set again on 24 December 2026 at the user's request, in the cloud (see `supabase/README.md`). Ryt had an amount on hold then, so it can be slightly off once the final charge is known.
 - Build 75: whether the notification automation passes Wallet's and Setel's alerts to Trekk as expected is unconfirmed on the phone. The user has to add both apps to it. How Ryt reports the final fuel charge afterwards, if it does, is unknown.
 
 - Builds 70 and 71 and Android 0.4: the user authorised pushing without a phone check. Ryt (iPhone) → Maybank (Xiaomi) paired for real on 23 December 2026, and so did Maybank ↔ Touch 'n Go and Touch 'n Go → AEON Bank on the Xiaomi after 0.5. AEON Bank → Ryt across the two phones didn't pair until build 74 and Android 0.7. Remaining: Bank Islam, which needs real anonymised alerts.

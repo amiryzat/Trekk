@@ -1,10 +1,10 @@
 # Product Requirements Document: Money Tracker (working name)
 
-Version 0.2, 12 December 2026 (0.1: 29 November 2026; 0.2 adds Loans & BNPL, the cash forecast and the optional on-device AI explainer)
+Version 0.3, 24 December 2026 (0.1: 29 November 2026; 0.2, 12 December: Loans & BNPL, the cash forecast and the optional on-device AI explainer; 0.3: the Android app, backup and sync, profile, planning, people, reports and the logo)
 
 ## 1. Summary
 
-A small, on-device iOS app that tracks spending in MYR across Maybank, GXBank, Ryt Bank and Touch 'n Go (TNG). Expenses can be logged manually, through Apple Shortcuts, or by scanning receipts and screenshots.
+A small, on-device app for iPhone and Android that tracks spending in MYR across Maybank, GXBank, Ryt Bank, AEON Bank and Touch 'n Go (TNG). Expenses can be logged manually, through Apple Shortcuts, or by scanning receipts and screenshots.
 
 **Core promise:** totals are accurate. Moving money between the user's own accounts is never counted as spending.
 
@@ -21,6 +21,8 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 **Optional backup and sync (FR11).** More → Backup & Sync → Continue with Google. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. A phone used for the first time asks once whether to sign in, create an account or continue without one. See [database setup](supabase/README.md).
 
 **Planning, people and reports (FR13 to FR16)** were added in build 76.
+
+**Look and feel.** The logo is one shape, black on white or white on black. The iPhone icon follows the home screen's style (Default, Dark, Clear, Tinted) and Android has a themed icon. Everything that can be tapped reacts to the touch at once, moving cards can be caught, and the iPhone app follows Reduce Motion.
 
 **Not in version 1:** web dashboard, Gemma 4, multiple currencies, tax, business mode and shared households.
 
