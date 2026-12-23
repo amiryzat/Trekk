@@ -41,7 +41,7 @@ struct AccountsView: View {
                         CardRow(symbol: a.provider.symbolName,
                                 title: a.name, subtitle: balanceLabel(for: a))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
                 }
                 .onDelete { offsets in offsets.map { accounts[$0] }.forEach(delete) }

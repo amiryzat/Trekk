@@ -1,5 +1,8 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -25,8 +28,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -266,14 +267,14 @@ private fun CardDeck(cards: List<CardData>) {
     val depth = minOf(cards.size - 1, 2)
     val peek = with(density) { 14.dp.toPx() }
     val current = page.mod(cards.size)
-    // Reads page itself: the gesture below keeps the first composition's values, so `current` would always be the first card there.
     fun canSwipe(direction: Int) = page.mod(cards.size) + direction in cards.indices
     fun move(to: Int, velocity: Float = 0f) {
         scope.launch {
             if (to != page) edge = false
+            val speed = if (velocity == 0f) drag.velocity else velocity // a tap while the cards still move keeps their speed
             drag.snapTo(drag.value - (to - page)) // same picture, counted from the new page
             page = to
-            drag.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 280f), velocity)
+            drag.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 280f), speed)
             edge = false
         }
     }
@@ -284,23 +285,23 @@ private fun CardDeck(cards: List<CardData>) {
             val inset = with(density) { 20.dp.toPx() }
             val travel = constraints.maxWidth - inset
             val width = with(density) { (travel - inset - depth * peek).toDp() }
-            Box(Modifier.fillMaxSize().pointerInput(cards.size, travel) {
-                val tracker = VelocityTracker()
-                var pulled = 0f
-                detectHorizontalDragGestures(onDragStart = { tracker.resetTracking(); pulled = drag.value; scope.launch { drag.stop() } }, onDragEnd = {
-                    val speed = -tracker.calculateVelocity().x / travel
-                    val direction = if (pulled > 0) 1 else -1
-                    val far = canSwipe(direction) && (abs(pulled) > 0.26f || (pulled + speed * 0.2f) * direction > 0.26f)
-                    move(if (far) page + direction else page, speed.coerceIn(-4f, 4f))
-                }, onDragCancel = { move(page) }) { change, x ->
-                    tracker.addPointerInputChange(change)
-                    change.consume()
-                    pulled -= x / travel
-                    edge = !canSwipe(if (pulled > 0) 1 else -1)
-                    val shown = if (!edge) pulled.coerceIn(-1f, 1f) else 0.35f * pulled / (1 + abs(pulled))
-                    scope.launch { drag.snapTo(shown) }
-                }
-            }) {
+            // draggable measures the speed from the first touch, so a short flick counts too.
+            var pulled by remember { mutableFloatStateOf(0f) }
+            var grabbed by remember { mutableFloatStateOf(0f) }
+            val pull = rememberDraggableState { x ->
+                pulled -= x / travel
+                edge = !canSwipe(if (pulled > 0) 1 else -1)
+                val shown = if (!edge) pulled.coerceIn(-1f, 1f) else 0.35f * pulled / (1 + abs(pulled))
+                scope.launch { drag.snapTo(shown) }
+            }
+            Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, onDragStarted = { drag.stop(); pulled = drag.value; grabbed = pulled }, onDragStopped = { velocity ->
+                val speed = -velocity / travel
+                // The finger's own movement gives the direction, because the cards may still be settling from the last swipe.
+                // Where it is heading decides, so flicking back after a long pull stays on the card.
+                val direction = if (pulled > grabbed) 1 else -1
+                val far = canSwipe(direction) && (pulled + speed * 0.2f) * direction > 0.26f
+                move(if (far) page + direction else page, speed.coerceIn(-4f, 4f))
+            })) {
                 for (slot in page - 1..page + depth + 1) key(slot) {
                     Box(Modifier.zIndex(-slot.toFloat()).size(width, height).graphicsLayer {
                         val pull = drag.value

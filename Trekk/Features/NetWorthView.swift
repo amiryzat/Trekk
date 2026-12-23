@@ -62,7 +62,7 @@ struct NetWorthView: View {
                                           subtitle: account.map { $0.extra.note ?? $0.provider.displayName }
                                               ?? asset?.values.last.map { "Set \(ReportPeriod.text($0.date, "d MMM yyyy"))" } ?? (line.isAsset ? "No value yet" : "Who Owes Who"),
                                           amount: Money.format(line.sen), drawsCard: false, compact: true, smallText: true)
-                        if let asset { Button { editing = asset } label: { row }.buttonStyle(.plain) } else { row }
+                        if let asset { Button { editing = asset } label: { row }.buttonStyle(.press) } else { row }
                     }
                 }
             }
@@ -156,7 +156,7 @@ private struct AssetForm: View {
                             HStack {
                                 LabeledContent(ReportPeriod.text(value.date, "d MMM yyyy"), value: Money.format(value.amountSen))
                                 Button { asset.values.removeAll { $0 == value } } label: { Image(systemName: "minus.circle").foregroundStyle(Theme.error) }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.press)
                                     .accessibilityLabel("Remove the value of \(ReportPeriod.text(value.date, "d MMM yyyy"))")
                             }
                         }

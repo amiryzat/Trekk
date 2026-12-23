@@ -23,7 +23,7 @@ struct ItemPricesView: View {
                         CardRow(symbol: "barcode", title: item.name, subtitle: ItemPriceHistoryView.place(item.last),
                                 amount: Money.format(item.last.unitSen), caption: item.purchases.count == 1 ? nil : "\(item.purchases.count) times")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .navigationLinkIndicatorVisibility(.hidden)
                     .cardListRow()
                 }

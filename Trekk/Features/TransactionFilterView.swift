@@ -64,7 +64,7 @@ struct TransactionFilterView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(.rect)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                         }
                         .onDelete { offsets in
                             for id in offsets.map({ saved[$0].id }) { attempt { try repository.deleteItem(id) } }

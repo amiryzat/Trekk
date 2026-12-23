@@ -24,6 +24,7 @@ struct BillsView: View {
     @State private var paying: BillOccurrence?
     @State private var paidText = ""
     @State private var errorMessage: String?
+    @State private var paidCount = 0
     @State private var question: LoggedPaymentQuestion?
 
     var body: some View {
@@ -80,6 +81,7 @@ struct BillsView: View {
             }
             .themedScroll()
             .navigationTitle("Bills")
+            .sensoryFeedback(.success, trigger: paidCount)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -129,7 +131,7 @@ struct BillsView: View {
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityLabel(label)
     }
 
@@ -206,7 +208,7 @@ struct BillsView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityLabel(paid ? "Undo payment for \(title)" : "Mark \(title) paid")
             .disabled(!paid && purchase.paymentMode == .automatic && line.dueDate > today)
             ProviderBadge(provider: profile?.provider ?? .custom, logo: purchase.logo ?? profile?.logo, size: 36)
@@ -237,6 +239,7 @@ struct BillsView: View {
                 try repository.untickPayLaterInstalment(purchaseID: purchase.id, number: line.number)
             } else {
                 try repository.tickPayLaterInstalment(purchaseID: purchase.id, number: line.number, logged: logged)
+                paidCount += 1
             }
         } catch let found as LoggedPaymentFound {
             question = LoggedPaymentQuestion(payments: found.payments) { togglePlan(purchase, line, logged: $0) }
@@ -322,7 +325,7 @@ struct BillsView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityLabel(bill.isPaid ? "Undo payment for \(subscription.name)" : "Mark \(subscription.name) paid")
             .disabled(!bill.isPaid && subscription.payment == .automatic && !subscription.asksAmount && bill.date > today)
             Button {
@@ -352,7 +355,7 @@ struct BillsView: View {
                 .frame(minHeight: 54)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
         }
         .padding(.vertical, 4)
     }
@@ -385,6 +388,7 @@ struct BillsView: View {
                 paying = bill
             } else {
                 try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date)
+                paidCount += 1
             }
         } catch {
             errorMessage = userMessage(for: error)
@@ -395,7 +399,10 @@ struct BillsView: View {
         switch Money.parse(paidText) {
         case .failure(let error): errorMessage = message(for: error)
         case .success(let sen):
-            do { try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date, amountSen: sen) }
+            do {
+                try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date, amountSen: sen)
+                paidCount += 1
+            }
             catch { errorMessage = userMessage(for: error) }
         }
     }

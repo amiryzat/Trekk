@@ -164,7 +164,7 @@ struct AddPill: View {
                 .padding(.vertical, 5)
                 .background(Theme.raised, in: .capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 }
 
@@ -385,7 +385,7 @@ struct ClearableTextField: View {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel("Clear \(title)")
             }
         }
@@ -419,9 +419,32 @@ struct MoneyField: View {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel("Clear amount")
             }
         }
     }
+}
+
+/// Looks like `.plain` until touched. It answers the finger at once, then springs back.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
+
+    private struct Label: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let pressed = configuration.isPressed
+            configuration.label
+                .opacity(isEnabled ? (pressed ? 0.7 : 1) : 0.4)
+                .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+                .animation(pressed ? .easeOut(duration: 0.08) : .spring(duration: 0.3, bounce: 0), value: pressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == PressStyle {
+    static var press: PressStyle { PressStyle() }
 }

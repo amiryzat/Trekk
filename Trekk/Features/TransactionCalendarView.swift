@@ -86,7 +86,7 @@ struct TransactionCalendarView: View {
         } label: {
             Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.amber).frame(width: 44, height: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityLabel(label)
     }
 
@@ -116,7 +116,7 @@ struct TransactionCalendarView: View {
                     .background(isSelected ? Theme.actionFill : .clear, in: .rect(cornerRadius: 10))
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel("\(date.formatted(Self.zone.day().month(.wide))), \(sen == 0 ? "nothing spent" : "spent \(Money.format(sen))")")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }

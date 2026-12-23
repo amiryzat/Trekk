@@ -2,8 +2,8 @@ package com.amiryzat.trekk.ui
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -32,6 +32,7 @@ import com.amiryzat.trekk.domain.Problem
 import com.amiryzat.trekk.domain.Transaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -40,13 +41,15 @@ val LocalUi = staticCompositionLocalOf<Ui> { error("No Ui") }
 val LocalBook = compositionLocalOf<Book> { error("No Book") }
 val LocalScreen = staticCompositionLocalOf<Screen?> { null }
 
-private val ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+/** Pages never bounce. Unlike a fixed-time animation, a spring keeps its speed when it is turned around halfway. */
+private fun settle(stiffness: Float) = spring(dampingRatio = 1f, stiffness = stiffness, visibilityThreshold = 0.0005f)
 
 /** One page on top of the tabs. A form rises from the bottom, a page comes in from the right. */
 class Screen(val form: Boolean, val content: @Composable () -> Unit) {
     val shown = Animatable(0f)
     /** How far the back gesture has gone. */
     var pull by mutableFloatStateOf(0f)
+    var letGo: Job? = null
     var closing = false
 }
 
@@ -62,14 +65,16 @@ class Ui(private val store: Store, private val scope: CoroutineScope) {
     fun push(form: Boolean = false, content: @Composable () -> Unit) {
         val screen = Screen(form, content)
         stack += screen
-        scope.launch { screen.shown.animateTo(1f, tween(340, easing = ease)) }
+        scope.launch { screen.shown.animateTo(1f, settle(320f)) }
     }
 
     fun close(screen: Screen?) {
         if (screen == null || screen.closing) return
         screen.closing = true
-        scope.launch { try { screen.shown.animateTo(0f, tween(240, easing = ease)) } finally { stack -= screen } }
+        scope.launch { try { screen.shown.animateTo(0f, settle(500f)) } finally { stack -= screen } }
     }
+    /** The back swipe was called off: the page glides back instead of jumping. */
+    fun letGo(screen: Screen?) { screen?.letGo = scope.launch { animate(screen.pull, 0f, animationSpec = settle(500f)) { pull, _ -> screen.pull = pull } } }
     fun back() = close(stack.lastOrNull { !it.closing })
 
     /** Runs off the main thread. A [Problem] says what to tell the user; nothing was saved then. */
@@ -106,9 +111,10 @@ fun Stack(ui: Ui, root: @Composable BoxScope.() -> Unit) {
     PredictiveBackHandler(ui.stack.any { !it.closing }) { progress ->
         val screen = ui.stack.lastOrNull { !it.closing }
         try {
+            screen?.letGo?.cancel()
             progress.collect { screen?.pull = it.progress }
             ui.close(screen)
-        } catch (e: CancellationException) { screen?.pull = 0f; throw e }
+        } catch (e: CancellationException) { ui.letGo(screen); throw e }
     }
     Box(Modifier.fillMaxSize()) {
         Layer(ui, -1, null, root)

@@ -24,7 +24,7 @@ struct TripsView: View {
                     CardRow(symbol: "airplane", highlighted: phase == .running, title: trip.name, subtitle: trip.dates,
                             amount: Money.format(spent), caption: phase == .running ? "now" : phase == .upcoming ? "coming up" : nil)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
             }
         }
@@ -69,7 +69,7 @@ private struct TripView: View {
                 Button { choosing = true } label: {
                     CardRow(symbol: "checklist", title: "Choose what counts", subtitle: "Leave a payment out, or add one from before or after")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
                 if rows.isEmpty {
                     Text("No spending in these dates yet.").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -168,7 +168,7 @@ private struct TripView: View {
                 Button { openRow = row } label: {
                     TransactionRow(transaction: row, accounts: accountModels.map(\.value), categories: categoryModels.map(\.value), grouped: true, compact: true, smallText: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .contextMenu { Button("Leave out of trip", systemImage: "minus.circle") { set(row, false) } }
             }
         }
@@ -242,7 +242,7 @@ struct SpendingPicker: View {
                         TransactionRow(transaction: row, accounts: accounts, categories: categories, showDate: true, grouped: true, compact: true, smallText: true)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }

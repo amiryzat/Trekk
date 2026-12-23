@@ -46,6 +46,7 @@ struct TransactionsView: View {
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var form: TxFormTarget?
     @State private var errorMessage: String?
     @State private var searchText = ""
@@ -95,7 +96,7 @@ struct TransactionsView: View {
                         dateRangeCard
                             .padding(.horizontal, 20)
                             .padding(.vertical, 5)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                     }
 
                     spendingCard(summary, period: spendingPeriod(range: range, now: now))
@@ -218,7 +219,7 @@ struct TransactionsView: View {
             }
             .accessibilityLabel("Clear filters")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .font(Theme.font(.subheadline, weight: .medium))
         .foregroundStyle(Theme.amber)
         .padding(.horizontal, 14)
@@ -232,7 +233,7 @@ struct TransactionsView: View {
             SearchField(text: $searchText)
 
             Button {
-                withAnimation(.snappy) { showDateFilter.toggle() }
+                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy) { showDateFilter.toggle() }
             } label: {
                 Image(systemName: showDateFilter ? "calendar.badge.checkmark" : "calendar")
                     .font(.body.weight(.medium))
@@ -240,7 +241,7 @@ struct TransactionsView: View {
                     .frame(width: 44, height: 44)
                     .background(Theme.card, in: .circle)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityLabel(showDateFilter ? "Hide date filter" : "Filter by date")
         }
     }
@@ -254,13 +255,13 @@ struct TransactionsView: View {
                     .foregroundStyle(Theme.text)
                 Spacer()
                 Button("Clear") {
-                    withAnimation(.snappy) {
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy) {
                         showDateFilter = false
                         filterStart = Ledger.startOfMonth(containing: .now)
                         filterEnd = .now
                     }
                 }
-                .buttonStyle(.plain)  // a default-style Button in a List row fires when the whole row is tapped
+                .buttonStyle(.press)  // a default-style Button in a List row fires when the whole row is tapped
                 .font(Theme.font(.subheadline))
                 .foregroundStyle(Theme.amber)
             }
@@ -399,7 +400,7 @@ struct TransactionDayCard: View {
                     TransactionRow(transaction: transaction, accounts: accounts, categories: categories,
                                    grouped: true, compact: true, smallText: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 // Keep deletion one long-press away on each transaction.
                 .contextMenu {
                     if transaction.type?.isBalanceAdjustment != true {

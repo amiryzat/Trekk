@@ -36,7 +36,7 @@ struct GoalsView: View {
                         ForEach(budgets) { budget in
                             Button { editingBudget = budget } label: {
                                 BudgetProgressCard(title: title(for: budget), status: BudgetPlan.status(of: budget, on: .now, transactions: transactions))
-                            }.buttonStyle(.plain).cardListRow()
+                            }.buttonStyle(.press).cardListRow()
                         }.onDelete(perform: deleteBudgets)
                     }
                 }
@@ -272,7 +272,7 @@ struct WeekdayRow: View {
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(isOn ? Theme.actionFill : Theme.raised, in: .capsule)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel(Self.names[day - 1])
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }

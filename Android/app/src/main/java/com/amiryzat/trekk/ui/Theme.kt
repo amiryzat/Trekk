@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.Provider
@@ -76,7 +77,9 @@ fun TrekkTheme(dark: Boolean, content: @Composable () -> Unit) {
 
 /** The iPhone app's text styles in the phone's own font. sp, so they follow the phone's text size. */
 object F {
-    private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+    /** Large letters look too far apart, so they sit closer. The iPhone's font does this by itself. */
+    private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = (if (size >= 28) -0.02f else if (size >= 20) -0.01f else 0f).em)
     val largeTitle = style(34, 41, FontWeight.Bold)
     val title = style(28, 34, FontWeight.Bold)
     val title2 = style(22, 28, FontWeight.SemiBold)

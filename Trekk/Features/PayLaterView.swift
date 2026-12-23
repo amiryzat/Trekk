@@ -175,7 +175,7 @@ struct PayLaterView: View {
                     Button {
                         if snapshot.profile(account.id) == nil { sheet = .editAccount(account) } else { route = .provider(account.id) }
                     } label: { accountRow(account, snapshot: snapshot) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .cardListRow()
                 }
             } header: {
@@ -193,7 +193,7 @@ struct PayLaterView: View {
                 }
                 ForEach(purchases) { purchase in
                     Button { route = .purchase(purchase.id) } label: { purchaseRow(purchase, snapshot: snapshot) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .accessibilityIdentifier("paylater-purchase")
                         .cardListRow()
                 }
@@ -205,12 +205,12 @@ struct PayLaterView: View {
                 NavigationLink { AffordabilityView(repository: repository) } label: {
                     CardRow(symbol: "scalemass", title: "Can I afford it?", subtitle: "Check a new instalment against your cash")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
                 NavigationLink { SpendingInsightsView() } label: {
                     CardRow(symbol: "lightbulb", title: "Spending insights", subtitle: "Patterns, bill clusters and low-cash dates")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .cardListRow()
             } header: {
                 Text("Tools").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
@@ -323,7 +323,7 @@ struct PayLaterView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
             Text("From amounts you entered in Trekk. Shopee and TikTok balances do not update here automatically.")
                 .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
@@ -423,7 +423,7 @@ struct PayLaterView: View {
             .card(radius: 18)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityHint("Opens cash buffer and essential spending settings")
     }
 
@@ -437,7 +437,7 @@ struct PayLaterView: View {
                         if bill.id != bills.first?.id { Divider().padding(.leading, 52) }
                         // Buttons, not NavigationLinks: several links in one List row can push the wrong screen.
                         Button { route = .bill(bill.id) } label: { billRow(bill, snapshot: snapshot, today: today) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                             .accessibilityIdentifier("paylater-bill")
                     }
                 }
@@ -629,7 +629,7 @@ struct PayLaterBillDetailView: View {
                             TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
                                            showDate: true, grouped: true, compact: true, smallText: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .contextMenu {
                             Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
                                 do { try repository.reversePayLaterPayment(id: payment.id) }
@@ -723,7 +723,7 @@ struct PayLaterPurchaseDetailView: View {
                         CardRow(symbol: "checkmark.seal", title: "Settle in full",
                                 subtitle: "Paying it off early? Record the quote.")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .cardListRow()
                 }
 
@@ -845,7 +845,7 @@ struct PayLaterPurchaseDetailView: View {
                             .frame(width: 56, height: 56)
                             .card(radius: 16)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityLabel("Delete plan")
                     Button { showingBills = true } label: {
                         Text("Open Bills checklist")
@@ -854,7 +854,7 @@ struct PayLaterPurchaseDetailView: View {
                             .frame(maxWidth: .infinity, minHeight: 56)
                             .background(Theme.actionFill, in: .rect(cornerRadius: 16))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
@@ -957,7 +957,7 @@ struct PayLaterPurchaseDetailView: View {
                         TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
                                        showDate: true, grouped: true, compact: true, smallText: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .contextMenu {
                         Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
                             do { try repository.reversePayLaterPayment(id: payment.id) }
@@ -1048,7 +1048,7 @@ struct PayLaterPurchaseDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .card(radius: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 
     private func lineStatus(_ line: PayLaterLine?, amount: Int, today: Date) -> String {
