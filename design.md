@@ -111,6 +111,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Home has no total balance card. The account cards come first, in the order set in More → Accounts.
 - The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
+- The account cards can be caught while they move, and a swipe goes where the finger was heading. Pages on Android settle on springs without bouncing.
 - Pages added in build 76 (Reports, Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Goals, More.

@@ -18,7 +18,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 - **Trekk has its logo.** The iPhone app had no icon before.
 - **iPhone:** one Icon Composer file with every home-screen style: black on white (Default), white on black (Dark), Clear and Tinted, light and dark. It is also on the welcome page.
 - **Android:** the same logo as the launcher icon, with a one-colour version for themed icons, in notifications, on the lock screen and on the welcome page.
-- Checked: all six iPhone styles in Apple's icon renderer, the home screen in the simulator, and the app drawer and a notification on the emulator. Themed icons on the Xiaomi haven't been checked.
+- Checked: all six iPhone styles in Apple's icon renderer, the home screen in the simulator, and the app drawer and a notification on the emulator. All 279 iPhone unit tests and Android's unit tests passed. Not checked: the styles on the real iPhone, and themed icons on the Xiaomi.
 
 ### 1.0 (build 77) and Android 0.9.2, smoother movement
 
@@ -31,7 +31,7 @@ The look is unchanged. Reviewed with the `apple-design` skill.
 - **Bills (both).** The phone vibrates once when a bill is marked paid.
 - **Reduce Motion (iPhone).** The date filter fades, and the W / M / Y switch changes at once.
 - **Large titles (Android)** have slightly tighter letters, as on the iPhone.
-- Tests: iPhone 279 unit tests and all ten UI test classes; Android unit tests, 36 emulator tests and scripted swipes. How it feels on a real phone, and the vibration, can't be tested that way.
+- Tests: iPhone 279 unit tests and all ten UI test classes (after the last swipe fix, only the card one again); Android unit tests, 36 emulator tests and scripted swipes. How it feels on a real phone, and the vibration, can't be tested that way.
 
 ### Android 0.9.1, swiping back through the cards
 
@@ -54,7 +54,7 @@ The look is unchanged. Reviewed with the `apple-design` skill.
 ### 1.0 (build 75) and Android 0.8, declined payments and fuel holds
 
 - **Declined Apple Pay payments aren't counted** (iPhone). Wallet's "Declined" notification removes the tap that was logged. Wallet must be added to the notification automation.
-- **Setel fuel shows the final price** instead of the amount on hold. Setel must be added to the automation, or linked on Android.
+- **Setel fuel shows the final price** instead of the amount on hold. Setel must be added to the iPhone's automation.
 - A payment the bank confirmed is never removed by a late "Declined" notification.
 - Tests: iPhone 221 unit tests (only the old opening-balance one fails), Android 42 unit tests and 22 on the emulator.
 
