@@ -51,7 +51,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | "Subscriptions" default category (one-time add on existing installs) | Done |
 | UI | Bank cards: dark glass with inner bloom (`bloomCard`), nothing drawn outside the edge | Done |
 | UI | Scroll-linked pill pager under the card carousel; tap or scrub to jump | Done |
-| 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9) |
+| 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9). Build 71: a bank's plain name (`Provider.named`) goes to the only account at that bank, and payments dated before `balanceBaselineAt` get an earlier `createdAt`, so they don't move a balance the user set. Not tried on the phone. |
 | 4 | Receipt scan (camera or photo import, Vision OCR) as form suggestions | Implemented; accuracy and phone check pending |
 | UI | Smart Automation: one More card with Apple Pay / Bank Login tabs | Done |
 | UI | Transactions header shows the date of the group at the top while scrolling; compact rows with `note - merchant` titles | Done |
@@ -72,7 +72,7 @@ Version 0.4 has the iPhone app's screens and features, sized for the user's Xiao
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 34 unit tests, and on an emulator `StoreTest` (18: writing, upgrading, two-phone sync against a pretend server) and `AiStoreTest` (1). `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
+- **Tests.** 34 unit tests, and on an emulator `StoreTest` (19: writing, upgrading, two-phone sync against a pretend server) and `AiStoreTest` (1). `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST" and "TNG eWallet TEST". Never install it on a phone with real data.
 
@@ -226,6 +226,8 @@ xcodebuild build -project Trekk.xcodeproj -scheme Trekk -destination 'platform=i
 xcrun devicectl device install app --device 00008150-00021CC836F3C01C <path-to-.app>
 ```
 
+Both at once, by cable or over Wi-Fi: `./install-iphone.sh`. The phone must be unlocked and on the same Wi-Fi. The home router drops the announcement Xcode finds the phone by, so `devicectl` says "unavailable" without a cable; the script asks the phone for that announcement directly and repeats it on the Mac while it installs.
+
 ## Layout
 
 ```
@@ -320,11 +322,11 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 209 `@Test` functions. On build 70 all ran (3 need a throwaway login on the live project): every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which has failed on `main` for a long time. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); on build 69 CloudSync, Appearance, DateFilterAnimation and, on an erased simulator, PayLater passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`.
+The iPhone tests contain 210 `@Test` functions. On build 71 all ran (3 need a throwaway login on the live project): every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which has failed on `main` for a long time. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); on build 69 CloudSync, Appearance, DateFilterAnimation and, on an erased simulator, PayLater passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`. On build 70, 7 of 9 passed (Welcome, CloudSync, AccountCardDeck, LoanFormDraft, DateFilterAnimation, PayLater, Appearance); AddTransaction failed as before and Bills at line 45 (the number pad covers the button; that screen is unchanged). The notification question doesn't appear on a just-erased simulator, with the old launch path either, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Open items (handoff)
 
-- Build 70 and Android 0.4: the user authorised pushing without a phone check. Remaining: link Maybank, Bank Islam, AEON Bank and Touch 'n Go in Smart Automation on the Xiaomi, then move money between a bank on each phone and check that it shows as one transfer; collect real anonymised alerts from those banks.
+- Builds 70 and 71 and Android 0.4: the user authorised pushing without a phone check. Remaining: link Maybank, Bank Islam, AEON Bank and Touch 'n Go in Smart Automation on the Xiaomi, then move money between a bank on each phone and check that it shows as one transfer; collect real anonymised alerts from those banks.
 - iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was switched on afterwards (23 December 2026) and worked on Amvx with its first sync. Both phones have since synced to the same counts.
 - Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check.
 - Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.

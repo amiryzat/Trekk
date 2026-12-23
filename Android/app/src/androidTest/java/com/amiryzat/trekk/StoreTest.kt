@@ -188,6 +188,28 @@ class StoreTest {
         assertEquals(1 to 1, store.book().accounts.size to store.book().confirmed.size)
     }
 
+    /** "Ryt Bank" in a file once made a second account beside "RYT", and November's payments moved the total. */
+    @Test fun aBanksNameInAFileGoesToTheAccountAtThatBank() {
+        val store = phone()
+        val set = day(2026, 11, 1).startMs
+        store.write(set) { createAccount("RYT", Provider.RYT) }
+        val mine = store.book().accounts.single().id
+        store.write(set) { setOpeningBalance(mine, 50_000) }
+        fun rows(name: String, date: String = "2026-10-04 13:14:15") =
+            WalletCsv.parse("account;category;currency;amount;type;payment_type;note;date;payee;labels\n$name;Test custom;MYR;-12.34;Expenses;DEBIT_CARD;n;$date;Test payee;x")
+        fun balance() = store.book().let { Ledger.balanceSen(it.accounts.first { a -> a.id == mine }, it.transactions) }
+        val preview = store.book().previewCsv(rows("Ryt Bank"))
+        assertEquals(emptyList<String>() to listOf("Ryt Bank → RYT"), preview.newAccounts to preview.matchedAccounts)
+        store.write(set) { importCsv(rows("Ryt Bank")) }
+        assertEquals(mine to 50_000L, store.book().confirmed.single().accountId to balance())
+        assertEquals(0 to 0, store.book().previewCsv(rows("Ryt Bank")).rows.size to store.book().previewCsv(rows("RYT")).rows.size)
+        store.write(set) { importCsv(rows("ryt bank", "2026-11-02 10:00:00")) }
+        assertEquals(50_000L - 1234, balance())
+        assertEquals(listOf("Ryt Savings"), store.book().previewCsv(rows("Ryt Savings")).newAccounts)
+        store.write(set) { createAccount("RYT joint", Provider.RYT) }
+        assertEquals("two accounts at the bank: no guess", listOf("Ryt Bank"), store.book().previewCsv(rows("Ryt Bank", "2026-10-05 10:00:00")).newAccounts)
+    }
+
     // MARK: Sync, with a server in memory
 
     private class Server {

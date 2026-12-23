@@ -303,10 +303,15 @@ fun passwordProblem(password: String, again: String): String? = when {
 
 // MARK: CSV
 
-class CsvPreview(val rows: List<CsvRow>, val skipped: Int, val newAccounts: List<String>, val newCategories: List<String>) {
+/** [matchedAccounts]: accounts in the file that go into one with another name, as "Ryt Bank → RYT". */
+class CsvPreview(val rows: List<CsvRow>, val skipped: Int, val newAccounts: List<String>, val matchedAccounts: List<String>, val newCategories: List<String>) {
     val expensesSen get() = rows.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountSen }
     val incomeSen get() = rows.filter { it.type == TransactionType.INCOME }.sumOf { it.amountSen }
 }
+
+/** The account with this name, or else the only one at the bank the name stands for. */
+private fun Book.csvAccount(name: String): Account? = accounts.find { NameRules.fold(it.name) == NameRules.fold(name) }
+    ?: Provider.named(name)?.let { bank -> accounts.filter { it.provider == bank }.singleOrNull() }
 
 fun Book.previewCsv(rows: List<CsvRow>): CsvPreview {
     val known = mutableSetOf<String>()
@@ -316,27 +321,33 @@ fun Book.previewCsv(rows: List<CsvRow>): CsvPreview {
         if (t.status == Status.CONFIRMED && t.type != null && t.amountSen != null && account != null)
             known += WalletCsv.key(account.name, t.occurredAt, t.amountSen, t.type, t.note, t.merchant)
     }
-    val fresh = rows.filter { known.add(it.key) }
+    val fresh = rows.filter { row ->
+        val here = csvAccount(row.account)?.let { row.copy(fields = row.fields + ("account" to it.name)) } ?: row
+        here.key !in known && known.add(row.key)
+    }
     fun missing(names: List<String>, existing: List<String>, key: (String) -> String): List<String> {
         val seen = existing.map(key).toMutableSet()
         return names.filter { it.isNotEmpty() && seen.add(key(it)) }.sorted()
     }
-    return CsvPreview(fresh, rows.size - fresh.size, missing(fresh.flatMap { listOf(it.account, it.destination) }, accounts.map { it.name }, NameRules::fold),
+    val unknown = missing(fresh.flatMap { listOf(it.account, it.destination) }, accounts.map { it.name }, NameRules::fold)
+    return CsvPreview(fresh, rows.size - fresh.size, unknown.filter { csvAccount(it) == null }, unknown.mapNotNull { name -> csvAccount(name)?.let { "$name → ${it.name}" } },
         missing(fresh.filter { it.type != TransactionType.TRANSFER }.map { it.category }, categories.map { it.name }, CategoryRules::categoryKey))
 }
 
 /** Checks for duplicates again, then saves the whole file or nothing. */
 fun Edit.importCsv(rows: List<CsvRow>): CsvPreview {
     val preview = book.previewCsv(rows)
-    for (name in preview.newAccounts) createAccount(name, Provider.entries.find { it.label.equals(name, ignoreCase = true) } ?: Provider.OTHER)
+    for (name in preview.newAccounts) createAccount(name, Provider.named(name) ?: Provider.OTHER)
     for (name in preview.newCategories) put(Kinds.categories, Category(newId(), categoryName(name), now))
-    val accounts = book.accounts.associate { NameRules.fold(it.name) to it.id }
     val categories = book.categories.sortedWith(CategoryRules.preferred.reversed()).associate { CategoryRules.categoryKey(it.name) to it.id }
     val transfer = TransactionType.TRANSFER
     for (row in preview.rows) {
-        val t = Transaction(newId(), row.type, row.amountSen, row.at, accounts[NameRules.fold(row.account)].orEmpty(),
-            if (row.type == transfer) accounts[NameRules.fold(row.destination)] else null, if (row.type == transfer) null else categories[CategoryRules.categoryKey(row.category)],
-            row.fields["payee"], row.fields["note"], Source.CSV, method = row.method, createdAt = now, updatedAt = now,
+        val account = book.csvAccount(row.account)
+        val destination = if (row.type == transfer) book.csvAccount(row.destination) else null
+        // A payment from before the user set the balance is already part of it.
+        val balanceSet = listOfNotNull(account?.baselineAt, destination?.baselineAt).filter { it > row.at }.minOrNull()
+        val t = Transaction(newId(), row.type, row.amountSen, row.at, account?.id.orEmpty(), destination?.id, if (row.type == transfer) null else categories[CategoryRules.categoryKey(row.category)],
+            row.fields["payee"], row.fields["note"], Source.CSV, method = row.method, createdAt = minOf(now, balanceSet?.minus(1) ?: now), updatedAt = now,
             csvMetadata = JSONObject(row.fields).toString(), csvImportKey = row.key)
         check(t)
         put(Kinds.transactions, t)

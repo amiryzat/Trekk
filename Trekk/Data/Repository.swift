@@ -929,6 +929,8 @@ struct CSVImportPreview {
     var rows: [WalletCSVRow]
     var skipped: Int
     var newAccounts: [String]
+    /// Accounts in the file that go into one with another name, as "Ryt Bank → RYT".
+    var matchedAccounts: [String]
     var newCategories: [String]
     var expensesSen: Int { rows.filter { $0.type == .expense }.reduce(0) { $0 + $1.amountSen } }
     var incomeSen: Int { rows.filter { $0.type == .income }.reduce(0) { $0 + $1.amountSen } }
@@ -950,7 +952,9 @@ extension Repository {
         }
         var fresh: [WalletCSVRow] = []
         for row in rows {
-            if keys.insert(row.key).inserted { fresh.append(row) }
+            var here = row
+            if let account = csvAccount(row.account, in: accounts) { here.fields["account"] = account.name }
+            if !keys.contains(here.key), keys.insert(row.key).inserted { fresh.append(row) }
         }
         func missing(_ requested: [String], existing: [String], key: (String) -> String) -> [String] {
             var known = Set(existing.map(key))
@@ -958,8 +962,10 @@ extension Repository {
                 !$0.isEmpty && known.insert(key($0)).inserted
             }.sorted()
         }
+        let unknown = missing(fresh.flatMap { [$0.account, $0.destination] }, existing: accounts.map(\.name), key: csvNameKey)
         return CSVImportPreview(rows: fresh, skipped: rows.count - fresh.count,
-                                newAccounts: missing(fresh.flatMap { [$0.account, $0.destination] }, existing: accounts.map(\.name), key: csvNameKey),
+                                newAccounts: unknown.filter { csvAccount($0, in: accounts) == nil },
+                                matchedAccounts: unknown.compactMap { name in csvAccount(name, in: accounts).map { "\(name) → \($0.name)" } },
                                 newCategories: missing(fresh.filter { $0.type != .transfer }.map(\.category), existing: categories.map(\.name), key: CategoryRules.categoryKey))
     }
 
@@ -973,33 +979,36 @@ extension Repository {
             let t = now()
             for name in preview.newAccounts {
                 _ = try validName(name, existing: accountModels().map(\.name))
-                let provider = Provider.allCases.first { $0.displayName.caseInsensitiveCompare(name) == .orderedSame } ?? .other
-                context.insert(AccountModel(Account(id: UUID(), name: name, provider: provider,
+                context.insert(AccountModel(Account(id: UUID(), name: name, provider: Provider.named(name) ?? .other,
                                                     startingBalanceSen: 0, createdAt: t, updatedAt: t)))
             }
             for name in preview.newCategories {
                 _ = try validCategoryName(name, existing: categoryModels())
                 context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
             }
-            let accounts = Dictionary(uniqueKeysWithValues: try accounts().map { (csvNameKey($0.name), $0.id) })
+            let accounts = try accounts()
             let categories = Dictionary(
                 try categories().sorted { CategoryRules.prefers($0, over: $1) }
                     .map { (CategoryRules.categoryKey($0.name), $0.id) },
                 uniquingKeysWith: { preferred, _ in preferred }
             )
             for row in preview.rows {
+                let account = csvAccount(row.account, in: accounts)
+                let destination = row.type == .transfer ? csvAccount(row.destination, in: accounts) : nil
                 let draft = TransactionDraft(type: row.type, amountSen: row.amountSen, occurredAt: row.date,
-                    accountID: accounts[csvNameKey(row.account)],
-                    destinationAccountID: row.type == .transfer ? accounts[csvNameKey(row.destination)] : nil,
+                    accountID: account?.id, destinationAccountID: destination?.id,
                     categoryID: row.type == .transfer ? nil : categories[CategoryRules.categoryKey(row.category)],
                     merchant: row.fields["payee"], note: row.fields["note"], source: .csv, paymentMethod: row.paymentMethod)
                 try checkDraft(draft)
                 let metadata = String(decoding: try JSONEncoder().encode(row.fields), as: UTF8.self)
+                // A payment from before the user set the balance is already part of it.
+                let balanceSet = [account, destination].compactMap { $0?.balanceBaselineAt }.filter { $0 > row.date }.min()
+                let recorded = balanceSet.map { min(t, $0.addingTimeInterval(-0.001)) } ?? t
                 let transaction = Transaction(id: UUID(), type: draft.type, amountSen: draft.amountSen,
                     occurredAt: draft.occurredAt, accountID: draft.accountID,
                     destinationAccountID: draft.destinationAccountID, categoryID: draft.categoryID,
                     merchant: draft.merchant, note: draft.note, source: .csv, status: .confirmed,
-                    paymentMethod: draft.paymentMethod, createdAt: t, updatedAt: t,
+                    paymentMethod: draft.paymentMethod, createdAt: recorded, updatedAt: t,
                     csvMetadata: metadata, csvImportKey: row.key)
                 context.insert(TransactionModel(transaction))
             }
@@ -1013,6 +1022,14 @@ extension Repository {
 
     func exportCSV() throws -> String {
         try WalletCSV.export(transactions(), accounts: accounts(), categories: categories())
+    }
+
+    /// The account with this name, or else the only one at the bank the name stands for.
+    private func csvAccount(_ name: String, in accounts: [Account]) -> Account? {
+        if let same = accounts.first(where: { csvNameKey($0.name) == csvNameKey(name) }) { return same }
+        guard let provider = Provider.named(name) else { return nil }
+        let there = accounts.filter { $0.provider == provider }
+        return there.count == 1 ? there[0] : nil
     }
 
     private func csvNameKey(_ name: String) -> String {

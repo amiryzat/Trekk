@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 70); Android 0.4
+- **Version:** 1.0 (build 71); Android 0.4
 - **Phase:** Basic MVP complete; Loans & BNPL shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 71) and Android 0.4, CSV import uses the account you already have
+
+- A bank's plain name in the file ("Ryt Bank") now goes into the only account at that bank ("RYT") instead of making a second one. The preview shows where it goes. Two accounts at the bank, or a name such as "Ryt Savings", still make a new account.
+- Imported payments dated before the balance was last set no longer change it.
+- **`install-iphone.sh`** builds and installs on Amvx over Wi-Fi, also when the router drops the announcement Xcode finds the phone by.
+- Tests: a new CSV one on each app. iPhone 210 unit tests (only the old opening-balance one fails), Android 34 unit tests and 20 on the emulator. Build 71 was installed on Amvx over Wi-Fi with all records kept. The CSV import itself was not tried on a phone.
 
 ### 1.0 (build 70) and Android 0.4, sign-in page, profile, transfers across phones, local AI on Android
 

@@ -1,6 +1,8 @@
 import XCTest
 
-/// The page for first-time users. Needs a store without data, so erase the "Trekk UITest" simulator first.
+/// The page for first-time users. Needs a store without data, so delete Trekk from the "Trekk UITest" simulator first
+/// (`simctl uninstall`). Don't erase the simulator right before: a new one doesn't show the notification question at
+/// first, whichever way Trekk asks.
 /// It never signs in.
 final class WelcomeUITests: XCTestCase {
     @MainActor func testBothModesThenSkipOnce() throws {
@@ -8,7 +10,7 @@ final class WelcomeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let skip = app.buttons["Continue without an account"]
-        XCTAssertTrue(skip.waitForExistence(timeout: 10), "Erase the simulator: this phone already has data")
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "Delete the app first: this phone already has data")
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Welcome back"].exists)
         XCTAssertTrue(app.buttons["Continue with Google"].exists)

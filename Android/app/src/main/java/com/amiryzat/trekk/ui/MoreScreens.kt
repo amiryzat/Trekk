@@ -155,8 +155,9 @@ private fun CsvPage() {
                     ValueRow("Income", Money.format(preview.incomeSen))
                     ValueRow("Net income − expenses", Money.format(preview.incomeSen - preview.expensesSen))
                     if (preview.newAccounts.isNotEmpty()) FormText("New accounts: ${preview.newAccounts.joinToString()}", c.text)
+                    if (preview.matchedAccounts.isNotEmpty()) FormText("Goes into: ${preview.matchedAccounts.joinToString()}", c.text)
                     if (preview.newCategories.isNotEmpty()) FormText("New categories: ${preview.newCategories.joinToString()}", c.text)
-                    FormText("Existing account and category names are matched automatically. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Imported history affects balances and budgets; review any balance you previously set manually.", style = F.footnote)
+                    FormText("Existing account and category names are matched automatically, and a bank's name goes to your account at that bank. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Payments from before you last set an account's balance don't change that balance.", style = F.footnote)
                     FormText("Matching account, timestamp, type, amount, note and payee are treated as duplicates, including identical rows in this file. Review overlapping bank or manual records before importing.", style = F.footnote)
                     ActionRow("Import ${plural(preview.rows.size, "transaction")}", enabled = preview.rows.isNotEmpty() && !ui.busy) {
                         val chosen = rows.orEmpty()

@@ -44,10 +44,13 @@ struct CSVTransferView: View {
                     if !preview.newAccounts.isEmpty {
                         Text("New accounts: " + preview.newAccounts.joined(separator: ", "))
                     }
+                    if !preview.matchedAccounts.isEmpty {
+                        Text("Goes into: " + preview.matchedAccounts.joined(separator: ", "))
+                    }
                     if !preview.newCategories.isEmpty {
                         Text("New categories: " + preview.newCategories.joined(separator: ", "))
                     }
-                    Text("Existing account and category names are matched automatically. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Imported history affects balances and budgets; review any balance you previously set manually.")
+                    Text("Existing account and category names are matched automatically, and a bank's name goes to your account at that bank. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Payments from before you last set an account's balance don't change that balance.")
                         .foregroundStyle(Theme.muted)
                     Text("Matching account, timestamp, type, amount, note and payee are treated as duplicates, including identical rows in this file. Review overlapping bank or manual records before importing.")
                         .foregroundStyle(Theme.muted)

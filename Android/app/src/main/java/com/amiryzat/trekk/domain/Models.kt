@@ -39,6 +39,17 @@ enum class Provider(val label: String) {
                 else -> null
             }
         }
+
+        /** For an account's name in a file. Only a bank's plain name: "Maybank Savings" could be another account. */
+        fun named(name: String): Provider? = when (name.lowercase().filter(Char::isLetterOrDigit)) {
+            "ryt", "rytbank" -> RYT
+            "gx", "gxbank" -> GXBANK
+            "tng", "tngewallet", "touchngo", "touchngoewallet" -> TNG
+            "mae", "maybank", "maybank2u" -> MAYBANK
+            "bimb", "bankislam" -> BANK_ISLAM
+            "aeonbank" -> AEON
+            else -> entries.find { it.label.equals(name, ignoreCase = true) }
+        }
     }
 }
 
