@@ -41,6 +41,7 @@ class SyncLiveTest {
         store.write {
             saveTransaction(mine)
             setBudget(food.id, 50_000)
+            saveProfile("Synthetic", "cGljdHVyZQ==")
             saveGoal(null, "Synthetic goal", 100_000, 1_000)
             createRecurring(TransactionType.INCOME, 300_000, account.id, null, "Synthetic pay", null, Ledger.today())
             saveSubscription(Subscription(newId(), "Synthetic stream", 1_990, scheduled = Ledger.today(), showsInBills = true, payment = BillPayment.ON_CHECK, accountId = account.id), Ledger.today(), null)

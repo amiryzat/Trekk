@@ -23,6 +23,15 @@ enum NameRules {
     }
 }
 
+enum PasswordRules {
+    /// Why a new password can't be used, or nil when it can. The server ignores everything after 72 bytes.
+    static func problem(_ password: String, repeated: String) -> String? {
+        if password.count < 8 { return "Use at least 8 characters." }
+        if password.utf8.count > 72 { return "That password is too long." }
+        return password == repeated ? nil : "The two passwords don't match."
+    }
+}
+
 enum TransactionValidationError: Error, Equatable {
     case missingType
     case missingAmount

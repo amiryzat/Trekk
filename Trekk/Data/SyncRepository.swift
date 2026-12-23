@@ -18,7 +18,7 @@ extension Repository {
 
     static var syncModels: [any SyncModel.Type] {
         [AccountModel.self, CategoryModel.self, PayLaterAccountModel.self, PayLaterPurchaseModel.self, SubscriptionModel.self,
-         RecurringTransactionModel.self, BudgetModel.self, SavingsGoalModel.self, TransactionModel.self]
+         RecurringTransactionModel.self, BudgetModel.self, SavingsGoalModel.self, TransactionModel.self, ProfileModel.self]
     }
 
     /// The account this phone's data belongs to, also while logged out.
@@ -54,12 +54,25 @@ extension Repository {
             // A new record's edit time is its own, so phones agree on whether anyone has edited it since.
             enqueue(model, deletion: false, at: model.lastEdit.timeIntervalSince1970 > 0 ? model.lastEdit : stamp, &queue)
         }
+        // Rows as last saved. An edit counts as newer than the row it changes, even when another phone's clock is ahead:
+        // otherwise the cloud drops it.
+        let saved = ModelContext(context.container)
         for model in changed where !gone.contains(key(model)) {
-            let own = model.lastEdit
-            enqueue(model, deletion: false, at: abs(own.timeIntervalSince(stamp)) < 1 ? own : stamp, &queue)
+            let own = model.lastEdit, last = lastEdit(of: model, in: saved)
+            var time = abs(own.timeIntervalSince(stamp)) < 1 ? own : stamp
+            if last >= time { time = last + 0.001; setLastEdit(model, time) }
+            enqueue(model, deletion: false, at: time, &queue)
         }
-        for model in deleted { enqueue(model, deletion: true, at: stamp, &queue) }
+        for model in deleted { enqueue(model, deletion: true, at: max(stamp, model.lastEdit + 0.001), &queue) }
         return true
+    }
+
+    private func lastEdit<M: SyncModel>(of model: M, in saved: ModelContext) -> Date {
+        (saved.model(for: model.persistentModelID) as? M)?.lastEdit ?? model.lastEdit
+    }
+
+    private func setLastEdit<M: SyncModel>(_ model: M, _ date: Date) {
+        M.fields.first { $0.name == "edited_at" }?.write(model, date.json)
     }
 
     private func key(_ model: any SyncModel) -> String { SyncChangeModel.key(type(of: model).table, model.id) }
@@ -85,6 +98,18 @@ extension Repository {
 
     var isEmptyForSync: Bool {
         get throws { try accountModels().isEmpty && allTransactionModels().isEmpty }
+    }
+
+    static let welcomedKey = "trekk.welcomed"
+
+    /// Nothing recorded, no account, and the welcome page not answered yet. The starter categories don't count.
+    /// When the store can't be read this is false: an existing user must never be asked.
+    var isFirstTime: Bool {
+        guard !defaults.bool(forKey: Self.welcomedKey), linkedUserID == nil else { return false }
+        func isEmpty<M: SyncModel>(_ type: M.Type) -> Bool {
+            type.table == .categories || (try? context.fetchCount(FetchDescriptor<M>())) == 0
+        }
+        return Self.syncModels.allSatisfy { isEmpty($0) }
     }
 
     /// Ties this phone's data to an account and queues all of it. Only for data that belongs to that person.
@@ -320,7 +345,10 @@ extension Repository {
             goalNames.insert(goal.name.lowercased())
         }
         if context.hasChanges { try commit() }
-        if !newTransactions.isEmpty { try resolveCrossPhone(newTransactions) }
+        if !newTransactions.isEmpty {
+            try resolveCrossPhone(newTransactions)
+            try pairOwnTransfers()
+        }
     }
 
     /// The same bank added on two phones is one account. The older one stays, with its opening balance.
@@ -373,18 +401,17 @@ extension Repository {
         let result = CrossPhone.resolve(incoming: all.filter { arrived.contains($0.id) },
                                         existing: all.filter { !arrived.contains($0.id) })
         guard result != CrossPhone.Result() else { return }
-        let stamp = now()
         for id in result.discard {
             guard let model = try transactionModel(id) else { continue }
             model.statusRaw = TransactionStatus.discarded.rawValue
             model.reviewReason = CrossPhone.duplicateReason
-            model.updatedAt = stamp
+            model.updatedAt = now()
         }
         for id in result.review {
             guard let model = try transactionModel(id) else { continue }
             model.statusRaw = TransactionStatus.needsReview.rawValue
             model.reviewReason = CrossPhone.possibleReason
-            model.updatedAt = stamp
+            model.updatedAt = now()
         }
         for pair in result.pairs {
             guard let keep = try transactionModel(pair.keep), let remove = try transactionModel(pair.remove) else { continue }
@@ -395,7 +422,7 @@ extension Repository {
             keep.categoryID = nil
             keep.categoryIsAutomatic = nil
             keep.merchant = pair.outgoing.merchant
-            keep.updatedAt = stamp
+            keep.updatedAt = now()
             context.delete(remove)
         }
         try commit()

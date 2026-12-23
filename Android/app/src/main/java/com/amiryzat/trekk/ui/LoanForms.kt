@@ -27,6 +27,7 @@ import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -469,10 +470,36 @@ fun AffordPage() {
                 }
             }
         }
+        item { ExplainCard(listOf(result.verdict.title) + result.reasons) }
     }
 }
 
 // MARK: Spending insights
+
+/** Plain words for the figures above it. Trekk does every calculation; the phone's model only rewords. */
+@Composable
+fun ExplainCard(facts: List<String>) {
+    val status by LocalAi.status.collectAsState()
+    val scope = rememberCoroutineScope()
+    var text by remember(facts) { mutableStateOf<String?>(null) }
+    var busy by remember(facts) { mutableStateOf(false) }
+    var failed by remember(facts) { mutableStateOf(false) }
+    LaunchedEffect(Unit) { LocalAi.check() }
+    if (status != LocalAi.Status.READY) return
+    Column(Modifier.card(18.dp).fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
+        Text("Explain with on-device AI", style = F.subhead.semi, color = c.text)
+        val shown = text
+        if (shown != null) { Text(shown, style = F.subhead, color = c.text); Note("AI wording. Check it against the figures above.") }
+        else {
+            Note("Runs on this phone. It only rewords the figures above.")
+            BigButton(if (busy) "Reading…" else "Explain", enabled = !busy, fill = c.raised, color = c.text) {
+                busy = true; failed = false
+                scope.launch { text = LocalAi.explain(facts); failed = text == null; busy = false }
+            }
+            if (failed) Note("Couldn't create an explanation. The figures above are unaffected.")
+        }
+    }
+}
 
 @Composable
 fun InsightsPage() {
@@ -496,5 +523,6 @@ fun InsightsPage() {
             item { Heading("Not enough data yet") }
             item { Column(Modifier.card(18.dp).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(6.dp)) { for (line in result.notEnoughData) Text(line, style = F.subhead, color = c.muted) } }
         }
+        item { ExplainCard(result.insights.flatMap { listOf(it.title) + it.figures + "Period: ${it.period}" + it.assumptions } + result.notEnoughData.map { "Not enough data: $it" }) }
     }
 }

@@ -311,6 +311,21 @@ struct LoanPlanTests {
         #expect(try repo.balanceSen(for: bank.id) == 100_000)
     }
 
+    @Test func deletingACategoryMovesItsPlansSoTheyCanStillBePaid() throws {
+        let (repo, _, bank) = try makeRepo()
+        let old = try repo.createCategory(name: "Synthetic old"), new = try repo.createCategory(name: "Synthetic new")
+        var purchase = try plan(repo, provider: .spaylater, bank: bank)
+        purchase.categoryID = old.id
+        purchase = try repo.savePayLaterPurchase(purchase)
+        #expect(throws: RepositoryError.inUse(0)) { try repo.deleteCategory(id: old.id) }
+        try repo.deleteCategory(id: old.id, reassignment: .to(new.id))
+        try repo.tickPayLaterInstalment(purchaseID: purchase.id, number: 1)
+        #expect(try repo.transactions().map(\.categoryID) == [new.id])
+        try repo.deleteCategory(id: new.id, reassignment: .uncategorised)
+        try repo.tickPayLaterInstalment(purchaseID: purchase.id, number: 2)
+        #expect(try repo.transactions().allSatisfy { $0.categoryID == nil })
+    }
+
     @Test func paidBeforeTrackingAndReminderTicksCreateNoTransactions() throws {
         let (repo, _, bank) = try makeRepo()
         let purchase = try plan(repo, provider: .spaylater, bank: bank, paidBefore: 1, mode: .reminder)

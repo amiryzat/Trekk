@@ -351,11 +351,28 @@ import SwiftData
     }
 }
 
+/// The user's own name and picture. One row: every phone uses the same id, so the newest edit wins.
+@Model final class ProfileModel {
+    static let onlyID = UUID(stable: "profile")
+
+    @Attribute(.unique) var id: UUID
+    var username: String?
+    var picture: Data?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(id: UUID, createdAt: Date) {
+        self.id = id
+        self.createdAt = createdAt
+        updatedAt = createdAt
+    }
+}
+
 enum Store {
     static let schema = Schema([AccountModel.self, CategoryModel.self, TransactionModel.self,
                                 BudgetModel.self, SavingsGoalModel.self, RecurringTransactionModel.self, SubscriptionModel.self,
                                 PayLaterAccountModel.self, PayLaterPurchaseModel.self,
-                                SyncChangeModel.self])
+                                SyncChangeModel.self, ProfileModel.self])
 
     /// Single container shared between the main app and App Intents.
     static let shared: ModelContainer = {

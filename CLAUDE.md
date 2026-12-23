@@ -51,7 +51,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | "Subscriptions" default category (one-time add on existing installs) | Done |
 | UI | Bank cards: dark glass with inner bloom (`bloomCard`), nothing drawn outside the edge | Done |
 | UI | Scroll-linked pill pager under the card carousel; tap or scrub to jump | Done |
-| 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9) |
+| 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9). Build 71: a bank's plain name (`Provider.named`) goes to the only account at that bank, and payments dated before `balanceBaselineAt` get an earlier `createdAt`, so they don't move a balance the user set. Not tried on the phone. |
 | 4 | Receipt scan (camera or photo import, Vision OCR) as form suggestions | Implemented; accuracy and phone check pending |
 | UI | Smart Automation: one More card with Apple Pay / Bank Login tabs | Done |
 | UI | Transactions header shows the date of the group at the top while scrolling; compact rows with `note - merchant` titles | Done |
@@ -62,16 +62,18 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. Shipped after the user confirmed by asking to push. Installed on the Xiaomi 15T on 23 December 2026 over 0.2: it opened and kept its records. Checked on the emulator (API 37, at the Xiaomi's screen size) with made-up data in both appearances, and by upgrading a 0.2 database. Not yet tried: daily use on the phone, Google login, sync of the newly added record types against the real Supabase project, real Android bank alerts.
+Version 0.4 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Not yet tried: real Android bank alerts (no bank app was linked in Smart Automation when last checked).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are ignored. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
 - **Repeats.** The `seen` table keeps a hash of each alert, never its text. The same text from the same app within 10 seconds (by the alert's own time) is one payment. Alerts posted before the app was linked are ignored.
-- **Different from iPhone on purpose.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`; linking Google Wallet only produces review items, as there is no sample of its format. No on-device model: categories use history and `CategoryRules` only, and insights have no AI wording. Android 15+ may hide alerts it takes for verification codes. Swipe-to-delete asks first, form errors are dialogs, and leaving a changed loan form asks before discarding. Deleting an account or category also moves the loan plans that use it.
+- **Different from iPhone on purpose.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`; linking Google Wallet only produces review items, as there is no sample of its format. Android 15+ may hide alerts it takes for verification codes. Swipe-to-delete asks first, form errors are dialogs, and leaving a changed loan form asks before discarding. Deleting an account or category also moves the loan plans that use it.
+- **Local AI** (`LocalAi.kt`, `domain/AiReading.kt`). Gemini Nano through ML Kit GenAI, only while Trekk is open, only on phones that have it; the Xiaomi has `nano-v2`, downloaded. Order for a category: history, `CategoryRules`, then the model. A bank alert Trekk can't read is filled in for Review and never confirmed by the model, because it once read a declined payment as spent. An amount or name must occur in the alert, and an explanation may only use numbers it was given. About 60 quick calls use up the quota, so it works in batches of 8 and rests 5 minutes.
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
-- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit text recognition is the one third-party library**, for receipts, because Android has no text recognition of its own. It runs on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
+- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 27 unit tests, and `StoreTest` (13, needs an emulator: writing, upgrading, two-phone sync against a pretend server). `SyncLiveTest` needs a throwaway email login, which is switched off in Supabase.
+- **Tests.** 34 unit tests, and on an emulator `StoreTest` (19: writing, upgrading, two-phone sync against a pretend server) and `AiStoreTest` (1). `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
+- **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST" and "TNG eWallet TEST". Never install it on a phone with real data.
 
 ```
@@ -80,9 +82,17 @@ cd Android && export ANDROID_HOME=~/Library/Android/sdk
 $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Welcome page, Profile and transfers across phones (build 70, Android 0.4)
+
+- **Welcome page.** Shown once, only when the phone has no data, no login and `trekk.welcomed` isn't set. If the store can't be read it is not shown. Both choices use Google; "Continue without an account" is always there.
+- **Profile** is a synced record like the others (`profiles`, id `UUID(stable: "profile")`), so a name or picture change needs no login. Pictures are 320 px JPEG. Changing the password asks for the phone's own unlock first. Passwords are never stored or logged.
+- **Password login** is offered only while Supabase's Email provider is on. Accounts are still made with Google (see `supabase/README.md`).
+- **`OwnTransfers`** (Domain, ported to Kotlin) pairs an alert Trekk can't read with the other bank's alert. The second bank is the proof, so nobody confirms it. It never touches shop payments, and two alerts Trekk can read stay with `TransferMatcher` and `CrossPhone`. It runs after every alert, sync and opening. The leftover alert is discarded, not deleted, so its text stays for the parsers.
+- **Clocks.** A change to a row last edited by a phone whose clock is ahead is stamped `row's edit time + 1 ms`. With plain `now` it looks older, the cloud drops it, and a transfer turns back into an expense or a merged account's payments are left behind. Android does this in `Edit.put` and `Edit.remove`.
+
 ### Backup & Sync (iPhone build 69, Android 0.2 and later)
 
-Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login is switched on (23 December 2026). Login and first sync worked on Amvx; a Google login on Android and Google-login sync between two phones have not been tried.** Google's app is in Testing, so only listed test users can log in.
+Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login is switched on (23 December 2026). Amvx and the Xiaomi 15T are logged in to the same account, and what is added on one arrives on the other.** Google's app is in Testing, so only listed test users can log in.
 
 - **Local first.** SwiftData and SQLite stay the full stores and the UI reads only them. Saving never waits for the network. Nothing is queued or sent until someone logs in.
 - **Queue.** `Repository.commit()` writes one `SyncChangeModel` per changed record in the same save (Android: `outbox`). Any new write must go through `commit()`, or it won't sync.
@@ -99,7 +109,7 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 
 | Phase | Feature | Notes |
 |-------|---------|-------|
-| 2 | Bank notification coverage | Ryt Bank, GXBank and Touch 'n Go log supported formats automatically. Unrecognised formats from a configured provider go to Review Inbox. Maybank is still a stub and needs real anonymised samples. |
+| 2 | Bank notification coverage | Ryt Bank, GXBank and Touch 'n Go log supported formats automatically. Unrecognised formats from a configured provider go to Review Inbox. Maybank, Bank Islam and AEON Bank have no parser and need real anonymised samples; until then their alerts go to Review unless they pair as a transfer. |
 | 2 | Automatic account selection | Bank alerts use the first account matching the provider. Apple Pay falls back to the first Trekk account when the Wallet card name cannot be matched. Both can assign a transaction to the wrong account. |
 | 3 | Transfer pairing edge cases | Pairing requires opposite alerts for the same amount across owned accounts within 10 minutes. A missing or late alert can leave a standalone expense or income. A late alert can also pair with the wrong leg of a back-to-back same-amount transfer. Ambiguous matches go to Review Inbox. |
 | 3 | General duplicate detection | Same-channel repeats can still log twice. The existing Apple Pay and bank card-alert check is cross-channel only and uses the same account and amount within 5 minutes. Provider-reference matching and review of suspected duplicates are pending on `main`. The `feature/duplicate-detection` branch is unmerged. |
@@ -216,6 +226,8 @@ xcodebuild build -project Trekk.xcodeproj -scheme Trekk -destination 'platform=i
 xcrun devicectl device install app --device 00008150-00021CC836F3C01C <path-to-.app>
 ```
 
+Both at once, by cable or over Wi-Fi: `./install-iphone.sh`. The phone must be unlocked and on the same Wi-Fi. The home router drops the announcement Xcode finds the phone by, so `devicectl` says "unavailable" without a cable; the script asks the phone for that announcement directly and repeats it on the Mac while it installs.
+
 ## Layout
 
 ```
@@ -236,6 +248,7 @@ Trekk/
     NotificationFilter.swift      — OTP detection, bare-amount (Wallet duplicate) filter
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser (stub), PaymentMethodDetector
     TransferMatching.swift        — conservative two-sided internal transfer matching
+    OwnTransfers.swift            — pairs an alert Trekk can't read with the other bank's alert
     CrossPhone.swift              — one payment or transfer logged by two phones; ids that match on every phone
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
     PayLater.swift                — PayLater providers, versioned rules, instalment maths, adjustments, bills and payment allocation
@@ -264,6 +277,8 @@ Trekk/
     LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, Compare rates, running-balance bill form, provider badges
     LoansView.swift               — Goals Loans & BNPL card, provider screen, Settle in full, repayment budget
     SyncEngine.swift              — when and in which order to sync, account switching, errors
+    WelcomeView.swift             — first-launch sign in / create account page
+    ProfileView.swift             — username, picture and password
     CloudSyncView.swift           — More → Backup & Sync
     MoreView.swift                — Appearance, Backup & Sync, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
@@ -291,6 +306,8 @@ TrekkTests/
   PagerMathTests.swift            — pager tap/scrub position to page index
   SmokeTests.swift                — basic sanity checks
   SyncTests.swift                 — two phones and an in-memory server: restore, merge, conflicts, deletions, double logging, account switching. Three more run only against the live project (TEST_RUNNER_TREKK_LIVE_*)
+  OwnTransfersTests.swift         — transfers where one bank's alert can't be read, also across two phones
+  ProfileTests.swift              — profile sync, password rules and server messages
   ThemeTests.swift                — color resolution and light palette contrast
   BasicMVPTests, CategoryRulesTests, ReceiptParsingTests, TransactionRowTitleTests,
   TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
@@ -300,17 +317,17 @@ TrekkUITests/
   AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (passed on build 63)
   PayLaterUITests.swift           — Loans & BNPL flow (plan, Compare rates, running balance, payment, Bills) with screenshots in both appearances
+  WelcomeUITests.swift            — the welcome page shows once and can be skipped
   CloudSyncUITests.swift          — opens Backup & Sync without logging in
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The source contains 192 `@Test` functions across 20 files. On build 69 all ran (3 need the live project and were run separately): every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which also fails on the earlier `main`. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); on build 69 CloudSync, Appearance, DateFilterAnimation and, on an erased simulator, PayLater passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`.
+The iPhone tests contain 210 `@Test` functions. On build 71 all ran (3 need a throwaway login on the live project): every one passed except `RepositoryTests.openingBalanceChangeSetsTheBalanceExactlyAndKeepsHistory`, which has failed on `main` for a long time. UI tests on build 63: PayLater, AccountCardDeck, Appearance and DateFilterAnimation passed (PayLater and LoanFormDraft again on build 65); on build 69 CloudSync, Appearance, DateFilterAnimation and, on an erased simulator, PayLater passed; AddTransaction (expects a Home navigation bar that Home hides) and Bills (line 79, subscription form) fail the same way on the earlier `main`. On build 70, 7 of 9 passed (Welcome, CloudSync, AccountCardDeck, LoanFormDraft, DateFilterAnimation, PayLater, Appearance); AddTransaction failed as before and Bills at line 45 (the number pad covers the button; that screen is unchanged). The notification question doesn't appear on a just-erased simulator, with the old launch path either, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Open items (handoff)
 
-- Android 0.3 (same screens and features as iPhone) is shipped (user confirmed by asking to push). Remaining: a Google login on the Xiaomi 15T, a check of budgets, goals, subscriptions and loans between the two phones, real bank alerts, and a real receipt.
-- iPhone bug found while porting, not fixed: `Repository.deleteCategory` does not move `categoryID` on PayLater plans, so later instalment payments for such a plan fail with "A selected account or category no longer exists".
-- iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was switched on afterwards (23 December 2026) and worked on Amvx with its first sync. Remaining: a Google login on an Android phone and a two-phone check.
+- Builds 70 and 71 and Android 0.4: the user authorised pushing without a phone check. Remaining: link Maybank, Bank Islam, AEON Bank and Touch 'n Go in Smart Automation on the Xiaomi, then move money between a bank on each phone and check that it shows as one transfer; collect real anonymised alerts from those banks.
+- iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was switched on afterwards (23 December 2026) and worked on Amvx with its first sync. Both phones have since synced to the same counts.
 - Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check.
 - Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.
 - Build 67 is shipped (user confirmed): short shop names and no category guesses for names of people. The stricter model prompt has not been measured (the model was not ready on the Mac).

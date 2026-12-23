@@ -10,8 +10,8 @@ android {
         applicationId = "com.amiryzat.trekk"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
         // The Xiaomi 15T and the Mac's emulator. Add others here for older or Intel devices: the receipt reader is native code, about 11 MB for each.
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -29,6 +29,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     // Reads receipt text on the phone. Its usage reporting is removed in AndroidManifest.xml.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Gemini Nano, the model Android runs on the phone. Same reporting removal as above.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("junit:junit:4.13.2")

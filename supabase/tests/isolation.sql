@@ -36,6 +36,7 @@ begin
             values(shared_id,now(),edit,'notification','needsReview','Synthetic');
         insert into public.money_settings(id,edited_at,mutation_id,setting,value_sen)
             values(shared_id,now(),edit,'trekk.cashBufferSen',100);
+        insert into public.profiles(id,edited_at,mutation_id,username) values(shared_id,now(),edit,'Synthetic');
     end loop;
 
     foreach owner_id in array users loop
@@ -43,7 +44,7 @@ begin
         perform set_config('request.jwt.claim.sub', owner_id::text, true);
         perform set_config('request.jwt.claims', json_build_object('sub',owner_id,'role','authenticated')::text, true);
         foreach t in array array['accounts','categories','budgets','savings_goals','recurring_items',
-            'subscriptions','pay_later_accounts','pay_later_purchases','transactions','money_settings']
+            'subscriptions','pay_later_accounts','pay_later_purchases','transactions','money_settings','profiles']
         loop
             execute format('select count(*) from public.%I where id=$1',t) into n using shared_id;
             if n <> 1 then raise exception 'Visibility failed for %',t; end if;
@@ -81,7 +82,7 @@ begin
     perform set_config('request.jwt.claim.sub', '', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     foreach t in array array['accounts','categories','budgets','savings_goals','recurring_items',
-        'subscriptions','pay_later_accounts','pay_later_purchases','transactions','money_settings']
+        'subscriptions','pay_later_accounts','pay_later_purchases','transactions','money_settings','profiles']
     loop
         begin
             execute format('select count(*) from public.%I',t) into n;
@@ -97,7 +98,7 @@ begin
     perform public.delete_my_account();
     reset role;
     foreach t in array array['accounts','categories','budgets','savings_goals','recurring_items',
-        'subscriptions','pay_later_accounts','pay_later_purchases','transactions','money_settings']
+        'subscriptions','pay_later_accounts','pay_later_purchases','transactions','money_settings','profiles']
     loop
         execute format('select count(*) from public.%I where user_id=$1',t) into n using users[1];
         if n <> 0 then raise exception 'Account deletion left rows in %',t; end if;
@@ -107,4 +108,4 @@ begin
 end;
 $$;
 rollback;
-select 'PASS: two synthetic users, ten tables, rolled back' as result;
+select 'PASS: two synthetic users, eleven tables, rolled back' as result;

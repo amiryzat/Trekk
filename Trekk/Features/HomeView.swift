@@ -173,9 +173,7 @@ struct HomeView: View {
             .accessibilityLabel("Review inbox")
 
             Button(action: onProfile) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 44))
-                    .foregroundStyle(Theme.accentIcon, Theme.badgeFill)
+                ProfileAvatar(size: 46)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Profile")

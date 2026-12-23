@@ -5,8 +5,10 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -32,7 +34,15 @@ sealed class CloudError(message: String) : Exception(message) {
     class SignedOut : CloudError("Your login expired. Log in again to keep syncing.")
     class NotSetUp : CloudError("Google login isn't switched on for Trekk yet.")
     class NoBrowser : CloudError("Install a web browser to log in.")
-    class Rejected(val status: Int) : CloudError("The server couldn't save that. Trekk will try again.")
+    class LoginFailed : CloudError("That login didn't go through. Try again.")
+    class Rejected(val status: Int, val code: String? = null) : CloudError(when (code) {
+        "invalid_credentials" -> "Wrong email or password. No password yet? Log in with Google."
+        "email_provider_disabled" -> "Password login isn't switched on for Trekk yet."
+        "weak_password" -> "That password is too easy to guess. Try a longer one."
+        "same_password" -> "That's already your password. Choose a different one."
+        "reauthentication_needed" -> "Log out, log in with Google again, then set the password."
+        else -> "The server couldn't save that. Trekk will try again."
+    })
 }
 
 /** Supabase over plain HTTPS: login and table access. Both constants are public by design; row level security guards the data. */
@@ -53,7 +63,18 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
 
     fun use(new: Session?) { session = new; keep(new) }
 
-    fun googleIsOn() = JSONObject(send("GET", "auth/v1/settings")).getJSONObject("external").optBoolean("google")
+    /** Whether a way to log in ("google", "email") is switched on in Supabase. */
+    fun isOn(provider: String) = JSONObject(send("GET", "auth/v1/settings")).getJSONObject("external").optBoolean(provider)
+
+    /** Setting a first password adds an "email" identity next to Google's. */
+    /** The server says nothing about this for a Google login, so [setPassword] leaves a mark. */
+    fun hasPassword(): Boolean {
+        val user = JSONObject(authorized("GET", "auth/v1/user"))
+        val all = user.optJSONArray("identities") ?: JSONArray()
+        return user.optJSONObject("user_metadata")?.optBoolean("has_password") == true || (0 until all.length()).any { all.getJSONObject(it).optString("provider") == "email" }
+    }
+
+    fun setPassword(password: String) { authorized("PUT", "auth/v1/user", JSONObject().put("password", password).put("data", JSONObject().put("has_password", true)).toString()) }
 
     fun token(grant: String, body: JSONObject): Session {
         val reply = JSONObject(send("POST", "auth/v1/token?grant_type=$grant", body.toString()))
@@ -129,7 +150,8 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
             val status = http.responseCode
             if (status in 200..299) return http.inputStream.use { it.readBytes().decodeToString() }
             // 5xx and 429 are the server's trouble (or a paused project), not this data's.
-            throw if (status >= 500 || status == 429 || status == 408) CloudError.Offline() else CloudError.Rejected(status)
+            throw if (status >= 500 || status == 429 || status == 408) CloudError.Offline()
+                else CloudError.Rejected(status, try { JSONObject(http.errorStream.use { it.readBytes().decodeToString() }).optString("error_code") } catch (_: Exception) { null })
         } catch (_: IOException) { throw CloudError.Offline() } finally { http.disconnect() }
     }
 }
@@ -185,6 +207,7 @@ class Sync private constructor(context: Context) {
     private val vault = SessionVault(context)
     val cloud = Cloud(vault::saveSession, null)
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val calls = worker.asCoroutineDispatcher()
     private var waiting: ScheduledFuture<*>? = null
     private var stuck = setOf<Pair<String, String>>()
 
@@ -208,7 +231,7 @@ class Sync private constructor(context: Context) {
 
     /** Opens nothing itself: returns the page to show, or reports why not. */
     fun startLogin(open: (Uri) -> Unit) = task {
-        if (!cloud.googleIsOn()) throw CloudError.NotSetUp()
+        if (!cloud.isOn("google")) throw CloudError.NotSetUp()
         val verifier = Cloud.verifier()
         vault.save("verifier", verifier) // survives Trekk being closed while the browser is open
         open(Cloud.loginPage(verifier))
@@ -219,9 +242,20 @@ class Sync private constructor(context: Context) {
         task {
             val verifier = vault.load("verifier") ?: return@task
             vault.save("verifier", null)
-            accept(cloud.token("pkce", JSONObject().put("auth_code", code).put("code_verifier", verifier)))
+            val session = try { cloud.token("pkce", JSONObject().put("auth_code", code).put("code_verifier", verifier)) } catch (_: CloudError.Rejected) { throw CloudError.LoginFailed() }
+            accept(session)
         }
     }
+
+    // MARK: Password
+
+    /** On the worker like everything else that uses the login. Null when it went through, otherwise what to tell the user. */
+    private suspend fun <T> ask(block: () -> T): Result<T> = withContext(calls) { runCatching(block).onFailure { if (it is CloudError.SignedOut) fail(it) } }
+
+    suspend fun passwordIsOn() = ask { cloud.isOn("email") }.getOrDefault(false)
+    suspend fun hasPassword() = ask { cloud.hasPassword() }
+    suspend fun setPassword(password: String): String? = ask { cloud.setPassword(password) }.exceptionOrNull()?.let { (it as? CloudError)?.message ?: "Couldn't change the password. Please try again." }
+    fun logIn(email: String, password: String) = task { accept(cloud.token("password", JSONObject().put("email", email.trim()).put("password", password))) }
 
     /** Same person, or a phone never linked: continue. Anyone else has to be confirmed first. */
     fun accept(session: Session) {

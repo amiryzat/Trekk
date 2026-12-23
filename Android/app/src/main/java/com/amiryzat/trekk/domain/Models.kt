@@ -21,7 +21,7 @@ val Enum<*>.wire: String get() = name.lowercase().split("_").reduce { all, part 
 inline fun <reified T : Enum<T>> fromWire(text: String?): T? = enumValues<T>().find { it.wire == text }
 
 enum class Provider(val label: String) {
-    MAYBANK("Maybank"), GXBANK("GXBank"), RYT("Ryt Bank"), TNG("Touch 'n Go"), CASH("Cash"),
+    MAYBANK("Maybank"), GXBANK("GXBank"), RYT("Ryt Bank"), TNG("Touch 'n Go"), BANK_ISLAM("Bank Islam"), AEON("AEON Bank"), CASH("Cash"),
     CREDIT_CARD("Credit Card"), PAYLATER("PayLater"), OTHER("Other");
 
     companion object {
@@ -34,8 +34,21 @@ enum class Provider(val label: String) {
                 "gxbank" in joined -> GXBANK
                 "tng" in words || "touchngo" in joined -> TNG
                 "mae" in words || "maybank" in joined || "maybank2u" in joined -> MAYBANK
+                "bankislam" in joined || "bimb" in words -> BANK_ISLAM
+                "aeonbank" in joined -> AEON
                 else -> null
             }
+        }
+
+        /** For an account's name in a file. Only a bank's plain name: "Maybank Savings" could be another account. */
+        fun named(name: String): Provider? = when (name.lowercase().filter(Char::isLetterOrDigit)) {
+            "ryt", "rytbank" -> RYT
+            "gx", "gxbank" -> GXBANK
+            "tng", "tngewallet", "touchngo", "touchngoewallet" -> TNG
+            "mae", "maybank", "maybank2u" -> MAYBANK
+            "bimb", "bankislam" -> BANK_ISLAM
+            "aeonbank" -> AEON
+            else -> entries.find { it.label.equals(name, ignoreCase = true) }
         }
     }
 }
@@ -61,6 +74,11 @@ data class SavingsGoal(override val id: String, val name: String, val targetSen:
 data class RecurringItem(override val id: String, val type: TransactionType, val amountSen: Long, val accountId: String, val categoryId: String?,
     val merchant: String?, val note: String?, val dayOfMonth: Int, val nextDue: LocalDate, val isActive: Boolean,
     val createdAt: Long, val updatedAt: Long) : Record
+
+/** The user's own name and picture (Base64 JPEG, square). One per person, so the id is the same on every phone. */
+data class Profile(val username: String?, val picture: String?, val createdAt: Long, val updatedAt: Long = createdAt, override val id: String = Profile.id) : Record {
+    companion object { val id = stableId("profile") }
+}
 
 /** Cash buffer, essential spending, repayment budget. */
 data class MoneySetting(override val id: String, val name: String, val sen: Long, val updatedAt: Long) : Record {

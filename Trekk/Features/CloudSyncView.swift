@@ -58,6 +58,7 @@ struct CloudSyncView: View {
                         }
                     }
                     .disabled(engine.status == .syncing)
+                    PasswordLogin(engine: engine)
                     problems
                 } footer: {
                     Text("Everything in Trekk is uploaded to your account: transactions, balances, budgets, plans and the text of bank alerts in Review. Verification codes are never saved. If an account has the same name on two phones, it becomes one, so check your balances after the first sync.")
@@ -69,6 +70,7 @@ struct CloudSyncView: View {
         .themedForm()
         .navigationTitle("Backup & Sync")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await engine.checkPasswordLogin() }
         .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await engine.deleteAccount() } }
         } message: {

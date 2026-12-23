@@ -74,10 +74,11 @@ enum LogTransactionHandler {
             return "Skipped: not a transaction"
 
         case .unrecognised:
-            try repository.addReviewItem(
+            let item = try repository.addReviewItem(
                 accountID: account.id, source: .notification,
                 reason: "Unrecognised \(provider.displayName) notification",
                 rawText: receivedText)
+            if let transfer = pairedTransfer(item.id, repository) { return transfer }
             return "Logged for review (\(provider.displayName))"
 
         case .parsed(let parsed):
@@ -91,6 +92,8 @@ enum LogTransactionHandler {
             if transaction.status == .needsReview {
                 return "Logged for review (possible transfer)"
             }
+            if transaction.type == .transfer { return confirmTransfer(parsed.amountSen) }
+            if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
             let msg = "Logged \(Money.format(parsed.amountSen)) — \(transaction.merchant ?? provider.displayName)"
             TrekkNotification.post(
                 amountSen: parsed.amountSen,
@@ -99,13 +102,29 @@ enum LogTransactionHandler {
             return msg
         }
     }
+
+    /// The alert is saved by now, so a failure here only means pairing happens later.
+    private static func pairedTransfer(_ id: UUID, _ repository: Repository) -> String? {
+        guard let pair = try? repository.pairOwnTransfers().first(where: { $0.keep == id || $0.remove == id }),
+              let amount = pair.outgoing.amountSen else { return nil }
+        return confirmTransfer(amount)
+    }
+
+    private static func confirmTransfer(_ amountSen: Int) -> String {
+        TrekkNotification.post(title: "Transfer \(Money.format(amountSen))", body: "Between your own accounts")
+        return "Transfer \(Money.format(amountSen)) between your own accounts"
+    }
 }
 
 enum TrekkNotification {
     static func post(amountSen: Int, counterparty: String, accountName: String) {
+        post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)")
+    }
+
+    static func post(title: String, body: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Logged RM \(Money.format(amountSen).dropFirst(2))"
-        content.body = "\(counterparty) · \(accountName)"
+        content.title = title
+        content.body = body
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)

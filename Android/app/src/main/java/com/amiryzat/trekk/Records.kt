@@ -163,8 +163,11 @@ object Kinds {
     val settings = Kind<MoneySetting>("money_settings", { set("setting", it.name); set("value_sen", it.sen); set("edited_at", time(it.updatedAt)) },
         { MoneySetting(getString("id"), text("setting").orEmpty(), sen("value_sen"), ms("edited_at") ?: 0) })
 
+    val profiles = Kind<Profile>("profiles", { set("username", it.username); set("picture", it.picture); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt)) },
+        { val created = ms("created_at") ?: 0; Profile(text("username"), text("picture"), created, ms("edited_at") ?: created, getString("id")) })
+
     /** Upload order: what a row refers to goes up before the row. */
-    val all: List<Kind<out Record>> = listOf(accounts, categories, payLaterAccounts, purchases, subscriptions, recurring, budgets, goals, transactions, settings)
+    val all: List<Kind<out Record>> = listOf(accounts, categories, payLaterAccounts, purchases, subscriptions, recurring, budgets, goals, transactions, settings, profiles)
 }
 
 /** Everything the app shows, in memory. Never changes: a write makes a new one. */
@@ -192,6 +195,7 @@ class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps:
 
     fun account(id: String?) = this[Kinds.accounts][id]
     fun category(id: String?) = this[Kinds.categories][id]
+    val profile get() = this[Kinds.profiles][Profile.id]
     fun setting(name: String): Long = this[Kinds.settings][MoneySetting.id(name)]?.sen ?: 0
     /** Accounts money can be paid from. PayLater accounts only change through plans. */
     val payable get() = accounts.filter { it.provider != Provider.PAYLATER }

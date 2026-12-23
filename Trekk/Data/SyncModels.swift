@@ -12,7 +12,7 @@ enum SyncTable: String, CaseIterable, Sendable {
     case recurringItems = "recurring_items"
     case budgets
     case savingsGoals = "savings_goals"
-    case transactions
+    case transactions, profiles
     case moneySettings = "money_settings"
 }
 
@@ -244,6 +244,16 @@ extension SubscriptionModel: SyncModel {
         .init("payment_method", \.paymentMethodRaw), .init("category_id", \.categoryID),
         .init("latest_payment_id", \.latestPaymentID), .init("reminder_dates", \.reminderDates),
         .init("reopened_dates", \.reopenedDates),
+    ]
+}
+
+extension ProfileModel: SyncModel {
+    static var table: SyncTable { .profiles }
+    var lastEdit: Date { updatedAt }
+    static func blank(_ id: UUID) -> ProfileModel { ProfileModel(id: id, createdAt: epoch) }
+    @MainActor static let fields: [SyncField<ProfileModel>] = [
+        .init("username", \.username), .init("picture", \.picture),
+        .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
     ]
 }
 

@@ -17,6 +17,8 @@ class SyncStore(private val store: Store) {
     val email: String? get() = meta("email")
     val lastSynced: Long? get() = meta("last")?.toLong()
     val waiting: Int get() = store.readableDatabase.all("SELECT 1 AS x FROM outbox") { true }.size
+    /** Nothing recorded here and never tied to an account. A new install already has the starter categories. */
+    val isNew: Boolean get() = userId == null && store.readableDatabase.all("SELECT 1 AS x FROM records WHERE tbl<>'categories' LIMIT 1") { true }.isEmpty()
     fun cursor(table: String): String? = meta("cursor.$table")
     fun finished(now: Long) = store.writableDatabase.setMeta("last", now.toString())
 
@@ -208,6 +210,7 @@ class SyncStore(private val store: Store) {
                 destinationId = pair.incoming.accountId, categoryId = null, autoCategory = null, merchant = pair.outgoing.merchant, updatedAt = now))
             remove(Kinds.transactions, pair.remove)
         }
+        pairOwnTransfers()
     }
 }
 

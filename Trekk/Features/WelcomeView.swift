@@ -1,0 +1,107 @@
+import AuthenticationServices
+import SwiftUI
+
+/// The first page a new user sees. Google both signs in and signs up, so the two modes only differ in what they say.
+struct WelcomeView: View {
+    private enum Mode: String, CaseIterable {
+        case signIn = "Sign in", create = "Create account"
+
+        var title: String { self == .signIn ? "Welcome back" : "Create your account" }
+        var detail: String {
+            self == .signIn
+                ? "Get your transactions, balances, budgets and plans back on this phone."
+                : "Back up Trekk and use it on all your phones with the same data."
+        }
+        var note: String {
+            self == .signIn
+                ? "New here? This works too: Trekk makes an account the first time you use a Google account."
+                : "Already have an account? This works too: you'll be signed in and get your data back."
+        }
+    }
+
+    @State var engine = SyncEngine.shared
+    let onDone: () -> Void
+    @State private var mode = Mode.signIn
+    @Environment(\.webAuthenticationSession) private var browser
+
+    private var isBusy: Bool { engine.status == .syncing }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Text("Trekk")
+                    .font(Theme.font(.largeTitle, weight: .bold))
+                    .foregroundStyle(Theme.amber)
+                Picker("Sign in or create an account", selection: $mode) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .disabled(isBusy || engine.isLoggedIn)
+                VStack(spacing: 8) {
+                    Text(mode.title)
+                        .font(Theme.font(.title2, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(mode.detail)
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(.vertical, 12)
+                if case .failed(let message) = engine.status {
+                    Text(engine.isLoggedIn ? "You're signed in, but your data isn't here yet. \(message)" : message)
+                        .foregroundStyle(Theme.error)
+                }
+                Button(action: signIn) {
+                    HStack(spacing: 10) {
+                        if isBusy { ProgressView().tint(Theme.onAction) }
+                        Text(isBusy ? (engine.isLoggedIn ? "Getting your data…" : "Please wait…")
+                             : engine.isLoggedIn ? "Try Again" : "Continue with Google")
+                    }
+                    .font(Theme.font(.headline, weight: .semibold))
+                    .foregroundStyle(Theme.onAction)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Theme.actionFill, in: .rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .disabled(isBusy)
+                if mode == .signIn, !engine.isLoggedIn { PasswordLogin(engine: engine, boxed: true) }
+                Button(engine.isLoggedIn ? "Continue to Trekk" : "Continue without an account", action: onDone)
+                    .font(Theme.font(.body, weight: .semibold))
+                    .foregroundStyle(Theme.apricot)
+                    .frame(minHeight: 44)
+                    .disabled(isBusy)
+                    .opacity(isBusy ? 0.5 : 1)
+                if !engine.isLoggedIn {
+                    VStack(spacing: 8) {
+                        Text(mode.note)
+                        Text("With an account, everything in Trekk is uploaded, including the text of bank alerts in Review. Verification codes are never saved. Without one, your data stays on this phone. You can sign in later in More → Backup & Sync.")
+                    }
+                    .font(Theme.font(.footnote))
+                    .foregroundStyle(Theme.muted)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
+        .mainTabBackground()
+        .task { await engine.checkPasswordLogin() }
+        .onChange(of: engine.status) { _, status in
+            // Signed in and the first sync is through. A cancelled login also ends idle, but isn't signed in.
+            if status == .idle, engine.isLoggedIn { onDone() }
+        }
+        .onChange(of: engine.isLoggedIn) { _, isLoggedIn in
+            if isLoggedIn { AccessibilityNotification.Announcement("Getting your data").post() }
+        }
+    }
+
+    private func signIn() {
+        Task {
+            if engine.isLoggedIn { return await engine.sync() }
+            await engine.logIn { url in
+                try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme), additionalHeaderFields: [:])
+            }
+        }
+    }
+}

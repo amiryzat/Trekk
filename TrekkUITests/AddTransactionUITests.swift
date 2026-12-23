@@ -8,6 +8,7 @@ final class AddTransactionUITests: XCTestCase {
 
     func testTypingAmountsKeepsFormOpen() {
         let app = XCUIApplication()
+        app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
 
         app.tabBars.buttons["More"].tap()

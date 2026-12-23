@@ -25,8 +25,27 @@ extension Provider {
         if lower.contains("touch") && lower.contains("go") { return .tng }
         if lower.contains("tng") { return .tng }
         if lower.contains("mae") || lower.contains("maybank") { return .maybank }
+        let words = lower.split { !$0.isLetter && !$0.isNumber }
+        if words.joined().contains("bankislam") || words.contains("bimb") { return .bankIslam }
+        if words.joined().contains("aeonbank") { return .aeon }
         return nil
     }
+
+    /// For an account's name in a file. Only a bank's plain name: "Maybank Savings" could be another account.
+    static func named(_ name: String) -> Provider? {
+        let plain = String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+        return names.first { $0.value.contains(plain) }?.key
+            ?? allCases.first { $0.displayName.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private static let names: [Provider: Set<String>] = [
+        .ryt: ["ryt", "rytbank"],
+        .gxbank: ["gx", "gxbank"],
+        .tng: ["tng", "tngewallet", "touchngo", "touchngoewallet"],
+        .maybank: ["mae", "maybank", "maybank2u"],
+        .bankIslam: ["bimb", "bankislam"],
+        .aeon: ["aeonbank"],
+    ]
 
     /// Best-effort fallback when Shortcuts does not pass the app name parameter.
     static func infer(fromNotificationText text: String) -> Provider? {
@@ -49,7 +68,8 @@ enum NotificationParser {
         case .gxbank: return GXBankParser.parse(normalized)
         case .tng: return TNGParser.parse(normalized)
         case .maybank: return MaybankParser.parse(normalized)
-        case .cash, .creditCard, .paylater, .other: return .unrecognised
+        // No real anonymised samples yet for Bank Islam and AEON Bank.
+        case .bankIslam, .aeon, .cash, .creditCard, .paylater, .other: return .unrecognised
         }
     }
 

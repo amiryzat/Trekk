@@ -9,7 +9,7 @@ enum TransactionType: String, Codable, CaseIterable, Sendable {
 }
 
 enum Provider: String, Codable, CaseIterable, Sendable {
-    case maybank, gxbank, ryt, tng, cash, creditCard, paylater, other
+    case maybank, gxbank, ryt, tng, bankIslam, aeon, cash, creditCard, paylater, other
 
     var displayName: String {
         switch self {
@@ -17,6 +17,8 @@ enum Provider: String, Codable, CaseIterable, Sendable {
         case .gxbank: "GXBank"
         case .ryt: "Ryt Bank"
         case .tng: "Touch 'n Go"
+        case .bankIslam: "Bank Islam"
+        case .aeon: "AEON Bank"
         case .cash: "Cash"
         case .creditCard: "Credit Card"
         case .paylater: "PayLater"

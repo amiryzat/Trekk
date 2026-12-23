@@ -48,6 +48,33 @@ struct WalletCSVTests {
         }
     }
 
+    /// "Ryt Bank" in a file once made a second account beside "RYT", and November's payments moved the total.
+    @MainActor @Test func aBanksNameGoesToTheAccountAtThatBank() throws {
+        let container = try Store.container(inMemory: true)
+        let day = try #require(WalletCSV.formatter().date(from: "2026-11-01 00:00:00"))
+        let repo = Repository(context: container.mainContext, now: { day })
+        let mine = try repo.createAccount(name: "RYT", provider: .ryt)
+        try repo.setOpeningBalance(accountID: mine.id, to: 50_000)
+        func rows(_ name: String, _ date: String = "2026-10-04 13:14:15") throws -> [WalletCSVRow] {
+            try WalletCSV.parse(file(date: date).replacingOccurrences(of: "Test account", with: name))
+        }
+        let old = try rows("Ryt Bank")
+        let preview = try repo.previewCSV(old)
+        #expect(preview.newAccounts.isEmpty)
+        #expect(preview.matchedAccounts == ["Ryt Bank → RYT"])
+        _ = try repo.importCSV(old)
+        #expect(try repo.transactions().first?.accountID == mine.id)
+        #expect(try repo.balanceSen(for: mine.id) == 50_000)
+        #expect(try repo.previewCSV(old).rows.isEmpty)
+        #expect(try repo.previewCSV(rows("RYT")).rows.isEmpty)
+        _ = try repo.importCSV(rows("ryt bank", "2026-11-02 10:00:00"))
+        #expect(try repo.balanceSen(for: mine.id) == 50_000 - 1234)
+        // Not a bank's plain name, or two accounts at the bank: no guess.
+        #expect(try repo.previewCSV(rows("Ryt Savings")).newAccounts == ["Ryt Savings"])
+        _ = try repo.createAccount(name: "RYT joint", provider: .ryt)
+        #expect(try repo.previewCSV(rows("Ryt Bank", "2026-10-05 10:00:00")).newAccounts == ["Ryt Bank"])
+    }
+
     @MainActor @Test func importsAtomicallyDeduplicatesAndRoundTripsMetadata() throws {
         let container = try Store.container(inMemory: true)
         let repo = Repository(context: container.mainContext)

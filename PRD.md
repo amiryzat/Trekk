@@ -18,11 +18,11 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
 
-**Optional backup and sync (FR11).** More → Backup & Sync → Continue with Google. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. See [database setup](supabase/README.md).
+**Optional backup and sync (FR11).** More → Backup & Sync → Continue with Google. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. A phone used for the first time asks once whether to sign in, create an account or continue without one. See [database setup](supabase/README.md).
 
 **Not in version 1:** web dashboard, bank statement import, Gemma 4 and multiple currencies.
 
-**Android:** a separate app in `Android/` with the same screens and features as the iPhone app. Both show the same data when they use the same login. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). It has no Apple Pay trigger and no on-device AI.
+**Android:** a separate app in `Android/` with the same screens and features as the iPhone app. Both show the same data when they use the same login. It reads notifications from bank apps the user links, with the same rules as FR2 and FR3 (OTPs discarded, unknown formats to review, own transfers paired). It has no Apple Pay trigger. Its on-device AI is Gemini Nano, on phones that have it.
 
 ## 4. Platform and stack
 
@@ -33,12 +33,12 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 | Storage | SwiftData, on-device |
 | Automation | App Intents with Apple Shortcuts |
 | Scanning and OCR | VisionKit, Vision |
-| AI (optional) | Foundation Models, on-device only |
+| AI (optional) | On-device only: Foundation Models on iPhone, Gemini Nano (ML Kit GenAI) on Android |
 | Parsing | Swift Regex, one parser per provider |
 | Charts | Swift Charts |
 | Tests | Swift Testing |
 | Sync | Supabase (Postgres, Google login) over plain HTTPS, optional |
-| Dependencies | No third-party packages on iPhone. Android uses ML Kit for receipt text, on the phone only |
+| Dependencies | No third-party packages on iPhone. Android uses ML Kit for receipt text and on-device AI, on the phone only |
 
 Xcode is required to build, sign and run. VS Code is the editor.
 
@@ -70,6 +70,8 @@ The app is for personal use first. It also runs on Android and may later go publ
 **Budget:** `id: UUID`, optional `categoryID` (nil means the overall monthly budget), `limitSen`, `createdAt`, `updatedAt`.
 
 **Savings goal:** `id: UUID`, `name`, `targetSen`, `savedSen`, `createdAt`, `updatedAt`.
+
+**Profile** (one per user): optional `username` and `picture` (320 px JPEG), `createdAt`, `updatedAt`.
 
 **Recurring transaction:** `id: UUID`, transaction fields needed to create an expense or income, `dayOfMonth`, `nextDueDate`, `isActive`, `createdAt`, `updatedAt`. Due items are recorded when the app opens.
 
@@ -211,7 +213,16 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Logging out keeps the phone's data. A different person's login never uploads or silently replaces it.
 - The user can delete their account and all cloud data in the app.
 
+- Money moved between the user's own banks is one transfer, even when each phone sees only one of the two alerts and Trekk can't read one bank's wording. Without the other bank's matching alert, an unread alert stays in Review.
+
 **Accept when:** two phones on one login show the same accounts, transactions and balances, and no login can read another's rows.
+
+### FR12: Profile
+
+- More → Profile: a username and a picture, both optional. They work without an account and follow the login to every phone.
+- Someone who is logged in can create or change a password, after unlocking the phone again. They can then log in with email and password instead of Google. New accounts are made with Google.
+
+**Accept when:** a name and picture set on one phone appear on the other, and a password is never stored or logged by the app.
 
 ## 9. Privacy and security
 
