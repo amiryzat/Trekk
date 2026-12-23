@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 76); Android 0.9
+- **Version:** 1.0 (build 76); Android 0.9.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.9.1, swiping back through the cards
+
+- **Home's cards swipe both ways again on Android.** The gesture kept thinking the first card was in front, so swiping right never went back. The iPhone never had this.
+- Swiping left past the last card no longer jumps to the first by accident. It pulls and springs back, as on the iPhone.
+- Tests: Android unit tests, and swiping both ways through five cards on the emulator.
 
 ### 1.0 (build 76) and Android 0.9, planning, people, reports and card order
 

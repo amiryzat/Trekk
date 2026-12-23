@@ -13,7 +13,7 @@ Trekk logs bank and e-wallet notifications through an Apple Shortcuts automation
 ## Notification automation
 
 1. More tab → Notification setup → install the shortcut (**Add Automation**).
-2. In Shortcuts → Automation, open it and pick the apps in the notification trigger: **Ryt Bank, GXBank, Touch 'n Go eWallet** (and any other bank app you use). Add **Wallet** and **Setel** too, if you use them:
+2. In Shortcuts → Automation, open it and pick the apps in the notification trigger: **Ryt Bank, GXBank, Touch 'n Go eWallet** (and any other bank app you use). Only apps on this iPhone matter; bank apps on an Android phone are linked in Trekk there. Add **Wallet** and **Setel** too, if you use them:
    - **Wallet** tells Trekk when an Apple Pay payment was declined, so it isn't counted.
    - **Setel** tells Trekk the final fuel price, so it replaces the amount your bank had on hold.
 3. Set it to **Run Immediately**, not "Ask Before Running".

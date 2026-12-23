@@ -266,7 +266,8 @@ private fun CardDeck(cards: List<CardData>) {
     val depth = minOf(cards.size - 1, 2)
     val peek = with(density) { 14.dp.toPx() }
     val current = page.mod(cards.size)
-    fun canSwipe(direction: Int) = current + direction in cards.indices
+    // Reads page itself: the gesture below keeps the first composition's values, so `current` would always be the first card there.
+    fun canSwipe(direction: Int) = page.mod(cards.size) + direction in cards.indices
     fun move(to: Int, velocity: Float = 0f) {
         scope.launch {
             if (to != page) edge = false
@@ -283,7 +284,7 @@ private fun CardDeck(cards: List<CardData>) {
             val inset = with(density) { 20.dp.toPx() }
             val travel = constraints.maxWidth - inset
             val width = with(density) { (travel - inset - depth * peek).toDp() }
-            Box(Modifier.fillMaxSize().pointerInput(cards.size) {
+            Box(Modifier.fillMaxSize().pointerInput(cards.size, travel) {
                 val tracker = VelocityTracker()
                 var pulled = 0f
                 detectHorizontalDragGestures(onDragStart = { tracker.resetTracking(); pulled = drag.value; scope.launch { drag.stop() } }, onDragEnd = {
