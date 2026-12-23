@@ -62,7 +62,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.5 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.6 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
@@ -74,6 +74,7 @@ Version 0.5 has the iPhone app's screens and features, sized for the user's Xiao
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
 - **Tests.** 37 unit tests, and on an emulator `StoreTest` (20: writing, upgrading, two-phone sync against a pretend server) and `AiStoreTest` (1). `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
+- **Debugging stays off on the Xiaomi.** The user's bank app refuses to open while developer mode is on (23 December 2026), so it was switched off. Send the APK as a file and let the user open it; that updates Trekk and keeps its data. Use `install.sh` only when the user has switched debugging on, and switch it off again afterwards.
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST", "TNG eWallet TEST" and "MAE TEST". Never install it on a phone with real data.
 
 ```
@@ -151,6 +152,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Light-mode accents.** Use peach badge backgrounds with warm orange icons. Use the stronger accent for text links and the softer orange for controls and chart marks. The Spending Trend uses a thinner, unshadowed line and an area fill that fades to clear. Dark retains its original stroke, fill, and glow.
 - **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" shows five rows in one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, with faint inset dividers. Both use `TransactionRow` with `compact: true` and `smallText: true`. Home keeps the short date in the row subtitle.
 - **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
+- **Transaction rows (build 73, Android 0.6).** A transfer is titled `From → To`, never with the payee (it is the user's own name); its note, if any, goes before the date. Every row is two lines. The amount column is at least 80 pt wide on every row, so amounts line up and long titles stop at the same place. Only transfer titles shrink (to 80%) before they are cut.
 - **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
 - **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
@@ -328,7 +330,7 @@ The iPhone tests contain 213 `@Test` functions. On build 72 all ran (3 need a th
 
 ## Open items (handoff)
 
-- Builds 70 and 71 and Android 0.4: the user authorised pushing without a phone check. Ryt (iPhone) → Maybank (Xiaomi) paired for real on 23 December 2026, and so did Maybank ↔ Touch 'n Go on the Xiaomi after 0.5. Remaining: Bank Islam and AEON Bank, which need real anonymised alerts.
+- Builds 70 and 71 and Android 0.4: the user authorised pushing without a phone check. Ryt (iPhone) → Maybank (Xiaomi) paired for real on 23 December 2026, and so did Maybank ↔ Touch 'n Go and Touch 'n Go → AEON Bank on the Xiaomi after 0.5. Remaining: Bank Islam and AEON Bank, which need real anonymised alerts.
 - iPhone build 69 and Android 0.2 with Backup & Sync are shipped (user confirmed by asking to push). Google login was switched on afterwards (23 December 2026) and worked on Amvx with its first sync. Both phones have since synced to the same counts.
 - Android 0.1 and iPhone build 68 (OTP filter fix) are on `main`, merged at the user's request before a real-phone check.
 - Android needs real, anonymised alerts from each bank's Android app. The parsers use the iPhone wording.
