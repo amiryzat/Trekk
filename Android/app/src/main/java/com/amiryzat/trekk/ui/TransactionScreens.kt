@@ -111,16 +111,28 @@ fun TransactionsTab() {
                 }
             }
             item("spending") { SpendingCard(slices, net, if (dates == null) today.show("MMMM yyyy") else "${from.short} – ${to.short}") }
-            items(days, { it.first.toEpochDay() }) { (day, rows) ->
-                Column {
-                    Text(day.show("EEEE d MMMM"), Modifier.padding(top = 8.dp, bottom = 10.dp).semantics { heading() }, style = F.headline, color = c.text)
-                    Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = false, duplicates = true) } }
-                }
-            }
+            items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day, rows) }
             if (found.isEmpty()) item("none") {
                 Empty("No transactions found", R.drawable.ic_search, if (filter.isOn) "Try adjusting your filters." else if (search.isEmpty() && !filtering) "No confirmed transactions yet." else "Try adjusting your search or date range.")
             }
         }
+    }
+}
+
+@Composable
+private fun DayCard(day: LocalDate, rows: List<Transaction>, hidden: Boolean = false) = Column {
+    Text(day.show("EEEE d MMMM"), Modifier.padding(top = 8.dp, bottom = 10.dp).semantics { heading() }, style = F.headline, color = c.text)
+    Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = false, duplicates = true, hidden = hidden) } }
+}
+
+/** Everything that went in or out of one account, transfers included. */
+@Composable
+fun AccountTransactionsPage(id: String) {
+    val book = LocalBook.current
+    val days = remember(book, id) { book.of(id).groupBy { Ledger.day(it.occurredAt) }.toList() }
+    Page(lastKnown(book.account(id))?.name.orEmpty()) {
+        items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day, rows, LocalUi.current.balancesHidden) }
+        if (days.isEmpty()) item { Empty("No transactions yet", R.drawable.ic_inbox, "What you pay or receive with this account shows here.") }
     }
 }
 
@@ -296,7 +308,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     val now = remember { System.currentTimeMillis() }
     /** What the form starts with: the row being edited, or a copy to save as a new one. */
     val seed = editing ?: copy
-    var type by remember { mutableStateOf(seed?.type ?: TransactionType.EXPENSE) }
+    var type by remember { mutableStateOf(seed?.type ?: start?.type ?: TransactionType.EXPENSE) }
     var amount by remember { mutableStateOf((seed?.amountSen ?: scan?.amountSen)?.let(Money::plain).orEmpty()) }
     var at by remember { mutableLongStateOf(seed?.occurredAt ?: scan?.day?.let { kl(now).with(it).toInstant().toEpochMilli() } ?: now) }
     var account by remember { mutableStateOf(if (seed != null) seed.accountId else if (scan != null) null else book.accounts.firstOrNull()?.id) }

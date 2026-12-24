@@ -1,5 +1,6 @@
 package com.amiryzat.trekk.domain
 
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -34,25 +35,56 @@ object TrendGeometry {
         }
     }
 
-    /** Top left corner for a box near [scrub], at least [clear] from the curve, or the roomiest spot when nothing is. */
-    fun readout(width: Float, height: Float, plotWidth: Float, plotHeight: Float, scrub: Pt, curve: List<Pt>, gap: Float, clear: Float, step: Float): Pt {
-        val obstacles = curve + scrub
-        var best: Triple<Pt, Float, Float>? = null
-        for (right in listOf(true, false)) {
-            var x = if (right) scrub.x + gap else scrub.x - gap - width
-            while (x >= 0 && x + width <= plotWidth) {
-                var y = 0f
-                while (y + height <= plotHeight) {
-                    val room = obstacles.minOf { p -> hypot(maxOf(x - p.x, 0f, p.x - x - width), maxOf(y - p.y, 0f, p.y - y - height)) }
-                    val distance = hypot(x + width / 2 - scrub.x, y + height / 2 - scrub.y)
-                    val old = best
-                    if (old == null || (if (room >= clear) old.second < clear || distance < old.third else old.second < clear && room > old.second))
-                        best = Triple(Pt(x, y), room, distance)
-                    y += step
-                }
-                x += if (right) step else -step
-            }
+    /** Height of the drawn [curve] at [x]. */
+    fun height(curve: List<Pt>, x: Float): Float {
+        val next = curve.indexOfFirst { it.x >= x }
+        if (next < 0) return curve.last().y
+        val b = curve[next]
+        val a = curve.getOrNull(next - 1) ?: return b.y
+        return if (b.x - a.x < 0.001f) b.y else a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+    }
+
+    /** Where the readout goes while a finger moves: x from the scrub line, y in the plot. It keeps its [place] right beside the line until something is in the way.
+     *  Then it looks for a spot close by, then on the other side, and only then further away. */
+    fun follow(place: Pt?, width: Float, height: Float, plotWidth: Float, plotHeight: Float, scrub: Pt, curve: List<Pt>, gap: Float, clear: Float, step: Float): Pt {
+        val sides = if (place == null || place.x > 0) listOf(true, false) else listOf(false, true)
+        if (place != null && (place.x == gap || place.x == -gap - width)) {
+            val x = scrub.x + place.x
+            if (x >= 0 && x + width <= plotWidth && room(x, place.y, width, height, curve + scrub) >= clear) return place
         }
-        return best?.first ?: Pt(0f, 0f)
+        fun from(at: Pt) = (at.x - scrub.x).let { x -> Pt(listOf(gap, -gap - width).find { abs(it - x) < 0.01f } ?: x, at.y) }
+        for (right in sides) search(width, height, plotWidth, plotHeight, scrub, curve, gap, clear, step, right, reach = 8 * step)?.takeIf { it.room >= clear }?.let { return from(it.at) }
+        return from(readout(width, height, plotWidth, plotHeight, scrub, curve, gap, clear, step))
+    }
+
+    /** Distance from a box to the nearest of [points], 0 when one is inside. */
+    private fun room(x: Float, y: Float, width: Float, height: Float, points: List<Pt>) =
+        points.minOf { p -> hypot(maxOf(x - p.x, 0f, p.x - x - width), maxOf(y - p.y, 0f, p.y - y - height)) }
+
+    /** Top left corner for a box near [scrub], at least [clear] from the curve, or the roomiest spot when nothing is. */
+    fun readout(width: Float, height: Float, plotWidth: Float, plotHeight: Float, scrub: Pt, curve: List<Pt>, gap: Float, clear: Float, step: Float): Pt =
+        listOf(true, false).mapNotNull { search(width, height, plotWidth, plotHeight, scrub, curve, gap, clear, step, it) }
+            .reduceOrNull { a, b -> if (b.beats(a, clear)) b else a }?.at ?: Pt(0f, 0f)
+
+    private class Spot(val at: Pt, val room: Float, val distance: Float) {
+        fun beats(old: Spot, clear: Float) = if (room >= clear) old.room < clear || distance < old.distance else old.room < clear && room > old.room
+    }
+
+    /** The best spot on one side of the scrub line, at most [reach] away from the nearest place to it. */
+    private fun search(width: Float, height: Float, plotWidth: Float, plotHeight: Float, scrub: Pt, curve: List<Pt>, gap: Float, clear: Float, step: Float, right: Boolean, reach: Float = plotWidth): Spot? {
+        val obstacles = curve + scrub
+        var best: Spot? = null
+        val first = if (right) scrub.x + gap else scrub.x - gap - width
+        var x = first
+        while (x >= 0 && x + width <= plotWidth && abs(x - first) <= reach) {
+            var y = 0f
+            while (y + height <= plotHeight) {
+                val spot = Spot(Pt(x, y), room(x, y, width, height, obstacles), hypot(x + width / 2 - scrub.x, y + height / 2 - scrub.y))
+                if (best?.let { spot.beats(it, clear) } != false) best = spot
+                y += step
+            }
+            x += if (right) step else -step
+        }
+        return best
     }
 }

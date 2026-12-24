@@ -52,6 +52,10 @@ struct AccountExtra: Extra {
     var note: String?
     /// The place the user gave it on Home and in lists, from 0. Nil comes after those, by name.
     var order: Int?
+    /// How the card looks: ids from CardStyle.swift. Nil follows the provider.
+    var logo: String?
+    var design: String?
+    var icon: String?
 }
 
 struct BudgetExtra: Extra {

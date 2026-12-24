@@ -235,69 +235,6 @@ struct CardRow: View {
     }
 }
 
-/// Balance card used in the account carousel.
-struct AccountCard: View {
-    static let height: CGFloat = 204
-
-    let title: String
-    let subtitle: String
-    let icon: String
-    let balance: Int
-    let spending: Int
-    let income: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Theme.accountAccent)
-                    .frame(width: 34, height: 34)
-                    .background(.white.opacity(0.08), in: .rect(cornerRadius: 10))
-                Text(subtitle.uppercased())
-                    .font(Theme.font(.caption, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                Spacer()
-                Image(systemName: "wave.3.right")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.72))
-            }
-
-            Spacer(minLength: 14)
-            Text("CURRENT BALANCE")
-                .font(Theme.font(.caption2, weight: .semibold))
-                .tracking(1)
-                .foregroundStyle(.white.opacity(0.56))
-            Text(Money.format(balance))
-                .font(Theme.font(.title2, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-
-            Spacer(minLength: 14)
-            HStack {
-                Text(title)
-                    .font(Theme.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .lineLimit(1)
-                Spacer()
-                Text("IN \(Money.format(income))  ·  OUT \(Money.format(spending))")
-                    .font(Theme.font(.caption2, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.62))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
-        .card(radius: 24, account: true)
-    }
-}
-
 /// Shared transaction list row used on Home and Transactions.
 struct TransactionRow: View {
     let transaction: Transaction
@@ -375,11 +312,14 @@ struct ClearableTextField: View {
     let title: String
     @Binding var text: String
     var axis: Axis = .horizontal
+    /// Shown while empty, when that isn't the title.
+    var prompt: String?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(title, text: $text, prompt: colorScheme == .light ? Text(title).foregroundStyle(Theme.muted) : nil,
+            TextField(title, text: $text,
+                      prompt: colorScheme == .light ? Text(prompt ?? title).foregroundStyle(Theme.muted) : prompt.map { Text($0) },
                       axis: axis)
             if !text.isEmpty {
                 Button { text = "" } label: {

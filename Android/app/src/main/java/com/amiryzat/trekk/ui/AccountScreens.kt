@@ -1,0 +1,568 @@
+package com.amiryzat.trekk.ui
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.amiryzat.trekk.*
+import com.amiryzat.trekk.R
+import com.amiryzat.trekk.domain.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.YearMonth
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// MARK: The stack
+
+/**
+ * Where the cards are. Each springs to its own place, so any of them can be caught, sent back or sent elsewhere on its way.
+ * Places are pixels from the top of the stack.
+ */
+private class CardStack(private val scope: CoroutineScope, val scroll: ScrollState, opened: String?) {
+    var ids by mutableStateOf(emptyList<String>())
+    /** The card being viewed. */
+    var opened by mutableStateOf(opened)
+        private set
+    /** The card being dragged to another place. */
+    var held by mutableStateOf<String?>(null)
+        private set
+    /** How far the page has turned from the whole stack (0) to one card (1). */
+    val open = Animatable(0f)
+    private val places = HashMap<String, Animatable<Float, AnimationVector1D>>()
+
+    /** Where the stack starts in the page, how much of each card shows, and the room there is. */
+    var top by mutableIntStateOf(0)
+    var strip = 0f
+    var room = 0f
+    var pile = 0f
+    /** Extra room below a held card, so more of it shows. */
+    var lift = 0f
+
+    fun place(id: String) = places.getOrPut(id) { Animatable(if (fanned) rest(ids.indexOf(id) - 1).coerceAtLeast(0f) else 0f) }
+    private var fanned = false
+
+    private fun rest(i: Int) = i * strip + if (held?.let(ids::indexOf) in 0..<i) lift else 0f
+    private val roof get() = (scroll.value - top).toFloat()
+    /** In the pile at the bottom of the screen the front four cards show their edge. */
+    private fun piled(i: Int): Float {
+        val behind = ids.lastIndex - i - if (i < ids.indexOf(last)) 1 else 0 // how many of the pile's cards are in front of this one
+        return roof + room - pile + ((ids.size - 2).coerceAtMost(3) - behind).coerceAtLeast(0) * edge
+    }
+    var edge = 0f
+    private fun target(i: Int) = when (opened) { null -> rest(i); ids[i] -> roof; else -> piled(i) }
+
+    /** Sends every card to its place. [speed]: of the card the finger let go. */
+    fun settle(speed: Float? = null, stagger: Long = 0) {
+        ids.forEachIndexed { i, id ->
+            if (id == held) return@forEachIndexed
+            val place = place(id); val to = target(i)
+            scope.launch {
+                if (stagger > 0) delay((stagger * (ids.lastIndex - i) * (coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f)).toLong())
+                place.animateTo(to, spring, if (id == last && speed != null) speed else place.velocity)
+            }
+        }
+        scope.launch { open.animateTo(if (opened == null) 0f else 1f, spring(0.95f, 280f, 0.001f)) }
+    }
+    private val spring = spring(dampingRatio = 0.86f, stiffness = 280f, visibilityThreshold = 0.5f)
+    private var last: String? = opened
+
+    /** The cards slide out of one pile, one after another, done within half a second. */
+    suspend fun fan() {
+        if (fanned) return settle()
+        fanned = true
+        opened?.let { for (id in ids) place(id).snapTo(roof) }
+        settle(stagger = minOf(40L, 220L / ids.size.coerceAtLeast(1)))
+    }
+
+    fun show(id: String?) {
+        opened = id
+        if (id != null) last = id
+        scope.launch { if (id != null) scroll.stopScroll(); settle() }
+    }
+
+    // Pulling the open card down.
+    private var grabbed = emptyMap<String, Float>()
+    private var turned = 0f
+    private var pulled = 0f
+    private val reach get() = room * 0.5f
+
+    suspend fun grab() {
+        open.stop(); for (place in places.values) place.stop()
+        grabbed = ids.associateWith { place(it).value }; turned = open.value; pulled = 0f
+    }
+
+    /** [by]: how far the finger has moved since it took hold. */
+    fun pull(by: Float) {
+        pulled = by
+        val card = last ?: return
+        scope.launch {
+            ids.forEachIndexed { i, id ->
+                val from = grabbed[id] ?: return@forEachIndexed
+                if (id == card) { val y = from + by; place(id).snapTo(if (y < roof) roof + (y - roof) * 0.25f else y) }
+                else { val a = rest(i); val b = piled(i); place(id).snapTo((from + (a - b) * by / reach).coerceIn(minOf(a, b, from), maxOf(a, b, from))) }
+            }
+            open.snapTo((turned - by / reach).coerceIn(0f, 1f))
+        }
+    }
+
+    /** A flick decides by its direction, a slow pull by how far it went. */
+    fun release(speed: Float, flick: Float) {
+        val stay = if (abs(speed) > flick) speed < 0 else pulled < 0 || open.value > 0.8f
+        opened = last.takeIf { stay }
+        scope.launch { settle(speed) }
+    }
+
+    // Holding a card to move it.
+    private var at = 0f
+
+    fun hold(id: String) { if (opened != null) return; at = place(id).value; held = id; settle() }
+
+    /** Returns whether the card took another one's place. */
+    fun drag(by: Float): Boolean {
+        val id = held ?: return false
+        at = (at + by).coerceIn(-strip / 2, (ids.size - 0.5f) * strip)
+        scope.launch { place(id).snapTo(at) }
+        return move(id, (at / strip).roundToInt()).also { if (it) settle() }
+    }
+
+    fun move(id: String, to: Int): Boolean {
+        val from = ids.indexOf(id)
+        if (from < 0 || to == from || to !in ids.indices) return false
+        ids = ids.toMutableList().apply { add(to, removeAt(from)) }
+        return true
+    }
+
+    fun drop() { held = null; settle() }
+
+    /** How far the page should scroll while a card is held near its top or bottom. */
+    fun nudge(margin: Float): Float {
+        val y = at - roof
+        return if (held == null) 0f else if (y < margin) y - margin else (y + strip * 2 - (room - margin)).coerceAtLeast(0f)
+    }
+}
+
+/** All accounts, as a stack of cards or a list. [open]: the card to show at once. */
+@Composable
+fun AccountsPage(open: String? = null) {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val screen = LocalScreen.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    val month = YearMonth.from(Ledger.today())
+    val cards = remember(book, month) { accountCards(book, month) }
+    val order = cards.map { it.id }
+    var list by remember { mutableStateOf(open == null && ui.prefs.getBoolean("trekk.accountsAsList", false)) }
+    var deleting by remember { mutableStateOf<Account?>(null) }
+    /** The order before it was sorted, for "My order". */
+    var mine by remember { mutableStateOf<List<String>?>(null) }
+    val stack = remember(list) { CardStack(scope, scroll, open.takeIf { !list && it in order }) }
+    remember(stack, order) { order.also { stack.ids = it } } // the user's drag shows until it is saved
+    fun save(ids: List<String>) { if (ids != book.accounts.map { it.id }) ui.write("Couldn't save") { arrangeAccounts(ids) } }
+    fun sort(by: Comparator<CardData>) { if (mine == null) mine = order; save(cards.sortedWith(by).map { it.id }) }
+    /** For screen readers, which can't drag. */
+    fun step(id: String, by: Int) = stack.move(id, stack.ids.indexOf(id) + by).also { if (it) { mine = null; stack.settle(); save(stack.ids) } }
+    fun actions(id: String) = listOf(CustomAccessibilityAction("Move up") { step(id, -1) }, CustomAccessibilityAction("Move down") { step(id, 1) },
+        CustomAccessibilityAction("Delete") { deleting = book.account(id); true })
+
+    PredictiveBackHandler(stack.opened != null && ui.top === screen) { progress ->
+        try {
+            stack.grab()
+            progress.collect { stack.pull(it.progress * stack.room * 0.15f) }
+            stack.show(null)
+        } catch (e: CancellationException) { stack.settle(); throw e }
+    }
+
+    Column(Modifier.fillMaxSize().background(c.canvas).displaySides()) {
+        Bar("Accounts", false, null) { IconButton({ ui.push(form = true) { AccountForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add account", tint = c.amber) } }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val height = cardHeight
+            val gap = 16.dp
+            val bars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val edges = 8.dp * (order.size - 2).coerceIn(0, 3)
+            val pile = if (order.size < 2) 0.dp else 24.dp + edges + bars
+            val room = maxHeight
+            with(LocalDensity.current) { stack.strip = cardStrip.toPx(); stack.room = room.toPx(); stack.pile = pile.toPx(); stack.edge = 8.dp.toPx(); stack.lift = 24.dp.toPx() }
+            val margin = with(LocalDensity.current) { 40.dp.toPx() }
+            val flick = with(LocalDensity.current) { 500.dp.toPx() }
+
+            LaunchedEffect(stack, order, cardStrip, room) {
+                if (stack.opened != null && stack.opened !in order) return@LaunchedEffect stack.show(null)
+                snapshotFlow { screen?.shown?.value ?: 1f }.first { it > 0.6f } // the page itself is still sliding in
+                stack.fan()
+            }
+            // Near the top or bottom a held card scrolls the page along.
+            LaunchedEffect(stack.held) {
+                while (stack.held != null) {
+                    withFrameNanos {}
+                    val by = scroll.scrollBy((stack.nudge(margin) * 0.12f).coerceIn(-margin / 3, margin / 3))
+                    if (by != 0f && stack.drag(by)) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                }
+            }
+
+            val showsCard by remember(stack) { derivedStateOf { stack.opened != null || stack.open.value > 0.01f } }
+            Box(Modifier.fillMaxSize().verticalScroll(scroll, enabled = stack.opened == null)) {
+                val behind = Modifier.fillMaxWidth().then(if (stack.opened != null) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer { alpha = 1 - 2 * stack.open.value }
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    Column(behind.onSizeChanged { stack.top = it.height }) {
+                        if (order.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                                Segments(listOf(false, true), list, { if (it) "List" else "Cards" }, Modifier.width(168.dp)) { list = it; ui.prefs.edit().putBoolean("trekk.accountsAsList", it).apply() }
+                                Text(if (!list && order.size > 1) "Drag to reorder" else "", Modifier.weight(1f), style = F.caption, color = c.muted, textAlign = TextAlign.End, maxLines = 2)
+                                SortButton(cards, mine != null, { mine?.let(::save); mine = null }, ::sort)
+                            }
+                            if (list) Note("In and out: ${month.show("MMMM yyyy")}", Modifier.padding(start = 4.dp, top = 6.dp))
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                                Text("ACCOUNTS", Modifier.weight(1f).semantics { heading(); contentDescription = "Accounts" }, style = F.caption.spaced, color = c.muted, maxLines = 1)
+                                HideableMoney(Money.format(book.availableSen), F.subhead.semi, c.muted, align = Alignment.CenterEnd, label = "Available funds")
+                                Box(Modifier.size(24.dp), Alignment.Center) { Eye(c.muted) }
+                            }
+                        }
+                    }
+                    if (order.isEmpty()) Empty("No accounts", R.drawable.ic_account_balance, "Add the account you pay from to get started.")
+                    else if (list) AccountList(cards, ::actions) { deleting = book.account(it) }
+                    else Spacer(Modifier.height(height + cardStrip * (order.size - 1)))
+                    Column(behind.padding(top = 24.dp, bottom = 24.dp + bars), Arrangement.spacedBy(12.dp)) {
+                        val edge = Modifier.border(0.5.dp, c.hairline, RoundedCornerShape(16.dp))
+                        BigButton("Add account", edge, R.drawable.ic_add, fill = c.card, color = c.text) { ui.push(form = true) { AccountForm() } }
+                        if (order.size > 1) BigButton("New transfer", edge, R.drawable.ic_swap_horiz, fill = c.card, color = c.text) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER)) } }
+                    }
+                }
+                if (!list) {
+                    val shown = lastKnown(stack.opened)
+                    if (showsCard && shown != null) CardDetails(shown, Modifier.offset { IntOffset(0, scroll.value + (height + gap).roundToPx()) }.fillMaxWidth().height((room - height - gap - pile).coerceAtLeast(0.dp))
+                        .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() })
+                    Box(Modifier.offset { IntOffset(0, stack.top) }.padding(horizontal = 20.dp)) {
+                        for (card in stack.ids.mapNotNull { id -> cards.find { it.id == id } }) key(card.id) {
+                            val id = card.id
+                            val whole = if (stack.opened == null) id == stack.ids.last() else id == stack.opened
+                            StackCard(stack, card, whole, haptic = { haptic.performHapticFeedback(it) }, flick = flick, actions = actions(id), onDrop = { mine = null; save(stack.ids) }) { ink ->
+                                if (id == shown && showsCard) Box(Modifier.offset(x = 12.dp).graphicsLayer { alpha = stack.open.value }) {
+                                    MenuButton(R.drawable.ic_more_vert, "More for ${card.name}", listOf(MenuItem("Edit card", R.drawable.ic_edit_square) { ui.push(form = true) { AccountForm(id) } },
+                                        MenuItem("Delete account", R.drawable.ic_delete, color = c.error) { deleting = book.account(id) }), ink)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    deleting?.let { DeleteAccount(it) { deleting = null } }
+}
+
+/** One card of the stack: tap to view it, hold it to move it, pull it down to put it back. */
+@Composable
+private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: (HapticFeedbackType) -> Unit, flick: Float, actions: List<CustomAccessibilityAction>, onDrop: () -> Unit, action: @Composable (Color) -> Unit) {
+    val id = card.id
+    val place = stack.place(id)
+    var pulled by remember { mutableFloatStateOf(0f) }
+    val held = stack.held == id
+    val size by animateFloatAsState(if (held) 1.03f else 1f, spring(0.7f, 400f), label = "held")
+    // Also while it is on its way back, so it can be caught.
+    val lifted = lastKnown(stack.opened) == id
+    val pulls = lifted && remember(stack) { derivedStateOf { stack.opened != null || stack.open.value > 0.02f } }.value
+    val drop by rememberUpdatedState(onDrop)
+    val open = stack.opened
+    val shape = RoundedCornerShape(24.dp)
+    AccountCard(card, Modifier.graphicsLayer { translationY = place.value; scaleX = size; scaleY = size }
+        .then(if (open != null && open != id) Modifier.clearAndSetSemantics {} else Modifier.semantics { customActions = if (open == null) actions else emptyList() })
+        .draggable(rememberDraggableState { pulled += it; stack.pull(pulled) }, Orientation.Vertical, pulls, onDragStarted = { pulled = 0f; stack.grab() }, onDragStopped = { stack.release(it, flick) })
+        .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { stack.show(if (open == null) id else null) }
+        .pointerInput(stack) {
+            detectDragGesturesAfterLongPress({ stack.hold(id); if (stack.held == id) haptic(HapticFeedbackType.LongPress) }, { if (stack.held == id) { stack.drop(); drop() } }, { if (stack.held == id) { stack.drop(); drop() } }) { change, by ->
+                change.consume()
+                if (stack.held == id && stack.drag(by.y)) haptic(HapticFeedbackType.SegmentTick)
+            }
+        }, eye = whole, shown = { if (lifted) 1f else ((1 - stack.open.value) * 2.5f).coerceIn(0f, 1f) }, action = action)
+}
+
+@Composable
+private fun SortButton(cards: List<CardData>, sorted: Boolean, restore: () -> Unit, sort: (Comparator<CardData>) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val ways = listOf("Name" to compareBy<CardData> { it.name.lowercase() }, "Highest balance" to compareByDescending<CardData> { it.balance }, "Lowest balance" to compareBy<CardData> { it.balance })
+    val now = if (sorted) ways.find { (_, by) -> cards.zipWithNext().all { (a, b) -> by.compare(a, b) <= 0 } }?.first else null
+    Box {
+        Row(Modifier.clip(CircleShape).clickable(role = Role.DropdownList) { open = true }.heightIn(min = 48.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_swap_vert), null, Modifier.size(18.dp), c.apricot)
+            Text("Sort", style = F.subhead.semi, color = c.apricot, maxLines = 1)
+        }
+        Menu(open, { open = false }, listOf(MenuItem("My order", if (now == null) R.drawable.ic_check else R.drawable.ic_swap_vert, action = restore)) +
+            ways.map { (name, by) -> MenuItem(name, if (name == now) R.drawable.ic_check else if (name.startsWith("Lowest")) R.drawable.ic_arrow_upward else if (name == "Name") R.drawable.ic_list else R.drawable.ic_arrow_downward) { sort(by) } })
+    }
+}
+
+/** Under the open card: what can be done with it, and its last payments. */
+@Composable
+private fun CardDetails(id: String, modifier: Modifier) {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val latest = remember(book, id) { book.of(id).take(5) }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+            val tile = Modifier.weight(1f).fillMaxHeight()
+            CardButton("Edit card", R.drawable.ic_edit_square, tile) { ui.push(form = true) { AccountForm(id) } }
+            CardButton("Transfer", R.drawable.ic_swap_horiz, tile) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER, accountId = id)) } }
+            CardButton("Transactions", R.drawable.ic_list_alt, tile) { ui.push { AccountTransactionsPage(id) } }
+        }
+        Column(Modifier.card(24.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text("Latest transactions", Modifier.semantics { heading() }.padding(bottom = 4.dp), style = F.headline, color = c.text)
+            if (latest.isEmpty()) Note("Nothing yet with this account.", Modifier.padding(vertical = 6.dp))
+            Rows(inset = 50.dp) { for (t in latest) key(t.id) { TransactionRow(t, showDate = true, hidden = ui.balancesHidden) } }
+        }
+    }
+}
+
+@Composable
+private fun CardButton(title: String, icon: Int, modifier: Modifier, onClick: () -> Unit) =
+    Column(modifier.card(18.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Icon(painterResource(icon), null, Modifier.size(22.dp), c.accentIcon)
+        Fit(title, F.footnote.semi, c.text)
+    }
+
+@Composable
+private fun AccountList(cards: List<CardData>, actions: (String) -> List<CustomAccessibilityAction>, onDelete: (String) -> Unit) {
+    val ui = LocalUi.current
+    val hidden = ui.balancesHidden
+    AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn() + slideInVertically { it / 12 }) {
+        Rows(Modifier.card(24.dp), inset = 68.dp) {
+            for (card in cards) key(card.id) {
+                SwipeDelete(card.name, { onDelete(card.id) }) {
+                    Row(Modifier.fillMaxWidth().background(c.card).clickable(onClickLabel = "Edit") { ui.push(form = true) { AccountForm(card.id) } }.semantics { customActions = actions(card.id) }.padding(16.dp, 12.dp),
+                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        CardLogo(card.style, tile = c.badge, ink = c.accentIcon)
+                        Column(Modifier.weight(1f)) {
+                            Text(card.name, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(card.style.kind, style = F.caption, color = c.muted, maxLines = 1)
+                        }
+                        Column(Modifier.widthIn(max = 190.dp), horizontalAlignment = Alignment.End) {
+                            HideableMoney(Money.format(card.balance), F.headline, if (card.balance < 0 && !hidden) c.error else c.text, align = Alignment.CenterEnd)
+                            if (!hidden) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+                                if (card.income != 0L) Fit("+${Money.format(card.income)}", F.caption.semi, c.income, Modifier.semantics { contentDescription = "In ${Money.format(card.income)}" })
+                                if (card.spending != 0L) Fit("-${Money.format(card.spending)}", F.caption.semi, c.error, Modifier.semantics { contentDescription = "Out ${Money.format(card.spending)}" })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Asks first. An account that is used can only go when its transactions move to another one. */
+@Composable
+private fun DeleteAccount(account: Account, close: () -> Unit) {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    if (book.uses(account) == 0) return Ask("Delete ${account.name}?", "This account will be permanently removed.", "Delete", close = close) { ui.write("Couldn't delete") { deleteAccount(account.id) } }
+    AlertDialog(close, { TextButton(close) { Text("Cancel", color = c.muted) } }, containerColor = c.card, title = { Text("${account.name} is used by ${plural(book.uses(account), "record")}", style = F.title3) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            val targets = book.accounts.filter { it.id != account.id }
+            if (targets.isEmpty()) Text("Add another account first, then move the transactions to it.", style = F.subhead)
+            for (to in targets) TextButton({ close(); ui.write("Couldn't delete") { deleteAccount(account.id, to.id) } }) { Text("Move them to ${to.name} and delete", style = F.subhead, color = c.error) }
+        }
+    })
+}
+
+// MARK: The editor
+
+/** A new account, or the one with this [id]. The card on top shows every choice at once. */
+@Composable
+fun AccountForm(id: String? = null) {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val book = LocalBook.current
+    val account = lastKnown(book.account(id))
+    if (id != null) {
+        if (account == null) return
+        LaunchedEffect(book.account(id) == null) { if (book.account(id) == null) ui.close(screen) }
+    }
+    var name by remember { mutableStateOf(account?.name.orEmpty()) }
+    var provider by remember { mutableStateOf(account?.provider ?: Provider.CASH) }
+    var typed by remember { mutableStateOf(false) } // the user chose the type
+    var named by remember { mutableStateOf("") } // the name that came with a logo
+    var extra by remember { mutableStateOf(account?.extra ?: AccountExtra()) }
+    var balance by remember { mutableStateOf("") }
+    var split by remember { mutableStateOf(false) }
+    var source by remember { mutableStateOf(book.payable.firstOrNull()?.id) }
+    val style = CardStyle.of(provider, extra)
+    val opening = if (balance.isBlank()) 0 else Money.parseBalance(balance)
+    val splits = id == null && (opening ?: 0) > 0 && book.payable.isNotEmpty()
+    val month = YearMonth.from(Ledger.today())
+    val card = remember(book, month) { accountCards(book, month).find { it.id == id } } ?: CardData("", "", style, opening ?: 0)
+
+    FormPage(if (id == null) "New account" else "Edit account", onSave = {
+        val from = source.takeIf { splits && split }
+        if (id != null) ui.save { // Only what this form shows: the rest, such as its place on Home, may have changed since.
+            updateAccount(id, name, provider, this.book.account(id)?.extra?.copy(leftOutOfNetWorth = extra.leftOutOfNetWorth, note = extra.note, logo = extra.logo, design = extra.design, icon = extra.icon))
+        }
+        else if (opening == null) ui.problem = "Couldn't save" to "Invalid balance amount."
+        else ui.save { createAccount(name, provider, opening, extra, from) }
+    }) {
+        // A search may have scrolled the card away: picking brings it back, to show what changed.
+        val view = remember { BringIntoViewRequester() }
+        val looks = listOf(extra.logo, extra.design, extra.icon)
+        val first = remember { looks }
+        LaunchedEffect(looks) { if (looks != first) { delay(300); view.bringIntoView() } }
+        AccountCard(card.copy(name = name, style = style), Modifier.bringIntoViewRequester(view))
+        Section {
+            FormRow {
+                Text("Name", style = F.body, color = c.text)
+                Input(name, accountNameHint, Modifier.weight(1f), style = F.body.copy(textAlign = TextAlign.End), label = "Name", caps = KeyboardCapitalization.Words) { name = it }
+            }
+            Picker("Type", Provider.entries, provider, { it.label }) { provider = it; typed = true }
+        }
+        Looks(provider, extra, style) { new ->
+            // On an account that exists, the type also decides which bank alerts belong to it, so a logo never changes it.
+            val logo = BankLogo.find(new.logo)
+            if (id == null && logo != null && new.logo != extra.logo) {
+                if (name.isBlank() || name == named) { name = logo.name; named = name }
+                if (logo.provider != null || !typed) provider = logo.provider ?: Provider.OTHER
+            }
+            extra = new
+        }
+        if (id == null) Section("Opening balance", if (splits && split) "Move money from an existing account into this one. Your total balance stays the same." else "What is in it now. It can be negative, for example for a credit card.") {
+            MoneyRow(balance, "Opening balance", negative = true) { balance = it }
+            AnimatedVisibility(splits) {
+                Column {
+                    SegmentRow(listOf(false, true), split, { if (it) "Split from another account" else "New money" }) { split = it }
+                    AnimatedVisibility(split) { RecordPicker("Take from", book.payable, source, { it.name }, null) { source = it } }
+                }
+            }
+        } else Section("Balance", "Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.") {
+            ValueRow("Opening balance", if (ui.balancesHidden) "••••" else Money.format(account!!.startingSen))
+            ActionRow("Change Opening Balance") { ui.push(form = true) { OpeningForm(account!!) } }
+            ActionRow("Adjust Balance With Record") { ui.push(form = true) { AdjustForm(account!!, book.balances[id] ?: 0) } }
+        }
+        Section(footer = "Switch it off for money that isn't yours, such as a child's savings.") {
+            SwitchRow("Count in Net Worth", extra.leftOutOfNetWorth != true) { extra = extra.copy(leftOutOfNetWorth = if (it) null else true) }
+            InputRow(extra.note.orEmpty(), "Note (optional)", 4) { extra = extra.copy(note = it.ifEmpty { null }) }
+        }
+    }
+}
+
+/** Logo, design and icon. Each row unfolds its choices, one row at a time so the card stays in sight. */
+@Composable
+private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onChange: (AccountExtra) -> Unit) {
+    var unfolded by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    @Composable fun row(title: String, value: String, choices: @Composable () -> Unit) {
+        val on = unfolded == title
+        val turn by animateFloatAsState(if (on) 180f else 0f, label = "arrow")
+        FormRow(Modifier.clickable(onClickLabel = if (on) "Hide choices" else "Show choices", role = Role.Button) { unfolded = title.takeIf { !on } }) {
+            Text(title, Modifier.weight(1f), style = F.body, color = c.text)
+            Text(value, Modifier.widthIn(max = 180.dp), style = F.body, color = c.apricot, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, c.apricot)
+        }
+        AnimatedVisibility(on, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            // What was unfolded, or found while typing, isn't left below the screen or behind the keyboard.
+            val view = remember { BringIntoViewRequester() }
+            LaunchedEffect(on, keyboard) { if (on) { delay(150); view.bringIntoView() } }
+            Column(Modifier.bringIntoViewRequester(view).fillMaxWidth().padding(vertical = 10.dp)) { choices() }
+        }
+    }
+    Section {
+        row("Bank or e-wallet", style.logo?.name ?: "None") {
+            var search by remember { mutableStateOf("") }
+            val found = remember(search) { BankLogo.all.filter { it.name.contains(search.trim(), ignoreCase = true) } }
+            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(c.raised).heightIn(min = 44.dp).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), c.muted)
+                Input(search, "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None, style = F.subhead, label = "Search banks and e-wallets") { search = it }
+            }
+            LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), rememberLazyListState((found.indexOf(style.logo) + 1).coerceAtLeast(1) - 1), PaddingValues(horizontal = 12.dp)) {
+                if (search.isBlank()) item { Choice("None", style.logo == null, { onChange(extra.copy(logo = CardStyle.NO_LOGO)) }) { CardLogo(style.copy(logo = null), 52.dp, c.badge, c.accentIcon) } }
+                items(found, { it.id }) { logo -> Choice(logo.name, style.logo == logo, { focus.clearFocus(); onChange(extra.copy(logo = logo.id)) }) { CardLogo(style.copy(logo = logo), 52.dp, c.badge, c.accentIcon) } }
+            }
+            Note(if (found.isEmpty()) "Nothing called \"${search.trim()}\" here." else "Show the real logo on this card instead of a generic icon.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+        }
+        row("Card design", CardDesign.find(extra.design)?.name ?: "Automatic") {
+            LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(CardDesign.all.indexOfFirst { it.id == extra.design }.coerceAtLeast(0)), PaddingValues(horizontal = 12.dp)) {
+                items(listOf(null) + CardDesign.all) { design ->
+                    Choice(design?.name ?: "Automatic", CardDesign.find(extra.design) == design, { onChange(extra.copy(design = design?.id)) }, 104.dp) {
+                        CardFace(design ?: CardStyle.of(provider, extra.copy(design = null)).design, Modifier.size(88.dp, 56.dp), 12.dp)
+                    }
+                }
+            }
+        }
+        row("Icon", style.icon.name) {
+            LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                items(CardIcon.all) { icon -> Choice(icon.name, style.icon == icon, { onChange(extra.copy(icon = icon.id)) }) { CardLogo(style.copy(logo = null, icon = icon), 52.dp, c.badge, c.accentIcon) } }
+            }
+            if (style.logo != null) Note("Shows while Bank or e-wallet is None.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun Choice(name: String, chosen: Boolean, onClick: () -> Unit, width: Dp = 76.dp, picture: @Composable () -> Unit) {
+    val ring by animateColorAsState(if (chosen) c.controlAccent else c.controlAccent.copy(alpha = 0f), label = "ring")
+    Column(Modifier.width(width).clip(RoundedCornerShape(16.dp)).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = chosen }.padding(2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.border(2.dp, ring, RoundedCornerShape(16.dp)).padding(5.dp)) { picture() }
+        Text(name, style = F.caption2, color = if (chosen) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val badAmount = "Use digits with an optional decimal point, like 12.50."
+
+@Composable
+private fun OpeningForm(account: Account) {
+    val ui = LocalUi.current
+    var amount by remember { mutableStateOf(Money.plain(account.startingSen)) }
+    FormPage("Change opening balance", onSave = {
+        val sen = Money.parseBalance(amount)
+        if (sen == null) ui.problem = "Couldn't save" to badAmount else ui.save { setOpeningBalance(account.id, sen) }
+    }) { Section("Opening balance", "This changes the baseline for the account. It does not add a transaction.") { MoneyRow(amount, negative = true) { amount = it } } }
+}
+
+@Composable
+private fun AdjustForm(account: Account, balance: Long) {
+    val ui = LocalUi.current
+    var target by remember { mutableStateOf(Money.plain(balance)) }
+    var reason by remember { mutableStateOf("") }
+    val sen = Money.parseBalance(target)
+    FormPage("Adjust balance", onSave = { if (sen == null) ui.problem = "Couldn't save" to badAmount else ui.save { adjustBalance(account.id, sen, reason) } }) {
+        Section("Balance change") {
+            ValueRow("Current balance", Money.format(balance))
+            MoneyRow(target, "New balance", negative = true) { target = it }
+            if (sen != null) ValueRow("Recorded change", (if (sen > balance) "+" else "") + Money.format(sen - balance))
+        }
+        Section("Note", "The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.") { InputRow(reason, "Reason (optional)", 4) { reason = it } }
+    }
+}
+

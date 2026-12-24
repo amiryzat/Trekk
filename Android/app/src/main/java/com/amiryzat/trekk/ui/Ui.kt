@@ -1,5 +1,6 @@
 package com.amiryzat.trekk.ui
 
+import android.content.SharedPreferences
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -58,8 +59,11 @@ class Screen(val form: Boolean, val content: @Composable () -> Unit) {
 }
 
 /** Where the user is, and every write made from the screens. */
-class Ui(private val store: Store, private val scope: CoroutineScope) {
+class Ui(private val store: Store, private val scope: CoroutineScope, val prefs: SharedPreferences) {
     val stack = mutableStateListOf<Screen>()
+    private var hidden by mutableStateOf(prefs.getBoolean("trekk.hideBalances", false))
+    /** The account cards and the accounts screen show dots instead of amounts, on this phone only. */
+    var balancesHidden get() = hidden; set(value) { hidden = value; prefs.edit().putBoolean("trekk.hideBalances", value).apply() }
     var problem by mutableStateOf<Pair<String, String>?>(null)
     /** A payment that may already be in Transactions, and what to do with the user's answer. */
     var loggedPayment by mutableStateOf<Pair<List<Transaction>, (String) -> Unit>?>(null)
@@ -79,7 +83,9 @@ class Ui(private val store: Store, private val scope: CoroutineScope) {
     }
     /** The back swipe was called off: the page glides back instead of jumping. */
     fun letGo(screen: Screen?) { screen?.letGo = scope.launch { animate(screen.pull, 0f, animationSpec = settle(500f)) { pull, _ -> screen.pull = pull } } }
-    fun back() = close(stack.lastOrNull { !it.closing })
+    fun back() = close(top)
+    /** The page the user is looking at. Null on the tabs. */
+    val top get() = stack.lastOrNull { !it.closing }
 
     /** Runs off the main thread. A [Problem] says what to tell the user; nothing was saved then. */
     fun <T> write(failed: String = "Couldn't save", then: (T) -> Unit = {}, block: Edit.() -> T): Unit = write(failed, then, null, block)
@@ -100,7 +106,7 @@ class Ui(private val store: Store, private val scope: CoroutineScope) {
     }
     /** Saves a form and closes it. */
     fun save(failed: String = "Couldn't save", block: Edit.() -> Unit) {
-        val form = stack.lastOrNull { !it.closing }
+        val form = top
         write(failed, { close(form) }, block)
     }
 
@@ -113,7 +119,7 @@ fun Stack(ui: Ui, root: @Composable BoxScope.() -> Unit) {
     val focus = LocalFocusManager.current
     LaunchedEffect(ui.stack.size) { focus.clearFocus() }
     PredictiveBackHandler(ui.stack.any { !it.closing }) { progress ->
-        val screen = ui.stack.lastOrNull { !it.closing }
+        val screen = ui.top
         try {
             screen?.letGo?.cancel()
             // A page moves with a finger that comes from the left. From the right, or for a form that goes down, the finger moves another way, so it only gives a little.

@@ -20,26 +20,26 @@ final class AccountCardDeckUITests: XCTestCase {
         for (index, name) in names.enumerated() {
             if index > 0 {
                 app.tabBars.buttons["More"].tap()
-                if !app.buttons["Add account"].exists {
+                if !app.buttons["Add account"].firstMatch.exists {
                     app.buttons["Accounts, Manage your accounts"].tap()
                 }
             }
-            app.buttons["Add account"].tap()
+            app.buttons["Add account"].firstMatch.tap()
             let field = app.textFields["Name"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
             field.typeText(name)
             app.buttons["Save"].tap()
-            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch.waitForExistence(timeout: 5))
 
             app.tabBars.buttons["Home"].tap()
             XCTAssertTrue(deck.waitForExistence(timeout: 5), app.debugDescription)
             assertVisibleCard(names[0], in: deck)
-            guard index > 0 else { XCTAssertFalse(next.exists); continue }
-            assertPage(1, of: index + 1, in: app)
+            // "Manage cards" is one more page after the accounts.
+            assertPage(1, of: index + 2, in: app)
             XCTAssertEqual(next.frame.minX, deck.frame.maxX, accuracy: 1)
             XCTAssertEqual(next.frame.midY, deck.frame.midY, accuracy: 1)
-            XCTAssertEqual(next.frame.width, CGFloat(index) * 14, accuracy: 1)
+            XCTAssertEqual(next.frame.width, CGFloat(min(index + 1, 2)) * 14, accuracy: 1)
             XCTAssertLessThan(next.frame.height, deck.frame.height)
         }
 
@@ -55,37 +55,48 @@ final class AccountCardDeckUITests: XCTestCase {
         let end = deck.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
         assertVisibleCard(names[1], in: deck)
-        assertPage(2, of: 3, in: app)
+        assertPage(2, of: 4, in: app)
 
         let partialStart = deck.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
         let partialEnd = deck.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.5))
         partialStart.press(forDuration: 0.05, thenDragTo: partialEnd, withVelocity: .slow, thenHoldForDuration: 0.4)
         assertVisibleCard(names[1], in: deck)
-        assertPage(2, of: 3, in: app)
+        assertPage(2, of: 4, in: app)
+
+        // The same from the eye: a short drag is not a tap on it either.
+        let eye = deck.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.5))
+        eye.press(forDuration: 0.05, thenDragTo: eye.withOffset(CGVector(dx: -40, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(deck.label.contains("balance RM0.00"), deck.label)
+        eye.tap()
+        XCTAssertTrue(deck.label.contains("amounts hidden"), deck.label)
+        eye.tap()
 
         deck.swipeRight()
         assertVisibleCard(names[0], in: deck)
-        assertPage(1, of: 3, in: app)
+        assertPage(1, of: 4, in: app)
 
         deck.swipeLeft()
         deck.swipeLeft()
         assertVisibleCard(names[2], in: deck)
-        assertPage(3, of: 3, in: app)
+        assertPage(3, of: 4, in: app)
 
         deck.swipeLeft()
-        assertVisibleCard(names[2], in: deck)
+        assertVisibleCard("Manage cards", in: deck)
+        assertPage(4, of: 4, in: app)
+        deck.swipeLeft()
+        assertVisibleCard("Manage cards", in: deck)
 
         let peek = next.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         peek.tap()
         assertVisibleCard(names[0], in: deck)
-        assertPage(1, of: 3, in: app)
+        assertPage(1, of: 4, in: app)
         peek.tap()
         assertVisibleCard(names[1], in: deck)
-        assertPage(2, of: 3, in: app)
+        assertPage(2, of: 4, in: app)
 
         app.buttons["See All"].tap()
         XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[names[2]].isHittable)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", names[2] + ",")).firstMatch.isHittable)
     }
 
     private func assertPage(_ page: Int, of count: Int, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

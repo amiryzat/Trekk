@@ -29,8 +29,9 @@ data class TransactionExtra(
 /** [isNeed]: true a need, false a want, null not decided. For the Money Plan. */
 data class CategoryExtra(val details: List<String>? = null, val isNeed: Boolean? = null)
 
-/** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. */
-data class AccountExtra(val leftOutOfNetWorth: Boolean? = null, val note: String? = null, val order: Int? = null)
+/** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. [logo], [design], [icon]: how the card looks, ids from CardStyle.kt; null follows the provider. */
+data class AccountExtra(val leftOutOfNetWorth: Boolean? = null, val note: String? = null, val order: Int? = null,
+    val logo: String? = null, val design: String? = null, val icon: String? = null)
 
 /** No [cycle] is monthly. [perDay]: the limit is for one spending day. [days] count for a daily limit, 1 = Monday to 7 = Sunday; null is every day. */
 data class BudgetExtra(val cycle: RepeatCycle? = null, val perDay: Boolean? = null, val days: List<Int>? = null)

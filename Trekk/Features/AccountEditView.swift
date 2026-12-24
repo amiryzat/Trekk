@@ -6,70 +6,74 @@ private enum BalanceAction: Hashable, Identifiable {
     var id: Self { self }
 }
 
+/// Adds an account, or changes one. The card on top shows every choice at once.
 struct AccountEditView: View {
     let repository: Repository
-    let account: Account
+    /// Nil adds one.
+    let account: Account?
+
+    private enum Unfolded { case logo, design, icon }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var accountModels: [AccountModel]
     @Query private var transactionModels: [TransactionModel]
+    @Query private var profiles: [PayLaterAccountModel]
+    @Query private var purchases: [PayLaterPurchaseModel]
     @State private var name: String
     @State private var provider: Provider
     @State private var extra: AccountExtra
+    @State private var unfolded: Unfolded?
+    @State private var logoSearch = ""
+    /// The user chose the type, so only a logo with alerts of its own changes it.
+    @State private var pickedProvider = false
+    /// The name the last logo filled in.
+    @State private var filledName = ""
+    @State private var balanceText = ""
+    @State private var splits = false
+    @State private var sourceID: UUID?
     @State private var balanceAction: BalanceAction?
     @State private var errorMessage: String?
 
-    init(repository: Repository, account: Account) {
+    init(repository: Repository, account: Account?) {
         self.repository = repository
         self.account = account
-        _name = State(initialValue: account.name)
-        _provider = State(initialValue: account.provider)
-        _extra = State(initialValue: account.extra)
+        _name = State(initialValue: account?.name ?? "")
+        _provider = State(initialValue: account?.provider ?? .cash)
+        _extra = State(initialValue: account?.extra ?? AccountExtra())
     }
 
-    private var latestAccount: Account {
-        accountModels.first { $0.id == account.id }?.value ?? account
-    }
+    /// Where a split can come from.
+    private var sources: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater }.inOrder }
+    private var latestAccount: Account? { account.map { account in accountModels.first { $0.id == account.id }?.value ?? account } }
 
     private var currentBalanceSen: Int {
-        Ledger.balanceSen(for: latestAccount, transactions: transactionModels.map(\.value))
+        latestAccount.map { Ledger.balanceSen(for: $0, transactions: transactionModels.map(\.value)) } ?? 0
     }
 
+    /// The opening balance typed so far.
+    private var openingSen: Int { (try? Money.parseBalance(balanceText).get()) ?? 0 }
+
     var body: some View {
+        let style = CardStyle(provider: provider, extra: extra)
         NavigationStack {
             Form {
                 Section {
-                    Text(Money.format(currentBalanceSen))
-                        .font(.system(.largeTitle, design: .monospaced, weight: .bold))
-                        .foregroundStyle(Theme.text)
-                } header: {
-                    Text("Current balance")
-                } footer: {
-                    Text("Opening balance plus transactions dated after it was set.")
+                    AccountCard(id: account?.id ?? UUID(), name: name.isEmpty ? Self.example : name, style: style, figures: figures)
+                        .modifier(CardChanges(style: style))
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
-                .listRowBackground(Theme.card)
-
-                Section("Account details") {
-                    ClearableTextField(title: "Name", text: $name)
-                    Picker("Provider", selection: $provider) {
-                        ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                    }
-                }
-                .listRowBackground(Theme.card)
-
-                AccountExtraSection(extra: $extra)
-
+                details(style)
+                if let latestAccount { balance(of: latestAccount) } else { openingBalance }
                 Section {
-                    LabeledContent("Opening balance", value: Money.format(latestAccount.startingBalanceSen))
-                    Button("Change Opening Balance") { balanceAction = .opening }
-                    Button("Adjust Balance With Record") { balanceAction = .adjustment }
-                } header: {
-                    Text("Balance")
+                    Toggle("Count in Net Worth", isOn: Binding(get: { extra.leftOutOfNetWorth != true }, set: { extra.leftOutOfNetWorth = $0 ? nil : true }))
+                        .tint(Theme.controlAccent)
+                    ClearableTextField(title: "Note (optional)", text: Binding(get: { extra.note ?? "" }, set: { extra.note = $0.isEmpty ? nil : $0 }), axis: .vertical)
                 } footer: {
-                    Text("Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.")
+                    Text("Switch it off for money that isn't yours, such as a child's savings.")
                 }
                 .listRowBackground(Theme.card)
-
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
@@ -77,50 +81,272 @@ struct AccountEditView: View {
             }
             .tint(Theme.amber)
             .themedForm()
-            .navigationTitle("Edit account")
+            .contentMargins(.top, 12, for: .scrollContent)
+            .navigationTitle(account == nil ? "New account" : "Edit account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        do {
-                            // Only these two: the rest, such as its place on Home, may have changed since.
-                            var details = latestAccount.extra
-                            details.leftOutOfNetWorth = extra.leftOutOfNetWorth
-                            details.note = extra.note
-                            try repository.updateAccount(id: account.id, name: name, provider: provider, extra: details)
-                            dismiss()
-                        } catch {
-                            errorMessage = userMessage(for: error)
-                        }
-                    }
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
             .sheet(item: $balanceAction) { action in
-                switch action {
-                case .opening:
-                    OpeningBalanceFormView(repository: repository, account: latestAccount)
-                case .adjustment:
-                    BalanceAdjustmentFormView(repository: repository, account: latestAccount,
-                                              currentBalanceSen: currentBalanceSen)
+                if let latestAccount {
+                    switch action {
+                    case .opening:
+                        OpeningBalanceFormView(repository: repository, account: latestAccount)
+                    case .adjustment:
+                        BalanceAdjustmentFormView(repository: repository, account: latestAccount,
+                                                  currentBalanceSen: currentBalanceSen)
+                    }
                 }
             }
         }
     }
-}
 
-struct AccountExtraSection: View {
-    @Binding var extra: AccountExtra
+    private static let example = "e.g. Maybank, TnG eWallet"
 
-    var body: some View {
+    private var figures: AccountFigures {
+        guard let account else { return AccountFigures(balanceSen: openingSen) }
+        let data = PayLaterSnapshot(accounts: accountModels.filter { $0.id == account.id }, profiles: profiles, purchases: purchases,
+                                    transactions: transactionModels)
+        return AccountFigures.all(data, monthOf: .now)[account.id] ?? AccountFigures()
+    }
+
+    // MARK: Name, type and looks
+
+    private func details(_ style: CardStyle) -> some View {
         Section {
-            Toggle("Count in Net Worth", isOn: Binding(get: { extra.leftOutOfNetWorth != true }, set: { extra.leftOutOfNetWorth = $0 ? nil : true }))
-                .tint(Theme.controlAccent)
-            ClearableTextField(title: "Note (optional)", text: Binding(get: { extra.note ?? "" }, set: { extra.note = $0.isEmpty ? nil : $0 }), axis: .vertical)
-        } footer: {
-            Text("Switch it off for money that isn't yours, such as a child's savings.")
+            HStack(spacing: 16) {
+                Text("Name").accessibilityHidden(true)
+                ClearableTextField(title: "Name", text: $name, prompt: Self.example)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityLabel("Name")
+            }
+            Picker("Type", selection: Binding(get: { provider }, set: { provider = $0; pickedProvider = true })) {
+                ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+
+            unfolding("Bank or e-wallet", .logo) { Text(style.logo?.name ?? "None") }
+            if unfolded == .logo { logos(style) }
+
+            unfolding("Card design", .design) { Text(CardDesign.find(extra.design)?.name ?? "Automatic") }
+            if unfolded == .design { designs(style) }
+
+            unfolding("Icon", .icon) { Image(systemName: style.icon.symbolName).accessibilityLabel(style.icon.name) }
+            if unfolded == .icon { icons(style) }
         }
         .listRowBackground(Theme.card)
+    }
+
+    private func unfolding(_ title: String, _ row: Unfolded, @ViewBuilder value: () -> some View) -> some View {
+        Button {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            withAnimation(reduceMotion ? nil : .snappy) { unfolded = unfolded == row ? nil : row }
+        } label: {
+            HStack(spacing: 8) {
+                Text(title).foregroundStyle(Theme.text)
+                Spacer(minLength: 8)
+                value().foregroundStyle(Theme.muted).lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
+                    .rotationEffect(.degrees(unfolded == row ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.press)
+        .accessibilityValue(unfolded == row ? "Open" : "Closed")
+    }
+
+    private func logos(_ style: CardStyle) -> some View {
+        let found = BankLogo.all.filter { logoSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(logoSearch) }
+        return VStack(alignment: .leading, spacing: 10) {
+            SearchField(text: $logoSearch).padding(.horizontal, 6)
+            choices(style.logo?.id) {
+                choice("None", isOn: style.logo == nil) { extra.logo = AccountExtra.noLogo } label: {
+                    RoundedRectangle(cornerRadius: 12).fill(Theme.raised).frame(width: 52, height: 52)
+                        .overlay { Image(systemName: style.icon.symbolName).foregroundStyle(Theme.text) }
+                }
+                .id("none")
+                ForEach(found) { logo in
+                    choice(logo.name, isOn: style.logo == logo) { pick(logo) } label: {
+                        Image(logo.imageName).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hairline, lineWidth: 0.5))
+                    }
+                    .id(logo.id)
+                }
+            }
+            Text("Show the real logo on this card instead of a generic icon.")
+                .font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 20)
+        }
+        .padding(.vertical, 12)
+        .listRowInsets(EdgeInsets())
+    }
+
+    private func pick(_ logo: BankLogo) {
+        extra.logo = logo.id
+        // The type decides which bank alerts belong here, so an account that exists keeps its own.
+        guard account == nil else { return }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty || name == filledName { name = logo.name; filledName = logo.name }
+        if let own = logo.provider { provider = own } else if !pickedProvider { provider = .other }
+    }
+
+    private func designs(_ style: CardStyle) -> some View {
+        let automatic = CardStyle(provider: provider, extra: AccountExtra(logo: extra.logo)).design
+        return choices(extra.design ?? "") {
+            ForEach([CardDesign(id: "", name: "Automatic", glow: automatic.glow)] + CardDesign.all) { design in
+                choice(design.name, isOn: (extra.design ?? "") == design.id) { extra.design = design.id.isEmpty ? nil : design.id } label: {
+                    CardSurface(design: design, radius: 10, reach: 52).frame(width: 78, height: 50)
+                }
+                .id(design.id)
+            }
+        }
+        .padding(.vertical, 12)
+        .listRowInsets(EdgeInsets())
+    }
+
+    private func icons(_ style: CardStyle) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            choices(style.icon.id) {
+                ForEach(CardIcon.all) { icon in
+                    choice(icon.name, isOn: style.icon == icon) { extra.icon = icon.id } label: {
+                        Image(systemName: icon.symbolName).font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.accentIcon)
+                            .frame(width: 52, height: 52).background(Theme.badgeFill, in: .rect(cornerRadius: 12))
+                    }
+                    .id(icon.id)
+                }
+            }
+            if style.logo != nil {
+                Text("The card shows its icon when Bank or e-wallet is None.")
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 20)
+            }
+        }
+        .padding(.vertical, 12)
+        .listRowInsets(EdgeInsets())
+    }
+
+    /// A row to swipe through, starting at the chosen one.
+    private func choices(_ chosen: String?, @ViewBuilder items: () -> some View) -> some View {
+        let items = items()
+        return ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) { items }
+            }
+            .contentMargins(.horizontal, 17, for: .scrollContent)
+            .onAppear { reader.scrollTo(chosen ?? "none", anchor: .center) }
+        }
+        .sensoryFeedback(.selection, trigger: chosen)
+    }
+
+    private func choice(_ title: String, isOn: Bool, pick: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button(action: pick) {
+            VStack(spacing: 6) {
+                label()
+                    .padding(3)
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.controlAccent, lineWidth: 2).opacity(isOn ? 1 : 0))
+                Text(title).font(Theme.font(.caption2, weight: isOn ? .semibold : .regular))
+                    .foregroundStyle(isOn ? Theme.text : Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .frame(minWidth: 62, maxWidth: 84)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.press)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    // MARK: Balance
+
+    private func balance(of account: Account) -> some View {
+        Section {
+            LabeledContent("Opening balance", value: Money.format(account.startingBalanceSen))
+            Button("Change Opening Balance") { balanceAction = .opening }
+            Button("Adjust Balance With Record") { balanceAction = .adjustment }
+        } header: {
+            Text("Balance")
+        } footer: {
+            Text("Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.")
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    private var canSplit: Bool { openingSen > 0 && !sources.isEmpty }
+
+    private var openingBalance: some View {
+        Section {
+            MoneyField(text: $balanceText, allowsNegative: true)
+            if canSplit {
+                ChoiceChips(items: [false, true], selection: $splits, title: { $0 ? "Split from another account" : "New money" })
+                if splits {
+                    Picker("Take from", selection: Binding(get: { sourceID ?? sources.first?.id }, set: { sourceID = $0 })) {
+                        ForEach(sources) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                }
+            }
+        } header: {
+            Text("Opening balance")
+        } footer: {
+            if canSplit, splits { Text("Move money from an existing account into this one. Your total balance stays the same.") }
+        }
+        .listRowBackground(Theme.card)
+        .animation(reduceMotion ? nil : .snappy, value: canSplit)
+        .animation(reduceMotion ? nil : .snappy, value: splits)
+    }
+
+    private func save() {
+        do {
+            if let latestAccount {
+                // Only what this form shows: the rest, such as its place on Home, may have changed since.
+                var details = latestAccount.extra
+                details.leftOutOfNetWorth = extra.leftOutOfNetWorth
+                details.note = extra.note
+                details.logo = extra.logo
+                details.design = extra.design
+                details.icon = extra.icon
+                try repository.updateAccount(id: latestAccount.id, name: name, provider: provider, extra: details)
+            } else {
+                var opening = 0
+                if !balanceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guard case .success(let sen) = Money.parseBalance(balanceText) else { errorMessage = "Invalid balance amount."; return }
+                    opening = sen
+                }
+                try repository.createAccount(name: name, provider: provider, startingBalanceSen: opening, extra: extra,
+                                             movedFrom: canSplit && splits ? sourceID ?? sources.first?.id : nil)
+            }
+            dismiss()
+        } catch {
+            errorMessage = userMessage(for: error)
+        }
+    }
+}
+
+/// Makes the card answer a choice: the glow fades over, and one light sweep crosses a new design.
+private struct CardChanges: ViewModifier {
+    let style: CardStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .animation(.smooth(duration: 0.35), value: style)
+            .overlay {
+                if !reduceMotion {
+                    GeometryReader { card in
+                        LinearGradient(colors: [.white.opacity(0), .white.opacity(style.design.isLight ? 0.7 : 0.22), .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 120, height: card.size.height * 1.6)
+                            .rotationEffect(.degrees(20))
+                            .keyframeAnimator(initialValue: 0.0, trigger: style.design) { band, progress in
+                                band.offset(x: -200 + progress * (card.size.width + 280), y: -card.size.height * 0.3)
+                            } keyframes: { _ in
+                                CubicKeyframe(1, duration: 0.7)
+                                MoveKeyframe(0)
+                            }
+                    }
+                    .clipShape(.rect(cornerRadius: 24))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
     }
 }
 

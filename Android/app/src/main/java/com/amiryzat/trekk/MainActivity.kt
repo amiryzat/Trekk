@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val scope = rememberCoroutineScope()
-            val ui = remember { Ui(store, scope) }
+            val ui = remember { Ui(store, scope, prefs) }
             val book by store.books.collectAsState()
             LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {

@@ -37,9 +37,12 @@ fun Edit.check(t: Transaction) {
 fun Book.uses(account: Account) = transactions.count { it.accountId == account.id || it.destinationId == account.id } +
     recurring.count { it.accountId == account.id } + subscriptions.count { it.accountId == account.id }
 
-fun Edit.createAccount(name: String, provider: Provider, startingSen: Long = 0, extra: AccountExtra = AccountExtra()): Account {
+/** With [source], the opening balance is moved out of that account by a transfer, in the same write. */
+fun Edit.createAccount(name: String, provider: Provider, startingSen: Long = 0, extra: AccountExtra = AccountExtra(), source: String? = null): Account {
     checkBalance(startingSen)
-    return Account(newId(), checkName(name, book.accounts.map { it.name }), provider, startingSen, now, extra = extra).also { put(Kinds.accounts, it) }
+    val account = Account(newId(), checkName(name, book.accounts.map { it.name }), provider, if (source == null) startingSen else 0, now, extra = extra).also { put(Kinds.accounts, it) }
+    if (source != null && startingSen != 0L) saveTransaction(Transaction(newId(), type = TransactionType.TRANSFER, amountSen = startingSen, occurredAt = now, accountId = source, destinationId = account.id, createdAt = now, updatedAt = now))
+    return account
 }
 
 /** No [extra] keeps the details it has. */

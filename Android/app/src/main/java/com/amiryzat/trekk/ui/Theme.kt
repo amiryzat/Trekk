@@ -12,7 +12,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.R
-import com.amiryzat.trekk.domain.Provider
 
 /** The colours of Theme.swift, light and dark. */
 class Palette(val dark: Boolean) {
@@ -96,13 +95,6 @@ val TextStyle.bold get() = copy(fontWeight = FontWeight.Bold)
 val TextStyle.semi get() = copy(fontWeight = FontWeight.SemiBold)
 /** Small capitals labels: "AMOUNT FINANCED". */
 val TextStyle.spaced get() = copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-
-val Provider.icon get() = when (this) {
-    Provider.CASH -> R.drawable.ic_payments
-    Provider.CREDIT_CARD -> R.drawable.ic_credit_card
-    Provider.PAYLATER -> R.drawable.ic_calendar_clock
-    else -> R.drawable.ic_account_balance
-}
 
 /** Category icons are stored and synced under their iPhone names. One Android doesn't know shows as a tag. */
 private val symbols = mapOf("ellipsis.circle" to R.drawable.ic_pending, "wifi" to R.drawable.ic_wifi, "arrow.uturn.backward" to R.drawable.ic_undo,

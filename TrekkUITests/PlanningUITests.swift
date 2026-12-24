@@ -15,24 +15,21 @@ final class PlanningUITests: XCTestCase {
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         app.tabBars.buttons["More"].tap()
         app.buttons["Accounts, Manage your accounts"].tap()
+        func card(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch }
         let prefix = "Order " + String(UUID().uuidString.prefix(6))
         for name in [prefix + " A", prefix + " B"] {
-            app.buttons["Add account"].tap()
+            app.buttons["Add account"].firstMatch.tap()
             let field = app.textFields["Name"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap(); field.typeText(name)
             app.buttons["Save"].tap()
-            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5))
+            XCTAssertTrue(card(name).waitForExistence(timeout: 5))
         }
-        app.buttons["Edit"].tap()
-        let handles = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'")).allElementsBoundByIndex
-            + app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'")).allElementsBoundByIndex
-        let moving = app.staticTexts[prefix + " B"].frame.midY
-        guard let from = handles.min(by: { abs($0.frame.midY - moving) < abs($1.frame.midY - moving) }),
-              let top = handles.min(by: { $0.frame.midY < $1.frame.midY }) else { return XCTFail(app.debugDescription) }
-        from.press(forDuration: 0.6, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 0.5)
+        // Hold B's card, then drag it above A's.
+        let from = card(prefix + " B").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        from.press(forDuration: 0.6, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertLessThan(card(prefix + " B").frame.minY, card(prefix + " A").frame.minY)
         shoot(app, "Accounts rearranged")
-        app.buttons["Done"].tap()
         app.terminate(); app.launch()
         let deck = app.descendants(matching: .any).matching(identifier: "active-account-card").firstMatch
         XCTAssertTrue(deck.waitForExistence(timeout: 5))

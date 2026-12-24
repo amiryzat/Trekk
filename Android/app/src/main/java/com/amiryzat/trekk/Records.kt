@@ -70,11 +70,12 @@ object Kinds {
     val accounts = Kind<Account>("accounts", {
         set("name", it.name); set("provider", it.provider.wire); set("starting_balance_sen", it.startingSen)
         set("balance_baseline_at", it.baselineAt?.let(::time)); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putOpt("leftOutOfNetWorth", it.extra.leftOutOfNetWorth); putOpt("note", it.extra.note); putOpt("order", it.extra.order) }
+        extra { putOpt("leftOutOfNetWorth", it.extra.leftOutOfNetWorth); putOpt("note", it.extra.note); putOpt("order", it.extra.order)
+            putOpt("logo", it.extra.logo); putOpt("design", it.extra.design); putOpt("icon", it.extra.icon) }
     }, {
         val created = ms("created_at") ?: 0
         Account(getString("id"), text("name").orEmpty(), case("provider", Provider.OTHER), sen("starting_balance_sen"), created, ms("balance_baseline_at"), ms("edited_at") ?: created,
-            extra(AccountExtra()) { AccountExtra(bool("leftOutOfNetWorth"), text("note"), int("order")) })
+            extra(AccountExtra()) { AccountExtra(bool("leftOutOfNetWorth"), text("note"), int("order"), text("logo"), text("design"), text("icon")) })
     })
 
     val categories = Kind<Category>("categories", {
@@ -231,11 +232,15 @@ class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps:
         // PayLater accounts show what is owed, including instalments paid before tracking started.
         a.id to if (a.id in this[Kinds.payLaterAccounts]) (ledger.creditSen[a.id] ?: 0) - ledger.outstandingSen(a.id) else Ledger.balanceSen(a, confirmed)
     } }
+    /** What the user can spend: no credit cards or PayLater, and nothing left out of Net Worth. */
+    val availableSen by lazy { payable.filter { it.provider != Provider.CREDIT_CARD && it.extra.leftOutOfNetWorth != true }.sumOf { balances[it.id] ?: 0 } }
 
     /** Oldest first. One this version can't read is skipped. */
     fun <T : Record> items(type: ItemType<T>): List<T> = this[Kinds.items].values.filter { it.kind == type.kind }.sortedBy { it.createdAt }
         .mapNotNull { runCatching { type.read(JSONObject(it.data), it.id) }.getOrNull() }
 
+    /** An account's transactions, transfers into it included. Newest first. */
+    fun of(accountId: String) = confirmed.filter { it.accountId == accountId || it.destinationId == accountId }
     fun account(id: String?) = this[Kinds.accounts][id]
     fun category(id: String?) = this[Kinds.categories][id]
     val profile get() = this[Kinds.profiles][Profile.id]

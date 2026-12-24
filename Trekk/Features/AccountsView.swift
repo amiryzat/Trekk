@@ -1,77 +1,74 @@
 import SwiftData
 import SwiftUI
 
-private enum AccountForm: Identifiable {
-    case add
-    case edit(Account)
-    var id: String {
-        switch self {
-        case .add: "add"
-        case .edit(let a): a.id.uuidString
-        }
-    }
-}
-
 private struct PendingDelete: Identifiable {
     let account: Account
     let count: Int
     var id: UUID { account.id }
 }
 
+private enum AccountsSheet: Identifiable {
+    case add
+    case edit(Account)
+    case transfer(from: UUID?)
+    case transaction(Transaction)
+
+    var id: String {
+        switch self {
+        case .add: "add"
+        case .edit(let account): account.id.uuidString
+        case .transfer: "transfer"
+        case .transaction(let transaction): transaction.id.uuidString
+        }
+    }
+}
+
+private enum AccountsAction {
+    case add, transfer(from: UUID?), edit(UUID), transactions(UUID), delete(UUID), show(Transaction), arrange([UUID])
+}
+
+/// The accounts as cards in a wallet or as a list. Opened inside the navigation of Home or More.
 struct AccountsView: View {
     let repository: Repository
+    /// The card to start with.
+    var opened: UUID?
+
     @Query private var models: [AccountModel]
     @Query private var transactionModels: [TransactionModel]
-    @State private var form: AccountForm?
-    @State private var newExtra = AccountExtra()
+    @Query private var categoryModels: [CategoryModel]
+    @Query private var profiles: [PayLaterAccountModel]
+    @Query private var purchases: [PayLaterPurchaseModel]
+    @State private var sheet: AccountsSheet?
+    @State private var history: UUID?
     @State private var pending: PendingDelete?
     @State private var errorMessage: String?
 
-    private var accounts: [Account] { models.map(\.value).inOrder }
-
     var body: some View {
-        NavigationStack {
-            List {
-                if accounts.isEmpty {
-                    ContentUnavailableView("No accounts", systemImage: "building.columns", description: Text("Tap + to add your first account."))
-                        .cardListRow()
-                }
-                ForEach(accounts) { a in
-                    Button { form = .edit(a) } label: {
-                        CardRow(symbol: a.provider.symbolName,
-                                title: a.name, subtitle: balanceLabel(for: a))
-                    }
-                    .buttonStyle(.press)
-                    .cardListRow()
-                }
-                .onDelete { offsets in offsets.map { accounts[$0] }.forEach(delete) }
-                .onMove { from, to in
-                    var ids = accounts.map(\.id)
-                    ids.move(fromOffsets: from, toOffset: to)
-                    do { try repository.arrangeAccounts(ids) } catch { errorMessage = userMessage(for: error) }
-                }
-                if accounts.count > 1 {
-                    Text("Home shows your cards in this order. Tap Edit, or hold an account and drag it.")
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.muted)
-                        .cardListRow()
-                }
-            }
-            .listStyle(.plain)
-            .themedScroll()
+        let data = PayLaterSnapshot(accounts: models, profiles: profiles, purchases: purchases, transactions: transactionModels)
+        AccountsPage(accounts: data.accounts, figures: AccountFigures.all(data, monthOf: .now), transactions: data.transactions,
+                     categories: categoryModels.map(\.value), opened: opened, act: act)
+            .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Accounts")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if accounts.count > 1 { ToolbarItem(placement: .topBarTrailing) { EditButton() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { newExtra = AccountExtra(); form = .add } label: { Label("Add account", systemImage: "plus") }
+                    Button { act(.add) } label: { Label("Add account", systemImage: "plus") }
                 }
             }
-            .sheet(item: $form) { target in
-                switch target {
-                case .add: NameFormView(title: "New account", initialName: "", initialProvider: .cash, showsProvider: true, initialBalanceSen: 0, extra: $newExtra) { name, provider, balance in
-                    try repository.createAccount(name: name, provider: provider ?? .other, startingBalanceSen: balance ?? 0, extra: newExtra)
-                }
-                case .edit(let a): AccountEditView(repository: repository, account: a)
+            .navigationDestination(item: $history) { TransactionsView(repository: repository, accountID: $0) }
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .add: AccountEditView(repository: repository, account: nil)
+                case .edit(let account): AccountEditView(repository: repository, account: account)
+                case .transfer(let source):
+                    TransactionFormView(repository: repository, accounts: data.accounts, categories: categories, editing: nil,
+                                        type: .transfer, accountID: source)
+                case .transaction(let transaction):
+                    if transaction.type?.isBalanceAdjustment == true {
+                        BalanceAdjustmentDetailView(transaction: transaction, accounts: data.accounts)
+                    } else {
+                        TransactionFormView(repository: repository, accounts: data.accounts, categories: categories, editing: transaction)
+                    }
                 }
             }
             .confirmationDialog(
@@ -79,27 +76,35 @@ struct AccountsView: View {
                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                 titleVisibility: .visible, presenting: pending
             ) { p in
-                ForEach(accounts.filter { $0.id != p.account.id }) { target in
+                ForEach(data.accounts.filter { $0.id != p.account.id }) { target in
                     Button("Move them to \(target.name) and delete") { delete(p.account, reassignTo: target.id) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { p in
-                if accounts.count < 2 { Text("Add another account first, then move the transactions to it.") }
+                if data.accounts.count < 2 { Text("Add another account first, then move the transactions to it.") }
             }
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
             }
+    }
+
+    private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
+
+    private func act(_ action: AccountsAction) {
+        func account(_ id: UUID) -> Account? { models.first { $0.id == id }?.value }
+        switch action {
+        case .add: sheet = .add
+        case .transfer(let source): sheet = .transfer(from: source)
+        case .edit(let id): sheet = account(id).map(AccountsSheet.edit)
+        case .transactions(let id): history = id
+        case .show(let transaction): sheet = .transaction(transaction)
+        case .delete(let id): if let account = account(id) { delete(account, reassignTo: nil) }
+        case .arrange(let ids):
+            do { try repository.arrangeAccounts(ids) } catch { errorMessage = userMessage(for: error) }
         }
     }
-
-    private func balanceLabel(for account: Account) -> String {
-        let bal = Ledger.balanceSen(for: account, transactions: transactionModels.map(\.value))
-        return "\(account.provider.displayName) · \(Money.format(bal))"
-    }
-
-    private func delete(_ account: Account) { delete(account, reassignTo: nil) }
 
     private func delete(_ account: Account, reassignTo: UUID?) {
         do {
@@ -109,5 +114,316 @@ struct AccountsView: View {
         } catch {
             errorMessage = userMessage(for: error)
         }
+    }
+}
+
+private enum AccountSort: String, CaseIterable {
+    case own = "My order", name = "Name", highest = "Highest balance", lowest = "Lowest balance"
+}
+
+/// Gets every amount ready, so nothing here adds up transactions while cards move.
+private struct AccountsPage: View {
+    let accounts: [Account]
+    let figures: [UUID: AccountFigures]
+    let transactions: [Transaction]
+    let categories: [Category]
+    let act: (AccountsAction) -> Void
+
+    @AppStorage("trekk.accountsAsList") private var asList = false
+    @AppStorage(HideBalancesButton.key) private var hidden = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Opened from its card on Home, so cards are shown whatever was chosen before.
+    @State private var startsWithCard: Bool
+    @State private var motion: WalletMotion
+    @State private var sort = AccountSort.own
+    /// The user's order from before a sort, for as long as this screen is open.
+    @State private var ownOrder: [UUID]?
+
+    init(accounts: [Account], figures: [UUID: AccountFigures], transactions: [Transaction], categories: [Category], opened: UUID?,
+         act: @escaping (AccountsAction) -> Void) {
+        self.accounts = accounts
+        self.figures = figures
+        self.transactions = transactions
+        self.categories = categories
+        self.act = act
+        _startsWithCard = State(initialValue: opened != nil)
+        _motion = State(initialValue: WalletMotion(ids: accounts.map(\.id), opened: opened))
+    }
+
+    private var showsList: Bool { asList && !startsWithCard }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    if !accounts.isEmpty {
+                        VStack(spacing: 14) {
+                            controls
+                            total
+                        }
+                        .padding(.top, 8)
+                        .padding(.bottom, 10)
+                        .modifier(fades)
+                    }
+
+                    if accounts.isEmpty {
+                        ContentUnavailableView("No accounts", systemImage: "building.columns", description: Text("Add your first account to begin."))
+                            .frame(height: 260)
+                    } else if showsList {
+                        list
+                    } else {
+                        AccountWallet(cards: accounts.map { AccountCard($0, figures[$0.id]) }, viewport: geometry.size.height, motion: $motion,
+                                      onArrange: { arrange($0, as: .own) }) { id in
+                            AccountDetails(id: id, transactions: transactions, accounts: accounts, categories: categories, act: act).equatable()
+                        }
+                        .zIndex(1)
+                    }
+
+                    VStack(spacing: 12) {
+                        wideButton("Add account", "plus") { act(.add) }
+                        if accounts.count > 1 { wideButton("New transfer", "arrow.left.arrow.right") { act(.transfer(from: nil)) } }
+                    }
+                    .padding(.vertical, 24)
+                    .modifier(fades)
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: geometry.size.height, alignment: .top)
+            }
+            .coordinateSpace(.named("accounts"))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // a card's details have to fit beside it
+            .scrollDisabled(motion.isOpen || motion.isPulled || motion.lifted != nil)
+        }
+    }
+
+    /// Everything around the cards makes way for an opened one.
+    private var fades: some ViewModifier { WalletSurroundings(isOpen: motion.isOpen && !showsList) }
+
+    private var controls: some View {
+        HStack(spacing: 12) {
+            Picker("View", selection: Binding(get: { showsList }, set: { list in
+                withAnimation(.easeOut(duration: 0.2)) { startsWithCard = false; asList = list }
+            })) {
+                Text("Cards").tag(false)
+                Text("List").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 170)
+            Spacer(minLength: 0)
+            if accounts.count > 1 {
+                if !showsList, !textSize.isAccessibilitySize {
+                    Text("Drag to reorder").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .accessibilityHidden(true)  // cards have Move up and Move down instead
+                }
+                Menu {
+                    Picker("Sort", selection: Binding(get: { sort }, set: sort(by:))) {
+                        ForEach(AccountSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.up.arrow.down")
+                        if !textSize.isAccessibilitySize { Text("Sort") }
+                    }
+                        .font(Theme.font(.subheadline, weight: .medium)).foregroundStyle(Theme.amber)
+                        .lineLimit(1)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Sort accounts")
+            }
+        }
+    }
+
+    private var total: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if showsList {
+                Text("In and out: \(Date.now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))")
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 0) {
+                Text("ACCOUNTS").tracking(0.8)
+                Spacer(minLength: 8)
+                Text(hidden ? "RM ••••" : Money.format(AccountFigures.availableSen(accounts, figures)))
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.2), value: hidden)
+                    .accessibilityLabel("Available funds \(hidden ? "hidden" : Money.format(AccountFigures.availableSen(accounts, figures)))")
+                HideBalancesButton().padding(.vertical, -10).padding(.trailing, -12)
+            }
+            .font(Theme.font(.footnote, weight: .semibold))
+            .foregroundStyle(Theme.muted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(accounts) { account in
+                if account.id != accounts.first?.id {
+                    Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52)
+                }
+                Button { act(.edit(account.id)) } label: { AccountRow(account: account, figures: figures[account.id] ?? AccountFigures(), hidden: hidden) }
+                    .buttonStyle(.press)
+                    .contextMenu {
+                        Button("Edit account", systemImage: "pencil") { act(.edit(account.id)) }
+                        Button("Transactions", systemImage: "list.bullet") { act(.transactions(account.id)) }
+                        Button("Delete account", systemImage: "trash", role: .destructive) { act(.delete(account.id)) }
+                    }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .card(radius: 24)
+    }
+
+    private func wideButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(Theme.font(.subheadline, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .card(radius: 16)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.press)
+    }
+
+    private func sort(by order: AccountSort) {
+        let mine = ownOrder ?? accounts.map(\.id)
+        func balance(_ account: Account) -> Int { figures[account.id]?.balanceSen ?? 0 }
+        switch order {
+        case .own: arrange(mine, as: .own); return
+        case .name: arrange(accounts.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.id), as: order)
+        case .highest: arrange(accounts.sorted { balance($0) > balance($1) }.map(\.id), as: order)
+        case .lowest: arrange(accounts.sorted { balance($0) < balance($1) }.map(\.id), as: order)
+        }
+        ownOrder = mine
+    }
+
+    private func arrange(_ ids: [UUID], as order: AccountSort) {
+        sort = order
+        ownOrder = nil
+        withAnimation(reduceMotion ? nil : .snappy) { act(.arrange(ids)) }
+    }
+}
+
+private struct WalletSurroundings: ViewModifier {
+    let isOpen: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isOpen ? 0 : 1)
+            .animation(.easeOut(duration: 0.2), value: isOpen)
+            .allowsHitTesting(!isOpen)
+            .accessibilityHidden(isOpen)
+    }
+}
+
+private struct AccountRow: View {
+    let account: Account
+    let figures: AccountFigures
+    let hidden: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AccountLogo(style: account.style)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(account.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(account.style.kind).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(hidden ? "RM ••••" : Money.format(figures.balanceSen))
+                    .font(Theme.font(.subheadline, weight: .semibold))
+                    .foregroundStyle(figures.balanceSen < 0 && !hidden ? Theme.error : Theme.text)
+                if !hidden, figures.incomeSen != 0 || figures.spendingSen != 0 {
+                    HStack(spacing: 6) {
+                        if figures.incomeSen != 0 { Text("+" + Money.format(figures.incomeSen)).foregroundStyle(Theme.income) }
+                        // More refunded than spent.
+                        if figures.spendingSen != 0 {
+                            Text((figures.spendingSen > 0 ? "-" : "+") + Money.format(abs(figures.spendingSen)))
+                                .foregroundStyle(figures.spendingSen > 0 ? Theme.error : Theme.income)
+                        }
+                    }
+                    .font(Theme.font(.caption2))
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .layoutPriority(textSize.isAccessibilitySize ? 0 : 1)  // large text leaves both some room
+        }
+        .contentTransition(.opacity)
+        .animation(.easeOut(duration: 0.2), value: hidden)
+        .padding(.vertical, 9)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Under an opened card.
+private struct AccountDetails: View, Equatable {
+    let id: UUID
+    let transactions: [Transaction]
+    let accounts: [Account]
+    let categories: [Category]
+    let act: (AccountsAction) -> Void
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.id == b.id && a.transactions == b.transactions && a.accounts == b.accounts && a.categories == b.categories
+    }
+
+    var body: some View {
+        let recent = transactions.filter { $0.status == .confirmed && ($0.accountID == id || $0.destinationAccountID == id) }
+            .sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }.prefix(5)
+        ScrollView {
+            VStack(spacing: 14) {
+                HStack(alignment: .top, spacing: 8) {
+                    button("Edit card", "pencil") { act(.edit(id)) }
+                    if accounts.count > 1 { button("Transfer", "arrow.left.arrow.right") { act(.transfer(from: id)) } }
+                    button("Transactions", "list.bullet") { act(.transactions(id)) }
+                    Menu {
+                        Button("Delete account", systemImage: "trash", role: .destructive) { act(.delete(id)) }
+                    } label: { label("More", "ellipsis") }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    if recent.isEmpty {
+                        Text("No transactions yet").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                    }
+                    ForEach(recent) { transaction in
+                        Button { act(.show(transaction)) } label: {
+                            TransactionRow(transaction: transaction, accounts: accounts, categories: categories,
+                                           showDate: true, grouped: true, compact: true, smallText: true)
+                        }
+                        .buttonStyle(.press)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 6)
+                .card(radius: 24)
+            }
+            .padding(.vertical, 8)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { label(title, symbol) }.buttonStyle(.press)
+    }
+
+    private func label(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accentIcon).frame(height: 20)
+            Text(title).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .card(radius: 16)
+        .contentShape(.rect)
     }
 }

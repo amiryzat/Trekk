@@ -3,8 +3,15 @@ import SwiftData
 import SwiftUI
 
 private struct HomeFormTarget: Identifiable {
-    let transaction: Transaction
-    var id: UUID { transaction.id }
+    /// Nil adds a new one of `type`.
+    var transaction: Transaction?
+    var type = TransactionType.expense
+    let id = UUID()
+}
+
+/// The accounts screen, with a card to open.
+private struct AccountsTarget: Hashable {
+    var card: UUID?
 }
 
 struct HomeView: View {
@@ -23,9 +30,9 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var showingBills = false
+    @State private var accountsPage: AccountsTarget?
     @State private var trendRange: TrendRange = .week
-    /// Where the finger is on the trend chart; nil when not touching.
-    @State private var trendSelection: Date?
+    @State private var trendScrub = TrendScrub()
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
@@ -48,30 +55,26 @@ struct HomeView: View {
                 homeHeader
                     .cardListRow()
 
-                if !accounts.isEmpty {
-                    Section {
-                        AccountCardDeck(cards: accountCards)
-                            .padding(.top, 8)
-                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                    } header: {
-                        HStack {
-                            Text("My Cards")
-                                .font(Theme.font(.title2, weight: .semibold))
-                                .foregroundStyle(Theme.text)
-                            Spacer()
-                            NavigationLink("See All") {
-                                AccountsView(repository: repository)
-                            }
+                Section {
+                    accountDeck
+                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                } header: {
+                    HStack {
+                        Text("My Cards")
+                            .font(Theme.font(.title2, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Spacer()
+                        Button("See All") { accountsPage = AccountsTarget() }
+                            .buttonStyle(.press)
                             .font(Theme.font(.subheadline, weight: .semibold))
                             .foregroundStyle(Theme.apricot)
                             .textCase(nil)
-                        }
-                        .cardAlignedHeader()
                     }
-                    .listSectionMargins(.bottom, 0)
+                    .cardAlignedHeader()
                 }
+                .listSectionMargins(.bottom, 0)
 
                 overview
                     .cardListRow()
@@ -101,6 +104,7 @@ struct HomeView: View {
             .listSectionSpacing(20)
             .mainTabBackground()
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $accountsPage) { AccountsView(repository: repository, opened: $0.card) }
             .sheet(isPresented: $showingReviewInbox) {
                 NavigationStack {
                     ReviewInboxView(repository: repository)
@@ -121,10 +125,11 @@ struct HomeView: View {
                                            now: .now)
             }
             .sheet(item: $form) { target in
-                if target.transaction.type?.isBalanceAdjustment == true {
-                    BalanceAdjustmentDetailView(transaction: target.transaction, accounts: accounts)
+                if let transaction = target.transaction, transaction.type?.isBalanceAdjustment == true {
+                    BalanceAdjustmentDetailView(transaction: transaction, accounts: accounts)
                 } else {
-                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction)
+                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction,
+                                        type: target.type)
                 }
             }
             .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -167,27 +172,41 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    private var accountCards: [AccountCard] {
-        let now = Date.now
-        let month = now.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())
-        let transactions = confirmedTransactions
-        let byAccount = Dictionary(grouping: transactions, by: \.accountID)
-        let payLater = payLaterLedger
-        let profiled = Set(payLaterProfiles.map(\.id))
-        return accounts.map { account in
-            let totals = Ledger.totals(for: byAccount[account.id, default: []], inMonthOf: now)
-            return AccountCard(
-                title: account.name,
-                subtitle: "\(account.provider.displayName) · \(month)",
-                icon: account.provider.symbolName,
-                // PayLater cards show what is owed, including instalments paid before tracking started.
-                balance: profiled.contains(account.id)
-                    ? (payLater.creditSen[account.id] ?? 0) - payLater.outstandingSen(for: account.id)
-                    : Ledger.balanceSen(for: account, transactions: transactions),
-                spending: totals.spendingSen,
-                income: totals.incomeSen
-            )
+    private var accountDeck: some View {
+        let data = PayLaterSnapshot(accounts: accountModels, profiles: payLaterProfiles, purchases: payLaterPurchases, transactions: txModels)
+        let figures = AccountFigures.all(data, monthOf: .now)
+        return VStack(spacing: 14) {
+            if !data.accounts.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        addPill("Expense", "arrow.up", Theme.error, .expense)
+                        addPill("Income", "arrow.down", Theme.income, .income)
+                        addPill("Transfer", "arrow.left.arrow.right", Theme.text, .transfer)
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+            }
+            AccountCardDeck(cards: data.accounts.map { AccountCard($0, figures[$0.id]) },
+                            availableSen: AccountFigures.availableSen(data.accounts, figures)) { accountsPage = AccountsTarget(card: $0) }
         }
+    }
+
+    private func addPill(_ title: String, _ symbol: String, _ color: Color, _ type: TransactionType) -> some View {
+        Button { form = HomeFormTarget(type: type) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(color)
+                Text(title).foregroundStyle(Theme.text)
+            }
+            .font(Theme.font(.subheadline, weight: .semibold))
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(Theme.card, in: .capsule)
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.press)
+        .accessibilityLabel("Add \(title.lowercased())")
     }
 
     private var overview: some View {
@@ -332,15 +351,6 @@ struct HomeView: View {
                         .lineStyle(StrokeStyle(lineWidth: light ? 3 : 4, lineCap: .round, lineJoin: .round))
                         .shadow(color: light ? .clear : Theme.amber.opacity(0.45), radius: 6)
                     }
-                    // While touching or dragging: a guide line and the snapped point. The readout is `trendReadout`.
-                    if let picked = selectedTrendPoint(in: points) {
-                        RuleMark(x: .value("Day", center(picked.day)))
-                            .foregroundStyle(Theme.chartGuide)
-                            .lineStyle(StrokeStyle(lineWidth: 1))
-                        PointMark(x: .value("Day", center(picked.day)), y: .value("Spent", picked.amountSen))
-                            .symbolSize(90)
-                            .foregroundStyle(Theme.text)
-                    }
                     // Marks "now"; also draws something when only one bucket exists.
                     if let last = points.last {
                         PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
@@ -348,15 +358,15 @@ struct HomeView: View {
                             .foregroundStyle(light ? Theme.lightTrendStroke : Theme.apricot)
                     }
                 }
-                .chartXSelection(value: $trendSelection)
-                .onChange(of: trendRange) { _, _ in trendSelection = nil }
+                .chartXSelection(value: Binding { trendScrub.date } set: { trendScrub.date = $0 })
+                .onChange(of: trendRange) { _, _ in trendScrub.date = nil }
                 .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(padding: 8))
                 .chartXScale(domain: trendDomain, range: .plotDimension(padding: trendRange == .week ? 16 : 8))
                 .chartYAxis(.hidden)
                 .chartXAxis(.hidden)
                 .chartOverlay { proxy in
                     trendLabels(proxy: proxy, dates: axisDates)
-                    trendReadout(proxy: proxy, points: points)
+                    TrendScrubber(scrub: trendScrub, proxy: proxy, points: points.map { (center($0.day), $0) }, byMonth: trendRange == .year)
                 }
                 .padding(.bottom, 20)
                 .frame(height: 190)
@@ -374,13 +384,6 @@ struct HomeView: View {
         case .month: "month"
         case .year: "year"
         }
-    }
-
-    /// Future buckets have gridlines and labels until there is a point to select.
-    private func selectedTrendPoint(in points: [DailySpend]) -> DailySpend? {
-        guard let touched = trendSelection,
-              let bucket = Ledger.calendar.dateInterval(of: trendStep, for: touched) else { return nil }
-        return points.first { $0.day == bucket.start }
     }
 
     private var trendStep: Calendar.Component { trendRange == .year ? .month : .day }
@@ -428,39 +431,6 @@ struct HomeView: View {
                             .position(x: plot.minX + x, y: plot.maxY + 10)
                     }
                 }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    /// Plain text beside the scrub line, placed by `TrendGeometry` in open space with clearance from the curve,
-    /// the active dot and the scrub line. No background.
-    /// W and M points are days, Y points are months, so the label follows the bucket size.
-    @ViewBuilder private func trendReadout(proxy: ChartProxy, points: [DailySpend]) -> some View {
-        GeometryReader { geo in
-            if let picked = selectedTrendPoint(in: points), let frame = proxy.plotFrame,
-               let x = proxy.position(forX: center(picked.day)),
-               let y = proxy.position(forY: picked.amountSen) {
-                let plot = geo[frame]
-                let curve = TrendGeometry.curve(through: points.compactMap { p in
-                    guard let px = proxy.position(forX: center(p.day)), let py = proxy.position(forY: p.amountSen) else { return nil }
-                    return CGPoint(x: px, y: py)
-                })
-                let size = CGSize(width: 108, height: 40)
-                let rect = TrendGeometry.readoutRect(size: size, plot: plot.size, scrub: CGPoint(x: x, y: y), curve: curve)
-                let onRight = rect.minX > x
-                let style = Date.FormatStyle(timeZone: Ledger.timeZone)
-                let label = trendRange == .year
-                    ? picked.day.formatted(style.month(.wide).year())
-                    : picked.day.formatted(style.weekday(.abbreviated).day().month(.abbreviated))
-                VStack(alignment: onRight ? .leading : .trailing, spacing: 2) {
-                    Text(label).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.muted)
-                    Text(Money.format(picked.amountSen)).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                }
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .shadow(color: Theme.chartReadoutShadow, radius: 3)
-                .frame(width: size.width, height: size.height, alignment: onRight ? .leading : .trailing)
-                .position(x: plot.minX + rect.midX, y: plot.minY + rect.midY)
             }
         }
         .allowsHitTesting(false)
@@ -580,6 +550,114 @@ private struct MetricCard: View {
     }
 }
 
+/// Where the finger is on the trend chart. Only the line reads it, so a moving finger doesn't rebuild Home and its sums.
+@Observable private final class TrendScrub {
+    /// Nil when nothing touches the chart.
+    var date: Date? { didSet { if let date { last = date } } }
+    /// Where the line stays while it fades out.
+    private(set) var last = Date.distantPast
+}
+
+/// The line under the finger, its dot on the curve, and the day it is nearest to.
+private struct TrendScrubber: View {
+    let scrub: TrendScrub
+    let proxy: ChartProxy
+    /// The middle of each day (W, M) or month (Y), and what was spent.
+    let points: [(middle: Date, spend: DailySpend)]
+    let byMonth: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let frame = proxy.plotFrame {
+                let spots = points.compactMap { point in
+                    proxy.position(forX: point.middle).flatMap { x in proxy.position(forY: point.spend.amountSen).map { CGPoint(x: x, y: $0) } }
+                }
+                if spots.count == points.count, !spots.isEmpty {
+                    let plot = geometry[frame]
+                    let texts = points.map { (day: dayText($0.spend.day), amount: Money.format($0.spend.amountSen)) }
+                    TrendScrubLine(scrub: scrub, proxy: proxy, plot: plot.size, spots: spots, curve: TrendGeometry.curve(through: spots),
+                                   texts: texts, box: box(for: texts, in: plot.size))
+                        .offset(x: plot.minX, y: plot.minY)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func dayText(_ day: Date) -> String {
+        let style = Date.FormatStyle(timeZone: Ledger.timeZone)
+        return day.formatted(byMonth ? style.month(.wide).year() : style.weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// One size for every day, so the readout doesn't shift when its text changes.
+    private func box(for texts: [(day: String, amount: String)], in plot: CGSize) -> CGSize {
+        let small = UIFont.preferredFont(forTextStyle: .caption1), large = UIFont.preferredFont(forTextStyle: .subheadline)
+        func width(_ text: String, _ font: UIFont, _ weight: UIFont.Weight) -> CGFloat {
+            (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: font.pointSize, weight: weight)]).width
+        }
+        let widest = texts.map { max(width($0.day, small, .medium), width($0.amount, large, .semibold)) }.max() ?? 0
+        return CGSize(width: min(ceil(widest) + 2, plot.width * 0.45), height: ceil(small.lineHeight + large.lineHeight) + 2)
+    }
+}
+
+/// All that is drawn again when the finger moves.
+private struct TrendScrubLine: View {
+    let scrub: TrendScrub
+    let proxy: ChartProxy
+    let plot: CGSize
+    let spots: [CGPoint]
+    let curve: [CGPoint]
+    let texts: [(day: String, amount: String)]
+    let box: CGSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The text's place, measured from the line, so it moves with the finger and springs only when it has to make room.
+    @State private var place: CGPoint?
+    @State private var springs = false
+
+    var body: some View {
+        let isOn = scrub.date != nil
+        // Days still to come have nothing to show.
+        let x = min(max(proxy.position(forX: scrub.last) ?? 0, spots[0].x), spots[spots.count - 1].x)
+        let y = TrendGeometry.height(of: curve, at: x)
+        let day = spots.indices.min { abs(spots[$0].x - x) < abs(spots[$1].x - x) } ?? 0
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Theme.chartGuide).frame(width: 1, height: plot.height).offset(x: x - 0.5)
+            Circle().fill(Theme.text).frame(width: 11, height: 11).offset(x: x - 5.5, y: y - 5.5)
+            if let place {
+                text(texts[day], onRight: place.x > 0)
+                    .animation(springs && !reduceMotion ? .snappy : nil) {
+                        $0.frame(width: box.width, height: box.height, alignment: place.x > 0 ? .leading : .trailing)
+                            .offset(x: place.x, y: place.y)
+                    }
+                    .offset(x: x)
+            }
+        }
+        .frame(width: plot.width, height: plot.height, alignment: .topLeading)
+        .animation(.easeOut(duration: 0.18)) { $0.opacity(isOn ? 1 : 0) }
+        .accessibilityHidden(!isOn)
+        .onChange(of: isOn) { if isOn { springs = false; place = follow(nil, x, y) } }
+        .onChange(of: x) {
+            guard isOn, let old = place else { return }
+            let next = follow(old, x, y)
+            if next != old { springs = true; place = next }
+        }
+        .sensoryFeedback(.selection, trigger: isOn ? day : nil) { $0 != nil && $1 != nil }
+    }
+
+    private func follow(_ place: CGPoint?, _ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        TrendGeometry.follow(place, size: box, plot: plot, scrub: CGPoint(x: x, y: y), curve: curve)
+    }
+
+    private func text(_ text: (day: String, amount: String), onRight: Bool) -> some View {
+        VStack(alignment: onRight ? .leading : .trailing, spacing: 2) {
+            Text(text.day).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.muted)
+            Text(text.amount).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+        .shadow(color: Theme.chartReadoutShadow, radius: 3)
+    }
+}
+
 /// W / M / Y switch: amber capsule on the selected range.
 private struct TrendRangePicker: View {
     @Binding var selection: TrendRange
@@ -628,6 +706,9 @@ private struct TrendRangePicker: View {
 
 private struct AccountCardDeck: View {
     let cards: [AccountCard]
+    let availableSen: Int
+    /// The card that was tapped, or nil for the page after the last one.
+    let onOpen: (UUID?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
     /// Where the deck rests or the finger holds it, in cards. While `settling` is set, that says where it is.
@@ -640,9 +721,11 @@ private struct AccountCardDeck: View {
     @State private var settling: DeckSettle?
     @GestureState private var dragging = false
 
-    private var depth: Int { min(cards.count - 1, 2) }
+    /// The accounts and "Manage cards".
+    private var count: Int { cards.count + 1 }
+    private var depth: Int { min(count - 1, 2) }
     private var peekWidth: CGFloat { CGFloat(depth) * AccountCardStack.peek }
-    private var current: Int { AccountCardStack.index(at: page, of: cards.count) }
+    private var current: Int { AccountCardStack.index(at: page, of: count) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -651,10 +734,10 @@ private struct AccountCardDeck: View {
                 // Worked out for every frame instead of with `withAnimation`: a finger can then catch the cards exactly
                 // where they are, and other changes in the same moment can't cancel the spring.
                 TimelineView(.animation(paused: settling == nil)) { context in
-                    AccountCardStack(cards: cards, page: page, travel: travel, atEdge: atEdge, tilts: !reduceMotion,
-                                     position: settling?.position(at: context.date) ?? position)
+                    AccountCardStack(cards: cards, availableSen: availableSen, page: page, travel: travel, atEdge: atEdge, tilts: !reduceMotion,
+                                     position: settling?.position(at: context.date) ?? position, onOpen: open)
                 }
-                .allowsHitTesting(false)
+                .environment(\.cardIsDragged, isHorizontalDrag != nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(Color.clear.contentShape(Rectangle()))
                 .simultaneousGesture(swipe(travel: travel))
@@ -674,8 +757,8 @@ private struct AccountCardDeck: View {
             }
             .frame(height: AccountCard.height)
 
-            if cards.count > 1 {
-                PagerIndicator(count: cards.count, current: current) { target in
+            if count > 1 {
+                PagerIndicator(count: count, current: current) { target in
                     let difference = target - current
                     if abs(difference) == 1 {
                         move(to: page + difference)
@@ -698,7 +781,13 @@ private struct AccountCardDeck: View {
     }
 
     private func canSwipe(_ direction: Int) -> Bool {
-        cards.indices.contains(current + direction)
+        (0..<count).contains(current + direction)
+    }
+
+    private func open() {
+        // The card moves with the finger, so a short drag ends as a tap on it too.
+        guard isHorizontalDrag == nil else { return }
+        onOpen(cards.indices.contains(current) ? cards[current].id : nil)
     }
 
     private func swipe(travel: CGFloat) -> some Gesture {
@@ -752,14 +841,17 @@ private struct AccountCardStack: View {
     static let peek: CGFloat = 14
 
     let cards: [AccountCard]
+    let availableSen: Int
     let page: Int
     let travel: CGFloat
     let atEdge: Bool
     let tilts: Bool
     let position: CGFloat
+    let onOpen: () -> Void
 
     var body: some View {
-        let depth = min(cards.count - 1, 2)
+        let count = cards.count + 1
+        let depth = min(count - 1, 2)
         let width = max(1, travel - Self.inset - CGFloat(depth) * Self.peek)
         // At the edge the stack keeps its shape and moves as a whole.
         let front = atEdge ? CGFloat(page) : position
@@ -769,18 +861,25 @@ private struct AccountCardStack: View {
             ForEach(first...(first + depth + 1), id: \.self) { slot in
                 let distance = CGFloat(slot) - front
                 let layer = min(max(distance, 0), CGFloat(depth + 1))
-                cards[Self.index(at: slot, of: cards.count)]
+                card(at: Self.index(at: slot, of: count))
                     .frame(width: width)
+                    .onTapGesture(perform: onOpen)
                     .scaleEffect(x: 1, y: 1 - layer * Self.peek / AccountCard.height)
                     .rotationEffect(.degrees(tilts ? Double(min(distance, 0)) * 2.5 : 0))
                     .offset(x: Self.inset + (distance < 0 ? distance * travel : layer * Self.peek) + shift)
                     .opacity(min(1, max(0, CGFloat(depth + 1) - distance)))
                     .zIndex(-Double(slot))
                     .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(.default, onOpen)
                     .accessibilityIdentifier("active-account-card", isEnabled: slot == page)
                     .accessibilityHidden(slot != page)
             }
         }
+    }
+
+    @ViewBuilder private func card(at index: Int) -> some View {
+        if index < cards.count { cards[index] } else { ManageCard(availableSen: availableSen) }
     }
 
     /// The exposed edge can cycle from the last card back to the first.
@@ -850,6 +949,7 @@ enum PagerMath {
     }
 }
 
+/// A dot for every account and a plus for "Manage cards".
 private struct PagerIndicator: View {
     let count: Int
     let current: Int
@@ -864,11 +964,14 @@ private struct PagerIndicator: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(0..<count, id: \.self) { index in
+            ForEach(0..<count - 1, id: \.self) { index in
                 Capsule()
                     .fill(index == current ? Theme.controlAccent : Theme.muted.opacity(0.35))
                     .frame(width: index == current ? dot + stretch : dot, height: dot)
             }
+            Image(systemName: "plus.circle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(current == count - 1 ? Theme.controlAccent : Theme.muted.opacity(0.7))
         }
         .animation(reduceMotion ? nil : .spring(DeckSettle.spring), value: current)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }

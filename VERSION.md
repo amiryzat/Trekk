@@ -7,11 +7,23 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 82); Android 0.9.8
+- **Version:** 1.0 (build 83); Android 0.9.9
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 83) and Android 0.9.9, account cards with logos
+
+- **New account cards** with the bank's logo, a coloured glow, the balance, and this month's income and spending. The eye hides the amounts.
+- **41 logos** of Malaysian banks, e-wallets and savings institutions, 12 card designs and 9 icons to choose from. The choice syncs between phones.
+- **Home** has Expense, Income and Transfer buttons above the cards, and a last page, Manage cards, with the total of the available money.
+- **Accounts** opens as a wallet: cards fan out, a tapped card opens with its actions and latest payments, and holding a card moves it. There is also a list, and sorting by name or balance.
+- **The editor** shows the card while it changes. A new account can take its opening balance from another account.
+- **Spending Trend:** the line, its dot and the text follow the finger instead of jumping from day to day.
+- iPhone animations can run at 120 frames a second on phones that support it.
+- No stored data needs converting. Older versions ignore the new choices.
+- Tests: iPhone 291 unit tests (3 more need the live server and were skipped) and all twelve UI test classes, Android 70 unit tests and 47 on the emulator, all passed. Movement was recorded on simulators. Not tried: the real phones, VoiceOver and TalkBack.
 
 ### 1.0 (build 82), account cards move like Android's
 

@@ -23,11 +23,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -35,16 +39,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private enum class Tab(val label: String, val icon: Int) {
@@ -123,8 +129,6 @@ private fun Modifier.bleed(side: Dp) = layout { child, limits ->
     layout(limits.maxWidth, placed.height) { placed.place(-extra / 2, 0) }
 }
 
-private class CardData(val title: String, val subtitle: String, val icon: Int, val balance: Long, val spending: Long, val income: Long)
-
 @Composable
 private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
     val ui = LocalUi.current
@@ -153,7 +157,12 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
                     Text("My Cards", Modifier.weight(1f).semantics { heading() }, style = F.title2, color = c.text)
                     Text("See All", Modifier.clip(CircleShape).clickable(role = Role.Button) { ui.push { AccountsPage() } }.padding(10.dp, 8.dp), style = F.subhead.semi, color = c.apricot)
                 }
-                CardDeck(remember(book, month) { accountCards(book, month) })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EntryPill(TransactionType.EXPENSE, R.drawable.ic_arrow_upward, c.error)
+                    EntryPill(TransactionType.INCOME, R.drawable.ic_arrow_downward, c.income)
+                    EntryPill(TransactionType.TRANSFER, R.drawable.ic_swap_horiz, c.text)
+                }
+                CardDeck(remember(book, month) { accountCards(book, month) }, book.availableSen)
             }
         }
         item("overview") {
@@ -223,55 +232,80 @@ private fun Metric(title: String, sen: Long, icon: Int, color: Color, fill: Colo
 
 // MARK: Cards
 
-private fun accountCards(book: com.amiryzat.trekk.Book, month: YearMonth): List<CardData> {
-    val name = month.show("MMMM yyyy")
-    val byAccount = book.confirmed.groupBy { it.accountId }
-    return book.accounts.map { a ->
-        val totals = Ledger.totals(byAccount[a.id].orEmpty(), month)
-        CardData(a.name, "${a.provider.label} · $name", a.provider.icon, book.balances[a.id] ?: 0, totals.spendingSen, totals.incomeSen)
+/** An entry button above the cards: the form opens with that type chosen. */
+@Composable
+private fun EntryPill(type: TransactionType, icon: Int, color: Color) {
+    val ui = LocalUi.current
+    Row(Modifier.clip(CircleShape).background(c.card).border(0.5.dp, c.hairline, CircleShape).clickable(role = Role.Button) { ui.push(form = true) { TransactionForm(start = Template("", "", type)) } }
+        .heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), color)
+        Text(type.label, style = F.subhead.semi, color = c.text)
     }
 }
 
-/** Charcoal in both appearances. */
+/** The page after the last account: what can be spent, and the way to the accounts screen. */
 @Composable
-private fun AccountCard(card: CardData) {
-    val warm = Color(0xFFFFAA70)
-    val soft = Color(0xFFA1A1A1)
-    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color(0xFF191919)).border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)).padding(22.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.08f)), Alignment.Center) { Icon(painterResource(card.icon), null, Modifier.size(22.dp), warm) }
-            Column(Modifier.weight(1f)) {
-                Text(card.title, style = F.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(card.subtitle, style = F.caption, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(painterResource(R.drawable.ic_contactless), null, Modifier.size(24.dp), soft)
+private fun ManageCard(available: Long, modifier: Modifier) = CardFace(CardDesign.all[0], modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Available funds", style = F.subhead, color = soft)
+            Box(Modifier.size(20.dp), Alignment.Center) { Eye(soft) }
         }
-        Spacer(Modifier.weight(1f))
-        Text("CURRENT BALANCE", style = F.caption2.spaced, color = soft)
-        Fit(Money.format(card.balance), F.largeTitle.semi, Color.White, least = 0.6f)
-        Spacer(Modifier.height(8.dp))
-        Fit("IN ${Money.format(card.income)}  ·  OUT ${Money.format(card.spending)}", F.caption.semi, warm)
+        BigMoney(available, ink, style = F.title.semi)
+        Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(ink.copy(alpha = 0.12f)).border(1.dp, ink.copy(alpha = 0.25f), CircleShape), Alignment.Center) { Icon(painterResource(R.drawable.ic_add), null, Modifier.size(24.dp), ink) }
+            Text("Manage cards", Modifier.padding(top = 4.dp), style = F.headline, color = ink)
+            Fit("Add, reorder & customise your accounts", F.footnote, soft)
+        }
     }
 }
 
-/** A stack that peeks out on the right. The front card follows the finger and the next one grows into its place. */
+/** How the deck answers a finger, in cards. The same sums as `DeckSettle` in HomeView.swift. */
+internal object DeckMath {
+    /** How far the stack gives when it is pulled where there is no card, and the pull that belongs to such a give. */
+    fun give(pulled: Float) = 0.35f * pulled / (1 + abs(pulled))
+    fun pull(give: Float) = give.coerceIn(-0.3f, 0.3f).let { it / (0.35f - abs(it)) }
+
+    /** Whether a pull with no card on that side moves the whole stack. Not when the finger caught a card that was still on
+     *  its way from there, as after going from the last page to the first. */
+    fun pullsEdge(pulled: Float, grab: Float, already: Boolean) = already || pulled * grab <= 0 || abs(grab) < 0.1f
+
+    /** One card either way, or as far as the cards still were when the finger caught them. */
+    fun held(pulled: Float, grab: Float) = pulled.coerceIn(minOf(-1f, grab), maxOf(1f, grab))
+
+    /** How many cards a swipe moves: -1, 0 or 1. The finger's own movement gives the direction, because the cards may still be
+     *  settling from the last swipe. Where it is heading decides, so flicking back after a long pull stays on the card.
+     *  A flick too short to have moved goes by its speed. */
+    fun step(start: Float, end: Float, projected: Float): Int {
+        val direction = if (end > start || (end == start && projected > start)) 1 else -1
+        return if (projected * direction > 0.26f) direction else 0
+    }
+
+    /** The first card to draw at this place. After quick taps the one still leaving is more than a card behind. */
+    fun first(page: Int, drag: Float) = minOf(page - 1, page + floor(drag).toInt())
+}
+
+/** A stack that peeks out on the right, with the Manage page as its last. The front card follows the finger and the next one grows into its place. */
 @Composable
-private fun CardDeck(cards: List<CardData>) {
-    val height = 204.dp
+private fun CardDeck(cards: List<CardData>, available: Long) {
+    val ui = LocalUi.current
+    val height = cardHeight
+    val count = cards.size + 1
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    var page by rememberSaveable(cards.size) { mutableIntStateOf(0) }
-    val drag = remember(cards.size) { Animatable(0f) }
-    var edge by remember { mutableStateOf(false) } // pulling where there is no card
-    val depth = minOf(cards.size - 1, 2)
+    var page by rememberSaveable(count) { mutableIntStateOf(0) }
+    val drag = remember(count) { Animatable(0f) }
+    var edge by remember(count) { mutableStateOf(false) } // pulling where there is no card
+    val depth = minOf(count - 1, 2)
     val peek = with(density) { 14.dp.toPx() }
-    val current = page.mod(cards.size)
-    fun canSwipe(direction: Int) = page.mod(cards.size) + direction in cards.indices
-    fun move(to: Int, velocity: Float = 0f) {
+    val current = page.mod(count)
+    fun canSwipe(direction: Int) = page.mod(count) + direction in 0..<count
+    /** Without a [velocity], cards that still move keep their speed. */
+    fun move(to: Int, velocity: Float? = null) {
         scope.launch {
             if (to != page) edge = false
-            val speed = if (velocity == 0f) drag.velocity else velocity // a tap while the cards still move keeps their speed
+            val speed = velocity ?: drag.velocity
             drag.snapTo(drag.value - (to - page)) // same picture, counted from the new page
             page = to
             drag.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 280f), speed)
@@ -290,41 +324,49 @@ private fun CardDeck(cards: List<CardData>) {
             var grabbed by remember { mutableFloatStateOf(0f) }
             val pull = rememberDraggableState { x ->
                 pulled -= x / travel
-                edge = !canSwipe(if (pulled > 0) 1 else -1)
-                val shown = if (!edge) pulled.coerceIn(-1f, 1f) else 0.35f * pulled / (1 + abs(pulled))
+                edge = !canSwipe(if (pulled > 0) 1 else -1) && DeckMath.pullsEdge(pulled, grabbed, edge)
+                val shown = if (edge) DeckMath.give(pulled) else DeckMath.held(pulled, grabbed)
                 scope.launch { drag.snapTo(shown) }
             }
-            Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, onDragStarted = { drag.stop(); pulled = drag.value; grabbed = pulled }, onDragStopped = { velocity ->
+            val first by remember(drag) { derivedStateOf { DeckMath.first(page, drag.value) } }
+            Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, onDragStarted = {
+                drag.stop()
+                pulled = if (edge) DeckMath.pull(drag.value) else drag.value
+                grabbed = pulled
+            }, onDragStopped = { velocity ->
                 val speed = -velocity / travel
-                // The finger's own movement gives the direction, because the cards may still be settling from the last swipe.
-                // Where it is heading decides, so flicking back after a long pull stays on the card.
-                val direction = if (pulled > grabbed) 1 else -1
-                val far = canSwipe(direction) && (pulled + speed * 0.2f) * direction > 0.26f
-                move(if (far) page + direction else page, speed.coerceIn(-4f, 4f))
+                val step = DeckMath.step(grabbed, pulled, pulled + speed * 0.2f)
+                move(if (canSwipe(step)) page + step else page, speed.coerceIn(-4f, 4f))
             })) {
-                for (slot in page - 1..page + depth + 1) key(slot) {
-                    Box(Modifier.zIndex(-slot.toFloat()).size(width, height).graphicsLayer {
-                        val pull = drag.value
-                        val distance = slot - page - if (edge) 0f else pull
-                        val layer = distance.coerceIn(0f, depth + 1f)
-                        translationX = inset + (if (distance < 0) distance * travel else layer * peek) + if (edge && slot >= page) -pull * travel else 0f
-                        scaleY = 1 - layer * peek / size.height
-                        rotationZ = if (distance < 0) distance.coerceAtLeast(-1f) * 2.5f else 0f
-                        alpha = (depth + 1 - distance).coerceIn(0f, 1f)
-                    }.then(if (slot == page) Modifier.semantics(mergeDescendants = true) {} else Modifier.clearAndSetSemantics {})) { AccountCard(cards[slot.mod(cards.size)]) }
+                for (slot in first..page + depth + 1) {
+                    val card = cards.getOrNull(slot.mod(count))
+                    key(slot, card?.id) {
+                        Box(Modifier.zIndex(-slot.toFloat()).size(width, height).graphicsLayer {
+                            val pull = drag.value
+                            val distance = slot - page - if (edge) 0f else pull
+                            val layer = distance.coerceIn(0f, depth + 1f)
+                            translationX = inset + (if (distance < 0) distance * travel else layer * peek) + if (edge && slot >= page) -pull * travel else 0f
+                            scaleY = 1 - layer * peek / size.height
+                            rotationZ = if (distance < 0) distance.coerceAtLeast(-1f) * 2.5f else 0f
+                            alpha = (depth + 1 - distance).coerceIn(0f, 1f)
+                        }.then(if (slot == page) Modifier else Modifier.clearAndSetSemantics {})) {
+                            val press = Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { AccountsPage(card?.id) } }
+                            if (card == null) ManageCard(available, press) else AccountCard(card, press)
+                        }
+                    }
                 }
             }
             if (depth > 0) Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(14.dp * depth, height - 14.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
                 onClickLabel = "Next account card", role = Role.Button) { move(page + 1) }.semantics { contentDescription = "Next account card" })
         }
-        if (cards.size > 1) Pager(cards.size, current) { to ->
+        Pager(count, current) { to ->
             val step = to - current
-            if (abs(step) == 1) move(page + step) else { page += step; scope.launch { drag.snapTo(0f) } }
+            if (abs(step) == 1) move(page + step) else { page += step; scope.launch { edge = false; drag.snapTo(0f) } }
         }
     }
 }
 
-/** The dots. Tap or slide along them to choose a card. */
+/** The dots, and a plus for the Manage page. Tap or slide along them to choose a card. */
 @Composable
 private fun Pager(count: Int, current: Int, onSelect: (Int) -> Unit) {
     val select by rememberUpdatedState(onSelect)
@@ -348,6 +390,7 @@ private fun Pager(count: Int, current: Int, onSelect: (Int) -> Unit) {
         setProgress { select(it.roundToInt().coerceIn(0, count - 1)); true }
     }.heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         repeat(count) { i ->
+            if (i == count - 1) return@repeat Icon(painterResource(R.drawable.ic_add_circle), null, Modifier.size(18.dp), animateColorAsState(if (i == current) c.controlAccent else c.muted.copy(alpha = 0.6f), label = "plus").value)
             val width by animateDpAsState(if (i == current) 20.dp else 6.dp, label = "dot")
             Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (i == current) c.controlAccent else c.muted.copy(alpha = 0.35f)))
         }
@@ -406,28 +449,71 @@ private fun Trend() {
     }
 }
 
+/** The line under the finger. It follows the finger itself; only the amount beside it steps from day to day. */
+private class Scrub(private val scope: CoroutineScope) {
+    /** The curve as last drawn, and where each of its days is. */
+    var curve = emptyList<Pt>()
+    var days = emptyList<Float>()
+    var box = IntSize.Zero
+    var x by mutableFloatStateOf(0f)
+    var day by mutableIntStateOf(0)
+    val alpha = Animatable(0f)
+    /** The readout's place, measured from the line, so it moves with the finger and springs only when it has to make room. */
+    val place = Animatable(Offset.Zero, Offset.VectorConverter)
+
+    /** True when the finger crossed into another day. */
+    fun move(finger: Float, plot: Size, unit: Float, down: Boolean = false): Boolean {
+        if (days.isEmpty()) return false
+        x = finger.coerceIn(days.first(), days.last()) // days still to come have nothing to show
+        val before = day
+        day = days.indices.minBy { abs(days[it] - x) }
+        val old = place.targetValue
+        val next = TrendGeometry.follow(if (down) null else Pt(old.x, old.y), box.width.toFloat(), box.height.toFloat(), plot.width, plot.height,
+            Pt(x, TrendGeometry.height(curve, x)), curve, 12 * unit, 8 * unit, 4 * unit).let { Offset(it.x, it.y) }
+        if (down) scope.launch { place.snapTo(next) } else if (next != old) scope.launch { place.animateTo(next, spring(0.9f, 300f)) }
+        if (down) scope.launch { alpha.animateTo(1f, tween(100)) }
+        return !down && day != before
+    }
+
+    fun release() { scope.launch { alpha.animateTo(0f, tween(200)) } }
+}
+
 /** Changing the range moves the line, gridlines and labels from where they were to where they belong, as Swift Charts does on the iPhone. */
 @Composable
 private fun Chart(spans: List<Span>, range: TrendRange) {
-    var touched by remember(range) { mutableStateOf<Float?>(null) }
+    val scope = rememberCoroutineScope()
+    val scrub = remember(range, spans) { Scrub(scope) }
+    val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val colors = c
     val labels = F.caption2.copy(color = c.muted)
     val shown = spans[range.ordinal]
+    val titles = F.caption.copy(color = c.muted)
+    val amounts = F.subhead.semi.copy(color = c.text)
+    fun title(point: DailySpend) = measurer.measure(point.day.show(if (shown.year) "MMMM yyyy" else "EEE d MMM"), titles)
+    fun amount(point: DailySpend) = measurer.measure(Money.format(point.amountSen), amounts)
+    // One size for every day, so the readout doesn't shift when its text changes.
+    scrub.box = remember(shown, titles, amounts, measurer) {
+        val all = shown.points.flatMap { listOf(title(it).size, amount(it).size) }
+        IntSize(all.maxOf { it.width }, all[0].height + all[1].height)
+    }
     // How much of each range is on screen. They always add up to 1, so a tap in the middle of a change carries on from there. The spring is iOS's .snappy.
     val change = updateTransition(range, label = "trend range")
     val shares = spans.map { span -> change.animateFloat({ spring(dampingRatio = 0.85f, stiffness = 158f, visibilityThreshold = 0.0005f) }, label = span.range.name) { if (it == span.range) 1f else 0f } }
     val spoken = shown.points.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (shown.year) "MMMM" else "d MMMM")} ${Money.format(it.amountSen)}" }
-    Canvas(Modifier.fillMaxWidth().height(190.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(range, spans) {
+    Spacer(Modifier.fillMaxWidth().height(190.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(scrub) {
+        val plot = Size(size.width.toFloat(), size.height - 20.dp.toPx())
+        fun move(change: PointerInputChange) { change.consume(); if (scrub.move(change.position.x, plot, density)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            touched = down.position.x // a tap shows the day too; dragging sideways follows the finger
+            scrub.move(down.position.x, plot, density, down = true) // a tap shows the day too; dragging sideways follows the finger
             try {
-                val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); touched = change.position.x }
-                if (drag != null) horizontalDrag(drag.id) { it.consume(); touched = it.position.x }
-            } finally { touched = null }
+                val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> move(change) }
+                if (drag != null) horizontalDrag(drag.id, ::move)
+            } finally { scrub.release() }
         }
-    }) {
+    }.drawWithCache {
+        // Everything here is worked out once and only again while the range changes. A moving finger only draws.
         val plotHeight = size.height - 20.dp.toPx()
         val inner = 8.dp.toPx()
         // Where each range puts everything once it is the only one on screen.
@@ -443,7 +529,7 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
         // Week and month both count days, so they share a height on the way. A month's total is far taller than a day's: the year keeps its own.
         val days = spans.mapIndexed { i, span -> if (span.year) 0.0 else shares[i].value.coerceAtLeast(0f).toDouble() }
         val heights = spans.mapIndexed { i, span -> if (span.year || days.sum() < 0.001) down[i] else mix(down, days.map { it / days.sum() }) }
-        var curve = emptyList<Pt>()
+        val chart = mutableListOf<DrawScope.() -> Unit>()
 
         for ((i, span) in spans.withIndex()) {
             val alpha = shares[i].value.coerceIn(0f, 1f)
@@ -452,40 +538,48 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
             for (day in span.ticks) {
                 val middle = span.middle(day)
                 val at = x.at(middle)
-                drawLine(colors.gridline, Offset(at, 0f), Offset(at, plotHeight), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())), alpha = alpha)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
                 val text = measurer.measure(day.show(when (span.range) { TrendRange.WEEK -> "EEE"; TrendRange.MONTH -> "d"; TrendRange.YEAR -> "MMM" }), labels)
                 // Kept inside the card where it comes to rest, not on the way there.
                 val rest = across[i].at(middle)
                 val left = (rest - text.size.width / 2).coerceIn(0f, size.width - text.size.width) - rest
-                drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
+                chart += {
+                    drawLine(colors.gridline, Offset(at, 0f), Offset(at, plotHeight), 1.dp.toPx(), pathEffect = dash, alpha = alpha)
+                    drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
+                }
             }
             val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(it.amountSen.toDouble())) }, 3.dp.toPx())
                 .map { Pt(x.at(across[i].value(it.x)), y.at(down[i].value(it.y))) }
-            if (span === shown) curve = points
+            if (span === shown) { scrub.curve = points; scrub.days = span.points.map { x.at(span.middle(it.day)) } }
             val line = Path().apply { points.forEachIndexed { n, p -> if (n == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
             val area = Path().apply { addPath(line); lineTo(points.last().x, y.at(0.0)); lineTo(points.first().x, y.at(0.0)); close() }
-            drawPath(area, Brush.verticalGradient(colors.trendFill, 0f, plotHeight), alpha)
-            if (colors.dark) drawPath(line, colors.amber.copy(alpha = 0.16f), alpha, Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) // the soft glow
-            drawPath(line, Brush.horizontalGradient(colors.trendStroke), alpha, Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawCircle(colors.trendStroke.last(), 5.dp.toPx(), Offset(points.last().x, points.last().y), alpha)
+            val fill = Brush.verticalGradient(colors.trendFill, 0f, plotHeight)
+            val stroke = Brush.horizontalGradient(colors.trendStroke)
+            chart += {
+                drawPath(area, fill, alpha)
+                if (colors.dark) drawPath(line, colors.amber.copy(alpha = 0.16f), alpha, Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) // the soft glow
+                drawPath(line, stroke, alpha, Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawCircle(colors.trendStroke.last(), 5.dp.toPx(), Offset(points.last().x, points.last().y), alpha)
+            }
         }
 
-        // Days still to come have a gridline but nothing to select.
-        val finger = touched ?: return@Canvas
-        fun x(day: LocalDate) = x.at(shown.middle(day))
-        val points = shown.points
-        val next = if (shown.year) shown.start.plusMonths(1) else shown.start.plusDays(1)
-        val picked = points.minBy { abs(x(it.day) - finger) }.takeIf { finger <= x(points.last().day) + (x(next) - x(shown.start)) / 2 } ?: return@Canvas
-        val at = Offset(x(picked.day), heights[range.ordinal].at(picked.amountSen.toDouble()))
-        drawLine(colors.chartGuide, Offset(at.x, 0f), Offset(at.x, plotHeight), 1.dp.toPx())
-        drawCircle(colors.text, 5.5.dp.toPx(), at)
-        val title = measurer.measure(picked.day.show(if (shown.year) "MMMM yyyy" else "EEE d MMM"), F.caption.copy(color = colors.muted))
-        val amount = measurer.measure(Money.format(picked.amountSen), F.subhead.semi.copy(color = colors.text))
-        val width = maxOf(title.size.width, amount.size.width)
-        val box = TrendGeometry.readout(width.toFloat(), (title.size.height + amount.size.height).toFloat(), size.width, plotHeight, Pt(at.x, at.y), curve, 12.dp.toPx(), 8.dp.toPx(), 4.dp.toPx())
-        val left = box.x
-        val right = left > at.x
-        drawText(title, topLeft = Offset(if (right) left else left + width - title.size.width, box.y))
-        drawText(amount, topLeft = Offset(if (right) left else left + width - amount.size.width, box.y + title.size.height))
-    }
+        onDrawBehind {
+            chart.forEach { it() }
+            val alpha = scrub.alpha.value
+            if (alpha == 0f) return@onDrawBehind
+            val at = Offset(scrub.x, TrendGeometry.height(scrub.curve, scrub.x))
+            drawLine(colors.chartGuide, Offset(at.x, 0f), Offset(at.x, plotHeight), 1.dp.toPx(), alpha = alpha)
+            drawCircle(colors.text, 5.5.dp.toPx(), at, alpha)
+            val point = shown.points[scrub.day]
+            val gap = 12.dp.toPx()
+            val place = scrub.place.value
+            // Text starts at the line on its right and ends at the line on its left, sliding over when it changes sides.
+            val end = ((gap - place.x) / (2 * gap + scrub.box.width)).coerceIn(0f, 1f)
+            var top = place.y
+            for (text in listOf(title(point), amount(point))) {
+                drawText(text, topLeft = Offset(at.x + place.x + (scrub.box.width - text.size.width) * end, top), alpha = alpha)
+                top += text.size.height
+            }
+        }
+    })
 }
