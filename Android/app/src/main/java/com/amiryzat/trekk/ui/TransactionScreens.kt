@@ -4,9 +4,13 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -15,9 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -27,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.domain.*
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -260,6 +267,27 @@ private fun List<ItemLine>.receipt(): List<ReceiptLine>? = filter { it.name.isNo
     ReceiptLine(it.name.trim().ifEmpty { "Item" }, if (it.amount.isBlank()) 0 else Money.parseBalance(it.amount) ?: return null, it.quantity.takeIf { n -> n != 1 })
 }
 
+/** A text row that offers what was written there before while it is being filled in. */
+@Composable
+private fun PastInputRow(value: String, hint: String, past: List<String>, onChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    val view = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    var editing by remember { mutableStateOf(false) }
+    // Keeps the suggestions above the keyboard, also when typing adds a line higher up ("Auto") that pushes them down.
+    LaunchedEffect(editing, value, keyboard) { if (editing) { delay(100); view.bringIntoView() } }
+    Column(Modifier.bringIntoViewRequester(view).onFocusChanged { editing = it.hasFocus }) {
+        InputRow(value, hint, onChange = onChange)
+        val matches = if (editing) PastDetails.matches(value, past) else emptyList()
+        if (matches.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+            for (text in matches) Box(Modifier.clip(CircleShape).background(c.raised).clickable(role = Role.Button) { onChange(text); focus.clearFocus() }
+                .heightIn(min = 42.dp).widthIn(max = 240.dp).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
+                Text(text, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 /** Adds a transaction, edits one, or turns a review item into one. [scan] is what a receipt photo suggested, [start] fills in the form. */
 @Composable
 fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source: Source = Source.MANUAL, start: Template? = null, copy: Transaction? = null) {
@@ -374,8 +402,8 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             if (automatic && !transfer) FormText("Auto · Save to confirm", style = F.caption)
         }
         Section("Details") {
-            InputRow(merchant, "Merchant (optional)") { merchant = it }
-            InputRow(note, "Note (optional)") { note = it }
+            PastInputRow(merchant, "Merchant (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
+            PastInputRow(note, "Note (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }) { note = it }
             Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
             editing?.csvMetadata?.let { csvFields(it)["labels"] }?.takeIf { it.isNotEmpty() }?.let { ValueRow("Imported labels", it) }
         }

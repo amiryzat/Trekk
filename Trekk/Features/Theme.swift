@@ -392,6 +392,16 @@ struct ClearableTextField: View {
     }
 }
 
+extension View {
+    /// Keeps letters out of a number field, also from a paste or a full keyboard.
+    func numbersOnly(_ text: Binding<String>, whole: Bool = false) -> some View {
+        onChange(of: text.wrappedValue) { _, new in
+            let number = whole ? Money.wholeNumber(new) : Money.limitDecimals(new)
+            if number != new { text.wrappedValue = number }
+        }
+    }
+}
+
 /// Money input: "RM" prefix, two-decimal typing guard and a clear (×) button.
 /// `allowsNegative` switches to the keyboard with a minus sign (opening balances, balance targets).
 struct MoneyField: View {
@@ -410,10 +420,7 @@ struct MoneyField: View {
             TextField(title, text: $text, prompt: colorScheme == .light ? Text(title).foregroundStyle(Theme.muted) : nil)
                 .font(large ? Theme.font(.largeTitle, weight: .semibold) : nil)
                 .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
-                .onChange(of: text) { _, new in
-                    let limited = Money.limitDecimals(new)
-                    if limited != new { text = limited }
-                }
+                .numbersOnly($text)
                 .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
             if !text.isEmpty {
                 Button { text = "" } label: {

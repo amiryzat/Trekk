@@ -174,14 +174,16 @@ extension Transaction {
 }
 
 extension Transaction {
+    /// Only what the user kept: the note and the merchant. The category stands in when there is neither.
+    /// Ported to `Transaction.title` in Models.kt; change both.
     func rowTitle(categoryName: String?) -> String {
         if type?.isBalanceAdjustment == true { return "Balance adjustment" }
-        let fallback = [merchant, categoryName].compactMap { text -> String? in
-            guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
-            return trimmed
-        }.first ?? type?.rawValue.capitalized ?? "Transaction"
-        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return fallback }
-        return "\(note) - \(fallback)"
+        func filled(_ texts: [String?]) -> [String] {
+            texts.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        let details = filled([note, merchant])
+        if !details.isEmpty { return details.joined(separator: " - ") }
+        return filled([categoryName]).first ?? type?.rawValue.capitalized ?? "Transaction"
     }
 }
 

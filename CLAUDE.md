@@ -63,6 +63,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 3 | Apple Pay + bank card-payment notification logged once (`CardPaymentDuplicate`: account + amount + different channel within 5 min; merchant ignored) | Done (build 20), not yet verified on the phone |
 | Debt | Bills & Debt (More, Home card): PayLater accounts, purchases (exact / confirmed total / estimate), monthly bills, payments as transfers, refunds, cancellations, fee corrections, possible late charges, reminders, 90-day cash forecast, affordability check, deterministic spending insights with optional on-device AI wording | Shipped in build 63 (user confirmed by asking to push). |
 | Debt | Goals → Loans & BNPL: add sheet (Instalment plan / Running balance), provider chips with auto-created accounts, Compare rates, tenure tiles, charge modes incl. reducing balance, lender figures, instalments already paid, Track in Bills (Automatically / When I tick it / Reminder only), Settle in full, provider and plan screens, DSR and repayment budget | Shipped in build 63. Build 65: only paid instalments (and down payments) count as spending; form drafts survive leaving the app (build 64). Shipped after the user confirmed on the phone. |
+| UI | A row's title is only the note and merchant the user kept; past merchants and notes are offered while typing; number fields take only numbers | Build 79, Android 0.9.4. Tested on simulators, not yet confirmed by the user. |
 | UI | Logo on both apps, with every iPhone home-screen style (Default, Dark, Clear, Tinted) and an Android themed icon | Build 78, Android 0.9.3. Installed on both phones; styles not yet confirmed by the user. |
 | UI | Movement and press feedback: cards caught while moving, `PressStyle`, springs on Android pages, vibration when a bill is paid | Build 77, Android 0.9.2. Installed on both phones; the feel isn't confirmed by the user yet. |
 | 2 | Declined Apple Pay taps removed, Setel's final price replaces the hold | Build 75, Android 0.8. Needs Wallet and Setel in the iPhone's automation; not confirmed on the phone. |
@@ -70,7 +71,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.9.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9.4 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
@@ -80,7 +81,7 @@ Version 0.9.3 has the iPhone app's screens and features, sized for the user's Xi
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 59 unit tests, and 47 on an emulator: `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
+- **Tests.** 63 unit tests, and 47 on an emulator: `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
 - **Debugging on the Xiaomi.** The user's bank app refuses to open while developer mode is on. The user accepts that for now (23 December 2026) and wants updates over Wi-Fi, so leave developer mode on. Developer mode alone isn't enough: Wireless debugging is a separate switch. If the phone can't be reached, send the APK as a zip file (the APK is over the 30 MB limit); opening it on the phone updates Trekk and keeps its data.
 - **`fakebank/`** is a test tool that posts made-up alerts as "Ryt Bank TEST", "TNG eWallet TEST" and "MAE TEST". Never install it on a phone with real data.
@@ -156,10 +157,10 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 - **Work only in this folder** (`/Users/amirv/VsCode Project/Trekk`). Do not create git worktrees or copy the repo; changes made elsewhere do not show in the user's Source Control and drift from `main`.
 - **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
 - **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
-- **Ship after phone confirmation.** Leave a feature or fix uncommitted for phone review unless the user asks you to commit. When the user says “push” after a phone install, treat it as confirmation that the feature or fix works on their phone and approval to ship. Update every relevant Markdown file, including `VERSION.md` and the project handoff, then commit, merge to `main`, and push to `origin/main`. Follow any explicit instructions to hold or push sooner. Never rebase or force-push `main`.
-- **Do not run tests unless the user asks in the current conversation.** That means no unit tests, no UI tests, and no launching the app in the simulator. The user tests on their own phone. You may add or update test files when a change needs them, but do not run them.
-- **Ship to the phone instead.** After a change, build for the device and install it (compile check only, not a test), using the "Physical device" commands below. Installs come from this folder (`main` or the current feature branch), never from another folder. If the build or install fails, fix or report it; if the phone is locked or offline, say so.
-- **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), and give a short checklist for the user to test by hand. State that nothing was tested. The rule "never claim something works unless it was run" still applies.
+- **Ship when your own tests pass** (the user, 24 December 2026). No approval or phone check is needed first. Bump the versions (`CURRENT_PROJECT_VERSION`, and `versionName` and `versionCode` on Android), update every relevant Markdown file, including `VERSION.md` and the project handoff, commit, merge to `main` with `--no-ff`, push to `origin/main`, then install on both phones with `./install-iphone.sh` and `Android/install.sh`. Follow any explicit instruction to hold. Never rebase or force-push `main`.
+- **Test your own work, on simulators and emulators only.** Both phones hold the user's real data: never erase or uninstall Trekk there, and never run tests on them.
+- **Installs come from this folder**, never from another one. If a build or install fails, fix or report it; if a phone is locked or offline, say so.
+- **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), what you tested, and a short checklist for the user to test by hand. The rule "never claim something works unless it was run" still applies.
 
 ## Stack
 
@@ -178,6 +179,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Light-mode accents.** Use peach badge backgrounds with warm orange icons. Use the stronger accent for text links and the softer orange for controls and chart marks. The Spending Trend uses a thinner, unshadowed line and an area fill that fades to clear. Dark retains its original stroke, fill, and glow.
 - **Home and Transactions tab only get the one-card-per-group look.** Home "Recent Activity" shows five rows in one glass card with a `View >` link in its header. The Transactions tab shows one glass card per day, with faint inset dividers. Both use `TransactionRow` with `compact: true` and `smallText: true`. Home keeps the short date in the row subtitle.
 - **Do not stack glass rows.** Separate glass list rows each draw their own bright rim, which shows as hard lines between rows. Put the whole group in one list row instead.
+- **Row titles (build 79, Android 0.9.4).** `rowTitle` (Kotlin `title`) joins the note and the merchant with " - ", using only the ones that are filled in. The category is the title only when both are empty. Never put a word in a title or a field that the user removed.
+- **Merchant and note suggestions (build 79, Android 0.9.4).** `PastDetails` (Domain, ported to Kotlin) offers up to five earlier merchants or notes of the same kind of transaction while that field has the keyboard. Picking one fills in that field only. On iPhone they sit just above the keyboard, because the form scrolls only the field itself into view.
 - **Transaction rows (build 73, Android 0.6).** A transfer is titled `From → To`, never with the payee (it is the user's own name); its note, if any, goes before the date. Every row is two lines. The amount column is at least 80 pt wide on every row, so amounts line up and long titles stop at the same place. Only transfer titles shrink (to 80%) before they are cut.
 - **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
@@ -188,7 +191,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to the first. With one account there is no pager.
 - **No total card (build 76).** Home shows only the account cards, no All Accounts balance. Their order is the user's: More → Accounts, drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
 - **Chart labels** are placed with `ChartProxy` at the middle of a bar or point (Home trend, Reports). An `AxisValueLabel` starts at its date instead of being centred on it.
-- **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
+- **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Every other number field uses `.numbersOnly(_:whole:)`: a number keyboard alone doesn't stop a paste or a full keyboard (Kotlin `Money.limitDecimals`, `Money.wholeNumber`). Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has a compact Bills summary that opens a monthly checklist. Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
@@ -223,7 +226,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 ## Rules
 
-- **Follow `FABLE_SKILL.md` for every prompt** (bug fixes, feature improvements, anything else). Read it before starting and work through its stages: understand, plan, split, execute, verify, report. This project's Git workflow rules still decide whether tests run and how the work ships.
+- **Follow `FABLE_SKILL.md` for every prompt** (bug fixes, feature improvements, anything else). Read it before starting and work through its stages: understand, plan, split, execute, verify, report. This project's Git workflow rules decide where tests run and how the work ships.
 - `FABLE_SKILL.md` is the fable-playbook skill. Do not edit, reformat or move it unless the user asks.
 - Money is integer sen (`Int`). Never `Float` or `Double`, including when parsing or formatting input.
 - `Domain/` is plain Swift: no `import SwiftUI` or `import SwiftData`. Check: `grep -rnE "import (SwiftUI|SwiftData)" Trekk/Domain` must print nothing.
@@ -237,7 +240,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **User freedom:** the user decides what they record. Do not add required fields, date limits, amount caps beyond data integrity, or other restrictions on what they can log unless they ask for one. Prefer optional fields. (Integrity checks such as valid amounts, existing accounts and not mixing up records stay.)
 - Never weaken or delete tests to make them pass.
 - Never claim something works unless it was run. Give the user a manual checklist for what can't be run.
-- Commit or push when the user asks or when their phone confirmation authorises it under Git workflow.
+- Commit and push as Git workflow says.
 
 ## Commands
 
@@ -250,7 +253,7 @@ xcodebuild build -project Trekk.xcodeproj -scheme Trekk -destination 'platform=i
 xcodebuild test  -project Trekk.xcodeproj -scheme Trekk -destination 'platform=iOS Simulator,id=DA0BD216-4B36-4824-AD89-B9260379C1D2' -only-testing:TrekkTests
 ```
 
-Run one suite: add `-only-testing:TrekkTests/<SuiteName>`. Run tests only when the user asks (see "Git workflow").
+Run one suite: add `-only-testing:TrekkTests/<SuiteName>`. See "Git workflow" for when to run them.
 
 Build settings: iOS only, minimum 27.0, Swift language mode 6, default actor isolation `nonisolated` (so Domain is plain Swift; mark Data repository `@MainActor`; SwiftUI views are main-actor via `View`). Signing untouched (automatic, placeholder bundle ID `com.amiryzat.trekk`).
 
@@ -284,6 +287,7 @@ Trekk/
     NotificationParsing.swift     — provider detection, parser dispatch, RytBankParser, GXBankParser, TNGParser, MaybankParser, AEONParser, PaymentMethodDetector
     TransferMatching.swift        — conservative two-sided internal transfer matching
     OwnTransfers.swift            — pairs an alert Trekk can't read with the other bank's alert
+    PastDetails.swift             — merchants and notes used before, offered in the transaction form
     CrossPhone.swift              — one payment or transfer logged by two phones; ids that match on every phone
     DeclinedPayment.swift         — Wallet's "Declined" notification cancels the Apple Pay log of that tap
     FuelHold.swift                — Setel's final price replaces the amount the bank had on hold
@@ -347,6 +351,7 @@ TrekkTests/
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
   PagerMathTests.swift            — pager tap/scrub position to page index, and how the account cards settle and change
+  PastDetailsTests.swift          — which past merchants and notes are offered, and in which order
   SmokeTests.swift                — basic sanity checks
   SyncTests.swift                 — two phones and an in-memory server: restore, merge, conflicts, deletions, double logging, account switching. Three more run only against the live project (TEST_RUNNER_TREKK_LIVE_*)
   OwnTransfersTests.swift         — transfers where one bank's alert can't be read, also across two phones
@@ -366,11 +371,12 @@ TrekkUITests/
   PayLaterUITests.swift           — Loans & BNPL flow (plan, Compare rates, running balance, payment, Bills) with screenshots in both appearances
   PlanningUITests.swift           — opens every page and add form of build 76, and drags an account to the top
   WelcomeUITests.swift            — the welcome page shows once and can be skipped
+  TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
   CloudSyncUITests.swift          — opens Backup & Sync without logging in
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 279 `@Test` functions. On build 78 all passed (3 only run with a throwaway login on the live project). All ten UI test classes last ran on build 77, each on a fresh install; after its last swipe fix only the card one ran again, and on build 78 only the Welcome one. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 282 `@Test` functions. On build 79 all passed (3 only run with a throwaway login on the live project), and so did all eleven UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -383,6 +389,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 79 and Android 0.9.4: tested on simulators on 24 December 2026. Waiting for the user: row titles without a merchant, the merchant and note suggestions, and number fields refusing letters, on both phones.
 - Builds 77 and 78, Android 0.9.2 and 0.9.3: tested on simulators and installed on both phones on 24 December 2026. Waiting for the user: how the cards and the press effect feel, the vibration when a bill is paid, the icon in Dark, Clear and Tinted on the iPhone, and the themed icon on the Xiaomi.
 - The opening balances of the Ryt, GXBank, Touch 'n Go, Maybank and AEON accounts were set again on 24 December 2026 at the user's request, in the cloud (see `supabase/README.md`). Ryt had an amount on hold then, so it can be slightly off once the final charge is known.
 - Build 75: whether the notification automation passes Wallet's and Setel's alerts to Trekk as expected is unconfirmed on the phone. The user has to add both apps to it. How Ryt reports the final fuel charge afterwards, if it does, is unknown.

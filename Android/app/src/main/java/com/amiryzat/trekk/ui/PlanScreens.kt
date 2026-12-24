@@ -96,7 +96,7 @@ private fun MoneyPlanForm(plan: MoneyPlan) {
     }) {
         Section("Share of income (%)", "The three must add up to 100%.") {
             listOf("Needs", "Wants", "Savings").forEachIndexed { i, title ->
-                LabelRow(title) { Input(shares[i], "0", keyboard = KeyboardType.Number, label = "$title, percent") { text -> shares = shares.toMutableList().also { it[i] = text } } }
+                LabelRow(title) { Input(shares[i], "0", keyboard = KeyboardType.Number, label = "$title, percent") { text -> shares = shares.toMutableList().also { it[i] = Money.wholeNumber(text) } } }
             }
             ValueRow("Total", "$total%", strong = total != 100)
         }

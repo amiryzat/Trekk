@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 78); Android 0.9.3
+- **Version:** 1.0 (build 79); Android 0.9.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 79) and Android 0.9.4, details stay as the user left them
+
+- **A removed merchant stays removed.** The row's title is only the note and merchant that are filled in. It used to add " - Food", the category, when there was no merchant. The category is the title only when there is neither.
+- **Suggestions while typing a merchant or note.** Up to five earlier ones, from the same kind of transaction. A tap fills in that field and nothing else.
+- **Number fields take only numbers.** Letters are ignored, also from a paste or a full keyboard: amounts, rates, percentages and instalments already paid.
+- Tests: iPhone 282 unit tests and all eleven UI test classes, Android 63 unit tests and 47 on the emulator, all passed. Not tried: the real phones.
 
 ### 1.0 (build 78) and Android 0.9.3, the logo
 

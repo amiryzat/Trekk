@@ -57,13 +57,31 @@ enum Money {
         }
     }
 
-    /// Typing guard for the amount field: drops anything after the second decimal place ("12.345" → "12.34").
-    /// `parse` still rejects such input, so pasted values can't slip through.
+    /// Typing guard for every amount and rate field: only a number can be typed or pasted, with at most two decimals
+    /// ("12.345" → "12.34", "RM 5a" → "5"). `parse` still decides whether it is a valid amount.
     static func limitDecimals(_ input: String) -> String {
-        guard let dot = input.firstIndex(of: "."),
-              input[input.index(after: dot)...].count > 2 else { return input }
-        return String(input[..<input.index(dot, offsetBy: 3)])
+        var text = "", decimals: Int?
+        for ch in input {
+            if isDigit(ch) {
+                if let count = decimals {
+                    if count == 2 { break }
+                    decimals = count + 1
+                }
+            } else if ch == "." {
+                if decimals != nil { break }
+                decimals = 0
+            } else if !(ch == "," && decimals == nil) && !(ch == "-" && text.isEmpty) {
+                continue
+            }
+            text.append(ch)
+        }
+        return text
     }
+
+    /// The same for a whole number, such as a percentage.
+    static func wholeNumber(_ input: String) -> String { input.filter(isDigit) }
+
+    private static func isDigit(_ ch: Character) -> Bool { ("0"..."9").contains(ch) && ch.isASCII }
 
     /// "RM1,250.50". Negative values (e.g. a net-negative month) print as "-RM12.00".
     static func format(_ sen: Int) -> String {

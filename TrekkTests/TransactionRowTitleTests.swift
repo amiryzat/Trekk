@@ -19,10 +19,13 @@ struct TransactionRowTitleTests {
         }
         transaction.note = "Test note"
         transaction.merchant = "  "
-        #expect(transaction.rowTitle(categoryName: "Test category") == "Test note - Test category")
+        #expect(transaction.rowTitle(categoryName: "Test category") == "Test note")
+        transaction.note = nil
+        #expect(transaction.rowTitle(categoryName: "Test category") == "Test category")
+        transaction.note = "Test note"
         transaction.type = .transfer
         transaction.merchant = nil
-        #expect(transaction.rowTitle(categoryName: nil) == "Test note - Transfer")
+        #expect(transaction.rowTitle(categoryName: nil) == "Test note")
         transaction.note = nil
         #expect(transaction.rowTitle(categoryName: nil) == "Transfer")
         transaction.type = .balanceIncrease
