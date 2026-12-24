@@ -23,14 +23,45 @@ struct PagerMathTests {
     /// Taking hold of a moving card starts from where it is on screen.
     @Test func settlingCardsAreFollowed() {
         let start = Date(timeIntervalSinceReferenceDate: 0)
-        let settle = DeckSettle(from: 0.4, to: 1, velocity: 0, start: start)
+        let settle = DeckSettle(from: 0.4, to: 1, speed: 0, start: start)
         #expect(abs(settle.position(at: start) - 0.4) < 0.001)
         let early = settle.position(at: start + 0.08), later = settle.position(at: start + 0.16)
         #expect(0.4 < early && early < later && later < 1.1)
         #expect(settle.position(at: start + 5) == 1)
     }
 
+    /// Tapping on while the cards still move: the new spring takes over their place and speed.
+    @Test func aSecondMoveKeepsTheSpeed() {
+        let start = Date(timeIntervalSinceReferenceDate: 0), tap = start + 0.1
+        let first = DeckSettle(from: 0, to: 1, speed: 3, start: start)
+        #expect(abs(first.speed(at: start) - 3) < 0.01)
+        let second = DeckSettle(from: first.position(at: tap), to: 2, speed: first.speed(at: tap), start: tap)
+        #expect(abs(second.position(at: tap) - first.position(at: tap)) < 0.001)
+        #expect(abs(second.speed(at: tap) - first.speed(at: tap)) < 0.01)
+        #expect(second.position(at: tap + 5) == 2)
+    }
+
+    /// At the moment of the catch, the cards must be drawn where they were.
+    @Test func catchingNeverMovesTheCards() {
+        // On the way back from an edge pull.
+        for shown in [-0.2, -0.05, 0, 0.1] as [CGFloat] {
+            #expect(abs(DeckSettle.give(for: DeckSettle.pull(for: shown)) - shown) < 0.0001)
+        }
+        // Cycling from the last card to the first, half way: not an edge pull.
+        #expect(!DeckSettle.pullsEdge(-0.5, from: -0.5, already: false))
+        #expect(DeckSettle.held(-0.5, from: -0.5) == -0.5)
+        // At rest, or in the last tiny overshoot, a pull there does move the edge.
+        #expect(DeckSettle.pullsEdge(-0.3, from: 0, already: false))
+        #expect(DeckSettle.pullsEdge(-0.3, from: -0.003, already: false))
+        // Several quick taps: more than one card behind.
+        #expect(DeckSettle.held(-1.3, from: -1.3) == -1.3)
+        #expect(DeckSettle.held(-1.6, from: -0.2) == -1)
+    }
+
     @Test func aSwipeMovesOneCardOrNone() {
+        // Flicked before it moved.
+        #expect(DeckSettle.step(from: 0, to: 0, projected: 0.5) == 1)
+        #expect(DeckSettle.step(from: 0, to: 0, projected: -0.5) == -1)
         #expect(DeckSettle.step(from: 0, to: 0.2, projected: 0.9) == 1)
         #expect(DeckSettle.step(from: 0, to: -0.2, projected: -0.9) == -1)
         #expect(DeckSettle.step(from: 0, to: 0.08, projected: 0.1) == 0)

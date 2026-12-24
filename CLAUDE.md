@@ -186,7 +186,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
 - **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
-- **Bank cards:** My Cards is a right-peeking stack of flat charcoal account cards. The front card tracks horizontal drags, the next card grows into place, and a velocity-aware spring settles completed and partial swipes. Outward pulls at either end meet resistance.
+- **Bank cards:** My Cards is a right-peeking stack of flat charcoal account cards. The front card tracks horizontal drags, the next card grows into place, and a velocity-aware spring settles completed and partial swipes. Outward pulls at either end meet resistance. Since build 82 the iPhone moves like Android, which the user prefers: swiping back brings the previous card in from the left over the stack, tilted, while the current card sinks back. Both apps use the same spring (stiffness 280, damping ratio 0.86).
+- **The iPhone deck has no `withAnimation` (build 82).** A `TimelineView` asks `DeckSettle` for the position of every frame. With `withAnimation`, any plain state change at the same moment (the end of a gesture is one) cancelled the spring, and a caught card jumped. The UI tests don't notice a missing animation, so record the screen after changing the deck.
 - **Movement (build 77, Android 0.9.2).** Use `.buttonStyle(.press)` (Theme.swift) instead of `.plain`, so everything answers the finger. A gesture starts from where the thing is on screen, even while it still moves (`DeckSettle` on iPhone, `drag.value` on Android). The finger's own movement gives a swipe's direction and where it is heading decides whether the card changes; keep both apps the same. Anything that slides needs a Reduce Motion version on iPhone.
 - **Logo (build 78, Android 0.9.3).** `Trekk/AppIcon.icon` holds every iPhone home-screen style; change it in Icon Composer. The same shape is `TrekkMark` (WelcomeView.swift) and, on Android, `ic_trekk` (launcher, themed icon, lock screen, welcome page) and `ic_notify` (notifications). Change all four together. It is black or white, never orange.
 - **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to the first. With one account there is no pager.
@@ -381,7 +382,7 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 282 `@Test` functions. On build 81 all passed (3 only run with a throwaway login on the live project), and so did all eleven UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 284 `@Test` functions. On build 82 all passed (3 only run with a throwaway login on the live project), and so did all eleven UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -395,6 +396,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 ## Open items (handoff)
 
 - Builds 80 and 81, Android 0.9.7 and 0.9.8: the single Bills & Debt page and the loans moved into it were tested on simulators on 25 December 2026. Waiting for the user's opinion.
+- Build 82: the account cards on the iPhone move like Android's. Recorded and measured on the simulator on 25 December 2026. Waiting for the user's opinion on the phone.
 - Android 0.9.5 and 0.9.6: the trend chart's movement and the back swipe were recorded on the emulator only. How they feel on the Xiaomi is for the user to say.
 - Build 79 and Android 0.9.4: tested on simulators on 24 December 2026. Waiting for the user: row titles without a merchant, the merchant and note suggestions, and number fields refusing letters, on both phones.
 - Builds 77 and 78, Android 0.9.2 and 0.9.3: tested on simulators and installed on both phones on 24 December 2026. Waiting for the user: how the cards and the press effect feel, the vibration when a bill is paid, the icon in Dark, Clear and Tinted on the iPhone, and the themed icon on the Xiaomi.
