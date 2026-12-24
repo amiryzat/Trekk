@@ -630,44 +630,29 @@ private struct AccountCardDeck: View {
     let cards: [AccountCard]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
-    @State private var drag: CGFloat = 0
+    /// Where the deck rests or the finger holds it, in cards. While `settling` is set, that says where it is.
+    @State private var position: CGFloat = 0
+    /// Pulling where there is no card: the whole stack gives a little.
+    @State private var atEdge = false
     @State private var isHorizontalDrag: Bool?
     /// Where the finger took hold: the cards may still have been moving.
     @State private var grab: (drag: CGFloat, x: CGFloat) = (0, 0)
     @State private var settling: DeckSettle?
     @GestureState private var dragging = false
 
-    private let inset: CGFloat = 20
-    private let peek: CGFloat = 14
     private var depth: Int { min(cards.count - 1, 2) }
-    private var peekWidth: CGFloat { CGFloat(depth) * peek }
-    private var current: Int { cardIndex(at: page) }
+    private var peekWidth: CGFloat { CGFloat(depth) * AccountCardStack.peek }
+    private var current: Int { AccountCardStack.index(at: page, of: cards.count) }
 
     var body: some View {
         VStack(spacing: 8) {
             GeometryReader { geometry in
-                let travel = geometry.size.width - inset
-                let cardWidth = max(1, travel - inset - peekWidth)
-                let atBoundary = drag != 0 && !canSwipe(drag > 0 ? 1 : -1)
-                let progress = atBoundary ? 0 : drag
-                ZStack(alignment: .leading) {
-                    ForEach((page - 1)...(page + depth + 1), id: \.self) { slot in
-                        let distance = CGFloat(slot - page) - progress
-                        let layer = min(max(distance, 0), CGFloat(depth + 1))
-                        let followsFinger = slot == page && progress < 0
-                        let rubberBand = atBoundary && slot >= page ? -drag * travel : 0
-                        let x = followsFinger ? -drag * travel : (distance < 0 ? distance * travel : layer * peek)
-                        cards[cardIndex(at: slot)]
-                            .frame(width: cardWidth)
-                            .scaleEffect(x: 1, y: 1 - layer * peek / AccountCard.height)
-                            .rotationEffect(.degrees(slot == page && !reduceMotion ? Double(-drag) * 2.5 : 0))
-                            .offset(x: inset + x + rubberBand)
-                            .opacity(min(1, max(0, CGFloat(depth + 1) - distance)))
-                            .zIndex(-Double(slot))
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("active-account-card", isEnabled: slot == page)
-                            .accessibilityHidden(slot != page)
-                    }
+                let travel = geometry.size.width - AccountCardStack.inset
+                // Worked out for every frame instead of with `withAnimation`: a finger can then catch the cards exactly
+                // where they are, and other changes in the same moment can't cancel the spring.
+                TimelineView(.animation(paused: settling == nil)) { context in
+                    AccountCardStack(cards: cards, page: page, travel: travel, atEdge: atEdge, tilts: !reduceMotion,
+                                     position: settling?.position(at: context.date) ?? position)
                 }
                 .allowsHitTesting(false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -677,11 +662,11 @@ private struct AccountCardDeck: View {
                     if depth > 0 {
                         Button { move(to: page + 1) } label: {
                             Color.clear
-                                .frame(width: peekWidth, height: AccountCard.height - peek)
+                                .frame(width: peekWidth, height: AccountCard.height - AccountCardStack.peek)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.press)
-                        .padding(.trailing, inset)
+                        .padding(.trailing, AccountCardStack.inset)
                         .accessibilityLabel("Next account card")
                     }
                 }
@@ -695,27 +680,21 @@ private struct AccountCardDeck: View {
                     if abs(difference) == 1 {
                         move(to: page + difference)
                     } else {
-                        page += difference
-                        drag = 0
+                        jump(to: page + difference)
                     }
                 }
             }
         }
-        .onChange(of: cards.count) {
-            page = 0
-            drag = 0
-            settling = nil
+        .task(id: settling?.start) {
+            guard let start = settling?.start, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
+            if settling?.start == start { settling = nil } // A tap may just have started the next one.
         }
+        .onChange(of: cards.count) { jump(to: 0) }
         .onChange(of: dragging) {
             guard !dragging else { return }
             isHorizontalDrag = nil
-            if drag != 0 { move(to: page) }
+            if settling == nil, position != CGFloat(page) { move(to: page) } // The system took the gesture away.
         }
-    }
-
-    private func cardIndex(at slot: Int) -> Int {
-        // The exposed edge can cycle from the last card back to the first.
-        (slot % cards.count + cards.count) % cards.count
     }
 
     private func canSwipe(_ direction: Int) -> Bool {
@@ -729,58 +708,135 @@ private struct AccountCardDeck: View {
                 let x = value.translation.width
                 if isHorizontalDrag == nil {
                     isHorizontalDrag = abs(x) > abs(value.translation.height)
-                    grab = ((settling?.position(at: .now)).map { $0 - CGFloat(page) } ?? drag, x)
+                    guard isHorizontalDrag == true else { return }
+                    let shown = (settling?.position(at: .now) ?? position) - CGFloat(page)
+                    grab = (atEdge ? DeckSettle.pull(for: shown) : shown, x)
                     settling = nil
                 }
                 guard isHorizontalDrag == true, travel > 0 else { return }
-                let progress = grab.drag - (x - grab.x) / travel
-                if canSwipe(progress > 0 ? 1 : -1) {
-                    drag = min(1, max(-1, progress))
-                } else {
-                    drag = 0.35 * progress / (1 + abs(progress))
-                }
+                let pulled = grab.drag - (x - grab.x) / travel
+                atEdge = !canSwipe(pulled > 0 ? 1 : -1) && DeckSettle.pullsEdge(pulled, from: grab.drag, already: atEdge)
+                position = CGFloat(page) + (atEdge ? DeckSettle.give(for: pulled) : DeckSettle.held(pulled, from: grab.drag))
             }
             .onEnded { value in
                 guard isHorizontalDrag == true, travel > 0 else { return }
-                let progress = grab.drag - (value.translation.width - grab.x) / travel
-                let projected = grab.drag - (value.predictedEndTranslation.width - grab.x) / travel
-                let step = DeckSettle.step(from: grab.drag, to: progress, projected: projected)
-                move(to: canSwipe(step) ? page + step : page, velocity: -value.velocity.width / travel)
+                let pulled = grab.drag - (value.translation.width - grab.x) / travel
+                let speed = -value.velocity.width / travel
+                let step = DeckSettle.step(from: grab.drag, to: pulled, projected: pulled + speed * 0.2)
+                move(to: canSwipe(step) ? page + step : page, speed: min(4, max(-4, speed)))
             }
     }
 
-    private func move(to target: Int, velocity: CGFloat = 0) {
-        let distance = CGFloat(target - page) - drag
-        let initialVelocity = abs(distance) > 0.02 ? min(4, max(-4, velocity / distance)) : 0
-        let spring = Animation.interpolatingSpring(duration: DeckSettle.duration, bounce: DeckSettle.bounce, initialVelocity: Double(initialVelocity))
-        settling = reduceMotion ? nil : DeckSettle(from: settling?.position(at: .now) ?? CGFloat(page) + drag, to: CGFloat(target), velocity: initialVelocity, start: .now)
-        withAnimation(reduceMotion ? nil : spring) {
-            page = target
-            drag = 0
+    /// Springs to a page. `speed` is in cards per second; without one, cards that still move keep theirs.
+    private func move(to target: Int, speed: CGFloat? = nil) {
+        let now = Date.now
+        settling = reduceMotion ? nil : DeckSettle(from: settling?.position(at: now) ?? position, to: CGFloat(target),
+                                                   speed: speed ?? settling?.speed(at: now) ?? 0, start: now)
+        if target != page { atEdge = false }
+        page = target
+        position = CGFloat(target)
+    }
+
+    private func jump(to target: Int) {
+        page = target
+        position = CGFloat(target)
+        atEdge = false
+        settling = nil
+    }
+}
+
+/// The cards at one position of the deck. The front card leaves to the left and comes back over the stack, while the
+/// others grow into place or sink back, as on Android.
+private struct AccountCardStack: View {
+    static let inset: CGFloat = 20
+    static let peek: CGFloat = 14
+
+    let cards: [AccountCard]
+    let page: Int
+    let travel: CGFloat
+    let atEdge: Bool
+    let tilts: Bool
+    let position: CGFloat
+
+    var body: some View {
+        let depth = min(cards.count - 1, 2)
+        let width = max(1, travel - Self.inset - CGFloat(depth) * Self.peek)
+        // At the edge the stack keeps its shape and moves as a whole.
+        let front = atEdge ? CGFloat(page) : position
+        let shift = atEdge ? (CGFloat(page) - position) * travel : 0
+        let first = Int(front.rounded(.down))
+        ZStack(alignment: .leading) {
+            ForEach(first...(first + depth + 1), id: \.self) { slot in
+                let distance = CGFloat(slot) - front
+                let layer = min(max(distance, 0), CGFloat(depth + 1))
+                cards[Self.index(at: slot, of: cards.count)]
+                    .frame(width: width)
+                    .scaleEffect(x: 1, y: 1 - layer * Self.peek / AccountCard.height)
+                    .rotationEffect(.degrees(tilts ? Double(min(distance, 0)) * 2.5 : 0))
+                    .offset(x: Self.inset + (distance < 0 ? distance * travel : layer * Self.peek) + shift)
+                    .opacity(min(1, max(0, CGFloat(depth + 1) - distance)))
+                    .zIndex(-Double(slot))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("active-account-card", isEnabled: slot == page)
+                    .accessibilityHidden(slot != page)
+            }
         }
     }
+
+    /// The exposed edge can cycle from the last card back to the first.
+    static func index(at slot: Int, of count: Int) -> Int { (slot % count + count) % count }
 }
 
 /// Where the cards are on screen while they spring to a page, so a finger can take hold of them there.
 struct DeckSettle {
-    static let duration = 0.4, bounce = 0.14
+    /// The spring of the Android app: stiffness 280, damping ratio 0.86.
+    static let spring = Spring(mass: 1, stiffness: 280, damping: 2 * 0.86 * 280.0.squareRoot())
+    /// Seconds until nothing visible moves any more.
+    static let duration = 0.8
     let from: CGFloat
     let to: CGFloat
-    /// Relative to the distance, as `interpolatingSpring` wants it.
-    let velocity: CGFloat
+    /// Cards per second at the start.
+    let speed: CGFloat
     let start: Date
 
+    /// The speed relative to the distance, as `Spring` wants it.
+    var velocity: CGFloat { abs(to - from) > 0.001 ? speed / (to - from) : 0 }
+
     func position(at date: Date) -> CGFloat {
-        let spring = Spring(duration: Self.duration, bounce: Self.bounce)
         let time = max(0, date.timeIntervalSince(start))
-        guard time < 2 else { return to }
-        return from + (to - from) * spring.value(target: 1, initialVelocity: velocity, time: time)
+        guard time < Self.duration else { return to }
+        return from + (to - from) * Self.spring.value(target: 1, initialVelocity: velocity, time: time)
+    }
+
+    func speed(at date: Date) -> CGFloat {
+        let time = max(0, date.timeIntervalSince(start))
+        guard time < Self.duration else { return 0 }
+        return (to - from) * Self.spring.velocity(target: 1, initialVelocity: velocity, time: time)
+    }
+
+    /// How far the stack gives when it is pulled where there is no card, and the pull that belongs to such a give.
+    static func give(for pulled: CGFloat) -> CGFloat { 0.35 * pulled / (1 + abs(pulled)) }
+    static func pull(for give: CGFloat) -> CGFloat {
+        let give = min(0.3, max(-0.3, give))
+        return give / (0.35 - abs(give))
+    }
+
+    /// Whether a pull with no card on that side moves the whole stack. Not when the finger caught a card that was still
+    /// on its way from there, as after cycling from the last card to the first.
+    static func pullsEdge(_ pulled: CGFloat, from grab: CGFloat, already: Bool) -> Bool {
+        already || pulled * grab <= 0 || abs(grab) < 0.1
+    }
+
+    /// One card either way, or as far as the cards still were when the finger caught them.
+    static func held(_ pulled: CGFloat, from grab: CGFloat) -> CGFloat {
+        min(max(1, grab), max(min(-1, grab), pulled))
     }
 
     /// How many cards a swipe moves: -1, 0 or 1. The finger's own movement gives the direction, because the cards may
     /// still be settling from the last swipe. Where it is heading decides, so flicking back after a long pull stays.
+    /// A flick too short to have moved goes by its speed.
     static func step(from start: CGFloat, to end: CGFloat, projected: CGFloat) -> Int {
-        let direction = end > start ? 1 : -1
+        let direction = (end, projected) > (start, start) ? 1 : -1
         return projected * CGFloat(direction) > 0.26 ? direction : 0
     }
 }
@@ -798,6 +854,7 @@ private struct PagerIndicator: View {
     let count: Int
     let current: Int
     let onSelect: (Int) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let dot: CGFloat = 6
     private let stretch: CGFloat = 14
@@ -813,6 +870,7 @@ private struct PagerIndicator: View {
                     .frame(width: index == current ? dot + stretch : dot, height: dot)
             }
         }
+        .animation(reduceMotion ? nil : .spring(DeckSettle.spring), value: current)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }
         .padding(.horizontal, hPad)
         .frame(minHeight: 44)

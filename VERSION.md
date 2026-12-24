@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 81); Android 0.9.8
+- **Version:** 1.0 (build 82); Android 0.9.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 82), account cards move like Android's
+
+- **Swiping back** brings the previous card in from the left over the stack, and the current card sinks back. Before, the current card was pushed off to the right.
+- A leaving card keeps its tilt, and the cards settle on Android's spring.
+- A card caught while it moves stays exactly under the finger.
+- The dots under the cards also move when a card further away is chosen.
+- iPhone only. Android didn't change.
+- Tests: 281 unit tests (3 more need the live server and were skipped) and all eleven UI test classes passed, and the movement was recorded on the simulator and compared with a recording of Android. Not measured: how smooth it is on the phone itself.
 
 ### 1.0 (build 81) and Android 0.9.8, loans in one place
 
