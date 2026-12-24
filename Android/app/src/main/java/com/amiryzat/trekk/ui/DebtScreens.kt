@@ -41,8 +41,9 @@ fun Book.forecast(today: LocalDate, days: Int = 90) = CashForecast(today, CashFo
 
 // MARK: Bills & Debt
 
+/** The other half of [BillsPage]. */
 @Composable
-fun DebtPage() {
+fun DebtHalf(switch: @Composable () -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val ledger = book.ledger
@@ -61,6 +62,7 @@ fun DebtPage() {
             ready.firstOrNull()?.let { first -> MenuItem("Record Payment", R.drawable.ic_arrow_circle_right) { ui.push(form = true) { PaymentForm(ledger.nextBill?.id?.accountId ?: first.id, null) } } },
             MenuItem("Cash Forecast Settings", R.drawable.ic_tune, action = cash)))
     }) {
+        item { switch() }
         item {
             Column(Modifier.card(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(14.dp)) {
                 val credit = ledger.creditSen.values.sum()

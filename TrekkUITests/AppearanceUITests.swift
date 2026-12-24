@@ -77,7 +77,7 @@ final class AppearanceUITests: XCTestCase {
             XCTAssertTrue(billsCard.waitForExistence(timeout: 5))
             capture("Home · \(mode)", in: app)
             billsCard.tap()
-            let bills = app.navigationBars["Bills"]
+            let bills = app.navigationBars["Bills & Debt"]
             XCTAssertTrue(bills.waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Bills by account"].exists)
             XCTAssertTrue(app.staticTexts["No account set"].exists)
@@ -139,7 +139,7 @@ final class AppearanceUITests: XCTestCase {
     private func addSampleBill(in app: XCUIApplication) -> String {
         selectTab("Home", in: app)
         app.buttons["open-bills"].tap()
-        let bills = app.navigationBars["Bills"]
+        let bills = app.navigationBars["Bills & Debt"]
         XCTAssertTrue(bills.waitForExistence(timeout: 5))
         bills.buttons["Add"].tap()
         let name = app.textFields["e.g. Netflix, Spotify, Gym"]

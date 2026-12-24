@@ -81,7 +81,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
         item { CardRow(R.drawable.ic_warning, "Review Inbox", "Unrecognised notifications", highlighted = true) { ui.push { ReviewPage() } } }
         item { CardRow(R.drawable.ic_account_balance, "Accounts", "Manage your accounts") { ui.push { AccountsPage() } } }
         item { CardRow(R.drawable.ic_sell, "Categories", "Manage icons and colours") { ui.push { CategoriesPage() } } }
-        item { CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "SPayLater, TikTok PayLater and instalments") { ui.push { DebtPage() } } }
+        item { CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "Monthly checklist, PayLater and instalments") { ui.push { BillsPage() } } }
         item { CardRow(R.drawable.ic_autorenew, "Recurring", "Salary, subscriptions and bills") { ui.push { RecurringPage() } } }
         item { CardRow(R.drawable.ic_bolt, "Smart Automation", "Log payments from bank notifications", highlighted = true) { ui.push { AutomationPage() } } }
         group("Everyday")

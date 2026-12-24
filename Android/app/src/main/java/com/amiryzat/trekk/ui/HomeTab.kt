@@ -172,14 +172,10 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
                 val lines = book.ledger.lines.filter { it.purchaseId in tracked && YearMonth.from(it.due) == month }
                 (bills.totalSen + lines.sumOf { it.amountSen }) to (bills.remainingSen + lines.sumOf { it.remainingSen })
             }
-            LinkCard(R.drawable.ic_event_available, "Bills", "${Money.format(left)} remaining of ${Money.format(total)} this month", true) { ui.push { BillsPage() } }
-        }
-        if (book.payLaterAccounts.isNotEmpty()) item("debt") {
             val next = book.ledger.nextBill
-            val status = next?.status(today)
-            val late = status == BillStatus.OVERDUE
-            LinkCard(R.drawable.ic_calendar_clock, "Bills & Debt", next?.let { "${Money.format(book.ledger.outstandingSen)} PayLater debt · next ${Money.format(it.remainingSen)} ${if (late) "overdue" else "due ${it.due.dayText}"}" }
-                ?: "No PayLater debt", late || status == BillStatus.DUE_TODAY, late) { ui.push { DebtPage() } }
+            val late = next?.status(today) == BillStatus.OVERDUE
+            LinkCard(R.drawable.ic_event_available, "Bills & Debt", "${Money.format(left)} remaining of ${Money.format(total)} this month",
+                next?.let { "${Money.format(book.ledger.outstandingSen)} debt · ${Money.format(it.remainingSen)} ${if (late) "overdue" else "due ${it.due.dayText}"}" }, late) { ui.push { BillsPage() } }
         }
         item("trend") { Trend() }
         if (book.confirmed.isEmpty()) item("empty") {
@@ -205,10 +201,14 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
 }
 
 @Composable
-private fun LinkCard(icon: Int, title: String, text: String, highlighted: Boolean, warn: Boolean = false, onClick: () -> Unit) =
+private fun LinkCard(icon: Int, title: String, text: String, more: String?, warn: Boolean, onClick: () -> Unit) =
     Row(Modifier.card(18.dp).fillMaxWidth().clickable(onClick = onClick).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        IconBadge(icon, highlighted)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text(title, style = F.headline, color = c.text); Note(text, color = if (warn) c.warning else c.muted) }
+        IconBadge(icon, true)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(title, style = F.headline, color = c.text)
+            Note(text)
+            if (more != null) Note(more, color = if (warn) c.warning else c.muted)
+        }
         Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp), c.apricot)
     }
 

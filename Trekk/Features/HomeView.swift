@@ -20,7 +20,6 @@ struct HomeView: View {
     @Query private var payLaterProfiles: [PayLaterAccountModel]
     @Query private var payLaterPurchases: [PayLaterPurchaseModel]
     @State private var form: HomeFormTarget?
-    @State private var showingDebt = false
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var showingBills = false
@@ -80,11 +79,6 @@ struct HomeView: View {
                 billsCard
                     .cardListRow()
 
-                if !payLaterProfiles.isEmpty {
-                    debtCard
-                        .cardListRow()
-                }
-
                 spendingTrend
                     .cardListRow()
 
@@ -118,15 +112,7 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $showingBills) {
-                BillsView(repository: repository)
-            }
-            .sheet(isPresented: $showingDebt) {
-                NavigationStack {
-                    PayLaterView(repository: repository)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("Done") { showingDebt = false } }
-                        }
-                }
+                BillsAndDebtSheet(repository: repository)
             }
             .task(id: payLaterReminderKey) {
                 let profiles = payLaterProfiles.map(\.value)
@@ -234,21 +220,29 @@ struct HomeView: View {
                                  transactions: transactions)
         let tracked = Set(payLaterPurchases.filter(\.tracksInBills).map(\.id))
         let month = Ledger.startOfMonth(containing: .now)
-        let planLines = tracked.isEmpty ? [] : payLaterLedger.lines.filter {
+        let ledger = payLaterLedger
+        let planLines = tracked.isEmpty ? [] : ledger.lines.filter {
             tracked.contains($0.purchaseID) && Ledger.startOfMonth(containing: $0.dueDate) == month
         }
         let total = summary.totalSen + planLines.reduce(0) { $0 + $1.amountSen }
         let remaining = summary.remainingSen + planLines.reduce(0) { $0 + $1.remainingSen }
+        let next = ledger.nextBill()
+        let overdue = next?.status(today: .now) == .overdue
         return Button { showingBills = true } label: {
             HStack(spacing: 12) {
                 IconBadge(symbol: "calendar.badge.checkmark", highlighted: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Bills")
+                    Text("Bills & Debt")
                         .font(Theme.font(.headline, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text("\(Money.format(remaining)) remaining of \(Money.format(total)) this month")
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.muted)
+                    if let next {
+                        Text("\(Money.format(ledger.outstandingSen)) debt · \(Money.format(next.remainingSen)) \(overdue ? "overdue" : "due \(PayLaterFormat.day(next.dueDate))")")
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(overdue ? Theme.warning : Theme.muted)
+                    }
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
@@ -274,36 +268,6 @@ struct HomeView: View {
     private var payLaterReminderKey: String {
         PayLaterReminders.key(bills: payLaterLedger.bills, profiles: payLaterProfiles.map(\.value),
                               names: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
-    }
-
-    private var debtCard: some View {
-        let ledger = payLaterLedger
-        let next = ledger.nextBill()
-        let status = next?.status(today: .now)
-        return Button { showingDebt = true } label: {
-            HStack(spacing: 12) {
-                IconBadge(symbol: "calendar.badge.clock", highlighted: status == .overdue || status == .dueToday)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Bills & Debt")
-                        .font(Theme.font(.headline, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                    Text(next.map { "\(Money.format(ledger.outstandingSen)) PayLater debt · next \(Money.format($0.remainingSen)) \(status == .overdue ? "overdue" : "due \(PayLaterFormat.day($0.dueDate))")" }
-                         ?? "No PayLater debt")
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(status == .overdue ? Theme.warning : Theme.muted)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(Theme.font(.caption, weight: .semibold))
-                    .foregroundStyle(Theme.apricot)
-                    .accessibilityHidden(true)
-            }
-            .padding(14)
-            .card(radius: 18)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.press)
-        .accessibilityIdentifier("open-debt")
     }
 
     @ViewBuilder private var spendingTrend: some View {
