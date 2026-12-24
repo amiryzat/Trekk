@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 79); Android 0.9.4
+- **Version:** 1.0 (build 79); Android 0.9.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.9.5, the trend chart moves
+
+- **Spending Trend glides between Week, Month and Year**, with the same spring as on the iPhone. It used to jump. The selected letter, the dates under the title and the "No spending" message fade.
+- Tapping another range while it still moves carries on from there.
+- Tests: 63 unit tests and 47 on the emulator, all passed. Every switch was recorded on the emulator in Dark, and most in Light, with about 60 pictures a second. Not tried: the real phone.
 
 ### 1.0 (build 79) and Android 0.9.4, details stay as the user left them
 
