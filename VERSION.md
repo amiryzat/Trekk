@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 79); Android 0.9.5
+- **Version:** 1.0 (build 79); Android 0.9.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.9.6, the back swipe
+
+- **A page slides off in one piece when you swipe back.** It used to shrink with rounded corners, so strips of the page below showed around it. The page below is now dimmed until it is back in place.
+- Forms slide down. A swipe that is called off puts the page back, as before.
+- Tests: 63 unit tests and 47 on the emulator, all passed. Swipes from both sides, cancelled and finished, on a page, a form and two pages deep were checked on the emulator, in Dark and Light. Not tried: the real phone.
 
 ### Android 0.9.5, the trend chart moves
 

@@ -1,5 +1,6 @@
 package com.amiryzat.trekk.ui
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -49,6 +51,8 @@ class Screen(val form: Boolean, val content: @Composable () -> Unit) {
     val shown = Animatable(0f)
     /** How far the back gesture has gone. */
     var pull by mutableFloatStateOf(0f)
+    /** How much of the page is on screen: 1 when it is open, less while it moves in, out or with the back gesture. */
+    val open get() = shown.value * (1 - pull)
     var letGo: Job? = null
     var closing = false
 }
@@ -112,7 +116,8 @@ fun Stack(ui: Ui, root: @Composable BoxScope.() -> Unit) {
         val screen = ui.stack.lastOrNull { !it.closing }
         try {
             screen?.letGo?.cancel()
-            progress.collect { screen?.pull = it.progress }
+            // A page moves with a finger that comes from the left. From the right, or for a form that goes down, the finger moves another way, so it only gives a little.
+            progress.collect { screen?.pull = it.progress * if (screen.form || it.swipeEdge == BackEventCompat.EDGE_RIGHT) 0.35f else 1f }
             ui.close(screen)
         } catch (e: CancellationException) { ui.letGo(screen); throw e }
     }
@@ -147,17 +152,23 @@ private fun LoggedPaymentQuestion(payments: List<Transaction>, close: () -> Unit
 private fun Layer(ui: Ui, index: Int, screen: Screen?, content: @Composable BoxScope.() -> Unit) {
     val above = ui.stack.getOrNull(index + 1)
     val covered = above != null && !above.closing
+    val dim = if (c.dark) 0.5f else 0.16f
+    val edge = c.hairline
     // Pages below stay alive, so what was typed or scrolled there is kept, but they can't be drawn, touched or read out.
+    // The page on top slides off in one piece, with the back gesture too. The one below is dimmed until it is back in place.
     Box(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
-        .drawWithContent { if (above == null || above.shown.value < 1f || above.pull > 0f) drawContent() }
+        .drawWithContent {
+            if (above != null && above.open >= 1f) return@drawWithContent
+            drawContent()
+            if (above != null) drawRect(Color.Black, alpha = dim * above.open.coerceIn(0f, 1f))
+        }
         .graphicsLayer {
-            if (above != null && !above.form) translationX = -size.width * 0.2f * above.shown.value * (1 - above.pull)
+            if (above != null && !above.form) translationX = -size.width * 0.2f * above.open
             if (screen == null) return@graphicsLayer
-            val hidden = 1 - screen.shown.value
-            if (screen.form) translationY = size.height * hidden else translationX = size.width * hidden
-            if (screen.pull > 0) {
-                scaleX = 1 - 0.08f * screen.pull; scaleY = scaleX
-                shape = RoundedCornerShape((28 * screen.pull).dp); clip = true
-            }
+            if (screen.form) translationY = size.height * (1 - screen.open) else translationX = size.width * (1 - screen.open)
+        }
+        .drawWithContent {
+            drawContent()
+            if (screen != null && screen.open < 1f) drawLine(edge, Offset.Zero, if (screen.form) Offset(size.width, 0f) else Offset(0f, size.height), 1.dp.toPx())
         }.pointerInput(Unit) {}, content = content)
 }
