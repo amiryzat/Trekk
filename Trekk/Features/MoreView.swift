@@ -78,10 +78,10 @@ struct MoreView: View {
                     .cardListRow()
 
                     NavigationLink {
-                        PayLaterView(repository: repository)
+                        BillsAndDebtView(repository: repository)
                     } label: {
                         CardRow(symbol: "calendar.badge.clock", title: "Bills & Debt",
-                                subtitle: "SPayLater, TikTok PayLater and instalments")
+                                subtitle: "Monthly checklist, PayLater and instalments")
                     }
                     .buttonStyle(.press)
                     .cardListRow()

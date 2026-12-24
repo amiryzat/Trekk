@@ -130,6 +130,7 @@ enum PayLaterSheet: Identifiable {
     }
 }
 
+/// The Debt half of Bills & Debt.
 struct PayLaterView: View {
     let repository: Repository
 
@@ -226,8 +227,6 @@ struct PayLaterView: View {
             case .provider(let id): PayLaterProviderView(repository: repository, accountID: id)
             }
         }
-        .navigationTitle("Bills & Debt")
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -865,7 +864,7 @@ struct PayLaterPurchaseDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingBills) { BillsView(repository: repository) }
+        .sheet(isPresented: $showingBills) { BillsAndDebtSheet(repository: repository) }
         .sheet(isPresented: $settling) {
             if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
                 PayLaterSettleForm(repository: repository, snapshot: snapshot, purchase: purchase)

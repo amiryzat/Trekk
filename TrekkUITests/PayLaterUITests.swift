@@ -103,10 +103,28 @@ final class PayLaterUITests: XCTestCase {
         let openBills = app.buttons["open-bills"]
         scrollTo(openBills, in: app)
         openBills.tap()
-        XCTAssertTrue(app.navigationBars["Bills"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Bills & Debt"].waitForExistence(timeout: 5))
         app.buttons["Next month"].tap()
         snap(app, "13-bills-next-month")
-        app.navigationBars["Bills"].buttons["Done"].tap()
+
+        // The debt behind it is the other half of the same page, and the chosen month stays.
+        let sheet = app.navigationBars["Bills & Debt"]
+        XCTAssertFalse(app.buttons["open-debt"].exists)
+        XCTAssertTrue(app.staticTexts[item].exists)
+        app.segmentedControls.buttons["Debt"].tap()
+        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+        snap(app, "13b-debt")
+        let debtBill = app.buttons.matching(identifier: "paylater-bill").firstMatch
+        scrollTo(debtBill, in: app)
+        debtBill.tap()
+        XCTAssertTrue(app.staticTexts["In this bill"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.segmentedControls.buttons["Debt"].isHittable)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.segmentedControls.buttons["Bills"].tap()
+        XCTAssertTrue(app.staticTexts["Remaining"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[item].exists)
+        sheet.buttons["Done"].tap()
 
         // Other appearance.
         app.tabBars.buttons["More"].tap()

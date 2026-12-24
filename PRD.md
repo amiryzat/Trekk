@@ -204,6 +204,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - One add sheet for an instalment plan or a running balance. Providers are chips; their account is created on first use.
 - A plan's repayment comes from the lender's exact instalments, the lender's total, the lender's monthly and first payment, or a clearly labelled estimate (0%, % per month, % per year, reducing balance) from a versioned provider rule with its source and date. Lender figures always beat estimates.
 - Compare rates ranks only providers with a sourced rule by total cost. Unsourced providers are listed without invented rates.
+- Bills & Debt is one page, opened from Home or More: Bills is the monthly checklist, Debt is the total owed, commitments, forecast, accounts and purchases.
 - Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
 - Provider screen (due this month, plans in the bill, Pay) and plan screen (outstanding, monthly, total payable, financed, next due, Settle in full, payment history, late-charge warning, how it works).
 - Settle in full records the lender's quote; a difference becomes a rebate or fee correction.

@@ -27,7 +27,7 @@ final class BillsUITests: XCTestCase {
         let openBills = app.buttons["open-bills"]
         XCTAssertTrue(openBills.waitForExistence(timeout: 5))
         openBills.tap()
-        let bills = app.navigationBars["Bills"]
+        let bills = app.navigationBars["Bills & Debt"]
         XCTAssertTrue(bills.waitForExistence(timeout: 5))
         app.buttons["Next month"].tap()
         app.buttons["Previous month"].tap()
@@ -107,5 +107,22 @@ final class BillsUITests: XCTestCase {
         bills.buttons["Done"].tap()
         app.tabBars.buttons["Transactions"].tap()
         XCTAssertTrue(app.staticTexts[service].waitForNonExistence(timeout: 5))
+
+        // More opens the same page, with both halves.
+        app.tabBars.buttons["More"].tap()
+        if app.navigationBars["Accounts"].exists { app.navigationBars["Accounts"].buttons.element(boundBy: 0).tap() }
+        let row = app.buttons["Bills & Debt, Monthly checklist, PayLater and instalments"]
+        for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(bills.waitForExistence(timeout: 5))
+        XCTAssertTrue(unpaid.waitForExistence(timeout: 5))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        app.segmentedControls.buttons["Debt"].tap()
+        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+        XCTAssertFalse(unpaid.exists)
+        bills.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
 }

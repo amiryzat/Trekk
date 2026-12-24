@@ -1,8 +1,50 @@
 import SwiftData
 import SwiftUI
 
+/// Everything owed on one page: what to pay this month, and the debt behind it.
+struct BillsAndDebtView: View {
+    let repository: Repository
+
+    @State private var showsDebt = false
+    /// Kept here, so a look at Debt doesn't lose the chosen month.
+    @State private var month = Ledger.startOfMonth(containing: .now)
+
+    var body: some View {
+        Group {
+            if showsDebt { PayLaterView(repository: repository) } else { BillsView(repository: repository, month: $month) }
+        }
+        .safeAreaBar(edge: .top) {
+            Picker("Show", selection: $showsDebt) {
+                Text("Bills").tag(false)
+                Text("Debt").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        }
+        .navigationTitle("Bills & Debt")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The same page opened on top of another one.
+struct BillsAndDebtSheet: View {
+    let repository: Repository
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            BillsAndDebtView(repository: repository)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// The monthly checklist.
 struct BillsView: View {
     let repository: Repository
+    @Binding var month: Date
 
     private static let ordinalDayFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -11,14 +53,12 @@ struct BillsView: View {
         return formatter
     }()
 
-    @Environment(\.dismiss) private var dismiss
     @Query private var subscriptionModels: [SubscriptionModel]
     @Query private var transactions: [TransactionModel]
     @Query(sort: \AccountModel.name) private var accounts: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categories: [CategoryModel]
     @Query private var payLaterProfiles: [PayLaterAccountModel]
     @Query private var payLaterPurchases: [PayLaterPurchaseModel]
-    @State private var month = Ledger.startOfMonth(containing: .now)
     @State private var form: SubscriptionForm.Presentation?
     /// A bill whose amount changes, waiting for what was paid.
     @State private var paying: BillOccurrence?
@@ -33,79 +73,70 @@ struct BillsView: View {
         let plans = planItems()
         let planTotal = plans.reduce(0) { $0 + $1.line.amountSen }
         let planPaid = plans.reduce(0) { $0 + ($1.line.remainingSen == 0 ? $1.line.amountSen : $1.line.paidSen) }
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Monthly paid / unpaid checklist")
-                        .font(Theme.font(.subheadline))
-                        .foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity)
-                    monthPicker
-                    summaryCard(summary, planTotal: planTotal, planPaid: planPaid)
-                    if !summary.coverage.isEmpty {
-                        coverageSection(summary.coverage)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                monthPicker
+                summaryCard(summary, planTotal: planTotal, planPaid: planPaid)
+                if !summary.coverage.isEmpty {
+                    coverageSection(summary.coverage)
+                }
+                if summary.bills.isEmpty && plans.isEmpty {
+                    ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark",
+                                           description: Text("Add a bill or enable Show in Bills for a subscription."))
+                } else if !summary.bills.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(summary.bills) { bill in
+                            if bill.id != summary.bills.first?.id {
+                                Divider().padding(.leading, 56)
+                            }
+                            billRow(bill)
+                        }
                     }
-                    if summary.bills.isEmpty && plans.isEmpty {
-                        ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark",
-                                               description: Text("Add a bill or enable Show in Bills for a subscription."))
-                    } else if !summary.bills.isEmpty {
+                    .padding(.horizontal, 12)
+                    .card(radius: 22)
+                }
+                if !plans.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("PayLater & loans")
+                            .font(Theme.font(.headline, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 0) {
-                            ForEach(summary.bills) { bill in
-                                if bill.id != summary.bills.first?.id {
-                                    Divider().padding(.leading, 56)
-                                }
-                                billRow(bill)
+                            ForEach(plans, id: \.line.id) { item in
+                                if item.line.id != plans.first?.line.id { Divider().padding(.leading, 56) }
+                                planRow(item.purchase, item.line)
                             }
                         }
                         .padding(.horizontal, 12)
                         .card(radius: 22)
                     }
-                    if !plans.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("PayLater & loans")
-                                .font(Theme.font(.headline, weight: .semibold))
-                                .accessibilityAddTraits(.isHeader)
-                            VStack(spacing: 0) {
-                                ForEach(plans, id: \.line.id) { item in
-                                    if item.line.id != plans.first?.line.id { Divider().padding(.leading, 56) }
-                                    planRow(item.purchase, item.line)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .card(radius: 22)
-                        }
-                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
             }
-            .themedScroll()
-            .navigationTitle("Bills")
-            .sensoryFeedback(.success, trigger: paidCount)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("Add", action: addBill) }
-            }
-            .sheet(item: $form) { presentation in
-                SubscriptionForm(repository: repository, accounts: accounts.map(\.value),
-                                 categories: categories.map(\.value), presentation: presentation)
-            }
-            .alert("Pay \(paying?.subscription.name ?? "bill")", isPresented: Binding(
-                get: { paying != nil }, set: { if !$0 { paying = nil } }
-            ), presenting: paying) { bill in
-                TextField("Amount (RM)", text: $paidText).keyboardType(.decimalPad)
-                    .onChange(of: paidText) { _, value in let limited = Money.limitDecimals(value); if limited != value { paidText = limited } }
-                Button("Mark paid") { pay(bill) }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in Text("How much was it this time?") }
-            .alert("Couldn't update bill", isPresented: Binding(
-                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(errorMessage ?? "") }
-            .loggedPaymentQuestion($question)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
+        .themedScroll()
+        .sensoryFeedback(.success, trigger: paidCount)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button("Add", action: addBill) }
+        }
+        .sheet(item: $form) { presentation in
+            SubscriptionForm(repository: repository, accounts: accounts.map(\.value),
+                             categories: categories.map(\.value), presentation: presentation)
+        }
+        .alert("Pay \(paying?.subscription.name ?? "bill")", isPresented: Binding(
+            get: { paying != nil }, set: { if !$0 { paying = nil } }
+        ), presenting: paying) { bill in
+            TextField("Amount (RM)", text: $paidText).keyboardType(.decimalPad)
+                .onChange(of: paidText) { _, value in let limited = Money.limitDecimals(value); if limited != value { paidText = limited } }
+            Button("Mark paid") { pay(bill) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("How much was it this time?") }
+        .alert("Couldn't update bill", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+        .loggedPaymentQuestion($question)
     }
 
     private var monthPicker: some View {

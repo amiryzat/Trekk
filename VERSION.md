@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 79); Android 0.9.6
+- **Version:** 1.0 (build 80); Android 0.9.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 80) and Android 0.9.7, one Bills & Debt page
+
+- **Bills and Bills & Debt are one page.** Home shows one card instead of two, with what is left this month and the debt with its next bill. A switch at the top changes between Bills (the monthly checklist) and Debt (everything that was on the old Bills & Debt page). More opens the same page.
+- The chosen month stays while looking at Debt.
+- Nothing was removed and no stored data changed.
+- Tests: iPhone 279 unit tests (3 more need the live server and were skipped) and all eleven UI test classes, Android 63 unit tests and 47 on the emulator, all passed. On the emulator, paying an instalment and undoing it changed the debt by that amount and back. Not tried: the real phones.
 
 ### Android 0.9.6, the back swipe
 

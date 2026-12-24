@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -323,13 +324,24 @@ fun LogoRows(logo: String?, noun: String, pick: () -> Unit, clear: () -> Unit) {
 
 private fun ordinal(day: Int) = "$day" + if (day in 11..13) "th" else when (day % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 
+/** Everything owed on one page: what to pay this month, and the debt behind it. */
 @Composable
 fun BillsPage() {
+    var debt by rememberSaveable { mutableStateOf(false) }
+    // Kept here, so a look at Debt doesn't lose the chosen month.
+    val month = remember { mutableStateOf(YearMonth.from(Ledger.today())) }
+    val switch = @Composable { Segments(listOf(false, true), debt, { if (it) "Debt" else "Bills" }) { debt = it } }
+    if (debt) DebtHalf(switch) else BillsHalf(month, switch)
+}
+
+/** The monthly checklist. */
+@Composable
+private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
     val current = YearMonth.from(today)
-    var month by remember { mutableStateOf(current) }
+    var month by chosen
     var paying by remember { mutableStateOf<BillOccurrence?>(null) }
     val bills = remember(book, month) { BillsMonth(month, book.subscriptions, book.transactions) }
     val plans = remember(book, month) {
@@ -341,8 +353,8 @@ fun BillsPage() {
     val failed = "Couldn't update bill"
     val felt = feltWhenPaid()
 
-    Page("Bills", actions = { TextButton({ ui.push(form = true) { SubscriptionForm(newSubscription(book, true, if (month == current) today else month.atDay(1)), false) } }) { Text("Add", style = F.headline, color = c.amber) } }) {
-        item { Text("Monthly paid / unpaid checklist", Modifier.fillMaxWidth(), style = F.subhead, color = c.muted, textAlign = TextAlign.Center) }
+    Page("Bills & Debt", actions = { TextButton({ ui.push(form = true) { SubscriptionForm(newSubscription(book, true, if (month == current) today else month.atDay(1)), false) } }) { Text("Add", style = F.headline, color = c.amber) } }) {
+        item { switch() }
         item {
             Row(Modifier.card(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ month = month.minusMonths(1) }) { Icon(painterResource(R.drawable.ic_chevron_left), "Previous month", tint = c.apricot) }

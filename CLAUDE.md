@@ -18,7 +18,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
-| UI | Subscriptions in Goals and More → Recurring, with a monthly Bills checklist from Home | Done. The add and edit actions scroll below Category. Phone check of the scrolling actions pending. |
+| UI | Subscriptions in Goals and More → Recurring, with a monthly checklist in Bills & Debt | Done. The add and edit actions scroll below Category. Phone check of the scrolling actions pending. |
 | 4 | Reports, Monthly Report, Money Plan, Net Worth (More) | Build 76, Android 0.9. Checked on simulators, not yet by the user on a phone. |
 | 5 | App Lock (Face ID or passcode; PIN on Android) | Same |
 | Plans | Budgets of any length, goal deadlines and automatic saving, bills with a changing amount or end date, any repeat cycle, repeating transfers, Reminders | Same |
@@ -61,7 +61,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | Smart Automation: one More card with Apple Pay / Bank Login tabs | Done |
 | UI | Transactions header shows the date of the group at the top while scrolling; compact rows with `note - merchant` titles | Done |
 | 3 | Apple Pay + bank card-payment notification logged once (`CardPaymentDuplicate`: account + amount + different channel within 5 min; merchant ignored) | Done (build 20), not yet verified on the phone |
-| Debt | Bills & Debt (More, Home card): PayLater accounts, purchases (exact / confirmed total / estimate), monthly bills, payments as transfers, refunds, cancellations, fee corrections, possible late charges, reminders, 90-day cash forecast, affordability check, deterministic spending insights with optional on-device AI wording | Shipped in build 63 (user confirmed by asking to push). |
+| Debt | Bills & Debt (one Home card, also in More; the Bills checklist and Debt are two halves of one page since build 80 and Android 0.9.7): PayLater accounts, purchases (exact / confirmed total / estimate), monthly bills, payments as transfers, refunds, cancellations, fee corrections, possible late charges, reminders, 90-day cash forecast, affordability check, deterministic spending insights with optional on-device AI wording | Shipped in build 63 (user confirmed by asking to push). |
 | Debt | Goals → Loans & BNPL: add sheet (Instalment plan / Running balance), provider chips with auto-created accounts, Compare rates, tenure tiles, charge modes incl. reducing balance, lender figures, instalments already paid, Track in Bills (Automatically / When I tick it / Reminder only), Settle in full, provider and plan screens, DSR and repayment budget | Shipped in build 63. Build 65: only paid instalments (and down payments) count as spending; form drafts survive leaving the app (build 64). Shipped after the user confirmed on the phone. |
 | UI | A row's title is only the note and merchant the user kept; past merchants and notes are offered while typing; number fields take only numbers | Build 79, Android 0.9.4. Tested on simulators, not yet confirmed by the user. |
 | UI | Logo on both apps, with every iPhone home-screen style (Default, Dark, Clear, Tinted) and an Android themed icon | Build 78, Android 0.9.3. Installed on both phones; styles not yet confirmed by the user. |
@@ -71,7 +71,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.9.6 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9.7 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
@@ -193,11 +193,12 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **No total card (build 76).** Home shows only the account cards, no All Accounts balance. Their order is the user's: More → Accounts, drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
 - **Chart labels** are placed with `ChartProxy` at the middle of a bar or point (Home trend, Reports). An `AxisValueLabel` starts at its date instead of being centred on it.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Every other number field uses `.numbersOnly(_:whole:)`: a number keyboard alone doesn't stop a paste or a full keyboard (Kotlin `Money.limitDecimals`, `Money.wholeNumber`). Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
-- **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has a compact Bills summary that opens a monthly checklist. Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
+- **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has one Bills & Debt card (what is left this month, and the debt with its next bill). Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") with the date-range calendar button beside it. No `.searchable`. Sort stays in the toolbar.
 - **Glow strength:** `AppBackground` glow was dimmed (opacities 0.55 / 0.28). Keep it subtle.
+- **One Bills & Debt page (build 80, Android 0.9.7).** The user didn't want two similar cards. Home has one card and More one row; both open `BillsAndDebtView` (Kotlin `BillsPage`), with a Bills / Debt switch at the top. Bills opens first. The chosen month stays while looking at Debt. Don't add a second entry for either half.
 - **Back swipe on Android (0.9.6).** A page follows the finger and slides off in one piece; a form slides down. The page below is dimmed until it is back in place. `Screen.open` is the only number that places both pages, so don't shrink or round the page as well: that left strips of the page below around it.
 - **Trend chart on Android (0.9.5).** Changing W / M / Y moves the line, gridlines and labels from their old places to the new ones, as Swift Charts does. Each range has a share of the screen (`shares`, always adding up to 1) on the `.snappy` spring, so a tap in the middle of a change carries on. Week and month share a height on the way; the year keeps its own, because a month's total is far taller than a day's.
 - **Trend chart scrubbing:** touching the chart (`chartXSelection`) shows a guide line, a dot and a plain-text readout (no background) with the day (W, M) or month (Y) and its spend. Marks, gridlines, labels and the scrub line use the bucket midpoint (`center(_:)` in HomeView). Labels sit below the plot at x positions supplied by `ChartProxy`. Scrubbing shows the point for the bucket under the finger when that point exists. `TrendGeometry` samples the drawn curve and places the readout in open space at least 8pt from the curve and the dot.
@@ -316,8 +317,8 @@ Trekk/
     BudgetsView.swift             — Goals tab: subscriptions, budget and savings-goal cards
     RecurringTransactionsView.swift — subscriptions and monthly expense and income templates
     SubscriptionsView.swift       — subscription list and settings
-    BillsView.swift               — monthly checklist, coverage and payment actions
-    PayLaterView.swift            — Bills & Debt screen, bill detail and purchase detail
+    BillsView.swift               — the Bills & Debt page with its switch; monthly checklist, coverage and payment actions
+    PayLaterView.swift            — the Debt half of Bills & Debt, bill detail and purchase detail
     PayLaterForms.swift           — PayLater account, purchase, payment, adjustment and cash-forecast settings forms
     PayLaterReminders.swift       — local due-date reminders for unpaid PayLater bills
     AffordabilityView.swift       — affordability simulator, spending insights screen and the optional on-device AI explainer
@@ -379,7 +380,7 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 282 `@Test` functions. On build 79 all passed (3 only run with a throwaway login on the live project), and so did all eleven UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 282 `@Test` functions. On build 80 all passed (3 only run with a throwaway login on the live project), and so did all eleven UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -392,6 +393,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 80 and Android 0.9.7: the single Bills & Debt page was tested on simulators on 25 December 2026. Waiting for the user's opinion.
 - Android 0.9.5 and 0.9.6: the trend chart's movement and the back swipe were recorded on the emulator only. How they feel on the Xiaomi is for the user to say.
 - Build 79 and Android 0.9.4: tested on simulators on 24 December 2026. Waiting for the user: row titles without a merchant, the merchant and note suggestions, and number fields refusing letters, on both phones.
 - Builds 77 and 78, Android 0.9.2 and 0.9.3: tested on simulators and installed on both phones on 24 December 2026. Waiting for the user: how the cards and the press effect feel, the vibration when a bill is paid, the icon in Dark, Clear and Tinted on the iPhone, and the themed icon on the Xiaomi.
