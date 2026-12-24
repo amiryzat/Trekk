@@ -167,13 +167,19 @@ final class Repository {
     // MARK: Accounts
 
     @discardableResult
-    func createAccount(name: String, provider: Provider, startingBalanceSen: Int = 0, extra: AccountExtra = AccountExtra()) throws -> Account {
+    /// With `source`, the opening balance is moved out of that account by a transfer, in the same save.
+    func createAccount(name: String, provider: Provider, startingBalanceSen: Int = 0, extra: AccountExtra = AccountExtra(),
+                       movedFrom source: UUID? = nil) throws -> Account {
         let clean = try validName(name, existing: accountModels().map(\.name))
         let t = now()
         let account = Account(id: UUID(), name: clean, provider: provider,
-                              startingBalanceSen: startingBalanceSen, createdAt: t, updatedAt: t, extra: extra)
+                              startingBalanceSen: source == nil ? startingBalanceSen : 0, createdAt: t, updatedAt: t, extra: extra)
         context.insert(AccountModel(account))
-        try commit()
+        guard let source, startingBalanceSen != 0 else { try commit(); return account }
+        do {
+            _ = try addTransaction(TransactionDraft(type: .transfer, amountSen: startingBalanceSen, occurredAt: t,
+                                                    accountID: source, destinationAccountID: account.id))
+        } catch { context.rollback(); throw error }
         return account
     }
 
