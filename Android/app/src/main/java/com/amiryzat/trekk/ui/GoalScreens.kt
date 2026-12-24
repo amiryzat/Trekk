@@ -42,8 +42,6 @@ fun GoalsTab() {
         }
         item { Heading("Subscriptions") }
         item { SubscriptionCard() }
-        item { Heading("Loans & BNPL") }
-        item { LoansCard() }
         if (budgets.isEmpty() && book.goals.isEmpty()) item { Empty("No budgets or goals", R.drawable.ic_target, "Add a monthly budget or savings goal.") }
         if (budgets.isNotEmpty()) item { Heading(if (budgets.all { it.third.period == RepeatCycle.MONTHLY }) "Monthly Budgets" else "Budgets") }
         items(budgets, { it.first.id }) { (budget, name, status) ->

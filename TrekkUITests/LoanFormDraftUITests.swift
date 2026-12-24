@@ -9,12 +9,8 @@ final class LoanFormDraftUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
-        app.tabBars.buttons["Goals"].tap()
-        let add = app.buttons["Add loan or PayLater plan"]
-        for _ in 0..<8 where !add.isHittable { app.swipeUp() }
-        add.tap()
-        app.buttons["Loan or instalment (BNPL)"].tap()
-        XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForExistence(timeout: 5))
+        openDebt(app)
+        openSheet(app)
         let amount = app.textFields.firstMatch
         amount.tap()
         amount.typeText("250")
@@ -32,6 +28,7 @@ final class LoanFormDraftUITests: XCTestCase {
         // Even if iOS ends the app, reopening the sheet brings the draft back.
         app.terminate()
         app.launch()
+        openDebt(app)
         openSheet(app)
         XCTAssertEqual(app.textFields["e.g. Atome, iPhone 15"].value as? String, "Draft check")
 
@@ -42,8 +39,17 @@ final class LoanFormDraftUITests: XCTestCase {
         app.navigationBars["Loans & BNPL"].buttons["Cancel"].tap()
     }
 
+    /// Loans are in the Debt half of Bills & Debt.
+    private func openDebt(_ app: XCUIApplication) {
+        app.tabBars.buttons["Home"].tap()
+        let card = app.buttons["open-bills"]
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        card.tap()
+        app.segmentedControls.buttons["Debt"].tap()
+        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+    }
+
     private func openSheet(_ app: XCUIApplication) {
-        app.tabBars.buttons["Goals"].tap()
         let add = app.buttons["Add loan or PayLater plan"]
         for _ in 0..<8 where !add.isHittable { app.swipeUp() }
         add.tap()

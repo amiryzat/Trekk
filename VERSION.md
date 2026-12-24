@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 80); Android 0.9.7
+- **Version:** 1.0 (build 81); Android 0.9.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 81) and Android 0.9.8, loans in one place
+
+- **Loans & BNPL moved from Goals to Bills & Debt → Debt.** It replaces the PayLater accounts and Purchases lists, which showed the same plans again.
+- Providers with nothing owed stay in the card, below the others. Fully paid and cancelled plans are under Finished plans.
+- A plan's page has Provider settings: due date, limits and reminders.
+- Goals now holds subscriptions, budgets and savings.
+- No stored data changed.
+- Tests: iPhone 279 unit tests (3 more need the live server and were skipped) and all eleven UI test classes, Android 63 unit tests and 47 on the emulator, all passed. Not tried: the real phones.
 
 ### 1.0 (build 80) and Android 0.9.7, one Bills & Debt page
 
