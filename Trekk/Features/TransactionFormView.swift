@@ -47,16 +47,16 @@ struct TransactionFormView: View {
     @State private var showDeleteConfirm = false
 
     init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil,
-         template: Template? = nil) {
+         template: Template? = nil, type: TransactionType = .expense, accountID: UUID? = nil) {
         self.repository = repository
         self.accounts = accounts
         self.categories = categories
         self.editing = editing
         self.captureDraft = captureDraft
-        _type = State(initialValue: editing?.type ?? captureDraft?.type ?? .expense)
+        _type = State(initialValue: editing?.type ?? captureDraft?.type ?? type)
         _amountText = State(initialValue: (editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "")
         _date = State(initialValue: editing?.occurredAt ?? captureDraft?.occurredAt ?? .now)
-        _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accounts.first?.id : captureDraft?.accountID))
+        _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accountID ?? accounts.first?.id : captureDraft?.accountID))
         _destinationID = State(initialValue: editing?.destinationAccountID ?? captureDraft?.destinationAccountID)
         _categoryID = State(initialValue: editing?.categoryID ?? captureDraft?.categoryID)
         _showsAutomaticCategory = State(initialValue: editing?.categoryIsAutomatic == true)

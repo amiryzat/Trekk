@@ -11,7 +11,7 @@ final class DateFilterAnimationUITests: XCTestCase {
         app.launch()
         app.tabBars.buttons["More"].tap()
         app.buttons["Accounts, Manage your accounts"].tap()
-        app.buttons["Add account"].tap()
+        app.buttons["Add account"].firstMatch.tap()
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

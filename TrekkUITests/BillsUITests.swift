@@ -15,13 +15,13 @@ final class BillsUITests: XCTestCase {
 
         app.tabBars.buttons["More"].tap()
         app.buttons["Accounts, Manage your accounts"].tap()
-        app.buttons["Add account"].tap()
+        app.buttons["Add account"].firstMatch.tap()
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(account)
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts[account].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", account + ",")).firstMatch.waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Home"].tap()
         let openBills = app.buttons["open-bills"]

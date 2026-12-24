@@ -107,8 +107,11 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Dark uses a black canvas with one orange glow in the top-right corner of Home, Transactions, Goals, and More. Light uses an off-white canvas with flat white cards, hairline borders, and charcoal text. Both use orange accents.
 - Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
-- My Cards uses flat charcoal cards with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck with a compact gap before the income and expense cards.
-- Home has no total balance card. The account cards come first, in the order set in More → Accounts.
+- Account cards are near-black with a soft glow in the bottom right corner, in the colour of the bank's logo or of the chosen design, and a thin edge in the same colour. They show the logo, name, kind, balance, and this month's income and spending, and look the same in Dark and Light.
+- My Cards is a stack with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck. Expense, Income and Transfer buttons sit above it.
+- The account cards come first, in the user's order. The total is only on the last page, Manage cards.
+- The accounts screen is a wallet: cards fan out from one pile, a tapped card springs to the top while the others slide into a pile below, and a held card can be moved. In the editor the glow fades over, the logo pops and one light crosses the card.
+- On the trend chart a line, a dot and a short text follow the finger along the curve.
 - The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
 - The account cards can be caught while they move, and a swipe goes where the finger was heading. Going back, the previous card slides in over the stack on both apps. Pages on Android settle on springs without bouncing.

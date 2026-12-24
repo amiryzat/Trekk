@@ -232,11 +232,15 @@ class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps:
         // PayLater accounts show what is owed, including instalments paid before tracking started.
         a.id to if (a.id in this[Kinds.payLaterAccounts]) (ledger.creditSen[a.id] ?: 0) - ledger.outstandingSen(a.id) else Ledger.balanceSen(a, confirmed)
     } }
+    /** What the user can spend: no credit cards or PayLater, and nothing left out of Net Worth. */
+    val availableSen by lazy { payable.filter { it.provider != Provider.CREDIT_CARD && it.extra.leftOutOfNetWorth != true }.sumOf { balances[it.id] ?: 0 } }
 
     /** Oldest first. One this version can't read is skipped. */
     fun <T : Record> items(type: ItemType<T>): List<T> = this[Kinds.items].values.filter { it.kind == type.kind }.sortedBy { it.createdAt }
         .mapNotNull { runCatching { type.read(JSONObject(it.data), it.id) }.getOrNull() }
 
+    /** An account's transactions, transfers into it included. Newest first. */
+    fun of(accountId: String) = confirmed.filter { it.accountId == accountId || it.destinationId == accountId }
     fun account(id: String?) = this[Kinds.accounts][id]
     fun category(id: String?) = this[Kinds.categories][id]
     val profile get() = this[Kinds.profiles][Profile.id]

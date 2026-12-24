@@ -32,6 +32,37 @@ enum TrendGeometry {
         return out
     }
 
+    /// Height of the drawn `curve` at `x`.
+    static func height(of curve: [CGPoint], at x: CGFloat) -> CGFloat {
+        guard let next = curve.firstIndex(where: { $0.x >= x }) else { return curve.last?.y ?? 0 }
+        let b = curve[next]
+        guard next > 0, b.x - curve[next - 1].x > 0.001 else { return b.y }
+        let a = curve[next - 1]
+        return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+    }
+
+    /// Where the readout goes while a finger moves: x from the scrub line, y in the plot. It keeps its `place` right
+    /// beside the line until something is in the way. Then it looks for a spot close by, then on the other side, and
+    /// only then further away.
+    static func follow(
+        _ place: CGPoint?, size: CGSize, plot: CGSize, scrub: CGPoint, curve: [CGPoint], gap: CGFloat = 12, minClearance: CGFloat = 8
+    ) -> CGPoint {
+        let sides = (place?.x ?? 1) > 0 ? [true, false] : [false, true]
+        if let place, place.x == gap || place.x == -gap - size.width {
+            let rect = CGRect(origin: CGPoint(x: scrub.x + place.x, y: place.y), size: size)
+            if rect.minX >= 0, rect.maxX <= plot.width, clearance(of: rect, from: curve + [scrub]) >= minClearance { return place }
+        }
+        func from(_ rect: CGRect) -> CGPoint {
+            let x = rect.minX - scrub.x
+            return CGPoint(x: [gap, -gap - size.width].first { abs($0 - x) < 0.01 } ?? x, y: rect.minY)
+        }
+        for onRight in sides {
+            if let spot = search(size: size, plot: plot, scrub: scrub, curve: curve, gap: gap, minClearance: minClearance, sides: [onRight], reach: 32),
+               spot.clearance >= minClearance { return from(spot.rect) }
+        }
+        return from(readoutRect(size: size, plot: plot, scrub: scrub, curve: curve, gap: gap, minClearance: minClearance))
+    }
+
     /// Distance from `rect` to the nearest of `samples` (0 when one is inside).
     static func clearance(of rect: CGRect, from samples: [CGPoint]) -> CGFloat {
         samples.reduce(CGFloat.greatestFiniteMagnitude) { best, p in
@@ -49,14 +80,22 @@ enum TrendGeometry {
     static func readoutRect(
         size: CGSize, plot: CGSize, scrub: CGPoint, curve: [CGPoint], gap: CGFloat = 12, minClearance: CGFloat = 8
     ) -> CGRect {
+        search(size: size, plot: plot, scrub: scrub, curve: curve, gap: gap, minClearance: minClearance, sides: [true, false], reach: plot.width)?.rect
+            ?? CGRect(origin: .zero, size: size)
+    }
+
+    /// The best spot on these sides of the scrub line, at most `reach` away from the nearest place to it.
+    private static func search(
+        size: CGSize, plot: CGSize, scrub: CGPoint, curve: [CGPoint], gap: CGFloat, minClearance: CGFloat, sides: [Bool], reach: CGFloat
+    ) -> (rect: CGRect, clearance: CGFloat)? {
         let obstacles = curve + [scrub]
         var best: (rect: CGRect, clearance: CGFloat, distance: CGFloat)?
         let step: CGFloat = 4
-        for onRight in [true, false] {
+        for onRight in sides {
             let first = onRight ? scrub.x + gap : scrub.x - gap - size.width
             let direction: CGFloat = onRight ? step : -step
             var x = first
-            while x >= 0, x + size.width <= plot.width {
+            while x >= 0, x + size.width <= plot.width, abs(x - first) <= reach {
                 var y: CGFloat = 0
                 while y + size.height <= plot.height {
                     let rect = CGRect(x: x, y: y, width: size.width, height: size.height)
@@ -75,6 +114,6 @@ enum TrendGeometry {
                 x += direction
             }
         }
-        return best?.rect ?? CGRect(origin: .zero, size: size)
+        return best.map { ($0.rect, $0.clearance) }
     }
 }

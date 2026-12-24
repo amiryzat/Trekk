@@ -10,7 +10,6 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -93,7 +93,8 @@ fun Modifier.card(radius: Dp = 16.dp, fill: Color = c.card, edge: Color = c.hair
 fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable () -> Unit) {
     val line = c.divider
     val edges = remember { mutableStateOf(emptyList<Int>()) }
-    Layout(content, modifier.drawBehind { for (y in edges.value) drawLine(line, Offset(inset.toPx(), y.toFloat()), Offset(size.width, y.toFloat()), 1f) }) { children, limits ->
+    // Drawn last: rows that can be swiped away have a background of their own.
+    Layout(content, modifier.drawWithContent { drawContent(); for (y in edges.value) drawLine(line, Offset(inset.toPx(), y.toFloat()), Offset(size.width, y.toFloat()), 1f) }) { children, limits ->
         val placed = children.map { it.measure(limits.copy(minWidth = limits.maxWidth, minHeight = 0)) }.filter { it.height > 0 }
         val tops = placed.runningFold(0) { y, p -> y + p.height }
         edges.value = tops.drop(1).dropLast(1)
@@ -134,7 +135,7 @@ fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modif
 
 /** Clears the status bar. Pages close with a back arrow; forms with a cross, like Material's full screen dialogs. */
 @Composable
-private fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
     val ui = LocalUi.current
     Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(close ?: ui::back) { Icon(painterResource(if (form) R.drawable.ic_close else R.drawable.ic_arrow_back), if (form) "Cancel" else "Back", tint = c.text) }
@@ -164,7 +165,7 @@ fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, ena
 }
 
 private fun Modifier.drawTop(color: Color) = drawBehind { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1f) }
-@Composable private fun Modifier.displaySides() = windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+@Composable fun Modifier.displaySides() = windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
 
 // MARK: Buttons
 
@@ -203,9 +204,9 @@ fun Menu(open: Boolean, close: () -> Unit, items: List<MenuItem>) = DropdownMenu
 }
 
 @Composable
-fun MenuButton(icon: Int, label: String, items: List<MenuItem>) {
+fun MenuButton(icon: Int, label: String, items: List<MenuItem>, tint: Color = c.amber) {
     var open by remember { mutableStateOf(false) }
-    Box { IconButton({ open = true }) { Icon(painterResource(icon), label, tint = c.amber) }; Menu(open, { open = false }, items) }
+    Box { IconButton({ open = true }) { Icon(painterResource(icon), label, tint = tint) }; Menu(open, { open = false }, items) }
 }
 
 /** Tap opens it; holding it offers one more action, like the iPhone's context menu. */
@@ -271,7 +272,7 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
 
 /** One transaction inside a card. Opens the right screen for its kind; hold to delete it. */
 @Composable
-fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false) {
+fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val account = book.account(t.accountId)?.name ?: "Unknown account"
@@ -284,7 +285,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
         else -> category?.name ?: t.type?.label ?: "Transaction"
     }
     val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
-    val sen = t.amountSen?.let(Money::format)
+    val sen = t.amountSen?.let { if (hidden) "••••" else Money.format(it) }
     val copy = if (duplicates && t.type?.isAdjustment != true) MenuItem("Duplicate", R.drawable.ic_add) { ui.push(form = true) { TransactionForm(copy = remember { t.duplicate(System.currentTimeMillis()) }) } } else null
     HoldRow(MenuItem(remove, if (remove == "Delete") R.drawable.ic_delete else R.drawable.ic_undo, color = c.error) { ui.write("Couldn't delete") { if (remove == "Delete") deleteTransaction(t.id) else reversePayment(t.id) } }, { ui.open(t) }, first = copy) {
         CardRow(when {
@@ -297,7 +298,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
         }, title, listOfNotNull(detail.takeIf { !it.isNullOrBlank() && it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
             highlighted = incoming, iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon,
-            amount = when { sen == null -> "—"; transfer || t.type == null -> sen; incoming -> "+$sen"; else -> "-$sen" },
+            amount = when { sen == null -> "—"; hidden || transfer || t.type == null -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     }
 }
@@ -430,7 +431,7 @@ fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: 
     BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = label; if (fill != null) contentType = fill }, textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber),
         visualTransformation = if (keyboard == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(caps, keyboardType = keyboard, imeAction = if (next) ImeAction.Next else if (onDone != null) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = onDone?.let { done -> { done(); defaultKeyboardAction(ImeAction.Done) } }), singleLine = lines == 1, maxLines = lines, decorationBox = { field ->
-            Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() }
+            Box(contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() }
         })
     if (value.isNotEmpty()) Clear("Clear $label") { onChange("") }
 }

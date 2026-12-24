@@ -1,9 +1,5 @@
 package com.amiryzat.trekk.ui
 
-import kotlinx.coroutines.CoroutineStart
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.Animatable
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -16,7 +12,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -30,19 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
@@ -312,163 +300,7 @@ private fun ReviewItem(id: String) {
     }
 }
 
-// MARK: Accounts
-
-@Composable
-fun AccountsPage() {
-    val ui = LocalUi.current
-    val book = LocalBook.current
-    var moving by remember { mutableStateOf<Account?>(null) }
-    var arranging by remember { mutableStateOf(false) }
-    Page("Accounts", actions = {
-        if (book.accounts.size > 1) IconButton({ arranging = !arranging }) { Icon(painterResource(if (arranging) R.drawable.ic_check else R.drawable.ic_swap_vert), if (arranging) "Done" else "Rearrange accounts", tint = c.amber) }
-        IconButton({ ui.push(form = true) { AccountForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add account", tint = c.amber) } }) {
-        if (book.accounts.isEmpty()) item { Empty("No accounts", R.drawable.ic_account_balance, "Tap + to add your first account.") }
-        if (arranging) item { ArrangeAccounts() } else items(book.accounts, { it.id }) { a ->
-            val used = book.uses(a) > 0
-            SwipeDelete(a.name, { if (used) moving = a else ui.write("Couldn't delete") { deleteAccount(a.id) } }, if (used) null else "This account will be permanently removed.") {
-                CardRow(a.provider.icon, a.name, "${a.provider.label} · ${Money.format(book.balances[a.id] ?: 0)}") { ui.push(form = true) { AccountEdit(a.id) } }
-            }
-        }
-        if (book.accounts.isNotEmpty()) item { Note(if (arranging) "Hold an account and drag it. Home shows your cards in this order." else "Swipe left to delete.", Modifier.padding(start = 4.dp)) }
-    }
-    moving?.let { a ->
-        AlertDialog({ moving = null }, { TextButton({ moving = null }) { Text("Cancel", color = c.muted) } }, containerColor = c.card, title = { Text("${a.name} is used by ${plural(book.uses(a), "record")}", style = F.title3) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                val targets = book.accounts.filter { it.id != a.id }
-                if (targets.isEmpty()) Text("Add another account first, then move the transactions to it.", style = F.subhead)
-                for (to in targets) TextButton({ moving = null; ui.write("Couldn't delete") { deleteAccount(a.id, to.id) } }) { Text("Move them to ${to.name} and delete", style = F.subhead, color = c.error) }
-            }
-        })
-    }
-}
-
-/** Hold and drag. ponytail: no scrolling by itself at the edges; lift and drag again on a very long list. */
-@Composable
-private fun ArrangeAccounts() {
-    val ui = LocalUi.current
-    val book = LocalBook.current
-    val haptic = LocalHapticFeedback.current
-    var ids by remember(book) { mutableStateOf(book.accounts.map { it.id }) }
-    val scope = rememberCoroutineScope()
-    var held by remember { mutableStateOf<String?>(null) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    val slides = remember { mutableStateMapOf<String, Animatable<Float, AnimationVector1D>>() } // rows gliding to their place
-    var step by remember { mutableFloatStateOf(1f) } // one row and its gap
-    val gap = with(LocalDensity.current) { 10.dp.toPx() }
-    fun glide(id: String, from: Float) {
-        val slide = slides.getOrPut(id) { Animatable(0f) }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { slide.snapTo(slide.value + from); slide.animateTo(0f, spring(dampingRatio = 1f, stiffness = 400f)) }
-    }
-    fun move(id: String, by: Int): Boolean {
-        val from = ids.indexOf(id); val to = from + by
-        if (from < 0 || to !in ids.indices) return false
-        glide(ids[to], by * step)
-        ids = ids.toMutableList().apply { add(to, removeAt(from)) }
-        return true
-    }
-    fun save() { if (ids != book.accounts.map { it.id }) ui.write("Couldn't save") { arrangeAccounts(ids) } }
-    fun drop() { held?.let { glide(it, offset) }; held = null; save() }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (a in ids.mapNotNull(book::account)) key(a.id) {
-            val id = a.id
-            Box(Modifier.zIndex(if (held == id) 1f else 0f).graphicsLayer { translationY = if (held == id) offset else slides[id]?.value ?: 0f }.onSizeChanged { step = it.height + gap }
-                .semantics { customActions = listOf(CustomAccessibilityAction("Move up") { move(id, -1).also { save() } }, CustomAccessibilityAction("Move down") { move(id, 1).also { save() } }) }
-                .pointerInput(id, book) {
-                    detectDragGesturesAfterLongPress({ held = id; offset = slides[id]?.value ?: 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, ::drop, ::drop) { change, by ->
-                        change.consume()
-                        offset += by.y
-                        while (offset > step / 2 && move(id, 1)) offset -= step
-                        while (offset < -step / 2 && move(id, -1)) offset += step
-                    }
-                }) {
-                CardRow(a.provider.icon, a.name, "${a.provider.label} · ${Money.format(book.balances[a.id] ?: 0)}")
-                Icon(painterResource(R.drawable.ic_swap_vert), null, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(20.dp), c.muted)
-            }
-        }
-    }
-}
-
-@Composable
-fun AccountForm() {
-    val ui = LocalUi.current
-    var name by remember { mutableStateOf("") }
-    var provider by remember { mutableStateOf(Provider.CASH) }
-    var balance by remember { mutableStateOf("") }
-    var extra by remember { mutableStateOf(AccountExtra()) }
-    FormPage("New account", onSave = {
-        val sen = if (balance.isBlank()) 0 else Money.parseBalance(balance)
-        if (sen == null) ui.problem = "Couldn't save" to "Invalid balance amount." else ui.save { createAccount(name, provider, sen, extra) }
-    }) {
-        Section(footer = "Current balance. It can be negative, for example for a credit card.") {
-            InputRow(name, "Name") { name = it }
-            Picker("Provider", Provider.entries, provider, { it.label }) { provider = it }
-            MoneyRow(balance, "Balance", negative = true) { balance = it }
-        }
-        AccountExtras(extra) { extra = it }
-    }
-}
-
-@Composable
-private fun AccountExtras(extra: AccountExtra, onChange: (AccountExtra) -> Unit) = Section(footer = "Switch it off for money that isn't yours, such as a child's savings.") {
-    SwitchRow("Count in Net Worth", extra.leftOutOfNetWorth != true) { onChange(extra.copy(leftOutOfNetWorth = if (it) null else true)) }
-    InputRow(extra.note.orEmpty(), "Note (optional)", 4) { onChange(extra.copy(note = it.ifEmpty { null })) }
-}
-
-@Composable
-private fun AccountEdit(id: String) {
-    val ui = LocalUi.current
-    val screen = LocalScreen.current
-    val book = LocalBook.current
-    val account = lastKnown(book.account(id)) ?: return
-    LaunchedEffect(book.account(id) == null) { if (book.account(id) == null) ui.close(screen) }
-    var name by remember { mutableStateOf(account.name) }
-    var provider by remember { mutableStateOf(account.provider) }
-    var extra by remember { mutableStateOf(account.extra) }
-    val balance = book.balances[id] ?: 0
-    // Only these two details: the rest, such as its place on Home, may have changed since.
-    FormPage("Edit account", onSave = { ui.save { updateAccount(id, name, provider, this.book.account(id)?.extra?.copy(leftOutOfNetWorth = extra.leftOutOfNetWorth, note = extra.note)) } }) {
-        Section("Current balance", "Opening balance plus transactions recorded after it was set.") { Box(Modifier.padding(16.dp, 14.dp)) { Fit(Money.format(balance), F.largeTitle, c.text) } }
-        Section("Account details") {
-            InputRow(name, "Name") { name = it }
-            Picker("Provider", Provider.entries, provider, { it.label }) { provider = it }
-        }
-        AccountExtras(extra) { extra = it }
-        Section("Balance", "Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.") {
-            ValueRow("Opening balance", Money.format(account.startingSen))
-            ActionRow("Change Opening Balance") { ui.push(form = true) { OpeningForm(account) } }
-            ActionRow("Adjust Balance With Record") { ui.push(form = true) { AdjustForm(account, balance) } }
-        }
-    }
-}
-
-private const val badAmount = "Use digits with an optional decimal point, like 12.50."
-
-@Composable
-private fun OpeningForm(account: Account) {
-    val ui = LocalUi.current
-    var amount by remember { mutableStateOf(Money.plain(account.startingSen)) }
-    FormPage("Change opening balance", onSave = {
-        val sen = Money.parseBalance(amount)
-        if (sen == null) ui.problem = "Couldn't save" to badAmount else ui.save { setOpeningBalance(account.id, sen) }
-    }) { Section("Opening balance", "This changes the baseline for the account. It does not add a transaction.") { MoneyRow(amount, negative = true) { amount = it } } }
-}
-
-@Composable
-private fun AdjustForm(account: Account, balance: Long) {
-    val ui = LocalUi.current
-    var target by remember { mutableStateOf(Money.plain(balance)) }
-    var reason by remember { mutableStateOf("") }
-    val sen = Money.parseBalance(target)
-    FormPage("Adjust balance", onSave = { if (sen == null) ui.problem = "Couldn't save" to badAmount else ui.save { adjustBalance(account.id, sen, reason) } }) {
-        Section("Balance change") {
-            ValueRow("Current balance", Money.format(balance))
-            MoneyRow(target, "New balance", negative = true) { target = it }
-            if (sen != null) ValueRow("Recorded change", (if (sen > balance) "+" else "") + Money.format(sen - balance))
-        }
-        Section("Note", "The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.") { InputRow(reason, "Reason (optional)", 4) { reason = it } }
-    }
-}
+// MARK: Balance adjustment
 
 @Composable
 fun AdjustmentPage(t: Transaction) = FormPage("Balance adjustment", save = null) {

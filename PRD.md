@@ -1,6 +1,6 @@
 # Product Requirements Document: Money Tracker (working name)
 
-Version 0.3, 24 December 2026 (0.1: 29 November 2026; 0.2, 12 December: Loans & BNPL, the cash forecast and the optional on-device AI explainer; 0.3: the Android app, backup and sync, profile, planning, people, reports and the logo)
+Version 0.3, 25 December 2026 (0.1: 29 November 2026; 0.2, 12 December: Loans & BNPL, the cash forecast and the optional on-device AI explainer; 0.3: the Android app, backup and sync, profile, planning, people, reports and the logo)
 
 ## 1. Summary
 
@@ -22,7 +22,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Planning, people and reports (FR13 to FR16)** were added in build 76.
 
-**Look and feel.** The logo is one shape, black on white or white on black. The iPhone icon follows the home screen's style (Default, Dark, Clear, Tinted) and Android has a themed icon. Everything that can be tapped reacts to the touch at once, moving cards can be caught, and the iPhone app follows Reduce Motion.
+**Look and feel.** The logo is one shape, black on white or white on black. The iPhone icon follows the home screen's style (Default, Dark, Clear, Tinted) and Android has a themed icon. Everything that can be tapped reacts to the touch at once, moving cards can be caught, and the iPhone app follows Reduce Motion. Each account has a card with its bank's logo, or an icon, and a design the user picks. Balances can be hidden.
 
 **Not in version 1:** web dashboard, Gemma 4, multiple currencies, tax, business mode and shared households.
 
@@ -263,7 +263,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 ## 9. Privacy and security
 
 - Financial data may go only to Trekk's own Supabase project, and only after the user logs in. This includes the text of alerts kept in Review. It is not end-to-end encrypted: whoever manages the project can read it. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
-- Provider logos and brand artwork are not used; providers appear as neutral initial badges.
+- PayLater provider logos and brand artwork are not used; providers appear as neutral initial badges. (Account cards do show bank logos, at the user's request.)
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
 - Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with the provider, received time and filtered raw text. Ignore everything else.
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.

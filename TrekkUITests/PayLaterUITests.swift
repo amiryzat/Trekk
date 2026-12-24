@@ -44,13 +44,13 @@ final class PayLaterUITests: XCTestCase {
 
         app.tabBars.buttons["More"].tap()
         app.buttons["Accounts, Manage your accounts"].tap()
-        app.buttons["Add account"].tap()
+        app.buttons["Add account"].firstMatch.tap()
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(bank)
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts[bank].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", bank + ",")).firstMatch.waitForExistence(timeout: 5))
 
         let sheet = app.navigationBars["Bills & Debt"]
         // Instalment plan.

@@ -114,7 +114,7 @@ final class AppearanceUITests: XCTestCase {
     private func addSampleExpense(in app: XCUIApplication) {
         selectTab("More", in: app)
         app.buttons["Accounts, Manage your accounts"].tap()
-        app.buttons["Add account"].tap()
+        app.buttons["Add account"].firstMatch.tap()
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

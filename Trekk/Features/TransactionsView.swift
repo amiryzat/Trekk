@@ -55,9 +55,14 @@ struct TransactionsView: View {
     @State private var filterEnd = Date.now
     @State private var activeScrollDate: Date?
     @State private var sort: TransactionSort = .newest
-    @State private var filter = TransactionFilter()
+    @State private var filter: TransactionFilter
     @State private var showFilters = false
     @State private var showCalendar = false
+
+    init(repository: Repository, accountID: UUID? = nil) {
+        self.repository = repository
+        _filter = State(initialValue: TransactionFilter(accountID: accountID))
+    }
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var accounts: [Account] { accountModels.map(\.value).inOrder }

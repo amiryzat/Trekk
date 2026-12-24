@@ -54,7 +54,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | Black canvas with top-right orange glow; liquid-glass cards | Done |
 | UI | Home "Recent Activity" as one card; Transactions tab as one card per day | Done |
 | UI | "Subscriptions" default category (one-time add on existing installs) | Done |
-| UI | Bank cards: dark glass with inner bloom (`bloomCard`), nothing drawn outside the edge | Done |
+| UI | Account cards with real bank logos, designs and icons; accounts screen as a wallet stack or a list; live card in the editor; hide balances; entry buttons and a Manage cards page on Home | Build 83, Android 0.9.9. Tested on simulators, not yet confirmed by the user. |
+| UI | The spending trend's line follows the finger | Same |
 | UI | Scroll-linked pill pager under the card carousel; tap or scrub to jump | Done |
 | 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9). Build 71: a bank's plain name (`Provider.named`) goes to the only account at that bank, and payments dated before `balanceBaselineAt` get an earlier `createdAt`, so they don't move a balance the user set. Not tried on the phone. |
 | 4 | Receipt scan (camera or photo import, Vision OCR) as form suggestions | Implemented; accuracy and phone check pending |
@@ -71,7 +72,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.9.8 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9.9 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Unrecognised alerts go to Review only when they mention an amount.
@@ -81,7 +82,7 @@ Version 0.9.8 has the iPhone app's screens and features, sized for the user's Xi
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 63 unit tests, and 47 on an emulator: `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
+- **Tests.** 70 unit tests, and 47 on an emulator: `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
 - **Emulator tests never touch the phone.** `connectedDebugAndroidTest` runs on every connected device and uninstalls Trekk afterwards. Run `adb disconnect` first and set `ANDROID_SERIAL=emulator-5554`.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
 - **Debugging on the Xiaomi.** The user's bank app refuses to open while developer mode is on. The user accepts that for now (23 December 2026) and wants updates over Wi-Fi, so leave developer mode on. Developer mode alone isn't enough: Wireless debugging is a separate switch. If the phone can't be reached, send the APK as a zip file (the APK is over the 30 MB limit); opening it on the phone updates Trekk and keeps its data.
@@ -185,13 +186,16 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Transaction rows (build 73, Android 0.6).** A transfer is titled `From → To`, never with the payee (it is the user's own name); its note, if any, goes before the date. Every row is two lines. The amount column is at least 80 pt wide on every row, so amounts line up and long titles stop at the same place. Only transfer titles shrink (to 80%) before they are cut.
 - **Recent Activity navigation:** tapping `View >` selects Transactions and slides it in from the right over the visible Home screen. Direct tab taps and Reduce Motion use their usual tab switch. Verified on Amvx in build 36.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
-- **Forms stay original:** `TransactionFormView` and `NameFormView` (account, category) use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
-- **Bank cards:** My Cards is a right-peeking stack of flat charcoal account cards. The front card tracks horizontal drags, the next card grows into place, and a velocity-aware spring settles completed and partial swipes. Outward pulls at either end meet resistance. Since build 82 the iPhone moves like Android, which the user prefers: swiping back brings the previous card in from the left over the stack, tilted, while the current card sinks back. Both apps use the same spring (stiffness 280, damping ratio 0.86).
+- **Forms stay original:** `TransactionFormView`, `AccountEditView` and the category form use `themedForm()` (solid `Theme.background`) with `Theme.card` rows. No glow, no glass.
+- **Account cards (build 83, Android 0.9.9).** One card everywhere (`AccountCard`: Home, the accounts screen, the editor): near-black with a glow in the bottom right corner, logo, name, kind, balance, and this month's income and spending. It looks the same in Dark and Light. My Cards on Home is a right-peeking stack; both apps use the same spring (stiffness 280, damping ratio 0.86), and swiping back brings the previous card in over the stack.
+- **Logos, designs, icons.** `CardStyle` (Domain, ported to Kotlin) holds the lists. The choice is in `AccountExtra` (`logo`, `design`, `icon`) and syncs. Nil follows the provider; logo `none` is the plain icon. Ids are stored: never rename or reuse one. The 41 pictures are the institutions' own app icons (`Assets.xcassets/Logos`, `res/drawable-nodpi`), added at the user's request; a test checks that each logo has one. They are trademarks, so think again before publishing Trekk. On an existing account a logo never changes the provider, because that decides which bank alerts belong to it.
+- **Accounts screen.** A wallet stack (`AccountWallet`, Kotlin `AccountScreens.kt`) or a list, remembered per phone. Tapping a card opens it with its actions and latest payments; holding one moves it. Sorting writes the user's own order. A new account can take its opening balance from another one, saved as a transfer in the same save.
+- **Hide balances** is per phone (`trekk.hideBalances`) and covers the cards and the accounts screen, also for screen readers. The other totals on Home still show.
 - **The iPhone deck has no `withAnimation` (build 82).** A `TimelineView` asks `DeckSettle` for the position of every frame. With `withAnimation`, any plain state change at the same moment (the end of a gesture is one) cancelled the spring, and a caught card jumped. The UI tests don't notice a missing animation, so record the screen after changing the deck.
 - **Movement (build 77, Android 0.9.2).** Use `.buttonStyle(.press)` (Theme.swift) instead of `.plain`, so everything answers the finger. A gesture starts from where the thing is on screen, even while it still moves (`DeckSettle` on iPhone, `drag.value` on Android). The finger's own movement gives a swipe's direction and where it is heading decides whether the card changes; keep both apps the same. Anything that slides needs a Reduce Motion version on iPhone.
 - **Logo (build 78, Android 0.9.3).** `Trekk/AppIcon.icon` holds every iPhone home-screen style; change it in Icon Composer. The same shape is `TrekkMark` (WelcomeView.swift) and, on Android, `ic_trekk` (launcher, themed icon, lock screen, welcome page) and `ic_notify` (notifications). Change all four together. It is black or white, never orange.
-- **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to the first. With one account there is no pager.
-- **No total card (build 76).** Home shows only the account cards, no All Accounts balance. Their order is the user's: More → Accounts, drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
+- **Card pager:** The active dot widens into a pill as the selected card changes. Tap or scrub the pill to choose a card. Tap the exposed right edge to advance, including from the last card back to the first. The plus at the end is the Manage cards page.
+- **The total is only on the last page (build 83).** The user removed the All Accounts card in build 76, then asked for this layout: accounts first, and Available funds on Manage cards at the end. It leaves out PayLater, credit cards and accounts not counted in net worth. Don't add another total to Home. The accounts' order is the user's: More → Accounts, hold and drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
 - **Chart labels** are placed with `ChartProxy` at the middle of a bar or point (Home trend, Reports). An `AxisValueLabel` starts at its date instead of being centred on it.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Every other number field uses `.numbersOnly(_:whole:)`: a number keyboard alone doesn't stop a paste or a full keyboard (Kotlin `Money.limitDecimals`, `Money.wholeNumber`). Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has one Bills & Debt card (what is left this month, and the debt with its next bill). Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
@@ -203,7 +207,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Loans are listed once (build 81, Android 0.9.8).** `LoansCard` sits in Debt and replaced the PayLater accounts and Purchases lists there and the card in Goals. It shows every provider, those with nothing owed last. Fully paid and cancelled plans are under Finished plans. Provider settings open from the plan page, because a provider with one plan opens that plan. Goals holds subscriptions, budgets and savings only.
 - **Back swipe on Android (0.9.6).** A page follows the finger and slides off in one piece; a form slides down. The page below is dimmed until it is back in place. `Screen.open` is the only number that places both pages, so don't shrink or round the page as well: that left strips of the page below around it.
 - **Trend chart on Android (0.9.5).** Changing W / M / Y moves the line, gridlines and labels from their old places to the new ones, as Swift Charts does. Each range has a share of the screen (`shares`, always adding up to 1) on the `.snappy` spring, so a tap in the middle of a change carries on. Week and month share a height on the way; the year keeps its own, because a month's total is far taller than a day's.
-- **Trend chart scrubbing:** touching the chart (`chartXSelection`) shows a guide line, a dot and a plain-text readout (no background) with the day (W, M) or month (Y) and its spend. Marks, gridlines, labels and the scrub line use the bucket midpoint (`center(_:)` in HomeView). Labels sit below the plot at x positions supplied by `ChartProxy`. Scrubbing shows the point for the bucket under the finger when that point exists. `TrendGeometry` samples the drawn curve and places the readout in open space at least 8pt from the curve and the dot.
+- **Trend chart scrubbing (build 83, Android 0.9.9).** The line and its dot follow the finger along the drawn curve, never from day to day. The text beside it names the nearest day or month, because nothing was spent between two. The line stops at today. The text keeps its place beside the line (`TrendGeometry.follow`) and springs only when the curve or the edge is in the way. A moving finger redraws the line alone: on iPhone only `TrendScrubLine` reads `TrendScrub`, on Android the chart is kept by `drawWithCache`. Don't read the finger's position in HomeView's body. Marks, gridlines and labels use the bucket midpoint (`center(_:)` in HomeView), and labels sit below the plot.
+- **120 frames a second.** `Trekk-Info.plist` holds the one key Xcode can't generate, `CADisableMinimumFrameDurationOnPhone`. Without it iOS keeps animations at 60.
 - **Category icons:** always draw a category through `Category.displaySymbol`, never `symbolName` directly. `CategoryRules` maps known subscription merchants (OpenAI/ChatGPT etc.) and common Malaysian chains to the default categories by whole-word match when a notification or Apple Pay expense is logged or a merchant is typed in the form. Keywords are written normalised ("7 eleven", "mcdonald s"); the longest matching keyword wins ("uber eats" → Food beats "uber" → Transport). Travel and Education rules only apply when the user has such a category, else Other.
 - **Date Range filter and Spending by Category card (Transactions):** The donut defaults to the full current calendar month in Kuala Lumpur time and shows its period. An active Date Range applies to the donut and list. Clear returns the donut to the current month and the list to full history. Keep the original simple motion. The Date Range card is an `if showDateFilter` with `.transition(.opacity.combined(with: .move(edge: .top)))` toggled inside `withAnimation(.snappy)`. The spending card lists the top 4 categories by spend plus "Other" (`Ledger.visibleCategoryCount`; ranking follows spend in the selected period), with no expand/collapse row and no In/Out/Net footer. The donut chart has `.transaction { $0.animation = nil }` so it never re-animates. Do not add height-reveal frames, `onGeometryChange` feedback, `.compositingGroup()`, or an extracted `Equatable` donut: Codex's builds 12 to 16 did, and the screen felt heavy and janky. Do not add an In/Out/Net footer or "X more" dropdown unless the user asks.
 - **More menu:** The menu cards use the full row width with their icon, title and subtitle. Hide the native navigation chevrons within the More menu section.
@@ -308,13 +313,14 @@ Trekk/
     Extras.swift                  — the extra JSON fields of stored records, repeat cycles and `SyncedItem`
     BudgetPlan, MoneyPlan, NetWorth, Reports, People, Trip, Reminder, Template, TransactionFilter,
     QuickEntry, StatementParsing, ItemPrices — one file per feature, each ported to Kotlin under the same name
+    CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Goals, More
     HomeView.swift                — account carousel with pill pager, spending trend (W/M/Y), Recent Activity card
     TransactionsView.swift        — one glass card per day, search, date filter, spending-by-category chart
     TransactionFormView.swift     — add/edit transaction form
-    AccountsView.swift            — account list with balance, add/edit forms
+    AccountsView.swift            — the accounts screen: cards or list, sorting, deleting
     CategoriesView.swift          — category list and custom appearance forms
     BudgetsView.swift             — Goals tab: subscriptions, budget and savings-goal cards
     RecurringTransactionsView.swift — subscriptions and monthly expense and income templates
@@ -333,11 +339,12 @@ Trekk/
     MoreView.swift                — Appearance, Backup & Sync, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
-    AccountEditView.swift         — account edit form with opening balance and balance adjustment
+    AccountEditView.swift         — add or edit an account with the live card, opening balance and balance adjustment
     TrendGeometry.swift           — plain CoreGraphics geometry for the trend scrub readout
     AICategorizer.swift           — fills categories for logged expenses after saving: chain list, then the on-device model
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
-    NameFormView.swift            — shared name+provider form for accounts/categories
+    AccountCard.swift             — the account card, the Manage cards page, the eye and the figures on a card
+    AccountWallet.swift           — the wallet stack of the accounts screen and its movement
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
     AppLockView, BudgetAlerts, TemplatesView, StatementImportView, ItemPricesView, MoneyPlanView, TripsView, RemindersView,
     PeopleView, BillSplitView, ReportsView, MonthlyReportView, NetWorthView, TransactionCalendarView, TransactionFilterView — one file per screen
@@ -356,6 +363,7 @@ TrekkTests/
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
+  CardStyleTests, AccountCardTests — looks and their pictures, the split opening balance, the figures on a card, the wallet stack
   PagerMathTests.swift            — pager tap/scrub position to page index, and how the account cards settle and change
   PastDetailsTests.swift          — which past merchants and notes are offered, and in which order
   SmokeTests.swift                — basic sanity checks
@@ -376,13 +384,14 @@ TrekkUITests/
   DateFilterAnimationUITests.swift — Date Range open/Clear/rapid toggles keep the Spending summary aligned (passed on build 63)
   PayLaterUITests.swift           — Loans & BNPL flow (plan, Compare rates, running balance, payment, Bills) with screenshots in both appearances
   PlanningUITests.swift           — opens every page and add form of build 76, and drags an account to the top
+  AccountCardsUITests.swift       — an account from its logo to its deletion, through the deck, the stack, the list and hidden balances
   WelcomeUITests.swift            — the welcome page shows once and can be skipped
   TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
   CloudSyncUITests.swift          — opens Backup & Sync without logging in
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 284 `@Test` functions. On build 82 all passed (3 only run with a throwaway login on the live project), and so did all eleven UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 294 `@Test` functions. On build 83 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -395,6 +404,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 83, Android 0.9.9: the account cards, the accounts screen, the editor and the trend line that follows the finger were tested and recorded on simulators on 25 December 2026. Waiting for the user: how they feel on both phones, and whether the logos are the right ones. Tabung Haji's picture is its app's THiJARI logo, because its website couldn't be reached. On iPhone the page doesn't scroll while a card is dragged, so with many accounts a long move takes two drags. VoiceOver and TalkBack weren't tried.
 - Builds 80 and 81, Android 0.9.7 and 0.9.8: the single Bills & Debt page and the loans moved into it were tested on simulators on 25 December 2026. Waiting for the user's opinion.
 - Build 82: the account cards on the iPhone move like Android's. Recorded and measured on the simulator on 25 December 2026. Waiting for the user's opinion on the phone.
 - Android 0.9.5 and 0.9.6: the trend chart's movement and the back swipe were recorded on the emulator only. How they feel on the Xiaomi is for the user to say.

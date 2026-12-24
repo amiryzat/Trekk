@@ -161,6 +161,37 @@ class MoneyLogicTest {
         assertTrue(at.x >= 0 && at.x + 108 <= 300 && curve.none { it.x in at.x..at.x + 108 && it.y in at.y..at.y + 40 })
     }
 
+    /** The line follows the finger along the curve, and its text keeps its place beside it until the curve or the edge is in the way. */
+    @Test fun readoutFollowsTheFinger() {
+        val points = listOf(Pt(16f, 90f), Pt(66f, 120f), Pt(116f, 20f), Pt(166f, 70f), Pt(216f, 150f))
+        val curve = TrendGeometry.curve(points)
+        points.forEach { assertEquals(it.y, TrendGeometry.height(curve, it.x), 0.01f) }
+        assertEquals(150f, TrendGeometry.height(curve, 400f), 0.01f)
+        var place: Pt? = null
+        var before = TrendGeometry.height(curve, 16f)
+        var moves = 0
+        for (x in 16..216) {
+            val y = TrendGeometry.height(curve, x.toFloat())
+            assertTrue("a jump at $x", kotlin.math.abs(y - before) < 6)
+            before = y
+            val next = TrendGeometry.follow(place, 90f, 36f, 330f, 170f, Pt(x.toFloat(), y), curve, 12f, 8f, 4f)
+            assertTrue(x + next.x >= 0 && x + next.x + 90 <= 330 && next.y >= 0 && next.y + 36 <= 170)
+            if (place != null && kotlin.math.hypot(next.x - place.x, next.y - place.y) > 12) moves++ // more than a step of the search
+            place = next
+        }
+        // A flat month with one peak: the text stays close to the line up to the peak, also at the edges.
+        val flat = listOf(Pt(8f, 160f), Pt(230f, 160f), Pt(240f, 8f), Pt(260f, 160f)).let { TrendGeometry.curve(it) }
+        for (way in listOf(8..215, 215 downTo 8)) {
+            var at: Pt? = null
+            for (x in way) {
+                val scrub = Pt(x.toFloat(), 160f)
+                at = TrendGeometry.follow(at, 90f, 36f, 330f, 170f, scrub, flat, 12f, 8f, 4f)
+                assertTrue("at $x: $at", (at.x in 12f..44f || at.x in -134f..-102f) && x + at.x >= 0 && x + at.x + 90 <= 330)
+            }
+        }
+        assertTrue("jumped $moves times", moves in 1..3)
+    }
+
     /** The loan form: the lender's figures beat Trekk's estimate, and an edit that changes nothing keeps the total, the dates and what is already due. */
     @Test fun loanFormPlan() {
         val day = LocalDate.of(2026, 12, 23)
