@@ -27,6 +27,15 @@ class MoneyLogicTest {
             assertEquals(name, symbol, CategoryRules.suggestedSymbol(name))
     }
 
+    @Test fun numberFieldsKeepOnlyNumbers() {
+        for ((input, expected) in listOf("12.345" to "12.34", "12.3" to "12.3", "12.34" to "12.34", "12" to "12", "1,250.999" to "1,250.99", "-12.345" to "-12.34", "12." to "12.",
+            "abc" to "", "12a" to "12", "1a2.b3" to "12.3", "RM 12.50" to "12.50", "lunch" to "", "1.2.3" to "1.2", "5-" to "5", "-" to "-", "-a5" to "-5",
+            "1e3" to "13", "\u06612" to "2", "5 😀" to "5", "12.5 ringgit" to "12.5", ".5" to ".5")) assertEquals(input, expected, Money.limitDecimals(input))
+        assertEquals("50", Money.wholeNumber("5a0%"))
+        assertEquals("15", Money.wholeNumber("-1.5"))
+        assertEquals("", Money.wholeNumber("half"))
+    }
+
     @Test fun trendAndTotals() {
         val today = day(2026, 12, 23) // a Wednesday
         val rows = listOf(tx("1", TransactionType.EXPENSE, 1_000, day(2026, 12, 21)), tx("2", TransactionType.REFUND, 400, day(2026, 12, 21)),

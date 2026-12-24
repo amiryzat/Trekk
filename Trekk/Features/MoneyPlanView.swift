@@ -143,7 +143,7 @@ private struct MoneyPlanForm: View {
     }
 
     private func percent(_ title: String, _ text: Binding<String>) -> some View {
-        LabeledContent(title) { ClearableTextField(title: "0", text: text).keyboardType(.numberPad).multilineTextAlignment(.trailing).accessibilityLabel("\(title), percent") }
+        LabeledContent(title) { ClearableTextField(title: "0", text: text).keyboardType(.numberPad).numbersOnly(text, whole: true).multilineTextAlignment(.trailing).accessibilityLabel("\(title), percent") }
     }
 
     private func save() {

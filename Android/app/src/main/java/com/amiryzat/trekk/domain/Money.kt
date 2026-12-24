@@ -36,8 +36,23 @@ object Money {
         }
     }
 
-    /** Typing guard: drops anything after the second decimal place. */
-    fun limitDecimals(input: String): String = input.indexOf('.').let { if (it >= 0) input.take(it + 3) else input }
+    /** Typing guard for every amount and rate field: only a number can be typed or pasted, with at most two decimals
+     *  ("12.345" → "12.34", "RM 5a" → "5"). [parse] still decides whether it is a valid amount. */
+    fun limitDecimals(input: String): String = buildString {
+        var decimals: Int? = null
+        for (ch in input) {
+            val count = decimals
+            when {
+                ch in '0'..'9' -> if (count == 2) break else if (count != null) decimals = count + 1
+                ch == '.' -> if (count != null) break else decimals = 0
+                !(ch == ',' && count == null) && !(ch == '-' && isEmpty()) -> continue
+            }
+            append(ch)
+        }
+    }
+
+    /** The same for a whole number, such as a percentage. */
+    fun wholeNumber(input: String): String = input.filter { it in '0'..'9' }
 
     /** "RM1,250.50", negative as "-RM12.00". */
     fun format(sen: Long): String {

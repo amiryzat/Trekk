@@ -130,7 +130,7 @@ struct AffordabilityView: View {
                 LabeledContent("Checkout fees") { MoneyField(title: "Optional", text: $feesText) }
                 if provider == .custom && feesText.isEmpty {
                     LabeledContent("Rate per month (%)") {
-                        ClearableTextField(title: "1.50", text: $rateText).keyboardType(.decimalPad)
+                        ClearableTextField(title: "1.50", text: $rateText).keyboardType(.decimalPad).numbersOnly($rateText)
                     }
                 }
                 if provider == .spaylater && tenure == 3 && feesText.isEmpty {

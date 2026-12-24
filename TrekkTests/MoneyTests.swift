@@ -25,9 +25,17 @@ struct MoneyTests {
         #expect(Money.parse(input) == .failure(error))
     }
 
-    @Test(arguments: [("12.345", "12.34"), ("12.3", "12.3"), ("12.34", "12.34"), ("12", "12"), ("1,250.999", "1,250.99"), ("-12.345", "-12.34"), ("12.", "12.")])
+    @Test(arguments: [("12.345", "12.34"), ("12.3", "12.3"), ("12.34", "12.34"), ("12", "12"), ("1,250.999", "1,250.99"), ("-12.345", "-12.34"), ("12.", "12."),
+        ("abc", ""), ("12a", "12"), ("1a2.b3", "12.3"), ("RM 12.50", "12.50"), ("lunch", ""), ("1.2.3", "1.2"), ("5-", "5"), ("-", "-"), ("-a5", "-5"),
+        ("1e3", "13"), ("\u{0661}2", "2"), ("5 😀", "5"), ("12.5 ringgit", "12.5"), (".5", ".5")])
     func limitsTypedDecimals(input: String, expected: String) {
         #expect(Money.limitDecimals(input) == expected)
+    }
+
+    @Test func wholeNumbersKeepOnlyDigits() {
+        #expect(Money.wholeNumber("5a0%") == "50")
+        #expect(Money.wholeNumber("-1.5") == "15")
+        #expect(Money.wholeNumber("half") == "")
     }
 
     @Test func formats() {

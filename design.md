@@ -116,6 +116,8 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Transactions, Add (+), Goals, More.
 - Home "Recent Activity" is one card with a `View >` link. It opens the Transactions tab with a full-width slide in from the right while Home shifts left slightly and dims underneath. The Transactions tab shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
+- A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.
+- While the merchant or note is being typed, earlier ones appear as chips.
 - Transaction rows are always two lines. Transfers are titled with the accounts (`Touch N Go → Aeon Bank`), not a person's name. The amount sits in its own column, at least 80 pt wide, so rows line up.
 - Secondary screens, sheets, and add/edit forms use solid theme backgrounds.
 - Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the custom Date Range while active.

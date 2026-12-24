@@ -28,6 +28,10 @@ struct TransactionFormView: View {
     @State private var merchant: String
     @State private var paymentMethod: PaymentMethod?
     @State private var note: String
+    private enum PastField { case merchant, note }
+    @FocusState private var typing: PastField?
+    @State private var pastMerchants: [String] = []
+    @State private var pastNotes: [String] = []
     @State private var detail: String?
     @State private var leftOut: Bool
     @State private var lines: [ItemLine]
@@ -135,8 +139,8 @@ struct TransactionFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section("Details") {
-                    ClearableTextField(title: "Merchant (optional)", text: $merchant)
-                    ClearableTextField(title: "Note (optional)", text: $note)
+                    ClearableTextField(title: "Merchant (optional)", text: $merchant).focused($typing, equals: .merchant)
+                    ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
                     Picker("Payment method", selection: $paymentMethod) {
                         Text("None").tag(PaymentMethod?.none)
                         ForEach(PaymentMethod.allCases, id: \.self) { method in
@@ -169,6 +173,11 @@ struct TransactionFormView: View {
                 }
             }
             .onChange(of: merchant, initial: true) { suggestCategory() }
+            .onChange(of: type, initial: true) {
+                let rows = (try? repository.transactions()) ?? []
+                pastMerchants = PastDetails.list(rows, for: type, \.merchant)
+                pastNotes = PastDetails.list(rows, for: type, \.note)
+            }
             .onChange(of: categoryID) {
                 if let detail, category?.extra.details?.contains(detail) != true { self.detail = nil }
             }
@@ -180,6 +189,7 @@ struct TransactionFormView: View {
             }
             .tint(Theme.amber)
             .themedForm()
+            .safeAreaInset(edge: .bottom, spacing: 0) { suggestions }
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -192,6 +202,28 @@ struct TransactionFormView: View {
             } message: {
                 Text("This transaction will be permanently removed.")
             }
+        }
+    }
+
+    // MARK: Merchants and notes used before
+
+    /// Just above the keyboard, so it can't hide them. Picking one fills in that field and nothing else.
+    @ViewBuilder private var suggestions: some View {
+        switch typing {
+        case .merchant: suggestions(for: $merchant, from: pastMerchants)
+        case .note: suggestions(for: $note, from: pastNotes)
+        case nil: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func suggestions(for text: Binding<String>, from past: [String]) -> some View {
+        let matches = PastDetails.matches(text.wrappedValue, in: past)
+        if !matches.isEmpty {
+            ChoiceChips(items: matches, selection: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0; typing = nil }), title: { $0 })
+                .lineLimit(1)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .padding(.vertical, 8)
+                .background(Theme.background)
         }
     }
 

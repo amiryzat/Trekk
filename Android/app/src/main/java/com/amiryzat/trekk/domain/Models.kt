@@ -138,10 +138,11 @@ data class Transaction(
 ) : Record {
     /** Counts in totals: confirmed, and not left out by the user. */
     val counts get() = status == Status.CONFIRMED && extra.leftOut != true
+
+    /** Only what the user kept: the note and the merchant. The category stands in when there is neither. Ported from `rowTitle` in Models.swift; change both. */
     fun title(categoryName: String?): String {
         if (type?.isAdjustment == true) return "Balance adjustment"
-        val name = listOfNotNull(merchant, categoryName).map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: type?.label ?: "Transaction"
-        val extra = note?.trim().orEmpty()
-        return if (extra.isEmpty()) name else "$extra - $name"
+        fun filled(vararg texts: String?) = texts.mapNotNull { it?.trim() }.filter { it.isNotEmpty() }
+        return filled(note, merchant).joinToString(" - ").ifEmpty { filled(categoryName).firstOrNull() ?: type?.label ?: "Transaction" }
     }
 }

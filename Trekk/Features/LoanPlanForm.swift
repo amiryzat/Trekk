@@ -595,7 +595,7 @@ struct PayLaterPurchaseForm: View {
                 .labelsHidden()
                 if chargeMode != .none {
                     LabeledContent(chargeMode == .perMonth ? "Rate per month (%)" : "Rate per year (%)") {
-                        ClearableTextField(title: "0.00", text: $rateText).keyboardType(.decimalPad)
+                        ClearableTextField(title: "0.00", text: $rateText).keyboardType(.decimalPad).numbersOnly($rateText)
                     }
                     if taxBasisPoints > 0 { LabeledContent("Tax on the fee", value: "\(Money.plain(taxBasisPoints))%") }
                 }
@@ -663,7 +663,7 @@ struct PayLaterPurchaseForm: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Instalments already paid").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 HStack {
-                    ClearableTextField(title: "0", text: $paidBeforeText).keyboardType(.numberPad)
+                    ClearableTextField(title: "0", text: $paidBeforeText).keyboardType(.numberPad).numbersOnly($paidBeforeText, whole: true)
                     Text("of \(tenure)").foregroundStyle(Theme.muted)
                 }
                 .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))

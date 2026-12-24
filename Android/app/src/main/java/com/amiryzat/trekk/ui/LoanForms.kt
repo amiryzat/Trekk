@@ -178,7 +178,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                     Boxed("Instalments already paid") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Input(d.paidBefore, "0", Modifier.weight(1f), KeyboardType.Number, label = "Instalments already paid") { d = d.copy(paidBefore = it.filter(Char::isDigit).take(2)) }
+                            Input(d.paidBefore, "0", Modifier.weight(1f), KeyboardType.Number, label = "Instalments already paid") { d = d.copy(paidBefore = Money.wholeNumber(it).take(2)) }
                             Text("of ${d.tenure}", Modifier.padding(start = 8.dp), style = F.body, color = c.muted)
                         }
                     }

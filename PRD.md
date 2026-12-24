@@ -130,6 +130,9 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Add, edit and delete accounts, categories and transactions.
 - An account or category in use cannot be deleted without reassigning its transactions.
 - Transaction list grouped by date, with the current month's spending.
+- The user has full control of a transaction's details. Trekk never shows a merchant or note they removed, or another word in its place.
+- While typing a merchant or note, earlier ones are offered. Picking one fills in that field only.
+- Number fields accept only numbers, typed or pasted.
 
 **Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.
 
