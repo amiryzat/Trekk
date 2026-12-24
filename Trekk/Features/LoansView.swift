@@ -6,16 +6,12 @@ enum LoanSettings {
 }
 
 private enum LoansSheet: Identifiable {
-    case provider(UUID)
-    case plan(UUID)
     case addPlan
     case addPostpaid
     case budget
 
     var id: String {
         switch self {
-        case .provider(let id): "provider-\(id)"
-        case .plan(let id): "plan-\(id)"
         case .addPlan: "add-plan"
         case .addPostpaid: "add-postpaid"
         case .budget: "budget"
@@ -23,9 +19,10 @@ private enum LoansSheet: Identifiable {
     }
 }
 
-/// Goals tab card: what is left on loans and PayLater, grouped by provider.
+/// The loans in Bills & Debt: every provider with its plans, the share of income they take, and the repayment budget.
 struct LoansCard: View {
     let repository: Repository
+    let open: (PayLaterRoute) -> Void
 
     @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
@@ -45,14 +42,9 @@ struct LoansCard: View {
         let thisMonth = ledger.monthlyCommitments(from: today, months: 1).first
         let dueThisMonth = (thisMonth?.confirmedSen ?? 0) + (thisMonth?.estimatedSen ?? 0)
         let income = monthlyIncome(snapshot)
-        Section("Loans & BNPL") {
+        Section {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Text("\(Money.format(ledger.outstandingSen)) left")
-                        .font(Theme.font(.headline, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
                     Button { showingDSRInfo = true } label: {
                         HStack(spacing: 3) {
                             Text(income > 0 ? "DSR \(dueThisMonth * 100 / income)%" : "DSR –")
@@ -93,7 +85,7 @@ struct LoansCard: View {
                     if group.accountID != groups.first?.accountID { Divider().padding(.leading, 52) }
                     Button {
                         let running = snapshot.profile(group.accountID)?.isRunningBalance == true
-                        sheet = group.plans.count == 1 && !running ? .plan(group.plans[0].id) : .provider(group.accountID)
+                        open(group.plans.count == 1 && !running ? .purchase(group.plans[0].id) : .provider(group.accountID))
                     } label: {
                         row(group, snapshot: snapshot)
                     }
@@ -127,16 +119,6 @@ struct LoansCard: View {
             }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
-                case .provider(let id):
-                    NavigationStack {
-                        PayLaterProviderView(repository: repository, accountID: id)
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { self.sheet = nil } } }
-                    }
-                case .plan(let id):
-                    NavigationStack {
-                        PayLaterPurchaseDetailView(repository: repository, purchaseID: id)
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { self.sheet = nil } } }
-                    }
                 case .addPlan:
                     PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: nil)
                 case .addPostpaid:
@@ -146,6 +128,8 @@ struct LoansCard: View {
                     RepaymentBudgetForm()
                 }
             }
+        } header: {
+            Text("Loans & BNPL").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
         }
     }
 
@@ -156,14 +140,13 @@ struct LoansCard: View {
 
     private func groups(_ snapshot: PayLaterSnapshot) -> [Group] {
         let ledger = snapshot.ledger
-        return snapshot.payLaterAccounts.compactMap { account in
-            let plans = snapshot.purchases.filter { $0.accountID == account.id && !$0.isCharge && ledger.remainingSen(for: $0.id) > 0 }
-                .sorted { $0.purchaseDate < $1.purchaseDate }
-            // Running balances stay listed between bills so the next bill can be added.
-            let running = snapshot.profile(account.id)?.isRunningBalance == true
-            guard running || !plans.isEmpty || ledger.outstandingSen(for: account.id) > 0 else { return nil }
-            return Group(accountID: account.id, plans: plans)
+        let all = snapshot.payLaterAccounts.map { account in
+            Group(accountID: account.id, plans: snapshot.purchases
+                .filter { $0.accountID == account.id && !$0.isCharge && ledger.remainingSen(for: $0.id) > 0 }
+                .sorted { $0.purchaseDate < $1.purchaseDate })
         }
+        // Providers with nothing owed stay reachable, below the others.
+        return all.filter { ledger.outstandingSen(for: $0.accountID) > 0 } + all.filter { ledger.outstandingSen(for: $0.accountID) <= 0 }
     }
 
     private func row(_ group: Group, snapshot: PayLaterSnapshot) -> some View {
@@ -188,7 +171,8 @@ struct LoansCard: View {
         }
         let bill = ledger.bills.first { $0.accountID == group.accountID && $0.remainingSen > 0 }
         return LoanRow(provider: provider, logo: profile?.logo, title: name,
-                       subtitle: ["\(group.plans.count) plan\(group.plans.count == 1 ? "" : "s")",
+                       subtitle: [profile == nil ? "Tap to finish setup" : group.plans.isEmpty && bill == nil ? "Nothing owed"
+                                  : "\(group.plans.count) plan\(group.plans.count == 1 ? "" : "s")",
                                   bill.map { "due \(PayLaterFormat.day($0.dueDate))" }].compactMap { $0 }.joined(separator: " · "),
                        amount: ledger.outstandingSen(for: group.accountID), monthly: bill?.remainingSen,
                        overdue: bill?.status(today: .now) == .overdue)
@@ -246,7 +230,7 @@ struct RepaymentBudgetForm: View {
                 Section {
                     LabeledContent("Monthly repayment budget") { MoneyField(title: "0.00", text: $text) }
                 } footer: {
-                    Text("The most you want to spend on PayLater and loan instalments each month. Goals shows how this month's instalments compare. Leave empty to turn it off.")
+                    Text("The most you want to spend on PayLater and loan instalments each month. Bills & Debt shows how this month's instalments compare. Leave empty to turn it off.")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)

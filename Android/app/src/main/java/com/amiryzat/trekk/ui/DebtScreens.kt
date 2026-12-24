@@ -51,14 +51,13 @@ fun DebtHalf(switch: @Composable () -> Unit) {
     val forecast = remember(book, today) { book.forecast(today) }
     val late = remember(book, today) { ledger.possibleLateCharges(book.payLaterAccounts, book.purchases, today) }
     val bills = ledger.bills.filter { it.remainingSen > 0 || it.month >= YearMonth.from(today) }.take(12)
-    val plans = book.purchases.filter { !it.isCharge }.sortedByDescending { it.purchasedAt }
+    val finished = book.purchases.filter { !it.isCharge && ledger.remainingSen(it.id) == 0L }.sortedByDescending { it.purchasedAt }
     val ready = book.payLater.filter { book.profile(it.id) != null }
     val addAccount = { ui.push(form = true) { ProviderForm(null) } }
-    val addPlan = { ui.push(form = true) { LoanForm() } }
     val cash = { ui.push(form = true) { CashForm() } }
 
     Page("Bills & Debt", actions = {
-        MenuButton(R.drawable.ic_add, "Add", listOfNotNull(MenuItem("Add PayLater Account", R.drawable.ic_calendar_add_on, action = addAccount), MenuItem("Add Plan", R.drawable.ic_shopping_bag, ready.isNotEmpty(), action = addPlan),
+        MenuButton(R.drawable.ic_add, "Add", listOfNotNull(MenuItem("Add PayLater Account", R.drawable.ic_calendar_add_on, action = addAccount),
             ready.firstOrNull()?.let { first -> MenuItem("Record Payment", R.drawable.ic_arrow_circle_right) { ui.push(form = true) { PaymentForm(ledger.nextBill?.id?.accountId ?: first.id, null) } } },
             MenuItem("Cash Forecast Settings", R.drawable.ic_tune, action = cash)))
     }) {
@@ -107,6 +106,8 @@ fun DebtHalf(switch: @Composable () -> Unit) {
                 }
             }
         }
+        item { Heading("Loans & BNPL") }
+        item { LoansCard() }
         item {
             Column(Modifier.card(18.dp).padding(16.dp), Arrangement.spacedBy(10.dp)) {
                 Text("Monthly commitments", Modifier.semantics { heading() }, style = F.headline, color = c.text)
@@ -150,22 +151,9 @@ fun DebtHalf(switch: @Composable () -> Unit) {
                 }
             }
         }
-        item { Heading("PayLater accounts") { AddPill("Add to PayLater accounts", addAccount) } }
-        if (book.payLater.isEmpty()) item { Text("Add your SPayLater, TikTok PayLater or other PayLater account to start tracking purchases.", style = F.subhead, color = c.muted) }
-        items(book.payLater, { "account ${it.id}" }) { account ->
-            val p = book.profile(account.id)
-            Column(Modifier.card(18.dp).clickable { if (p == null) ui.push(form = true) { ProviderForm(account.id) } else ui.push { ProviderPage(account.id) } }.padding(14.dp, 6.dp)) {
-                CardRow(R.drawable.ic_calendar_clock, account.name, p?.let { listOfNotNull(it.provider.title, it.creditLimitSen?.let { s -> "Limit ${Money.format(s)}" }, it.availableLimitSen?.let { s -> "Available ${Money.format(s)}" }).joinToString(" · ") } ?: "Tap to finish setup",
-                    amount = Money.format(ledger.outstandingSen(account.id)), caption = "owed", small = true)
-                p?.limitsUpdatedAt?.let { Text("Limits entered by you, updated ${stamp(it)}", Modifier.padding(start = 50.dp, bottom = 6.dp), style = F.caption2, color = c.muted) }
-            }
-        }
-        item { Heading("Purchases") { if (ready.isNotEmpty()) AddPill("Add to Purchases", addPlan) } }
-        if (plans.isEmpty()) item { Text(if (ready.isEmpty()) "Add a PayLater account first." else "No purchases yet.", style = F.subhead, color = c.muted) }
-        items(plans, { "plan ${it.id}" }) { p ->
-            val next = ledger.nextLine(p.id)
-            CardRow(R.drawable.ic_shopping_bag, p.item, "${book.nameOf(p.accountId)} · " + (next?.let { "Next ${Money.format(it.remainingSen)} on ${it.due.dayText}" } ?: if (p.totalRepaymentSen == 0L) "Cancelled or refunded" else "Fully paid"),
-                amount = Money.format(ledger.remainingSen(p.id)), caption = if (p.method == AmountMethod.ESTIMATE) "left · est." else "left") { ui.push { PlanPage(p.id) } }
+        if (finished.isNotEmpty()) item { Heading("Finished plans") }
+        items(finished, { "plan ${it.id}" }) { p ->
+            CardRow(R.drawable.ic_shopping_bag, p.item, "${book.nameOf(p.accountId)} · ${if (p.totalRepaymentSen == 0L) "Cancelled or refunded" else "Fully paid"}", amount = Money.format(p.totalRepaymentSen)) { ui.push { PlanPage(p.id) } }
         }
         item { Heading("Tools") }
         item { CardRow(R.drawable.ic_balance, "Can I afford it?", "Check a new instalment against your cash") { ui.push { AffordPage() } } }
@@ -313,6 +301,10 @@ fun PlanPage(id: String) {
         }
         if (!p.isCharge && left > 0) item { CardRow(R.drawable.ic_verified, "Settle in full", "Paying it off early? Record the quote.") { ui.push(form = true) { SettleForm(p) } } }
 
+        item {
+            val limits = listOfNotNull(profile?.creditLimitSen?.let { "Limit ${Money.format(it)}" }, profile?.availableLimitSen?.let { "Available ${Money.format(it)}" })
+            CardRow(R.drawable.ic_tune, "Provider settings", if (limits.isEmpty()) "Due date, limits and reminders" else limits.joinToString(" · ")) { ui.push(form = true) { ProviderForm(p.accountId) } }
+        }
         item { Heading("Payment history") { Note(plural(payments.size, "record")) } }
         item { Payments(payments, "No payments recorded for this plan yet.") }
         item {
@@ -404,8 +396,9 @@ private fun SmallButton(title: String, icon: Int, modifier: Modifier, onClick: (
     Text(title, style = F.subhead.semi, color = c.apricot)
 }
 
-// MARK: Goals card and provider
+// MARK: Loans card and provider
 
+/** Every provider with its plans, the share of income they take, and the repayment budget. */
 @Composable
 fun LoansCard() {
     val ui = LocalUi.current
@@ -419,7 +412,6 @@ fun LoansCard() {
     Column(Modifier.card(18.dp).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Fit("${Money.format(ledger.outstandingSen)} left", F.headline, c.text, Modifier.weight(1f, false))
                 Row(Modifier.clip(CircleShape).clickable(onClickLabel = "What is this?", role = Role.Button) { explaining = true }.padding(4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
                     Text(if (income > 0) "DSR ${due * 100 / income}%" else "DSR –", Modifier.semantics { contentDescription = if (income > 0) "Debt service ratio ${due * 100 / income} percent" else "Debt service ratio unavailable" }, style = F.caption.semi, color = c.muted)
                     Icon(painterResource(R.drawable.ic_info), null, Modifier.size(16.dp), c.muted)
@@ -437,9 +429,8 @@ fun LoansCard() {
             Track(due.toFloat() / budget, if (over) c.warning else c.controlAccent)
             Note("${Money.format(due)} due this month of a ${Money.format(budget)} repayment budget", color = if (over) c.warning else c.muted)
         }
-        // Running balances stay listed between bills, so the next bill can be added.
-        val groups = book.payLater.map { a -> a to book.purchases.filter { it.accountId == a.id && !it.isCharge && ledger.remainingSen(it.id) > 0 } }
-            .filter { (a, plans) -> plans.isNotEmpty() || book.profile(a.id)?.isRunningBalance == true || ledger.outstandingSen(a.id) > 0 }
+        // Providers with nothing owed stay reachable, below the others.
+        val groups = book.payLater.map { a -> a to book.purchases.filter { it.accountId == a.id && !it.isCharge && ledger.remainingSen(it.id) > 0 } }.sortedBy { (a, _) -> ledger.outstandingSen(a.id) <= 0 }
         if (groups.isEmpty()) Note("Add a PayLater plan or loan to see what's left and what's due each month.")
         Rows(inset = 56.dp) {
             for ((account, plans) in groups) key(account.id) {
@@ -452,8 +443,8 @@ fun LoansCard() {
                     val next = ledger.nextLine(only.id)
                     LoanRow(p?.provider, only.logo, only.item, listOfNotNull(account.name, "${ledger.paidCount(only.id)} of ${ledger.lines(only.id).size} paid", next?.let { "due ${it.due.dayText}" }).joinToString(" · "),
                         ledger.remainingSen(only.id), next?.remainingSen, next != null && next.due < today) { ui.push { PlanPage(only.id) } }
-                } else LoanRow(p?.provider, p?.logo, account.name, listOfNotNull(if (running) "Running balance" else plural(plans.size, "plan"), bill?.let { "due ${it.due.dayText}" }).joinToString(" · "),
-                    ledger.outstandingSen(account.id), bill?.remainingSen.takeIf { !running }, late) { ui.push { ProviderPage(account.id) } }
+                } else LoanRow(p?.provider, p?.logo, account.name, listOfNotNull(when { p == null -> "Tap to finish setup"; running -> "Running balance"; plans.isEmpty() && bill == null -> "Nothing owed"; else -> plural(plans.size, "plan") }, bill?.let { "due ${it.due.dayText}" }).joinToString(" · "),
+                    ledger.outstandingSen(account.id), bill?.remainingSen.takeIf { !running }, late) { if (p == null) ui.push(form = true) { ProviderForm(account.id) } else ui.push { ProviderPage(account.id) } }
             }
         }
         Row(Modifier.clip(CircleShape).clickable(role = Role.Button) { ui.push(form = true) { RepaymentForm() } }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -716,6 +707,6 @@ private fun RepaymentForm() {
         val sen = if (amount.isBlank()) 0 else Money.parse(amount)
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { setMoney(MoneySetting.repayment, sen) }
     }) {
-        Section(footer = "The most you want to spend on PayLater and loan instalments each month. Goals shows how this month's instalments compare. Leave empty to turn it off.") { LabelRow("Monthly repayment budget") { MoneyInput(amount, label = "Monthly repayment budget") { amount = it } } }
+        Section(footer = "The most you want to spend on PayLater and loan instalments each month. Bills & Debt shows how this month's instalments compare. Leave empty to turn it off.") { LabelRow("Monthly repayment budget") { MoneyInput(amount, label = "Monthly repayment budget") { amount = it } } }
     }
 }

@@ -115,7 +115,6 @@ enum PayLaterRoute: Hashable {
 enum PayLaterSheet: Identifiable {
     case addAccount
     case editAccount(Account)
-    case addPurchase
     case payment(accountID: UUID, amountSen: Int?)
     case cashSettings
 
@@ -123,7 +122,6 @@ enum PayLaterSheet: Identifiable {
         switch self {
         case .addAccount: "add-account"
         case .editAccount(let account): "account-\(account.id)"
-        case .addPurchase: "add-purchase"
         case .payment(let id, _): "payment-\(id)"
         case .cashSettings: "cash-settings"
         }
@@ -140,7 +138,6 @@ struct PayLaterView: View {
     @Query private var transactionModels: [TransactionModel]
     @Query private var recurringModels: [RecurringTransactionModel]
     @Query private var subscriptionModels: [SubscriptionModel]
-    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @AppStorage(CashSettings.bufferKey) private var bufferSen = 0
     @AppStorage(CashSettings.essentialKey) private var essentialMonthlySen = 0
     @State private var sheet: PayLaterSheet?
@@ -159,47 +156,33 @@ struct PayLaterView: View {
                 summaryCard(snapshot, today: today).cardListRow()
                 let possible = snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today)
                 if !possible.isEmpty { possibleFeesCard(possible, snapshot: snapshot).cardListRow() }
+            }
+
+            LoansCard(repository: repository) { target in
+                if case .provider(let id) = target, snapshot.profile(id) == nil, let account = snapshot.accounts.first(where: { $0.id == id }) {
+                    sheet = .editAccount(account)
+                } else { route = target }
+            }
+
+            Section {
                 commitmentsCard(snapshot, today: today).cardListRow()
                 forecastCard(forecast).cardListRow()
             }
 
             billsSection(snapshot, today: today)
 
-            Section {
-                if snapshot.payLaterAccounts.isEmpty {
-                    Text("Add your SPayLater, TikTok PayLater or other PayLater account to start tracking purchases.")
-                        .font(Theme.font(.subheadline))
-                        .foregroundStyle(Theme.muted)
-                        .cardListRow()
+            let finished = snapshot.purchases.filter { !$0.isCharge && snapshot.ledger.remainingSen(for: $0.id) == 0 }
+                .sorted { $0.purchaseDate > $1.purchaseDate }
+            if !finished.isEmpty {
+                Section {
+                    ForEach(finished) { purchase in
+                        Button { route = .purchase(purchase.id) } label: { purchaseRow(purchase, snapshot: snapshot) }
+                            .buttonStyle(.press)
+                            .cardListRow()
+                    }
+                } header: {
+                    Text("Finished plans").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
                 }
-                ForEach(snapshot.payLaterAccounts) { account in
-                    Button {
-                        if snapshot.profile(account.id) == nil { sheet = .editAccount(account) } else { route = .provider(account.id) }
-                    } label: { accountRow(account, snapshot: snapshot) }
-                        .buttonStyle(.press)
-                        .cardListRow()
-                }
-            } header: {
-                header("PayLater accounts") { sheet = .addAccount }
-            }
-
-            Section {
-                let purchases = snapshot.purchases.filter { !$0.isCharge }
-                    .sorted { $0.purchaseDate > $1.purchaseDate }
-                if purchases.isEmpty {
-                    Text(snapshot.profiles.isEmpty ? "Add a PayLater account first." : "No purchases yet.")
-                        .font(Theme.font(.subheadline))
-                        .foregroundStyle(Theme.muted)
-                        .cardListRow()
-                }
-                ForEach(purchases) { purchase in
-                    Button { route = .purchase(purchase.id) } label: { purchaseRow(purchase, snapshot: snapshot) }
-                        .buttonStyle(.press)
-                        .accessibilityIdentifier("paylater-purchase")
-                        .cardListRow()
-                }
-            } header: {
-                header("Purchases", add: snapshot.profiles.isEmpty ? nil : { sheet = .addPurchase })
             }
 
             Section {
@@ -231,8 +214,6 @@ struct PayLaterView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Add PayLater Account", systemImage: "calendar.badge.plus") { sheet = .addAccount }
-                    Button("Add Plan", systemImage: "bag") { sheet = .addPurchase }
-                        .disabled(snapshot.profiles.isEmpty)
                     if let first = snapshot.payLaterAccounts.first(where: { snapshot.profile($0.id) != nil }) {
                         Button("Record Payment", systemImage: "arrow.right.circle") {
                             sheet = .payment(accountID: snapshot.ledger.nextBill()?.accountID ?? first.id, amountSen: nil)
@@ -248,8 +229,6 @@ struct PayLaterView: View {
                 PayLaterAccountForm(repository: repository, account: nil, profile: nil)
             case .editAccount(let account):
                 PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(account.id))
-            case .addPurchase:
-                PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: nil)
             case .payment(let accountID, let amount):
                 PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: accountID, suggestedSen: amount)
             case .cashSettings:
@@ -259,16 +238,6 @@ struct PayLaterView: View {
         .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
-    }
-
-    private func header(_ title: String, add: (() -> Void)?) -> some View {
-        HStack {
-            Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-            Spacer()
-            if let add { AddPill(action: add).accessibilityLabel("Add to \(title)") }
-        }
-        .textCase(nil)
-        .cardAlignedHeader()
     }
 
     // MARK: Cards
@@ -473,37 +442,10 @@ struct PayLaterView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func accountRow(_ account: Account, snapshot: PayLaterSnapshot) -> some View {
-        let profile = snapshot.profile(account.id)
-        var details: [String] = []
-        if let profile {
-            details.append(profile.provider.title)
-            if let limit = profile.creditLimitSen { details.append("Limit \(Money.format(limit))") }
-            if let available = profile.availableLimitSen { details.append("Available \(Money.format(available))") }
-        }
-        let updated = profile?.limitsUpdatedAt.map { "Limits entered by you, updated \(PayLaterFormat.stamp($0))" }
-        return VStack(alignment: .leading, spacing: 4) {
-            CardRow(symbol: "calendar.badge.clock", title: account.name,
-                    subtitle: profile == nil ? "Tap to finish setup" : details.joined(separator: " · "),
-                    amount: Money.format(snapshot.ledger.outstandingSen(for: account.id)), caption: "owed",
-                    drawsCard: false, compact: true)
-            if let updated {
-                Text(updated).font(Theme.font(.caption2)).foregroundStyle(Theme.muted).padding(.leading, 52)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .card(radius: 18)
-    }
-
     private func purchaseRow(_ purchase: PayLaterPurchase, snapshot: PayLaterSnapshot) -> some View {
-        let remaining = snapshot.ledger.remainingSen(for: purchase.id)
-        let next = snapshot.ledger.nextLine(for: purchase.id)
-        let subtitle = next.map { "Next \(Money.format($0.remainingSen)) on \(PayLaterFormat.day($0.dueDate))" }
-            ?? (purchase.totalRepaymentSen == 0 ? "Cancelled or refunded" : "Fully paid")
-        return CardRow(symbol: "bag", title: purchase.item,
-                       subtitle: "\(snapshot.name(purchase.accountID)) · \(subtitle)",
-                       amount: Money.format(remaining), caption: purchase.method.isEstimate ? "left · est." : "left")
+        CardRow(symbol: "bag", title: purchase.item,
+                subtitle: "\(snapshot.name(purchase.accountID)) · \(purchase.totalRepaymentSen == 0 ? "Cancelled or refunded" : "Fully paid")",
+                amount: Money.format(purchase.totalRepaymentSen))
     }
 }
 
@@ -666,6 +608,7 @@ struct PayLaterPurchaseDetailView: View {
     @Query private var transactionModels: [TransactionModel]
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var editing = false
+    @State private var editingProvider = false
     @State private var adjusting: PayLaterAdjustmentKind?
     @State private var confirmingDelete = false
     @State private var errorMessage: String?
@@ -725,6 +668,12 @@ struct PayLaterPurchaseDetailView: View {
                     .buttonStyle(.press)
                     .cardListRow()
                 }
+
+                Button { editingProvider = true } label: {
+                    CardRow(symbol: "slider.horizontal.3", title: "Provider settings", subtitle: providerSummary(snapshot.profile(purchase.accountID)))
+                }
+                .buttonStyle(.press)
+                .cardListRow()
 
                 planPaymentHistory(purchase, snapshot: snapshot)
                 providerNotes(purchase, snapshot: snapshot)
@@ -864,6 +813,12 @@ struct PayLaterPurchaseDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $editingProvider) {
+            if let id = snapshot.purchases.first(where: { $0.id == purchaseID })?.accountID,
+               let account = snapshot.accounts.first(where: { $0.id == id }) {
+                PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(id))
+            }
+        }
         .sheet(isPresented: $showingBills) { BillsAndDebtSheet(repository: repository) }
         .sheet(isPresented: $settling) {
             if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
@@ -924,6 +879,13 @@ struct PayLaterPurchaseDetailView: View {
     @State private var settling = false
     @State private var showingBills = false
     @State private var editingPayment: Transaction?
+
+    /// The limits the user entered, or what the settings hold.
+    private func providerSummary(_ profile: PayLaterAccount?) -> String {
+        let limits = [profile?.creditLimitSen.map { "Limit \(Money.format($0))" },
+                      profile?.availableLimitSen.map { "Available \(Money.format($0))" }].compactMap { $0 }
+        return limits.isEmpty ? "Due date, limits and reminders" : limits.joined(separator: " · ")
+    }
 
     private func gridCell(_ title: String, _ value: String, note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
