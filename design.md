@@ -126,7 +126,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
 - In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
 - Home has a compact Bills card. It opens a sheet with a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills. Unpaid due dates use English ordinals, such as `Due 5th`.
-- Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker.
+- Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker. On both apps the line, gridlines and labels glide to the new range.
 - The Light-mode trend uses a 3-point orange line without glow and a fill that fades from 14% orange to clear. Dark keeps its 4-point line, glow, and original gradient.
 - Goals → Loans & BNPL follows the competitor's BNPL structure in Trekk's theme: a card grouped by provider with neutral initial badges (no brand logos), a "Loans & BNPL" add sheet with an Instalment plan / Running balance switch, tenure tiles, Compare rates, charcoal hero cards on the provider and plan screens, and solid bottom action bars.
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.

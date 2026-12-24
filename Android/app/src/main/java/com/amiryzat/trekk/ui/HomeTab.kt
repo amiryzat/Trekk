@@ -358,42 +358,67 @@ internal fun pageAt(x: Float, width: Float, count: Int): Int = if (count <= 0 ||
 
 // MARK: Trend
 
+/** What the chart shows for one range. */
+private class Span(val range: TrendRange, val points: List<DailySpend>, val start: LocalDate, val end: LocalDate) {
+    val year = range == TrendRange.YEAR
+    val empty = points.all { it.amountSen == 0L }
+    /** Every day of the week, every 7th of the month, every 2nd month of the year. */
+    val ticks = generateSequence(start) { if (year) it.plusMonths(1) else it.plusDays(1) }.takeWhile { it < end }.toList()
+        .let { all -> val every = when (range) { TrendRange.WEEK -> 1; TrendRange.MONTH -> 7; TrendRange.YEAR -> 2 }; all.filterIndexed { i, _ -> i % every == 0 } }
+    /** The middle of a bucket: marks, gridlines, labels and the scrub line all use it, so a point sits exactly on its label. */
+    fun middle(day: LocalDate) = (day.epochSecond + (if (year) day.plusMonths(1) else day.plusDays(1)).epochSecond) / 2.0
+}
+
+/** A straight scale from values to pixels. */
+private class Scale(val zero: Double, val unit: Double) {
+    fun at(value: Double) = (zero + value * unit).toFloat()
+    fun value(at: Float) = (at - zero) / unit
+}
+private fun scale(from: Double, to: Double, start: Float, end: Float) = ((end - start) / (to - from)).let { Scale(start - from * it, it) }
+
 @Composable
 private fun Trend() {
     val book = LocalBook.current
     val today = Ledger.today()
     var range by rememberSaveable { mutableStateOf(TrendRange.WEEK) }
-    val points = remember(book, range, today) { Ledger.spendingTrend(book.confirmed, range, today) }
-    val (start, end) = Ledger.period(range, today)
-    val noun = when (range) { TrendRange.WEEK -> "week"; TrendRange.MONTH -> "month"; TrendRange.YEAR -> "year" }
+    val spans = remember(book, today) { TrendRange.entries.map { r -> Ledger.period(r, today).let { (start, end) -> Span(r, Ledger.spendingTrend(book.confirmed, r, today), start, end) } } }
     Column(Modifier.card(24.dp).padding(20.dp), Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("Spending Trend", Modifier.semantics { heading() }, style = F.title3, color = c.text)
-                Note(when (range) { TrendRange.WEEK -> "${start.dayText} – ${end.minusDays(1).short}"; TrendRange.MONTH -> start.show("MMMM yyyy"); TrendRange.YEAR -> "${start.year}" })
+                Crossfade(spans[range.ordinal], label = "period") { Note(when (it.range) { TrendRange.WEEK -> "${it.start.dayText} – ${it.end.minusDays(1).short}"; TrendRange.MONTH -> it.start.show("MMMM yyyy"); TrendRange.YEAR -> "${it.start.year}" }) }
             }
             Row(Modifier.clip(CircleShape).border(1.dp, c.hairline, CircleShape).padding(3.dp).semantics { selectableGroup() }) {
-                for (r in TrendRange.entries) Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(if (r == range) c.actionFill else Color.Transparent).clickable(role = Role.RadioButton) { range = r }
-                    .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = if (r == range) c.onRange else c.muted) }
+                for (r in TrendRange.entries) {
+                    val fill by animateColorAsState(if (r == range) c.actionFill else c.actionFill.copy(alpha = 0f), label = "range")
+                    val letter by animateColorAsState(if (r == range) c.onRange else c.muted, label = "range letter")
+                    Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).clickable(role = Role.RadioButton) { range = r }
+                        .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = letter) }
+                }
             }
         }
-        if (points.all { it.amountSen == 0L }) Empty("No spending this $noun", R.drawable.ic_show_chart, "Your ${noun}ly trend will appear here.")
-        else Chart(points, range, start, end)
+        // The one that fades out keeps its own range, so it never says something about the new one.
+        AnimatedContent(spans[range.ordinal], transitionSpec = { fadeIn() togetherWith fadeOut() }, contentKey = { it.empty }, label = "trend") {
+            val noun = when (it.range) { TrendRange.WEEK -> "week"; TrendRange.MONTH -> "month"; TrendRange.YEAR -> "year" }
+            if (it.empty) Empty("No spending this $noun", R.drawable.ic_show_chart, "Your ${noun}ly trend will appear here.")
+            else Chart(spans, it.range)
+        }
     }
 }
 
-/** Marks, gridlines, labels and the scrub line all use the middle of a bucket, so a point sits exactly on its label. */
+/** Changing the range moves the line, gridlines and labels from where they were to where they belong, as Swift Charts does on the iPhone. */
 @Composable
-private fun Chart(points: List<DailySpend>, range: TrendRange, start: LocalDate, end: LocalDate) {
+private fun Chart(spans: List<Span>, range: TrendRange) {
     var touched by remember(range) { mutableStateOf<Float?>(null) }
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 32)
     val colors = c
     val labels = F.caption2.copy(color = c.muted)
-    val year = range == TrendRange.YEAR
-    val buckets = remember(range, start) { generateSequence(start) { if (year) it.plusMonths(1) else it.plusDays(1) }.takeWhile { it < end }.toList() }
-    val every = when (range) { TrendRange.WEEK -> 1; TrendRange.MONTH -> 7; TrendRange.YEAR -> 2 }
-    val spoken = points.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (year) "MMMM" else "d MMMM")} ${Money.format(it.amountSen)}" }
-    Canvas(Modifier.fillMaxWidth().height(190.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(range, points) {
+    val shown = spans[range.ordinal]
+    // How much of each range is on screen. They always add up to 1, so a tap in the middle of a change carries on from there. The spring is iOS's .snappy.
+    val change = updateTransition(range, label = "trend range")
+    val shares = spans.map { span -> change.animateFloat({ spring(dampingRatio = 0.85f, stiffness = 158f, visibilityThreshold = 0.0005f) }, label = span.range.name) { if (it == span.range) 1f else 0f } }
+    val spoken = shown.points.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (shown.year) "MMMM" else "d MMMM")} ${Money.format(it.amountSen)}" }
+    Canvas(Modifier.fillMaxWidth().height(190.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(range, spans) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             touched = down.position.x // a tap shows the day too; dragging sideways follows the finger
@@ -404,38 +429,57 @@ private fun Chart(points: List<DailySpend>, range: TrendRange, start: LocalDate,
         }
     }) {
         val plotHeight = size.height - 20.dp.toPx()
-        val pad = (if (range == TrendRange.WEEK) 16.dp else 8.dp).toPx()
-        val from = (if (range == TrendRange.WEEK) start.epochSecond + 43_200 else start.epochSecond).toFloat()
-        val seconds = (if (range == TrendRange.WEEK) end.epochSecond - 43_200 else end.epochSecond) - from
-        fun x(day: LocalDate): Float {
-            val next = if (year) day.plusMonths(1) else day.plusDays(1)
-            return pad + ((day.epochSecond - from.toLong() + (next.epochSecond - day.epochSecond) / 2f) / seconds) * (size.width - 2 * pad)
-        }
         val inner = 8.dp.toPx()
-        val top = maxOf(points.maxOf { it.amountSen }, 1).toFloat()
-        val bottom = minOf(points.minOf { it.amountSen }, 0).toFloat()
-        fun y(sen: Long) = inner + (top - sen) / (top - bottom) * (plotHeight - 2 * inner)
-
-        for ((i, day) in buckets.withIndex()) if (i % every == 0) {
-            drawLine(colors.gridline, Offset(x(day), 0f), Offset(x(day), plotHeight), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
-            val text = measurer.measure(day.show(when (range) { TrendRange.WEEK -> "EEE"; TrendRange.MONTH -> "d"; TrendRange.YEAR -> "MMM" }), labels)
-            drawText(text, topLeft = Offset((x(day) - text.size.width / 2).coerceIn(0f, size.width - text.size.width), plotHeight + 3.dp.toPx()))
+        // Where each range puts everything once it is the only one on screen.
+        val across = spans.map {
+            val week = it.range == TrendRange.WEEK
+            val pad = (if (week) 16.dp else 8.dp).toPx()
+            val half = if (week) 43_200 else 0
+            scale(it.start.epochSecond.toDouble() + half, it.end.epochSecond.toDouble() - half, pad, size.width - pad)
         }
-        val curve = TrendGeometry.curve(points.map { Pt(x(it.day), y(it.amountSen)) }, 3.dp.toPx())
-        val line = Path().apply { curve.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
-        val area = Path().apply { addPath(line); lineTo(x(points.last().day), y(0)); lineTo(x(points.first().day), y(0)); close() }
-        drawPath(area, Brush.verticalGradient(colors.trendFill, 0f, plotHeight))
-        if (colors.dark) drawPath(line, colors.amber.copy(alpha = 0.16f), style = Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) // the soft glow
-        drawPath(line, Brush.horizontalGradient(colors.trendStroke), style = Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(colors.trendStroke.last(), 5.dp.toPx(), Offset(x(points.last().day), y(points.last().amountSen)))
+        val down = spans.map { span -> scale(maxOf(span.points.maxOf { it.amountSen }, 1).toDouble(), minOf(span.points.minOf { it.amountSen }, 0).toDouble(), inner, plotHeight - inner) }
+        fun mix(scales: List<Scale>, part: List<Double>) = Scale(scales.indices.sumOf { part[it] * scales[it].zero }, scales.indices.sumOf { part[it] * scales[it].unit })
+        val x = mix(across, shares.map { it.value.toDouble() })
+        // Week and month both count days, so they share a height on the way. A month's total is far taller than a day's: the year keeps its own.
+        val days = spans.mapIndexed { i, span -> if (span.year) 0.0 else shares[i].value.coerceAtLeast(0f).toDouble() }
+        val heights = spans.mapIndexed { i, span -> if (span.year || days.sum() < 0.001) down[i] else mix(down, days.map { it / days.sum() }) }
+        var curve = emptyList<Pt>()
+
+        for ((i, span) in spans.withIndex()) {
+            val alpha = shares[i].value.coerceIn(0f, 1f)
+            if (alpha == 0f && span !== shown) continue
+            val y = heights[i]
+            for (day in span.ticks) {
+                val middle = span.middle(day)
+                val at = x.at(middle)
+                drawLine(colors.gridline, Offset(at, 0f), Offset(at, plotHeight), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())), alpha = alpha)
+                val text = measurer.measure(day.show(when (span.range) { TrendRange.WEEK -> "EEE"; TrendRange.MONTH -> "d"; TrendRange.YEAR -> "MMM" }), labels)
+                // Kept inside the card where it comes to rest, not on the way there.
+                val rest = across[i].at(middle)
+                val left = (rest - text.size.width / 2).coerceIn(0f, size.width - text.size.width) - rest
+                drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
+            }
+            val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(it.amountSen.toDouble())) }, 3.dp.toPx())
+                .map { Pt(x.at(across[i].value(it.x)), y.at(down[i].value(it.y))) }
+            if (span === shown) curve = points
+            val line = Path().apply { points.forEachIndexed { n, p -> if (n == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+            val area = Path().apply { addPath(line); lineTo(points.last().x, y.at(0.0)); lineTo(points.first().x, y.at(0.0)); close() }
+            drawPath(area, Brush.verticalGradient(colors.trendFill, 0f, plotHeight), alpha)
+            if (colors.dark) drawPath(line, colors.amber.copy(alpha = 0.16f), alpha, Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) // the soft glow
+            drawPath(line, Brush.horizontalGradient(colors.trendStroke), alpha, Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(colors.trendStroke.last(), 5.dp.toPx(), Offset(points.last().x, points.last().y), alpha)
+        }
 
         // Days still to come have a gridline but nothing to select.
         val finger = touched ?: return@Canvas
-        val picked = points.minBy { abs(x(it.day) - finger) }.takeIf { finger <= x(points.last().day) + (x(buckets[1]) - x(buckets[0])) / 2 } ?: return@Canvas
-        val at = Offset(x(picked.day), y(picked.amountSen))
+        fun x(day: LocalDate) = x.at(shown.middle(day))
+        val points = shown.points
+        val next = if (shown.year) shown.start.plusMonths(1) else shown.start.plusDays(1)
+        val picked = points.minBy { abs(x(it.day) - finger) }.takeIf { finger <= x(points.last().day) + (x(next) - x(shown.start)) / 2 } ?: return@Canvas
+        val at = Offset(x(picked.day), heights[range.ordinal].at(picked.amountSen.toDouble()))
         drawLine(colors.chartGuide, Offset(at.x, 0f), Offset(at.x, plotHeight), 1.dp.toPx())
         drawCircle(colors.text, 5.5.dp.toPx(), at)
-        val title = measurer.measure(picked.day.show(if (year) "MMMM yyyy" else "EEE d MMM"), F.caption.copy(color = colors.muted))
+        val title = measurer.measure(picked.day.show(if (shown.year) "MMMM yyyy" else "EEE d MMM"), F.caption.copy(color = colors.muted))
         val amount = measurer.measure(Money.format(picked.amountSen), F.subhead.semi.copy(color = colors.text))
         val width = maxOf(title.size.width, amount.size.width)
         val box = TrendGeometry.readout(width.toFloat(), (title.size.height + amount.size.height).toFloat(), size.width, plotHeight, Pt(at.x, at.y), curve, 12.dp.toPx(), 8.dp.toPx(), 4.dp.toPx())
