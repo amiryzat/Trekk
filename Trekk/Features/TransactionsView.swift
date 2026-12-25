@@ -96,15 +96,18 @@ struct TransactionsView: View {
                             .padding(.bottom, 5)
                     }
 
-                    // Date range filter, opened from the calendar button; pushes the rows below it down.
+                    // Date range filter, opened from the calendar button. The rows below slide off it and back over it,
+                    // so it only fades: moving it as well would carry it across the title and the search field.
                     if showDateFilter {
                         dateRangeCard
                             .padding(.horizontal, 20)
                             .padding(.vertical, 5)
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                            .transition(.opacity)
+                            .zIndex(-1)
                     }
 
                     spendingCard(summary, period: spendingPeriod(range: range, now: now))
+                        .geometryGroup()  // moves in one piece; without it the ring and the new date appear at the end of the slide at once
                         .padding(.horizontal, 20)
                         .padding(.vertical, 5)
 
@@ -302,6 +305,7 @@ struct TransactionsView: View {
                 Text(period)
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.muted)
+                    .contentTransition(.identity)  // fading, the old and the new one are read through each other
             }
 
             HStack(spacing: 18) {
