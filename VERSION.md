@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 100); Android 0.10.3
+- **Version:** 1.0 (build 101); Android 0.10.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 101) and Android 0.10.4, sign-in links where people expect them
+
+- "Already have an account? Sign in" and "Don't have an account? Sign up" stand under the main button, also while the keyboard is open. "Forgot password?" stands on the right under the password.
+- Tests: the walk through every sign-in page on the iPhone simulator and the 8 page tests on the Android emulator, which also cover the three sign-up steps of build 100.
 
 ### 1.0 (build 100) and Android 0.10.3, sign up in three steps
 

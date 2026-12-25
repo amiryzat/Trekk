@@ -70,10 +70,10 @@ class LoginPagesTest : PretendPhone() {
         open(); sees("Sign in with Google"); assertEquals(listOf("Trekk", "Sign in with Google", byName, signUp), words()); assertFalse(atHome())
         tap(signUp); sees(email); sees("Step 1 of 3"); type("Email", "used@example.com"); tap("Continue"); sees("That email already has a Trekk account. Sign in with it instead.")
         type("Email", "free@example.com"); tap("Continue"); choosePassword("seven77"); sees("Use at least 8 characters."); tap("Back"); sees("free@example.com")
-        tap("Sign in instead"); sees("Forgot password?"); type("Email or username", "nobody@example.com"); type("Password", "not the password"); tap("Sign In")
+        tap("Already have an account? Sign in"); sees("Forgot password?"); type("Email or username", "nobody@example.com"); type("Password", "not the password"); tap("Sign In")
         sees("Wrong username, email or password. No password yet? Use Google."); assertNull(state.email)
         tap("Forgot password?"); sees("Forgot your password?"); sees("nobody@example.com")
-        tap("Back"); tap("Sign up"); sees("nobody@example.com"); tap("Back"); assertFalse(atHome()); sees(byName); open(); assertFalse("not after a restart either", atHome())
+        tap("Back"); tap(signUp); sees("nobody@example.com"); tap("Back"); assertFalse(atHome()); sees(byName); open(); assertFalse("not after a restart either", atHome())
         assertTrue(state.needsSignIn)
     }
 
