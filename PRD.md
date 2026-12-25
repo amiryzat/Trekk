@@ -18,7 +18,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
 
-**Optional backup and sync (FR11).** More → Backup & Sync → Continue with Google. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. A phone used for the first time asks once whether to sign in, create an account or continue without one. See [database setup](supabase/README.md).
+**Optional backup and sync (FR11).** More → Backup & Sync → Sign In or Create Account. Trekk works fully without it. Logged in, everything is copied to the user's account and kept the same on all their phones. A phone used for the first time asks once whether to sign in, create an account or continue without one. See [database setup](supabase/README.md).
 
 **Planning, people and reports (FR13 to FR16)** were added in build 76.
 

@@ -1,4 +1,3 @@
-import AuthenticationServices
 import SwiftData
 import SwiftUI
 
@@ -6,7 +5,6 @@ struct CloudSyncView: View {
     @State private var engine = SyncEngine.shared
     @Query private var profiles: [ProfileModel]
     @State private var confirmingDelete = false
-    @Environment(\.webAuthenticationSession) private var browser
 
     var body: some View {
         Form {
@@ -44,28 +42,11 @@ struct CloudSyncView: View {
                 .listRowBackground(Theme.card)
             } else {
                 Section {
-                    Text("Back up Trekk and see the same data on all your phones. It's optional: Trekk works the same without an account.")
-                        .foregroundStyle(Theme.muted)
-                    Button {
-                        Task {
-                            await engine.logIn { url in
-                                try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme),
-                                                               additionalHeaderFields: [:])
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text("Continue with Google").font(Theme.font(.body, weight: .semibold))
-                            Spacer()
-                            if engine.status == .syncing { ProgressView() }
-                        }
-                    }
-                    .disabled(engine.status == .syncing)
-                    PasswordLogin(engine: engine)
-                    PasswordLogin(engine: engine, creating: true)
+                    Text("Back up Trekk and see the same data on all your phones.").foregroundStyle(Theme.muted)
+                    Button("Sign In or Create Account") { engine.wantsLogin = true }.font(Theme.font(.body, weight: .semibold))
                     problems
                 } footer: {
-                    Text("Everything in Trekk is uploaded to your account: transactions, balances, budgets, plans and the text of bank alerts in Review. Verification codes are never saved. If an account has the same name on two phones, it becomes one, so check your balances after the first sync.")
+                    Text("Accounts with the same name on two phones become one, so check your balances after the first sync.")
                 }
                 .listRowBackground(Theme.card)
             }
@@ -74,13 +55,11 @@ struct CloudSyncView: View {
         .themedForm()
         .navigationTitle("Backup & Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await engine.checkPasswordLogin() }
         .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await engine.deleteAccount() } }
         } message: {
             Text("This can't be undone. Your other phones stop syncing but keep the data they have.")
         }
-        .modifier(ReplaceDataQuestion(engine: engine))
     }
 
     @ViewBuilder private var problems: some View {

@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 95); Android 0.9.19
+- **Version:** 1.0 (build 96); Android 0.9.20
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 96) and Android 0.9.20, a new sign-in page
+
+- **The logo moves.** Small dashes drift in a swirl, gather into the Trekk logo and drift apart again. With Reduce Motion (Android: animations off) the logo stands still.
+- **Much less text.** One title, one line, "Continue with Google" with Google's logo, "Use a username" and "Continue without an account". What used to be explained on the page is behind "What gets uploaded?" and "Forgot password?".
+- **One short form** for logging in and creating an account. The pages slide, and the main button stays: it rides up with the keyboard, changes its label, and lights up when the fields are filled in.
+- Backup & Sync opens the same page instead of having its own forms.
 
 ### 1.0 (build 95) and Android 0.9.19, switching accounts without a question
 

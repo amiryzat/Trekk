@@ -116,13 +116,10 @@ private fun CloudPage() = Page("Backup & Sync") {
         var deleting by remember { mutableStateOf(false) }
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             val email = state.email
-            if (email == null) Section(footer = "Everything in Trekk is uploaded to your account: transactions, balances and the text of bank alerts in Review. Verification codes are never saved. If an account has the same name on two phones, it becomes one, so check your balances after the first sync.") {
-                FormText("Back up Trekk and see the same data on all your phones. It's optional: Trekk works the same without an account.")
-                Box(Modifier.padding(16.dp)) {
-                    BigButton(if (state.busy) "Please wait…" else "Continue with Google", enabled = !state.busy) { sync.openGoogle(context) }
-                }
-                PasswordLogin()
-                PasswordLogin(creating = true)
+            if (email == null) Section(footer = "Accounts with the same name on two phones become one, so check your balances after the first sync.") {
+                FormText("Back up Trekk and see the same data on all your phones.")
+                val ui = LocalUi.current
+                ActionRow("Sign In or Create Account") { ui.push { val screen = LocalScreen.current; Welcome(opened = true) { ui.close(screen) } } }
             } else {
                 Section("Account") {
                     FormText(email.ifEmpty { "Username and password" }, c.text, F.body)
@@ -139,7 +136,6 @@ private fun CloudPage() = Page("Backup & Sync") {
             if (state.refused > 0) Note("${plural(state.refused, "item")} couldn't be uploaded. They're safe on this phone.", Modifier.padding(horizontal = 16.dp), c.error)
         }
         if (deleting) Ask("Delete your account and cloud data?", "This can't be undone. Your other phones stop syncing but keep the data they have.", "Delete", close = { deleting = false }, action = sync::deleteAccount)
-        ReplaceDataQuestion()
     }
 }
 

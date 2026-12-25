@@ -126,6 +126,9 @@ import UIKit
         } catch { usernameChecked = nil }  // tried again after the next sync
     }
 
+    /// Set by Backup & Sync. RootView then shows the sign-in page.
+    var wantsLogin = false
+
     /// Nil until the server has answered.
     private(set) var passwordLoginIsOn: Bool?
 

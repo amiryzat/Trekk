@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     book?.let { current ->
                         LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current); BudgetAlerts.check(this@MainActivity) } }
                         CompositionLocalProvider(LocalBook provides current) {
-                            if (welcome) Welcome(::welcomed) else Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this) }
+                            if (welcome) Welcome(done = ::welcomed) else Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this) }
                         }
                     }
                 }

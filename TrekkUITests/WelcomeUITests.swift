@@ -12,11 +12,23 @@ final class WelcomeUITests: XCTestCase {
         let skip = app.buttons["Continue without an account"]
         XCTAssertTrue(skip.waitForExistence(timeout: 10), "Delete the app first: this phone already has data")
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["Welcome back"].exists)
+        XCTAssertTrue(app.staticTexts["Trekk"].exists)
         XCTAssertTrue(app.buttons["Continue with Google"].exists)
-        app.buttons["Create account"].tap()
-        XCTAssertTrue(app.staticTexts["Create your account"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Continue with Google"].exists)
+        app.buttons["What gets uploaded?"].tap()
+        app.alerts.buttons["OK"].tap()
+
+        // The main button opens the form and then sends it. Nothing is sent here.
+        app.buttons["Use a username"].tap()
+        XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue with Google"].exists)
+        XCTAssertFalse(app.buttons["Log In"].isEnabled)
+        app.textFields["Username or email"].typeText("zz synthetic")
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText("synthetic-1")
+        XCTAssertTrue(app.buttons["Log In"].isEnabled)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Continue with Google"].waitForExistence(timeout: 5))
+        XCTAssertTrue(skip.isHittable)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "welcome"; shot.lifetime = .keepAlways
         add(shot)

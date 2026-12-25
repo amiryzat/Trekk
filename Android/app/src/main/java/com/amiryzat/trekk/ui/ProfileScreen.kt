@@ -66,7 +66,7 @@ private fun PasswordSection(email: String?) {
         has = null
         note = when {
             email == null -> "Log in under Backup & Sync first. Then you can create a password here."
-            !sync.passwordIsOn() -> "Password login isn't available right now. Check your connection and open this page again."
+            sync.passwordIsOn() != true -> "Password login isn't available right now. Check your connection and open this page again."
             else -> sync.hasPassword().fold({ has = it; null }, { (it as? CloudError)?.message ?: "Couldn't check your password. Please try again." })
         }
     }
@@ -114,13 +114,13 @@ private fun PasswordForm(change: Boolean, done: () -> Unit) {
 }
 
 @Composable
-private fun Secret(value: String, hint: String, fill: ContentType, next: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) =
-    Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), KeyboardType.Password, caps = KeyboardCapitalization.None, fill = fill, next = next, onDone = onDone, onChange = onChange)
+private fun Secret(value: String, hint: String, fill: ContentType, next: Boolean = false, onChange: (String) -> Unit) =
+    Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), KeyboardType.Password, caps = KeyboardCapitalization.None, fill = fill, next = next, onChange = onChange)
 
 @Composable
-private fun UsernameInput(value: String, hint: String = "Username", next: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) =
+private fun UsernameInput(value: String, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) =
     // The email keyboard is the one that doesn't correct words.
-    Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), KeyboardType.Email, caps = KeyboardCapitalization.None, fill = ContentType.Username, next = next, onDone = onDone, onChange = onChange)
+    Input(value, "Username", Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), KeyboardType.Email, caps = KeyboardCapitalization.None, fill = ContentType.Username, onDone = onDone, onChange = onChange)
 
 /** After the first login without a username, or when the one on this phone, [taken], is someone else's. */
 @Composable
@@ -142,37 +142,5 @@ fun UsernamePage(taken: String?) {
             UsernameInput(name, onDone = { save() }) { name = it }
         }
         problem?.let { Note(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.error) }
-    }
-}
-
-/** Logging in with a password, or signing up with a username. Shown only when Supabase allows it. [boxed]: outside a card. */
-@Composable
-fun PasswordLogin(creating: Boolean = false, boxed: Boolean = false) {
-    val sync = Sync.get(LocalContext.current)
-    val state by sync.state.collectAsState()
-    val on by produceState(false) { value = sync.passwordIsOn() }
-    var open by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
-    if (!on) return
-    if (!open) return TextButton({ open = true }, Modifier.fillMaxWidth()) { Text(if (creating) "Sign up with a username" else "Use username and password", style = F.subhead.semi, color = c.amber) }
-    val ready = !state.busy && name.isNotBlank() && password.isNotEmpty() && (!creating || again.isNotEmpty())
-    fun send() {
-        if (!ready) return
-        problem = if (creating) Username.problem(name.trim()) ?: passwordProblem(password, again) else null
-        if (problem == null) { if (creating) sync.signUp(name.trim(), password) else sync.logIn(name, password) }
-    }
-    Column(Modifier.fillMaxWidth().padding(if (boxed) 0.dp else 16.dp), Arrangement.spacedBy(12.dp)) {
-        Column(if (boxed) Modifier.fillMaxWidth().card() else Modifier.fillMaxWidth()) {
-            UsernameInput(name, if (creating) "Username" else "Username or email", next = true) { name = it }
-            Secret(password, "Password", if (creating) ContentType.NewPassword else ContentType.Password, next = creating, onDone = if (creating) null else ::send) { password = it }
-            if (creating) Secret(again, "Repeat password", ContentType.NewPassword, onDone = ::send) { again = it }
-        }
-        problem?.let { Note(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, c.error) }
-        BigButton(if (state.busy) "Please wait…" else if (creating) "Create account" else "Log in", enabled = ready, fill = c.raised, color = c.text, onClick = ::send)
-        Note(if (creating) "Keep the password safe. Without an email, Trekk can't reset it for you. You can only change it on a phone that is still logged in."
-            else "Forgot it or never made one? Continue with Google, then set a password in More → Profile.")
     }
 }

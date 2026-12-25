@@ -11,7 +11,7 @@ Use both references as visual inspiration and create an original layout.
 
 The Android app uses the same colours, cards and layout (`Android/app/src/main/java/com/amiryzat/trekk/ui/Theme.kt`), with Roboto, Material icons and Android's own dialogs, pickers and back gesture.
 
-**Welcome page and Profile (both apps).** The welcome page uses the tab glow, one Sign in / Create account switch and one orange button (Google). Logging in or signing up with a username stays folded under it, and "Continue without an account" is always visible. After Sign Out the same page returns, with one line that says the data is safe and locked. Sign Out is a red row at the bottom of Profile. Profile is the first card in More: the picture, or the first letter of the username, or a person icon. Home's avatar shows the same picture.
+**Sign-in page and Profile (both apps).** The tab glow, the logo made of white dashes that gather and drift (black in Light), a large title and one muted line. Below, as pills: Continue with Google (text colour, with Google's own logo), Use a username (raised), then Continue without an account as text and one small link. The form has a title, pill fields with a leading icon, and the same button, now orange and dimmed until the fields are filled in. Pages slide sideways in 0.42 s while the button stays and moves with the keyboard. No paragraphs on these pages. After Sign Out the same page returns, with one line that says the data is safe and locked. Sign Out is a red row at the bottom of Profile. Profile is the first card in More: the picture, or the first letter of the username, or a person icon. Home's avatar shows the same picture.
 
 ## 1. Visual Identity and Colour Palette
 

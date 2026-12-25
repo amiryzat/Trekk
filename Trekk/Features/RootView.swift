@@ -105,6 +105,7 @@ struct RootView: View {
             if welcoming {
                 WelcomeView {
                     repository.defaults.set(true, forKey: Repository.welcomedKey)
+                    SyncEngine.shared.wantsLogin = false
                     withAnimation(reduceMotion ? nil : .smooth) { welcoming = false }
                     TrekkNotification.requestPermission()
                 }
@@ -135,6 +136,9 @@ struct RootView: View {
             guard signedOut else { return }
             selection = .home
             withAnimation(reduceMotion ? nil : .smooth) { welcoming = true }
+        }
+        .onChange(of: SyncEngine.shared.wantsLogin) { _, wantsLogin in
+            if wantsLogin { withAnimation(reduceMotion ? nil : .smooth) { welcoming = true } }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in BudgetAlerts.checkSoon(repository) }
         .task {
