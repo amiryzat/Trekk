@@ -70,7 +70,6 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
     val go = { to: Tab, sliding: Boolean -> slide = sliding; tab = to }
     val sync = Sync.get(LocalContext.current)
     val cloud by sync.state.collectAsState()
-    LaunchedEffect(cloud.asking) { cloud.asking?.let { asking -> ui.push(form = true) { UsernamePage(asking.taken) }; sync.asked() } }
     // Back from another tab goes Home first, as Android apps do.
     androidx.activity.compose.BackHandler(tab != Tab.HOME) { go(Tab.HOME, false) }
     Stack(ui) {

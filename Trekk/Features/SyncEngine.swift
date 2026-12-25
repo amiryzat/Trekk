@@ -6,7 +6,7 @@ import UIKit
 /// Keeps this phone and the cloud copy in step: fetch, apply, tidy, upload. The phone's own store stays the one the
 /// app reads, so every failure here only means "later".
 @MainActor @Observable final class SyncEngine {
-    static let shared = SyncEngine(repository: Repository(context: Store.shared.mainContext))
+    static let shared = SyncEngine(spaces: .shared)
 
     enum Status: Equatable { case idle, syncing, failed(String) }
 
@@ -17,19 +17,32 @@ import UIKit
     private(set) var name: String?
     /// Records the server refused. They stay on the phone and are tried again next launch.
     private(set) var refused = 0
-    /// The login has no username yet, or the one on this phone is someone else's.
-    struct UsernamePrompt: Equatable { var taken: String? }
-    var usernamePrompt: UsernamePrompt?
+    /// The name on this phone turned out to be someone else's.
+    private(set) var takenUsername: String?
+    /// Mirrors `Repository.needsUsername`, for the screens.
+    private(set) var needsUsername = false
     /// What to call the login on screen. An account made with a username has no email.
     var account: String? { email.map { $0.isEmpty ? "Signed in with your username" : $0 } }
     /// The login page covers everything. See `Repository.isSignedOut`.
     private(set) var signedOut: Bool
-    /// Someone else's login on a phone that holds data. Waits for the user's choice.
-    var switching: CloudSession?
+    /// Someone signed in on a phone that holds data recorded without an account. Waits for their choice.
+    var offersGuestData = false
 
     var isLoggedIn: Bool { email != nil }
 
-    private let repository: Repository
+    /// Who is using Trekk. Decides between the sign-in pages and Home; nothing else does.
+    enum Person { case nobody, withoutUsername, signedIn, expired, guest }
+    var person: Person {
+        if isLoggedIn { return needsUsername ? .withoutUsername : .signedIn }
+        if signedOut || repository.isFirstTime { return .nobody }
+        return repository.linkedUserID == nil ? .guest : .expired
+    }
+    /// From the login until the first sync and the username check are through.
+    private(set) var isSigningIn = false
+
+    /// The data of whoever uses Trekk now. Work that waits for something keeps the one it started with.
+    private(set) var repository: Repository
+    let spaces: Spaces
     private let client: CloudClient
     private let server: any SyncServer
     @ObservationIgnored private var running = false
@@ -39,30 +52,44 @@ import UIKit
     /// The login whose username was compared with this phone's since Trekk started.
     @ObservationIgnored private var usernameChecked: String?
 
-    init(repository: Repository, server: (any SyncServer)? = nil, config: URLSessionConfiguration = .ephemeral) {
+    convenience init(repository: Repository, server: (any SyncServer)? = nil, config: URLSessionConfiguration = .ephemeral) {
+        self.init(spaces: Spaces(repository), server: server, config: config)
+    }
+
+    init(spaces: Spaces, server: (any SyncServer)? = nil, config: URLSessionConfiguration = .ephemeral) {
+        self.spaces = spaces
+        let repository = spaces.current
         self.repository = repository
         // The Keychain outlives a deleted app. Without the link the login is a leftover, so don't use it.
         let session = server == nil ? SessionKeychain.load() : nil
         signedOut = repository.isSignedOut
         let keep = !repository.isSignedOut && repository.linkedUserID != nil && session?.userID == repository.linkedUserID
         let isReal = server == nil  // tests must not touch the Keychain
-        client = CloudClient(session: keep ? session : nil, config: config) { if isReal { SessionKeychain.save($0) } }
+        client = CloudClient(session: keep ? session : nil, config: config) {
+            if isReal { SessionKeychain.save($0) }
+            // The address can change on another phone. `accept` compares it, so it must never be an old one that
+            // someone else can register.
+            let open = spaces.current
+            if let session = $0, session.userID == open.linkedUserID { open.linkedEmail = session.email }
+        }
         if session != nil, !keep { SessionKeychain.save(nil) }
         self.server = server ?? client
         email = server == nil ? client.session?.email : repository.isSignedOut ? nil : repository.linkedEmail
         name = client.session?.name
         lastSynced = repository.defaults.object(forKey: "trekk.sync.last") as? Date
+        needsUsername = repository.needsUsername
+        options = Self.storedOptions(repository.device)
         if server == nil { Repository.onQueuedChange = { [weak self] in self?.schedule() } }
     }
 
     // MARK: Account
 
     /// `browser` opens the login page and returns the address it came back with.
-    func logIn(browser: (URL) async throws -> URL) async {
+    func logIn(with provider: String = "google", browser: (URL) async throws -> URL) async {
         status = .syncing
         do {
-            guard try await client.isOn("google") else { throw CloudError.notSetUp }
-            let login = CloudClient.startLogin()
+            guard try await client.isOn(provider) else { throw CloudError.notSetUp }
+            let login = CloudClient.startLogin(provider)
             let callback: URL
             do { callback = try await browser(login.url) } catch { throw CloudError.cancelled }
             try await accept(try await client.finish(login, callback: callback))
@@ -87,16 +114,17 @@ import UIKit
 
     /// Nil when it was saved, otherwise what to tell the user. Logged in, the name is reserved before this phone shows it.
     func saveUsername(_ name: String) async -> String? {
+        let repository = repository
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if isLoggedIn || !name.isEmpty, let problem = Username.problem(name) { return problem }
         let user = repository.linkedUserID
         do {
             if isLoggedIn {
                 try await server.claim(name)
-                guard isLoggedIn, repository.linkedUserID == user else { return CloudError.signedOut.message }
+                guard isOpen(repository, for: user) else { return CloudError.signedOut.message }
             }
             try repository.setUsername(name)
-            usernamePrompt = nil
+            setNeedsUsername(false)
             return nil
         } catch CloudError.offline { return "Can't reach the server, so your username didn't change. Try again."
         } catch { return (error as? CloudError)?.message ?? userMessage(for: error) }
@@ -105,110 +133,237 @@ import UIKit
     /// Once per start and login: the reserved name is the one this phone shows. A name typed before logging in is
     /// reserved now, if it's still free. Without any, Trekk asks once.
     private func checkUsername() async {
+        let repository = repository
         guard isLoggedIn, let user = repository.linkedUserID, usernameChecked != user else { return }
         usernameChecked = user
         let shown = repository.username
         do {
             let reserved = try await server.username()
-            guard isLoggedIn, repository.linkedUserID == user else { return }
+            guard isOpen(repository, for: user) else { return }
             if let reserved {
                 if repository.username != reserved { try repository.setUsername(reserved) }
+                setNeedsUsername(false)  // chosen on another phone meanwhile
             } else if let shown, Username.problem(shown) == nil {
                 try await server.claim(shown)
             } else if repository.defaults.string(forKey: "trekk.username.asked") != user {
-                repository.defaults.set(user, forKey: "trekk.username.asked")
-                usernamePrompt = UsernamePrompt()
+                setNeedsUsername(true)
             }
         } catch CloudError.password(.nameTaken) {
-            guard isLoggedIn, repository.linkedUserID == user else { return }
+            guard isOpen(repository, for: user) else { return }
             try? repository.setUsername("")
-            usernamePrompt = UsernamePrompt(taken: shown)
-        } catch { usernameChecked = nil }  // tried again after the next sync
+            takenUsername = shown
+            setNeedsUsername(true)
+        } catch { if isOpen(repository, for: user) { usernameChecked = nil } }  // tried again after the next sync
     }
 
-    /// Set by Backup & Sync. RootView then shows the sign-in page.
-    var wantsLogin = false
+    private func setNeedsUsername(_ needs: Bool) {
+        repository.needsUsername = needs
+        needsUsername = needs
+        if !needs { takenUsername = nil }
+    }
+
+    /// "Not now", after the name couldn't be saved. It can be chosen later in Account & Security.
+    func skipUsername() {
+        repository.defaults.set(repository.linkedUserID, forKey: "trekk.username.asked")
+        setNeedsUsername(false)
+    }
+
+    /// A guest asked for a sign-in page, from Profile or Backup & Sync. AppView shows it.
+    enum LoginPage { case create, logIn }
+    var wantsLogin: LoginPage?
+    /// The link in a password reset email, just opened.
+    var resetLink: URL?
 
     /// Nil until the server has answered.
     private(set) var passwordLoginIsOn: Bool?
+    /// The last answer, also while offline.
+    private(set) var options = LoginOptions()
 
-    func checkPasswordLogin() async { if let isOn = try? await client.isOn("email") { passwordLoginIsOn = isOn } }
+    private static func storedOptions(_ defaults: UserDefaults) -> LoginOptions {
+        LoginOptions(emailCodes: defaults.bool(forKey: "trekk.login.emailCodes"), linking: defaults.bool(forKey: "trekk.login.linking"),
+                     apple: defaults.bool(forKey: "trekk.login.apple"))
+    }
 
-    func hasPassword() async throws -> Bool { try await client.hasPassword() }
+    func checkLoginOptions() async {
+        if let providers = try? await client.providers() {
+            passwordLoginIsOn = providers["email"] == true
+            repository.device.set(providers["apple"] == true, forKey: "trekk.login.apple")
+        }
+        if let new = try? await client.options() {
+            repository.device.set(new.emailCodes, forKey: "trekk.login.emailCodes")
+            repository.device.set(new.linking, forKey: "trekk.login.linking")
+        }
+        options = Self.storedOptions(repository.device)
+    }
+
+    // MARK: Codes by email
+
+    func sendCode(to email: String) async throws { try await client.sendCode(to: EmailAddress.key(email)) }
+
+    /// Returns what the link in the email needs to work on this phone.
+    func sendReset(to email: String) async throws -> String { try await client.sendReset(to: EmailAddress.key(email)) }
+
+    /// The link in a reset email was opened. The login it gives is only good for `resetPassword`.
+    func openReset(_ link: URL, verifier: String) async throws -> CloudSession {
+        try await client.finish(CloudClient.Login(url: link, verifier: verifier), callback: link)
+    }
+
+    /// Nobody is signed in by it: whoever is signed in on this phone stays, and the new password is asked for next.
+    func resetPassword(_ login: CloudSession, to password: String) async throws {
+        try await client.setPassword(password, for: login)
+        await client.end(login)
+    }
+
+    /// Nil when the code signed someone in. Otherwise a login that is kept nowhere yet: someone new, who still chooses a
+    /// username, or someone who forgot their password (`resetPassword`). `finish` keeps it.
+    func verify(_ code: String, for email: String, recovering: Bool = false) async throws -> CloudSession? {
+        let session = try await client.verify(code, for: EmailAddress.key(email), recovering: recovering)
+        if recovering { return session }
+        if try await client.username(of: session) == nil {
+            // Someone new, or someone with a login from before usernames: they are only asked for the name.
+            let info = try await client.info(of: session)
+            if !info.hasPassword, info.identities.allSatisfy({ $0.provider == "email" }) { return session }
+        }
+        try await accept(session)
+        return nil
+    }
+
+    func isFree(_ username: String, for login: CloudSession? = nil) async -> Bool? { await client.isFree(username, for: login) }
+
+    func finish(_ login: CloudSession, username: String? = nil, password: String? = nil) async throws {
+        if let username { try await client.claim(username, for: login) }
+        if let password {
+            // A second try after something else failed sends the same password again.
+            do { try await client.setPassword(password, for: login) } catch CloudError.password(.same) {}
+        }
+        try await accept(login)
+    }
+
+    // MARK: Account & Security
+
+    func loginInfo() async throws -> LoginInfo { try await client.info() }
+
+    /// This phone still has the login, so it may do things in the background for this data.
+    private func isOpen(_ repository: Repository, for user: String?) -> Bool {
+        isLoggedIn && self.repository === repository && repository.linkedUserID == user
+    }
 
     func setPassword(_ password: String) async throws { try await client.setPassword(password) }
 
-    /// Same person, or a phone never linked: continue. Anyone else has to be confirmed first.
+    /// Codes go to the old and the new address. Without an old one, the new address signs in by itself for a moment, and
+    /// that proves whose it is.
+    func changeEmail(to new: String) async throws {
+        if email?.isEmpty == true { try await sendCode(to: new) } else { try await client.changeEmail(to: EmailAddress.key(new)) }
+    }
+
+    func addEmail(_ new: String, code: String) async throws {
+        let proof = try await client.verify(code, for: EmailAddress.key(new))
+        try await client.account("adopt_email", proof: proof)
+        try await renew()
+    }
+
+    /// False while the other of the two codes is still missing.
+    func confirmEmailChange(_ code: String, for address: String) async throws -> Bool {
+        guard let session = try await client.verifyChange(code, for: EmailAddress.key(address)) else { return false }
+        guard session.userID == repository.linkedUserID else { throw CloudError.signedOut }
+        use(session)
+        return true
+    }
+
+    func connect(_ provider: String, browser: (URL) async throws -> URL) async throws {
+        let login = try await client.startConnecting(provider)
+        let callback: URL
+        do { callback = try await browser(login.url) } catch { throw CloudError.cancelled }
+        let session = try await client.finish(login, callback: callback)
+        guard session.userID == repository.linkedUserID else { throw CloudError.browserFailed }
+        use(session)
+        guard provider == "google", session.email.isEmpty else { return }
+        try await client.account("adopt_google")
+        try await renew()
+    }
+
+    func disconnect(_ provider: String, from info: LoginInfo) async throws {
+        guard info.canDisconnect(provider, emailCodes: options.emailCodes),
+              let identity = info.identities.first(where: { $0.provider == provider }) else { throw CloudError.password(.onlyWay) }
+        if !info.has("email"), info.hasPassword { try await client.account("keep_password") }
+        try await client.disconnect(identity)
+        try await renew()
+    }
+
+    private func renew() async throws {
+        try await client.renew()
+        showRenewedLogin()
+    }
+
+    /// A refreshed login can bring another name or address.
+    private func showRenewedLogin() {
+        guard isLoggedIn, let session = client.session else { return }
+        if email != session.email { email = session.email } else if name != session.name { name = session.name }
+    }
+
+    /// Opens the data of whoever signed in: theirs from before, or empty. What anyone else has here stays as it is.
     func accept(_ session: CloudSession) async throws {
-        let sameUser = repository.linkedUserID == session.userID
-        // The account was deleted and made again by the same person: everything goes up afresh.
-        let samePerson = !session.email.isEmpty && repository.linkedEmail?.lowercased() == session.email.lowercased()
-        if repository.linkedUserID != nil, !sameUser, !samePerson {
-            // Everything is in the other account already, so there is nothing to ask.
-            if try repository.queuedChanges().isEmpty { return await confirmSwitch(to: session) }
-            switching = session
-            status = .idle
-            return
-        }
-        if !sameUser { try repository.link(userID: session.userID, email: session.email) }
+        isSigningIn = true
+        defer { isSigningIn = false }
+        let before = repository
+        let isGuest = before.linkedUserID == nil
+        let own = spaces.space(of: session)
+        let next = own ?? (isGuest && !before.hasRecords ? before : spaces.create())
+        if next.linkedUserID != session.userID { try next.link(userID: session.userID, email: session.email) }
+        open(next)
         use(session)
         await sync()
+        guard repository === next, isLoggedIn else { return }
+        offersGuestData = isGuest && before !== next && before.hasRecords
+        // Otherwise Home does it, once it is known whether the guest's own categories come along.
+        if own == nil, !offersGuestData { try next.restoreStarterCategories() }
     }
 
-    /// The question for `switching`, asked only when changes would be lost.
-    func switchMessage(_ session: CloudSession) -> String {
-        let count = unsavedChanges
-        return "\(count) change\(count == 1 ? " on this phone hasn't" : "s on this phone haven't") been uploaded to the account they belong to. Continuing as \(session.email.isEmpty ? "another username" : session.email) removes them for good. To keep them, sign in to that account first."
+    private func open(_ next: Repository) {
+        waiting?.cancel()
+        repository = spaces.open(next)
+        lastSynced = next.defaults.object(forKey: "trekk.sync.last") as? Date
+        usernameChecked = nil
+        takenUsername = nil
+        needsUsername = next.needsUsername
+        offersGuestData = false
     }
 
-    var unsavedWarning: String {
-        let count = unsavedChanges
-        return count == 0 ? "" : " \(count) change\(count == 1 ? " hasn't" : "s haven't") been uploaded and would be lost."
+    // MARK: Data recorded without an account
+
+    var hasGuestData: Bool { isLoggedIn && spaces.guestWithData != nil }
+
+    var guestQuestion: String {
+        let count = (try? spaces.guestWithData?.transactions().count { $0.status == .confirmed }) ?? 0
+        return (count == 0 ? "You used Trekk on this phone before signing in. That data" : "You recorded \(count) payment\(count == 1 ? "" : "s") before signing in. \(count == 1 ? "It" : "They")")
+            + " can be copied to your account and backed up online, or stay on this phone, separate from your account."
+    }
+
+    /// Nil when it worked, otherwise what to tell the user.
+    func addGuestData() -> String? {
+        offersGuestData = false
+        guard isLoggedIn, let guest = spaces.guestWithData, guest !== repository else { return nil }
+        do { try repository.takeOver(guest) } catch { return "That didn't work. Your data is still on this phone." }
+        schedule()
+        return nil
     }
 
     var unsavedChanges: Int { (try? repository.queuedChanges().count) ?? 0 }
 
-    /// Replaces the other person's data on this phone with the new login's. They keep their cloud copy.
-    /// Takes the login itself: the question clears `switching` as it closes, before this starts.
-    func confirmSwitch(to session: CloudSession) async {
-        switching = nil
-        do {
-            try repository.eraseForAccountSwitch()
-            try repository.link(userID: session.userID, email: session.email)
-            use(session)
-            await sync()
-            try repository.restoreStarterCategories()
-        } catch { fail(error) }
-    }
-
-    /// Signs out once everything is in the account. Returns how many changes couldn't be backed up: nobody is signed out
-    /// then, unless they want to `anyway`. Those stay on this phone and go up at the next login.
-    func signOut(anyway: Bool = false) async -> Int {
-        if !anyway {
-            for _ in 0..<50 where running { try? await Task.sleep(for: .milliseconds(100)) }
-            if unsavedChanges > 0 { await sync() }
-            let left = unsavedChanges
-            if left > 0 { return left }
-        }
+    /// What can't be uploaded now stays with this account's data on the phone and goes up at its next login.
+    func signOut() async {
+        for _ in 0..<50 where running { try? await Task.sleep(for: .milliseconds(100)) }
+        if unsavedChanges > 0 { await sync() }
         await logOut()
-        PlannedAlerts.clear()
-        return 0
     }
 
-    /// Goes on without an account on a phone where someone signed out. Their data leaves this phone; the cloud copy stays.
-    func startWithoutAccount() -> Bool {
-        do {
-            try repository.eraseForAccountSwitch()
-            try repository.restoreStarterCategories()
-            repository.defaults.removeObject(forKey: "trekk.sync.last")
-            lastSynced = nil
-            repository.isSignedOut = false
-            signedOut = false
-            return true
-        } catch {
-            fail(error)
-            return false
-        }
+    /// Goes on without an account on a phone where someone signed out: with what was recorded that way before, or empty.
+    func startWithoutAccount() {
+        if signedOut { open(spaces.guest ?? spaces.create()) }
+        repository.device.set(true, forKey: Repository.welcomedKey)
+        repository.isSignedOut = false
+        signedOut = false
+        status = .idle
     }
 
     func logOut() async {
@@ -218,14 +373,15 @@ import UIKit
         waiting?.cancel()
         email = nil
         usernameChecked = nil
-        usernamePrompt = nil
         status = .idle
+        PlannedAlerts.clear()  // before the server is asked, which can take a while
         await client.logOut()
     }
 
     func deleteAccount() async {
         waiting?.cancel()
         status = .syncing
+        let repository = repository
         do {
             try await client.deleteAccount()
             email = nil
@@ -269,20 +425,35 @@ import UIKit
 
     private func syncRecords() async {
         guard isLoggedIn else { return }
-        if running { again = true; return }
+        if running {
+            again = true
+            while running {  // whoever just signed in waits for their data
+                guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            }
+            return
+        }
         running = true
-        defer { running = false }
         status = .syncing
+        let started = repository
         do {
             repeat {
                 again = false
                 try await pass()
             } while again
             lastSynced = .now
-            if name != client.session?.name { name = client.session?.name }  // a refreshed login brings it along
-            repository.defaults.set(lastSynced, forKey: "trekk.sync.last")
+            showRenewedLogin()
+            started.defaults.set(lastSynced, forKey: "trekk.sync.last")
             status = .idle
-        } catch { fail(error) }
+            running = false
+        } catch {
+            running = false
+            // Someone else signed in meanwhile. What stopped wasn't theirs, and their own sync has waited for it.
+            guard repository === started else {
+                again = false
+                return await syncRecords()
+            }
+            fail(error)
+        }
     }
 
     private func fail(_ error: Error) {
@@ -295,9 +466,9 @@ import UIKit
     }
 
     private func pass() async throws {
-        let user = repository.linkedUserID
+        let repository = repository, user = repository.linkedUserID
         // After every wait: never mix one login's rows with another's data.
-        func check() throws { guard isLoggedIn, repository.linkedUserID == user else { throw CloudError.signedOut } }
+        func check() throws { guard isOpen(repository, for: user) else { throw CloudError.signedOut } }
 
         // Versions before `extra` and items existed didn't download them, so everything is fetched once more.
         if !repository.defaults.bool(forKey: "trekk.sync.extras") {
@@ -327,7 +498,7 @@ import UIKit
 
         for batch in try repository.outgoing(skipping: stuck) {
             for part in batch.split() {
-                try await upload(part)
+                try await upload(part, from: repository)
                 try check()
             }
         }
@@ -340,7 +511,7 @@ import UIKit
     }
 
     /// One bad record must not hold up the rest, so a refused batch is retried one by one.
-    private func upload(_ batch: Repository.Outgoing) async throws {
+    private func upload(_ batch: Repository.Outgoing, from repository: Repository) async throws {
         do {
             if !batch.rows.isEmpty { try await server.save(batch.rows, in: batch.table) }
             if !batch.deletions.isEmpty { try await server.markDeleted(batch.deletions, in: batch.table) }
@@ -348,11 +519,15 @@ import UIKit
         } catch CloudError.rejected {
             let parts = batch.split(1)
             guard parts.count > 1 else {
+                guard self.repository === repository else { throw CloudError.signedOut }
                 stuck.formUnion(batch.sent.keys)
                 refused = stuck.count
                 return
             }
-            for part in parts { try await upload(part) }
+            for part in parts {
+                guard self.repository === repository, isLoggedIn else { throw CloudError.signedOut }
+                try await upload(part, from: repository)
+            }
         }
     }
 }

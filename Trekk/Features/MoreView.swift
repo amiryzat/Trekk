@@ -13,7 +13,7 @@ struct MoreView: View {
                     NavigationLink { ProfileView(repository: repository) } label: { ProfileRow() }
                         .buttonStyle(.press)
 
-                    group("Preferences") {
+                    SettingsGroup("Preferences") {
                         Button {
                             var transaction = SwiftUI.Transaction(animation: nil)
                             transaction.disablesAnimations = true
@@ -31,35 +31,36 @@ struct MoreView: View {
                         .accessibilityHint(appearance == .dark ? "Switch to Light" : "Switch to Dark")
                         row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
                     }
-                    group("Money") {
+                    SettingsGroup("Money") {
                         row("Accounts", "Manage your accounts", "building.columns") { AccountsView(repository: repository) }
                         row("Categories", "Manage icons and colours", "tag") { CategoriesView(repository: repository) }
                         row("Bills & Debt", "Monthly checklist, PayLater and instalments", "calendar.badge.clock") { BillsAndDebtView(repository: repository) }
                         row("Recurring", "Salary, subscriptions and bills", "calendar.badge.clock") { RecurringTransactionsView(repository: repository) }
                     }
-                    group("Logging") {
+                    SettingsGroup("Logging") {
                         row("Smart Automation", "Apple Pay and bank notifications", "bolt.fill", highlighted: true) { SmartAutomationView() }
                         row("Review Inbox", "Unrecognised notifications", "exclamationmark.triangle", highlighted: true) { ReviewInboxView(repository: repository) }
                         row("Scan Receipt", "Camera or receipt image", "doc.viewfinder") { ReceiptScanView(repository: repository) }
                         row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
                     }
-                    group("Planning") {
+                    SettingsGroup("Planning") {
                         row("Money Plan", "Needs, wants and savings", "chart.pie") { MoneyPlanView(repository: repository) }
                         row("Trips", "One trip's spending in one place", "airplane") { TripsView(repository: repository) }
                         row("Reminders", "Dates you don't want to miss", "bell") { RemindersView(repository: repository) }
                     }
-                    group("People") {
+                    SettingsGroup("People") {
                         row("Who Owes Who", "Money lent and borrowed", "person.2") { PeopleView(repository: repository) }
                         row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }
                     }
-                    group("Insights") {
+                    SettingsGroup("Insights") {
                         row("Reports", "Any week, month or year", "chart.bar.xaxis") { ReportsView(repository: repository) }
                         row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
                         row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
                         row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
                     }
-                    group("Backup & Import") {
-                        row("Backup & Sync", SyncEngine.shared.account ?? "Optional login", "arrow.triangle.2.circlepath.icloud") { CloudSyncView() }
+                    SettingsGroup("Backup & Import") {
+                        row("Backup & Sync", SyncEngine.shared.isLoggedIn ? "On" : "Off", "arrow.triangle.2.circlepath.icloud") { CloudSyncView() }
+                        row("Privacy & Data", "What Trekk keeps, and where", "hand.raised") { PrivacyView() }
                         row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }
                         row("CSV Import & Export", "Wallet-compatible transactions", "arrow.up.arrow.down") { CSVTransferView(repository: repository) }
                     }
@@ -73,16 +74,33 @@ struct MoreView: View {
         }
     }
 
-    /// Related settings in one card, with a line between them that starts at the text.
-    private func group(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+    private func row(_ title: String, _ subtitle: String, _ symbol: String, highlighted: Bool = false, @ViewBuilder page: @escaping () -> some View) -> some View {
+        NavigationLink(destination: page) { CardRow(symbol: symbol, highlighted: highlighted, title: title, subtitle: subtitle, drawsCard: false) }
+            .buttonStyle(.press)
+    }
+}
+
+/// Related settings in one card, with a line between them that starts at the text.
+struct SettingsGroup<Rows: View>: View {
+    let title: String
+    @ViewBuilder let rows: Rows
+
+    init(_ title: String, @ViewBuilder rows: () -> Rows) {
+        self.title = title
+        self.rows = rows()
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(Theme.font(.subheadline, weight: .semibold))
-                .foregroundStyle(Theme.muted)
-                .padding(.leading, 14)
-                .accessibilityAddTraits(.isHeader)
+            if !title.isEmpty {
+                Text(title)
+                    .font(Theme.font(.subheadline, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.leading, 14)
+                    .accessibilityAddTraits(.isHeader)
+            }
             VStack(spacing: 0) {
-                Group(subviews: rows()) { rows in
+                Group(subviews: rows) { rows in
                     ForEach(rows) { row in
                         row
                         if row.id != rows.last?.id {
@@ -93,11 +111,6 @@ struct MoreView: View {
             }
             .card(radius: 22)
         }
-    }
-
-    private func row(_ title: String, _ subtitle: String, _ symbol: String, highlighted: Bool = false, @ViewBuilder page: @escaping () -> some View) -> some View {
-        NavigationLink(destination: page) { CardRow(symbol: symbol, highlighted: highlighted, title: title, subtitle: subtitle, drawsCard: false) }
-            .buttonStyle(.press)
     }
 }
 

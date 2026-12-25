@@ -5,7 +5,7 @@ import XCTest
 /// first, whichever way Trekk asks.
 /// It never signs in.
 final class WelcomeUITests: XCTestCase {
-    @MainActor func testBothModesThenSkipOnce() throws {
+    @MainActor func testEveryPageThenSkipOnce() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
@@ -14,18 +14,30 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Trekk"].exists)
         XCTAssertTrue(app.buttons["Continue with Google"].exists)
-        app.buttons["What gets uploaded?"].tap()
-        app.alerts.buttons["OK"].tap()
-
-        // The main button opens the form and then sends it. Nothing is sent here.
-        app.buttons["Use a username"].tap()
+        // Log In and Create Account are pages of their own, and each leads to the other while the keyboard is up.
+        app.buttons["Log In"].tap()
         XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Continue with Google"].exists)
         XCTAssertFalse(app.buttons["Log In"].isEnabled)
         app.textFields["Username or email"].typeText("zz synthetic")
-        app.secureTextFields["Password"].tap()
-        app.secureTextFields["Password"].typeText("synthetic-1")
-        XCTAssertTrue(app.buttons["Log In"].isEnabled)
+        XCTAssertTrue(app.buttons["Forgot password?"].isHittable)
+        app.buttons["Create account"].tap()
+        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Create Account"].isEnabled)
+        try checkPasswordField(app)
+        app.buttons["Log in instead"].tap()
+        XCTAssertTrue(app.buttons["Forgot password?"].waitForExistence(timeout: 5))
+        app.buttons["Forgot password?"].tap()
+        XCTAssertTrue(app.buttons["Send Reset Email"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Forgot password?"].waitForExistence(timeout: 5))
+        // Closing Trekk in the middle is no way around signing in.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        app.buttons["Create Account"].tap()
+        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["Continue with Google"].waitForExistence(timeout: 5))
         XCTAssertTrue(skip.isHittable)
@@ -44,5 +56,32 @@ final class WelcomeUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
         XCTAssertFalse(skip.exists)
+    }
+
+    /// One backspace is one character, also right after coming back to the field, and the eye changes nothing else.
+    @MainActor private func checkPasswordField(_ app: XCUIApplication) throws {
+        func field() -> XCUIElement { app.secureTextFields["Password"].exists ? app.secureTextFields["Password"] : app.textFields["Password"] }
+        func shown() -> String { app.textFields["Password"].exists ? app.textFields["Password"].value as? String ?? "" : "hidden" }
+        let eye = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' password' AND (label BEGINSWITH 'Show' OR label BEGINSWITH 'Hide')")).firstMatch
+        let delete = app.keys["delete"]
+        field().tap()
+        field().typeText("abcdef")
+        XCTAssertEqual(shown(), "hidden")
+        app.secureTextFields["Repeat password"].tap()
+        app.typeText("x")
+        field().tap()
+        delete.tap()
+        eye.tap()
+        XCTAssertEqual(shown(), "abcde")
+        XCTAssertEqual(app.secureTextFields["Repeat password"].value as? String, "•")
+        // The cursor at the start: what is typed there stays there, whichever way the text shows.
+        field().coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        app.typeText("1")
+        eye.tap()
+        app.typeText("23")
+        delete.tap()
+        eye.tap()
+        XCTAssertEqual(shown(), "12abcde")
+        eye.tap()
     }
 }

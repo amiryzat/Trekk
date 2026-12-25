@@ -63,7 +63,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     val screen = LocalScreen.current
     val book = LocalBook.current
     val today = Ledger.today()
-    val prefs = LocalContext.current.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+    val prefs = ui.settings
     val original = remember { editing?.let { book[Kinds.payLaterAccounts][it.accountId]?.provider ?: PayLaterProvider.CUSTOM } }
     val start = remember {
         if (editing != null) LoanDraft.editing(editing, original!!)

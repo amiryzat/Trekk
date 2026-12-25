@@ -18,7 +18,7 @@ object BudgetAlerts {
         if (Sync.isSignedOut(context)) return
         val book = store.book()
         if (book.budgets.isEmpty()) return
-        val seen = prefs(context).getString(seenKey, null)?.let(::JSONObject) ?: JSONObject()
+        val seen = store.settings.getString(seenKey, null)?.let(::JSONObject) ?: JSONObject()
         val memory = JSONObject()
         for (budget in book.budgets) {
             val status = BudgetPlan.status(budget, Ledger.today(now), book.transactions)
@@ -28,6 +28,6 @@ object BudgetAlerts {
             // Also remembered while switched off, so switching it on doesn't bring up old warnings.
             if (warns && isOn(context)) post(budget, BudgetPlan.warning(if (budget.categoryId == null) "Overall" else book.category(budget.categoryId)?.name ?: "Category", status))
         }
-        prefs(context).edit().putString(seenKey, memory.toString()).apply()
+        store.settings.edit().putString(seenKey, memory.toString()).apply()
     }
 }

@@ -38,12 +38,16 @@ final class Repository {
 
     let context: ModelContext
     let now: () -> Date
+    /// Settings that belong to this data, so to one person.
     let defaults: UserDefaults
+    /// Settings of the phone, the same for everyone on it.
+    let device: UserDefaults
 
-    init(context: ModelContext, now: @escaping () -> Date = { Date() }, defaults: UserDefaults = .standard) {
+    init(context: ModelContext, now: @escaping () -> Date = { Date() }, defaults: UserDefaults = .standard, device: UserDefaults? = nil) {
         self.context = context
         self.now = now
         self.defaults = defaults
+        self.device = device ?? defaults
     }
 
     // MARK: Reads

@@ -52,10 +52,10 @@ class BankListener : NotificationListenerService() {
         worker.execute {
             try {
                 val store = Store.get(this)
-                if (store.book().apps.none { it.packageName == app }) return@execute Notices.askToLink(this, app, "$title\n$body", posted)
+                if (store.book().apps.none { it.packageName == app }) return@execute Notices.askToLink(this, store, app, "$title\n$body", posted)
                 store.handle(app, title, body, at, posted)?.let {
                     Notices.logged(this, store.book(), it)
-                    BudgetAlerts.check(this)
+                    BudgetAlerts.check(this, store)
                     Sync.get(this).again()
                 }
             } catch (e: Exception) {

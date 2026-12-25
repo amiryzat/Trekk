@@ -5,5 +5,17 @@
 	<!-- Animations at 120 frames a second on phones that can. Xcode adds the rest of the Info.plist. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- The link in a password reset email opens Trekk. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.amiryzat.trekk</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.amiryzat.trekk</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

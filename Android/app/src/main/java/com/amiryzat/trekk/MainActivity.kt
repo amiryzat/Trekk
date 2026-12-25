@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -18,6 +19,7 @@ import com.amiryzat.trekk.domain.startMs
 import com.amiryzat.trekk.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -28,13 +30,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         LockScreen(this)
-        val store = Store.get(this)
+        val stores = Store.current(this)
         val prefs = getSharedPreferences("trekk", Context.MODE_PRIVATE)
         var dark by mutableStateOf(prefs.getString("trekk.appearance", "dark") != "light")
-        // Decided before a login coming back from the browser links this phone. Runs once per install; afterwards the flag answers.
-        var welcome by mutableStateOf(!prefs.getBoolean("trekk.welcomed", false) && SyncStore(store).isNew || Sync.isSignedOut(this))
-        fun welcomed() { welcome = false; prefs.edit().putBoolean("trekk.welcomed", true).apply() }
-        if (!welcome) welcomed()
+        /** The sign-in page. It closes itself, once someone is signed in or goes on without an account. A code on its way opens it again. */
+        var signingIn by mutableStateOf(Sync.get(this).run { if (this.state.value.needsSignIn || registering) SignIn.START else null })
         if (state == null) arrived(intent)
         lifecycleScope.launch {
             // Also picks up what another phone logged while Trekk stays open here.
@@ -42,13 +42,15 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             // On screen only: Android doesn't let the model run in the background. Again after each change, so a new alert is read.
-            repeatOnLifecycle(Lifecycle.State.RESUMED) { store.books.filterNotNull().conflate().collect { LocalAi.run(applicationContext, store) } }
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { stores.filterNotNull().collectLatest { store -> store.books.filterNotNull().conflate().collect { LocalAi.run(applicationContext, store) } } }
         }
         setContent {
             val scope = rememberCoroutineScope()
-            val ui = remember { Ui(store, scope, prefs) }
+            // Another person's login brings another store, with pages and settings of its own.
+            val store = stores.collectAsState().value!!
+            val ui = remember(store) { Ui(store, scope, prefs) { signingIn = it } }
             val book by store.books.collectAsState()
-            LaunchedEffect(Unit) {
+            LaunchedEffect(store) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) { // when Trekk opens, and again at midnight
                         withContext(Dispatchers.IO) { dailyWork(store) }?.let { ui.problem = "Couldn't set up" to it }
@@ -57,10 +59,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val sync by Sync.get(this).state.collectAsState()
-            LaunchedEffect(sync.signedOut) { if (sync.signedOut) { ui.stack.clear(); welcome = true } }
-            LaunchedEffect(page) { 
-                if (page == Notices.openAutomation && !welcome) ui.push { AutomationPage() }
-                if (page == SpendingWidget.openAdd && !welcome && store.books.filterNotNull().first().accounts.isNotEmpty()) ui.push(form = true) { TransactionForm() }
+            val closed = sync.needsSignIn || signingIn != null
+            LaunchedEffect(sync.signedOut) { if (sync.signedOut) ui.stack.clear() }
+            // Signing in leads Home, not to the page it was opened from.
+            LaunchedEffect(sync.email) { if (closed && sync.email != null) ui.stack.clear() }
+            LaunchedEffect(sync.needsSignIn, sync.reset) { if (signingIn == null && (sync.needsSignIn || sync.reset != null)) signingIn = SignIn.START }
+            LaunchedEffect(page) {
+                if (page == Notices.openAutomation && !closed) ui.push { AutomationPage() }
+                if (page == SpendingWidget.openAdd && !closed && store.books.filterNotNull().first().accounts.isNotEmpty()) ui.push(form = true) { TransactionForm() }
                 page = null
             }
             LaunchedEffect(dark) {
@@ -70,9 +76,14 @@ class MainActivity : ComponentActivity() {
             TrekkTheme(dark) {
                 CompositionLocalProvider(LocalUi provides ui) {
                     book?.let { current ->
-                        LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current); BudgetAlerts.check(this@MainActivity) } }
+                        LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current); BudgetAlerts.check(this@MainActivity, store) } }
                         CompositionLocalProvider(LocalBook provides current) {
-                            if (welcome) Welcome(done = ::welcomed) else Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this) }
+                            Crossfade(closed, label = "sign in") { signIn ->
+                                if (signIn) Welcome(signingIn ?: SignIn.START) { signingIn = null }
+                                else key(store) { Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this) } }
+                            }
+                            // The first sync only worked after the page was left.
+                            if (!closed && sync.email != null && sync.offering) GuestQuestion {}
                         }
                     }
                 }

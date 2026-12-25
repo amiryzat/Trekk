@@ -411,11 +411,6 @@ class StoreTest {
         assertEquals(contents(ahead), contents(other))
     }
 
-    @Test fun passwordRules() {
-        assertNull(passwordProblem("synthetic", "synthetic"))
-        assertNotNull(passwordProblem("short", "short")); assertNotNull(passwordProblem("synthetic", "different")); assertNotNull(passwordProblem("é".repeat(37), "é".repeat(37)))
-    }
-
     /** An iPhone row edited here goes back with its own exact times, unknown columns and schedule. */
     @Test fun editsKeepTheIPhonesExactTimes() {
         val server = Server()
@@ -458,33 +453,6 @@ class StoreTest {
         repeat(2) { server.pass(one); server.pass(two) }
         assertEquals(a.id, one.book().accounts.single().id)
         assertEquals(contents(one), contents(two))
-    }
-
-    @Test fun switchingAccountsLeavesNothingBehind() {
-        val store = plan().store
-        store.link()
-        SyncStore(store).eraseForSwitch()
-        assertTrue(Kinds.all.all { store.book()[it].isEmpty() })
-        assertTrue(store.readableDatabase.all("SELECT 1 AS x FROM records") { true }.isEmpty())
-        assertNull(SyncStore(store).userId)
-    }
-
-    @Test fun aSwitchWaitsForTheBackupAndKeepsBankLinksForTheirOwner() {
-        val store = phone(); val sync = SyncStore(store); val server = Server()
-        val account = store.account("Synthetic bank").id
-        store.write { linkApp("com.test", "Test", account); saveTransaction(expense(account, 100)) }
-        store.link()
-        assertFalse(sync.eraseForSwitch(onlyIfBackedUp = true)); assertEquals(1, store.book().transactions.size)
-        server.pass(store)
-        assertTrue(sync.eraseForSwitch(onlyIfBackedUp = true)); assertTrue(store.book().accounts.isEmpty() && store.book().apps.isEmpty())
-
-        sync.link("other", "other@example.com"); sync.restoreApps()
-        assertTrue(store.book().apps.isEmpty())
-        assertTrue(sync.eraseForSwitch())
-        store.link(); server.pass(store); sync.restoreApps()
-        assertEquals(listOf("com.test" to account), store.book().apps.map { it.packageName to it.accountId })
-        store.write { unlinkApp("com.test") }; sync.restoreApps()
-        assertTrue("unlinked by the user stays unlinked", store.book().apps.isEmpty())
     }
 
     @Test fun onlyAnUntouchedPhoneIsNew() {

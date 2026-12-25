@@ -29,7 +29,8 @@ class SyncLiveTest {
         return (field.get(sync) as java.util.concurrent.ExecutorService).submit(java.util.concurrent.Callable { block() }).get()
     }
 
-    private fun wipe() { data.eraseForSwitch(); data.restoreStarterCategories() }
+    /** As on another phone: an empty space, with none of what the others know. */
+    private fun wipe() { onWorker { context.getSharedPreferences("trekk", 0).edit().remove("trekk.spaces").commit(); Store.open(context, Store.create(context)) } }
 
     @Test fun b_roundTripAndMerge() {
         val session = logIn()
@@ -49,6 +50,9 @@ class SyncLiveTest {
             savePurchase(Purchase(accountId = provider, item = "Synthetic phone", purchasedAt = now, originalPriceSen = 90_000, schedule = PayLaterMath.schedule(94_050, 3, Ledger.today().plusMonths(1)), paidFromAccountId = account.id, tracksInBills = true, createdAt = now, updatedAt = now))
         }
         onWorker { sync.accept(session) }
+        assertTrue("kept apart until the user says so", store.book().transactions.isEmpty())
+        assertNull(kotlinx.coroutines.runBlocking { sync.addGuest() })
+        onWorker { sync.sync() }
         assertEquals(0, data.waiting)
 
         // A fresh phone gets the same back, including the same categories.
@@ -79,16 +83,17 @@ class SyncLiveTest {
         }
     }
 
-    @Test fun d_anotherLoginIsHeldBack() {
+    @Test fun d_anotherLoginGetsItsOwnSpace() {
+        arg("email")  // here, because a skip on the worker counts as a failure
         onWorker { sync.accept(logIn()) }
-        store.change { saveGoal(null, "Synthetic waiting", 100, 0) }
-        assertTrue(SyncStore(store).waiting > 0) // with nothing waiting it would just switch
-        val count = store.book().transactions.size
-        val other = Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")
-        onWorker { sync.accept(other) }
-        assertEquals(other, sync.state.value.switching)
-        assertEquals(count, store.book().transactions.size)
-        sync.cancelSwitch()
+        val mine = store
+        store.change { saveGoal(null, "Synthetic ${newId().take(8)}", 100, 0) }
+        val waiting = SyncStore(mine).waiting
+        runCatching { onWorker { sync.accept(Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")) } } // the server refuses it
+        assertNotSame(mine, store); assertTrue(store.book().transactions.isEmpty())
+        assertEquals(waiting, SyncStore(mine).waiting)
+        onWorker { sync.accept(logIn()) }
+        assertSame(mine, store); assertEquals(0, SyncStore(mine).waiting)
     }
 
     @Test fun e_vaultEncryptsTheSession() {

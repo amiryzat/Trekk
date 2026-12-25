@@ -1,6 +1,6 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All five migrations and the function [username](functions/username/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All six migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 
@@ -15,11 +15,24 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email
 5. On the same page switch **Email** on, with a minimum password length of 8 and the other settings as they come. The apps offer password login only while this is on.
 6. In [Authentication → URL Configuration](https://supabase.com/dashboard/project/rnfbwkezotwdwdqletms/auth/url-configuration) add the redirect URL `com.amiryzat.trekk://auth/callback`.
 
+## Email: codes and password resets
+
+Supabase's own mail only reaches the project's team, two an hour, and without a code in it. So email sign-up stays hidden, and a reset email only arrives for the project owner, until this is done once:
+
+1. Make a Gmail address only for Trekk, switch on 2-Step Verification, and create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+2. Create an access token at [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens).
+3. In the Terminal app, in the Trekk folder: `./supabase/setup-login.py`. It asks for the three, checks Gmail first, sets the mail service, the texts, 6-digit codes that work for 10 minutes and manual linking, and then switches on `login_options`. Nothing is stored on the Mac. Delete the token afterwards.
+
+`login_options` has one row that both apps read: `email_codes` (offer sign-up and changes by email) and `linking` (connect or disconnect Google). Setting them back to false hides those steps again, without an app update. Never set them before the mail service works.
+
+- The function `account` does what Supabase's own calls can't: `adopt_email` gives a username account a real address (a login to that address is the proof, and only an unused one is accepted), `adopt_google` the same with a connected Google account, and `keep_password` lets someone disconnect Google. It checks the caller's token itself, so `verify_jwt` is off.
+- After a change, run [tests/login_options.sql](tests/login_options.sql) as postgres. It rolls back and must end in PASS.
+
 ## Passwords
 
-- Accounts are made with Google or with a username and a password. Email sign-up isn't offered: Supabase's built-in mail only reaches the project's own team, two messages an hour, so nobody else could confirm an address. Add a mail service first if that is ever wanted.
+- New passwords have at least 15 characters, checked by the apps and by the function `username`. Older, shorter ones keep working. Supabase's own minimum stays at 8.
 - Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
-- A forgotten password is replaced by logging in with Google and setting a new one. An account made with a username has no email, so its password can only be changed on a phone that is still logged in.
+- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account made with a username has no email, so its password can only be changed on a phone that is still logged in, until an email is added.
 
 - Signing out ends only that phone's login (`scope=local`). Changing the password ends the others.
 

@@ -146,15 +146,15 @@ struct LoanFormDraft: Codable, Equatable {
     static let prefix = "trekk.loanFormDraft."
     static func key(editing: UUID?) -> String { prefix + (editing?.uuidString ?? "new") }
 
-    static func load(editing: UUID?, defaults: UserDefaults = .standard) -> LoanFormDraft? {
+    static func load(editing: UUID?, defaults: UserDefaults) -> LoanFormDraft? {
         defaults.data(forKey: key(editing: editing)).flatMap { try? JSONDecoder().decode(LoanFormDraft.self, from: $0) }
     }
 
-    func save(editing: UUID?, defaults: UserDefaults = .standard) {
+    func save(editing: UUID?, defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key(editing: editing)) }
     }
 
-    static func clear(editing: UUID?, defaults: UserDefaults = .standard) {
+    static func clear(editing: UUID?, defaults: UserDefaults) {
         defaults.removeObject(forKey: key(editing: editing))
     }
 }
@@ -256,7 +256,7 @@ struct PayLaterPurchaseForm: View {
         _showingDetails = State(initialValue: (editing?.discountSen ?? 0) > 0 || (editing?.downPaymentSen ?? 0) > 0)
 
         // Pick up where the user left off if the sheet was closed by the system or the app restarted.
-        if let draft = LoanFormDraft.load(editing: editing?.id) {
+        if let draft = LoanFormDraft.load(editing: editing?.id, defaults: repository.defaults) {
             _kind = State(initialValue: editing == nil ? draft.kind : .plan)
             _provider = State(initialValue: draft.provider)
             _item = State(initialValue: draft.item)
@@ -301,14 +301,14 @@ struct PayLaterPurchaseForm: View {
     /// Keeps the draft in step with the form. An untouched new form keeps no draft.
     private func storeDraft(_ value: LoanFormDraft) {
         if editing == nil && value.amountText.isEmpty && value.item.isEmpty {
-            LoanFormDraft.clear(editing: nil)
+            LoanFormDraft.clear(editing: nil, defaults: repository.defaults)
         } else {
-            value.save(editing: editing?.id)
+            value.save(editing: editing?.id, defaults: repository.defaults)
         }
     }
 
     private func close() {
-        LoanFormDraft.clear(editing: editing?.id)
+        LoanFormDraft.clear(editing: editing?.id, defaults: repository.defaults)
         dismiss()
     }
 

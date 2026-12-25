@@ -5,14 +5,18 @@ import Security
 /// Trekk's Supabase project. Both values are public by design: row level security decides what each login can reach.
 /// Never put a service_role key or the Google client secret in the app.
 enum CloudConfig {
+    #if DEBUG  // A pretend server for the simulator. The phones get Release builds, which don't contain this.
+    static let url = URL(string: ProcessInfo.processInfo.environment["TREKK_SERVER"] ?? "https://rnfbwkezotwdwdqletms.supabase.co")!
+    #else
     static let url = URL(string: "https://rnfbwkezotwdwdqletms.supabase.co")!
+    #endif
     static let key = "sb_publishable_z2OGiR42T0kwqVLYQFukHg_MI4GZovu"
     static let scheme = "com.amiryzat.trekk"
     static let redirect = "com.amiryzat.trekk://auth/callback"
 }
 
 enum CloudError: Error, Equatable {
-    case offline, signedOut, notSetUp, cancelled
+    case offline, signedOut, notSetUp, cancelled, browserFailed
     case rejected(Int)
     case password(PasswordProblem)
 
@@ -22,6 +26,7 @@ enum CloudError: Error, Equatable {
         case .signedOut: "Your login expired. Log in again to keep syncing."
         case .notSetUp: "Google login isn't switched on for Trekk yet."
         case .cancelled: "Login cancelled."
+        case .browserFailed: "Google couldn't sign you in. Try again."
         case .rejected: "The server couldn't save that. Trekk will try again."
         case .password(let problem): problem.message
         }
@@ -29,19 +34,23 @@ enum CloudError: Error, Equatable {
 
     init(status: Int, body: Data) {
         struct Reply: Decodable { var error_code: String? }
-        // 5xx and 429 are the server's trouble (or a paused project), not this data's.
-        if status >= 500 || status == 429 || status == 408 || status == 0 { self = .offline }
+        // 5xx and an unexplained 429 are the server's trouble (or a paused project), not this data's.
+        if status >= 500 || status == 408 || status == 0 { self = .offline }
         else if let code = (try? JSONDecoder().decode(Reply.self, from: body))?.error_code,
                 let problem = PasswordProblem(rawValue: code) { self = .password(problem) }
+        else if status == 429 { self = .offline }
         else { self = .rejected(status) }
     }
 }
 
-/// What the login server says about a password or a username. Raw value = its `error_code`.
+/// What the login server says about a password, a username, a code or an address. Raw value = its `error_code`.
 enum PasswordProblem: String {
     case weak = "weak_password", same = "same_password", loginTooOld = "reauthentication_needed"
     case wrong = "invalid_credentials", switchedOff = "email_provider_disabled"
     case nameTaken = "username_taken", nameInvalid = "username_invalid", tooManyTries = "too_many_tries"
+    case codeWrong = "otp_expired", codeTooSoon = "over_email_send_rate_limit", tooFast = "over_request_rate_limit"
+    case emailInvalid = "email_address_invalid", emailNotAllowed = "email_address_not_authorized", emailTaken = "email_exists"
+    case connectedElsewhere = "identity_already_exists", onlyWay = "single_identity_not_deletable", linkingOff = "manual_linking_disabled"
 
     var message: String {
         switch self {
@@ -53,6 +62,15 @@ enum PasswordProblem: String {
         case .nameTaken: "That username is taken. Choose another one."
         case .nameInvalid: "Use 3 to 20 letters, numbers, dots or underscores."
         case .tooManyTries: "Too many tries. Wait 15 minutes, or continue with Google."
+        case .codeWrong: "That code is wrong or has expired."
+        case .codeTooSoon: "Too many emails for now. Try again in a while."
+        case .tooFast: "Too many tries. Wait a few minutes."
+        case .emailInvalid: "That email address doesn't work. Check it."
+        case .emailNotAllowed: "Trekk can't send email to that address yet."
+        case .emailTaken: "That email already has a Trekk account. Sign in with it instead."
+        case .connectedElsewhere: "That account is already connected to another Trekk account. Sign in with it instead."
+        case .onlyWay: "That's your only way to sign in."
+        case .linkingOff: "Connecting accounts isn't switched on yet."
         }
     }
 }
@@ -66,6 +84,28 @@ struct CloudSession: Codable, Equatable, Sendable {
     var email: String
     /// The name on the Google account. Nil in a login kept by build 91 or older, until its next refresh.
     var name: String?
+}
+
+/// What the server lets people sign in with. Kept on the phone, so the pages look the same while offline.
+struct LoginOptions: Equatable {
+    /// Both come from the table `login_options` and stay false until Supabase is set up for them.
+    var emailCodes = false, linking = false
+    var apple = false
+}
+
+/// The login as the server knows it.
+struct LoginInfo: Equatable {
+    struct Identity: Equatable { var id: String; var provider: String; var email: String? }
+    var identities: [Identity] = []
+    /// The server doesn't say when a Google login also has a password, so `setPassword` leaves a note with the user.
+    var hasPassword = false
+
+    func has(_ provider: String) -> Bool { identities.contains { $0.provider == provider } }
+
+    /// Never the last way in. Codes only count while they can be sent.
+    func canDisconnect(_ provider: String, emailCodes: Bool) -> Bool {
+        has(provider) && (hasPassword || (emailCodes && has("email")) || identities.contains { ![provider, "email"].contains($0.provider) })
+    }
 }
 
 /// What the sync engine asks of the server. Tests use an in-memory one.
@@ -102,55 +142,142 @@ struct CloudSession: Codable, Equatable, Sendable {
 
     // MARK: Login
 
-    /// False until the provider ("google", or "email" for passwords) is switched on in Supabase.
-    func isOn(_ provider: String) async throws -> Bool {
+    /// The providers switched on in Supabase: "google", "apple", and "email" for passwords and codes.
+    func providers() async throws -> [String: Bool] {
         struct Settings: Decodable { var external: [String: Bool] }
-        let data = try await send(request("auth/v1/settings"))
-        return (try? JSONDecoder().decode(Settings.self, from: data))?.external[provider] == true
+        return (try? JSONDecoder().decode(Settings.self, from: try await send(request("auth/v1/settings"))))?.external ?? [:]
     }
 
-    /// The server doesn't say when a Google login also has a password, so `setPassword` leaves a note with the user.
-    func hasPassword() async throws -> Bool {
+    func isOn(_ provider: String) async throws -> Bool { try await providers()[provider] == true }
+
+    /// What the owner switched on in `login_options`. Readable without a login.
+    func options() async throws -> LoginOptions {
+        struct Row: Decodable { var email_codes: Bool; var linking: Bool }
+        let data = try await send(request("rest/v1/login_options", query: [.init(name: "select", value: "email_codes,linking")]))
+        let row = try JSONDecoder().decode([Row].self, from: data).first
+        return LoginOptions(emailCodes: row?.email_codes == true, linking: row?.linking == true)
+    }
+
+    func info(of login: CloudSession? = nil) async throws -> LoginInfo {
         struct User: Decodable {
-            struct Identity: Decodable { var provider: String }
+            struct Identity: Decodable { var identity_id: String?; var provider: String; var identity_data: SyncRow? }
             var identities: [Identity]?
             var user_metadata: SyncRow?
         }
-        let user = try JSONDecoder().decode(User.self, from: try await sendAuthorized(request("auth/v1/user")))
-        return user.identities?.contains { $0.provider == "email" } == true || user.user_metadata?["has_password"] == .bool(true)
+        let user = try JSONDecoder().decode(User.self, from: try await sendAuthorized(request("auth/v1/user"), login))
+        return LoginInfo(identities: (user.identities ?? []).map { one in
+            var email: String?
+            if case .string(let text)? = one.identity_data?["email"] { email = text }
+            return .init(id: one.identity_id ?? "", provider: one.provider, email: email)
+        }, hasPassword: user.user_metadata?["has_password"] == .bool(true))
     }
 
-    /// The server also ends the logins on the user's other phones.
-    func setPassword(_ password: String) async throws {
-        var request = request("auth/v1/user")
-        request.httpMethod = "PUT"
-        request.httpBody = try JSONEncoder().encode(["password": password.json, "data": .object(["has_password": .bool(true)])])
-        _ = try await sendAuthorized(request)
+    /// The server also ends the logins on the user's other phones. `login` is one that isn't in use yet.
+    func setPassword(_ password: String, for login: CloudSession? = nil) async throws {
+        _ = try await sendAuthorized(try request("auth/v1/user", "PUT", ["password": password.json, "data": .object(["has_password": .bool(true)])]), login)
     }
+
+    // MARK: Codes by email
+
+    /// The server answers the same whether or not the address has an account.
+    func sendCode(to email: String) async throws {
+        _ = try await send(try request("auth/v1/otp", "POST", ["email": email.json, "create_user": .bool(true)]))
+    }
+
+    /// Never makes an account. The link in the email only works together with the returned verifier, so only on this phone.
+    func sendReset(to email: String) async throws -> String {
+        let verifier = Self.newVerifier()
+        var request = request("auth/v1/recover", query: [.init(name: "redirect_to", value: CloudConfig.redirect)])
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(["email": email, "code_challenge": Self.challenge(verifier), "code_challenge_method": "s256"])
+        _ = try await send(request)
+        return verifier
+    }
+
+    /// Ends a login that was never in use, such as the one a password reset gives.
+    func end(_ login: CloudSession) async {
+        var request = request("auth/v1/logout", query: [.init(name: "scope", value: "local")])
+        request.httpMethod = "POST"
+        _ = try? await send(authorized(request, login))
+    }
+
+    func verify(_ code: String, for email: String, recovering: Bool = false) async throws -> CloudSession {
+        try await session(from: request("auth/v1/verify"), ["type": recovering ? "recovery" : "email", "email": email, "token": code])
+    }
+
+    /// Sends one code to the old address and one to the new one.
+    func changeEmail(to email: String) async throws { _ = try await sendAuthorized(try request("auth/v1/user", "PUT", ["email": email.json])) }
+
+    /// Nil after the first of the two codes.
+    func verifyChange(_ code: String, for email: String) async throws -> CloudSession? {
+        let data = try await send(try request("auth/v1/verify", "POST", ["type": "email_change".json, "email": email.json, "token": code.json]))
+        return try? session(data)
+    }
+
+    /// Supabase's function `account`, for what its own calls can't do. See supabase/functions/account.
+    func account(_ action: String, proof: CloudSession? = nil) async throws {
+        var body: SyncRow = ["action": action.json]
+        if let proof { body["proof"] = proof.accessToken.json }
+        _ = try await sendAuthorized(try request("functions/v1/account", "POST", body))
+    }
+
+    /// Fetches the login again, for example after its address changed.
+    func renew() async throws { if let session { _ = try await refresh(session) } }
+
+    // MARK: Google and Apple
 
     struct Login {
         let url: URL
-        fileprivate let verifier: String
+        let verifier: String
     }
 
-    static func startLogin() -> Login {
+    private static func newVerifier() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess)
-        let verifier = base64URL(Data(bytes))
-        var parts = URLComponents(url: CloudConfig.url.appending(path: "auth/v1/authorize"), resolvingAgainstBaseURL: false)!
-        parts.queryItems = [
-            .init(name: "provider", value: "google"), .init(name: "redirect_to", value: CloudConfig.redirect),
+        return base64URL(Data(bytes))
+    }
+
+    private static func proof(_ provider: String) -> (verifier: String, query: [URLQueryItem]) {
+        let verifier = newVerifier()
+        var query: [URLQueryItem] = [
+            .init(name: "provider", value: provider), .init(name: "redirect_to", value: CloudConfig.redirect),
             .init(name: "code_challenge", value: challenge(verifier)), .init(name: "code_challenge_method", value: "s256"),
-            .init(name: "prompt", value: "select_account"),
         ]
+        if provider == "google" { query.append(.init(name: "prompt", value: "select_account")) }
+        return (verifier, query)
+    }
+
+    static func startLogin(_ provider: String = "google") -> Login {
+        let (verifier, query) = proof(provider)
+        var parts = URLComponents(url: CloudConfig.url.appending(path: "auth/v1/authorize"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = query
         return Login(url: parts.url!, verifier: verifier)
+    }
+
+    /// Adds a Google or Apple account to the login in use.
+    func startConnecting(_ provider: String) async throws -> Login {
+        struct Reply: Decodable { var url: URL }
+        let (verifier, query) = Self.proof(provider)
+        let data = try await sendAuthorized(request("auth/v1/user/identities/authorize", query: query + [.init(name: "skip_http_redirect", value: "true")]))
+        return Login(url: try JSONDecoder().decode(Reply.self, from: data).url, verifier: verifier)
+    }
+
+    func disconnect(_ identity: LoginInfo.Identity) async throws {
+        var request = request("auth/v1/user/identities/\(identity.id)")
+        request.httpMethod = "DELETE"
+        _ = try await sendAuthorized(request)
     }
 
     /// Turns the address the browser came back with into a session. The caller decides whether to keep it.
     func finish(_ login: Login, callback: URL) async throws -> CloudSession {
-        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        guard let code = items.first(where: { $0.name == "code" })?.value else { throw CloudError.cancelled }
-        return try await token("pkce", ["auth_code": code, "code_verifier": login.verifier])
+        let parts = URLComponents(url: callback, resolvingAgainstBaseURL: false)
+        var inFragment = URLComponents()
+        inFragment.percentEncodedQuery = parts?.percentEncodedFragment
+        let items = (parts?.queryItems ?? []) + (inFragment.queryItems ?? [])
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        if let code = value("code") { return try await token("pkce", ["auth_code": code, "code_verifier": login.verifier]) }
+        guard let reason = value("error_code") ?? value("error"), reason != "access_denied" else { throw CloudError.cancelled }
+        throw PasswordProblem(rawValue: reason).map(CloudError.password) ?? .browserFailed
     }
 
     static func challenge(_ verifier: String) -> String { base64URL(Data(SHA256.hash(data: Data(verifier.utf8)))) }
@@ -170,14 +297,18 @@ struct CloudSession: Codable, Equatable, Sendable {
     }
 
     private func session(from request: URLRequest, _ body: [String: String]) async throws -> CloudSession {
+        var request = request
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(body)
+        return try session(try await send(request))
+    }
+
+    private func session(_ data: Data) throws -> CloudSession {
         struct Reply: Decodable {
             struct User: Decodable { var id: String; var email: String?; var user_metadata: SyncRow? }
             var access_token: String; var refresh_token: String; var expires_in: Double; var user: User
         }
-        var request = request
-        request.httpMethod = "POST"
-        request.httpBody = try JSONEncoder().encode(body)
-        let reply = try JSONDecoder().decode(Reply.self, from: try await send(request))
+        let reply = try JSONDecoder().decode(Reply.self, from: data)
         var name: String?
         if case .string(let text)? = reply.user.user_metadata?["full_name"] ?? reply.user.user_metadata?["name"] { name = text }
         let email = reply.user.email ?? ""
@@ -188,14 +319,9 @@ struct CloudSession: Codable, Equatable, Sendable {
 
     /// Ends this phone's session. Works offline too; the server copy then expires by itself.
     func logOut() async {
-        if let session, !session.accessToken.isEmpty {
-            var request = request("auth/v1/logout", query: [.init(name: "scope", value: "local")])
-            request.httpMethod = "POST"
-            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
-            use(nil)
-            _ = try? await send(request)
-        }
+        let old = session
         use(nil)
+        if let old, !old.accessToken.isEmpty { await end(old) }
     }
 
     func deleteAccount() async throws {
@@ -209,6 +335,7 @@ struct CloudSession: Codable, Equatable, Sendable {
     // MARK: Tables
 
     func rows(in table: SyncTable, since: String?) async throws -> [SyncRow] {
+        let user = session?.userID
         var result: [SyncRow] = []
         // A row saved by a slower request can get an earlier time than one already seen, so look back a minute.
         var filter = since.flatMap(SyncTime.date).map { "(updated_at.gte.\"\(SyncTime.string($0 - 60))\")" }
@@ -216,7 +343,7 @@ struct CloudSession: Codable, Equatable, Sendable {
             var query: [URLQueryItem] = [.init(name: "select", value: "*"), .init(name: "order", value: "updated_at.asc,id.asc"),
                                          .init(name: "limit", value: "500")]
             if let filter { query.append(.init(name: "or", value: filter)) }
-            let data = try await sendAuthorized(request("rest/v1/\(table.rawValue)", query: query))
+            let data = try await sendAuthorized(request("rest/v1/\(table.rawValue)", query: query), of: user)
             let page = try JSONDecoder().decode([SyncRow].self, from: data)
             result += page
             guard page.count == 500, case .string(let time)? = page.last?["updated_at"],
@@ -226,14 +353,16 @@ struct CloudSession: Codable, Equatable, Sendable {
     }
 
     func save(_ rows: [SyncRow], in table: SyncTable) async throws {
+        let user = session?.userID
         var request = request("rest/v1/\(table.rawValue)", query: [.init(name: "on_conflict", value: "user_id,id")])
         request.httpMethod = "POST"
         request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
         request.httpBody = try JSONEncoder().encode(rows)
-        _ = try await sendAuthorized(request)
+        _ = try await sendAuthorized(request, of: user)
     }
 
     func markDeleted(_ rows: [SyncRow], in table: SyncTable) async throws {
+        let user = session?.userID
         for row in rows {
             guard case .string(let id)? = row["id"] else { continue }
             var request = request("rest/v1/\(table.rawValue)", query: [.init(name: "id", value: "eq.\(id)")])
@@ -243,24 +372,35 @@ struct CloudSession: Codable, Equatable, Sendable {
             body["id"] = nil
             body["deleted_at"] = row["edited_at"]
             request.httpBody = try JSONEncoder().encode(body)
-            _ = try await sendAuthorized(request)
+            _ = try await sendAuthorized(request, of: user)
         }
     }
 
     // MARK: Username
 
-    func username() async throws -> String? {
-        let data = try await sendAuthorized(request("rest/v1/usernames", query: [.init(name: "select", value: "username")]))
+    func username() async throws -> String? { try await username(of: nil) }
+
+    func username(of login: CloudSession?) async throws -> String? {
+        let data = try await sendAuthorized(request("rest/v1/usernames", query: [.init(name: "select", value: "username")]), login)
         guard case .string(let name)? = try JSONDecoder().decode([SyncRow].self, from: data).first?["username"] else { return nil }
         return name
     }
 
-    func claim(_ username: String) async throws {
+    /// Nil when the server won't say. Saving the name decides.
+    func isFree(_ username: String, for login: CloudSession? = nil) async -> Bool? {
+        guard let request = try? request("rest/v1/rpc/username_is_free", "POST", ["name": username.json]),
+              let data = try? await sendAuthorized(request, login) else { return nil }
+        return try? JSONDecoder().decode(Bool?.self, from: data)
+    }
+
+    func claim(_ username: String) async throws { try await claim(username, for: nil) }
+
+    func claim(_ username: String, for login: CloudSession?) async throws {
         var request = request("rest/v1/usernames", query: [.init(name: "on_conflict", value: "user_id")])
         request.httpMethod = "POST"
         request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
         request.httpBody = try JSONEncoder().encode(["username": username])
-        do { _ = try await sendAuthorized(request) } catch CloudError.rejected(409) { throw CloudError.password(.nameTaken) }
+        do { _ = try await sendAuthorized(request, login) } catch CloudError.rejected(409) { throw CloudError.password(.nameTaken) }
     }
 
     // MARK: Requests
@@ -278,8 +418,18 @@ struct CloudSession: Codable, Equatable, Sendable {
         return request
     }
 
-    private func sendAuthorized(_ request: URLRequest) async throws -> Data {
-        guard let current = session else { throw CloudError.signedOut }
+    private func request(_ path: String, _ method: String, _ body: SyncRow) throws -> URLRequest {
+        var request = request(path)
+        request.httpMethod = method
+        request.httpBody = try JSONEncoder().encode(body)
+        return request
+    }
+
+    /// `login` is a fresh one that isn't kept yet, such as before someone new has chosen a username.
+    /// `user` is whose data it is about, for work of several requests: someone else may have signed in since the first.
+    private func sendAuthorized(_ request: URLRequest, _ login: CloudSession? = nil, of user: String? = nil) async throws -> Data {
+        if let login { return try await send(authorized(request, login)) }
+        guard let current = session, user == nil || user == current.userID else { throw CloudError.signedOut }
         let active = current.expiresAt.timeIntervalSinceNow < 60 ? try await refresh(current) : current
         do { return try await send(authorized(request, active)) }
         catch CloudError.rejected(401) { return try await send(authorized(request, try await refresh(active))) }
@@ -293,17 +443,19 @@ struct CloudSession: Codable, Equatable, Sendable {
 
     /// A refresh token works once, so callers that need one at the same time share a single request.
     private func refresh(_ old: CloudSession) async throws -> CloudSession {
-        if let session, session.accessToken != old.accessToken { return session }
+        guard let session, session.userID == old.userID else { throw CloudError.signedOut }  // someone else's by now
+        if session.accessToken != old.accessToken { return session }
         if let refreshing { return try await refreshing.value }
         let task = Task { () throws -> CloudSession in
             do {
                 let new = try await token("refresh_token", ["refresh_token": old.refreshToken])
                 // Logged out or switched account while waiting: don't bring the old login back.
-                guard session?.refreshToken == old.refreshToken else { throw CloudError.signedOut }
+                guard self.session?.refreshToken == old.refreshToken else { throw CloudError.signedOut }
                 use(new)
                 return new
+            } catch CloudError.password(.tooFast) { throw CloudError.offline  // not the user's doing: sync just tries again
             } catch CloudError.rejected(let status) where (400...403).contains(status) {
-                if session?.refreshToken == old.refreshToken { use(nil) }
+                if self.session?.refreshToken == old.refreshToken { use(nil) }
                 throw CloudError.signedOut
             }
         }

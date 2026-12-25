@@ -14,15 +14,24 @@ class SyncStore(private val store: Store) {
 
     private fun meta(key: String) = store.readableDatabase.meta(key)
     val userId: String? get() = meta("user")
-    val email: String? get() = meta("email")
-    /** The login that was asked for a username, which happens once. */
+    /** The login's address, empty for one made with a username. */
+    var email: String?
+        get() = meta("email")
+        set(address) { store.writableDatabase.setMeta("email", address.orEmpty()) }
+    /** The login that answered "Not now" when it was asked for a username. */
     var usernameAsked: String?
         get() = meta("username.asked")
         set(user) { store.writableDatabase.setMeta("username.asked", user.orEmpty()) }
+    /** This login still has to choose a username. Holds the name on this phone that is someone else's, or nothing. */
+    var askingUsername: String?
+        get() = meta("username.asking")
+        set(taken) { store.writableDatabase.setMeta("username.asking", taken) }
     val lastSynced: Long? get() = meta("last")?.toLong()
     val waiting: Int get() = store.readableDatabase.all("SELECT 1 AS x FROM outbox") { true }.size
-    /** Nothing recorded here and never tied to an account. A new install already has the starter categories. */
-    val isNew: Boolean get() = userId == null && store.readableDatabase.all("SELECT 1 AS x FROM records WHERE tbl<>'categories' LIMIT 1") { true }.isEmpty()
+    /** Nothing recorded here and never tied to an account. A new space already has the starter categories. */
+    val isNew: Boolean get() = userId == null && store.readableDatabase.all("SELECT 1 AS x FROM records WHERE tbl NOT IN ('categories','profiles') LIMIT 1") { true }.isEmpty()
+    /** Belongs to nobody's account, and holds something. */
+    val isGuest: Boolean get() = userId == null && !isNew
     fun cursor(table: String): String? = meta("cursor.$table")
     fun finished(now: Long) = store.writableDatabase.setMeta("last", now.toString())
 
@@ -42,7 +51,8 @@ class SyncStore(private val store: Store) {
         for (kind in Kinds.all) for ((id, row) in rows(kind)) queue(kind, id, kind.full(row).text("edited_at")?.let(::millis) ?: 0)
     }
 
-    private fun Edit.rows(kind: Kind<*>) = db.all("SELECT id, json FROM records WHERE tbl=?", kind.table) { str("id")!! to JSONObject(str("json")!!) }
+    private fun Edit.rows(kind: Kind<*>) = db.rows(kind)
+    private fun android.database.sqlite.SQLiteDatabase.rows(kind: Kind<*>) = all("SELECT id, json FROM records WHERE tbl=?", kind.table) { str("id")!! to JSONObject(str("json")!!) }
 
     /** Keeps the data but forgets the account, so this phone can be linked to any account later. */
     fun unlink() = store.change { forget() }
@@ -52,17 +62,56 @@ class SyncStore(private val store: Store) {
         db.delete("meta", "key<>'device' AND key NOT LIKE 'apps.%'", null)
     }
 
-    /** Removes one person's data before another person's account is loaded. With [onlyIfBackedUp] nothing happens, and it
-     *  returns false, while a change still waits: that would be lost. Which bank app belongs to which account isn't in the
-     *  cloud, so that is set aside for when this person comes back ([restoreApps]). */
-    fun eraseForSwitch(onlyIfBackedUp: Boolean = false): Boolean = store.change {
-        if (onlyIfBackedUp && db.all("SELECT 1 AS x FROM outbox LIMIT 1") { true }.isNotEmpty()) return@change false
-        val user = db.meta("user")
-        if (user != null && book.apps.isNotEmpty()) db.setMeta("apps.$user", JSONArray(book.apps.map {
-            JSONObject().put("package", it.packageName).put("label", it.label).put("account", it.accountId) }).toString())
-        eraseEverything(); forget()
-        true
+    /**
+     * Copies what was recorded in [guest] without an account, all of it or nothing. Records keep their ids, so one that is here
+     * already is left alone and a second try changes nothing. Only then is the guest's space emptied.
+     */
+    fun add(guest: Store) = guest.change { // nothing can be logged there in between
+        val from = db
+        val apps = book.apps
+        store.change {
+            db.setMeta("starter", null)
+            val device = db.deviceId()
+            val copied = mutableSetOf<String>()
+            for (kind in Kinds.all) for ((id, row) in from.rows(kind)) {
+                if (db.record(kind, id) != null) continue
+                if (kind == Kinds.transactions) {
+                    val t = Kinds.transactions.decode(row)
+                    if (t.loggedBy == null && (t.source == Source.NOTIFICATION || t.source == Source.WALLET)) row.put("logged_by", device)
+                    copied += id
+                }
+                receive(kind, row)
+                queue(kind, id, kind.full(row).text("edited_at")?.let(::millis) ?: 0)
+            }
+            // Its bank apps go on logging, and alerts it has read aren't read again.
+            for (app in apps) if (book.apps.none { it.packageName == app.packageName }) linkApp(app.packageName, app.label, app.accountId, app.linkedAt)
+            for (seen in from.all("SELECT * FROM seen") { values("package" to str("package"), "hash" to str("hash"), "at" to long("at")) }) db.insert("seen", null, seen)
+            mergeDuplicateCategories(resolvingBudgets = true)
+            mergeAccounts()
+            tidyGoals()
+            resolveCrossPhone(copied)
+        }
+        eraseEverything()
+        for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now))
     }
+
+    /** While someone is asked about their data from before, the starter categories wait. One they deleted there would come back. */
+    fun holdStarterCategories() = store.change {
+        for (c in book.categories) drop(Kinds.categories, c.id)
+        db.delete("outbox", "tbl='categories'", null)
+        db.setMeta("starter.held", "1")
+    }
+    fun addStarterCategories() {
+        if (meta("starter.held") == null) return
+        store.change {
+            db.setMeta("starter.held", null)
+            if (book.categories.isEmpty()) for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now))
+        }
+    }
+
+    /** Until 0.9.20 one file served everybody, and a person's bank app links were set aside in it while someone else was signed in. */
+    fun setAside(user: String): String? = meta("apps.$user")
+    fun setAside(user: String, apps: String) = store.writableDatabase.setMeta("apps.$user", apps)
 
     /** After a download, when the accounts are back. Alerts from before now are left alone, like for any new link. */
     fun restoreApps() {
@@ -78,10 +127,6 @@ class SyncStore(private val store: Store) {
         }
     }
 
-    fun restoreStarterCategories() = store.change {
-        if (book.categories.isEmpty()) for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now))
-    }
-
     // MARK: Upload
 
     fun outgoing(stuck: Set<Pair<String, String>>): List<Batch> {
@@ -93,7 +138,11 @@ class SyncStore(private val store: Store) {
         fun of(kind: Kind<*>, deletion: Boolean) = queue.filter { it.first.first == kind.table && it.second == deletion }.map { it.third }
         val saves = Kinds.all.map { kind ->
             Batch(kind.table, of(kind, false).mapNotNull { change ->
-                db.record(kind, change.getString("id"))?.let { row -> kind.full(row).put("deleted_at", JSONObject.NULL).also { out -> change.keys().forEach { out.put(it, change.get(it)) } } }
+                db.record(kind, change.getString("id"))?.let { row -> kind.full(row).put("deleted_at", JSONObject.NULL).also { out ->
+                    change.keys().forEach { out.put(it, change.get(it)) }
+                    // An alert's text goes up only while it is of use to the other phone.
+                    if (kind == Kinds.transactions && out.optString("status") == Status.CONFIRMED.wire) out.put(rawText, JSONObject.NULL)
+                } }
             }, emptyList())
         }
         return (saves + Kinds.all.reversed().map { Batch(it.table, emptyList(), of(it, true)) }).filter { it.size > 0 }
@@ -116,14 +165,24 @@ class SyncStore(private val store: Store) {
         try {
             store.change {
                 val rows = { kind: Kind<*> -> remote[kind.table]?.let { a -> (0 until a.length()).map(a::getJSONObject) }.orEmpty() }
-                if (db.meta("starter") != null && rows(Kinds.categories).isNotEmpty()) {
-                    for (c in book.categories) drop(Kinds.categories, c.id)
-                    db.delete("outbox", "tbl='categories'", null)
+                if (db.meta("starter") != null) {
+                    // Only what came with Trekk and nobody used. What was added while this waited stays, and is merged by name.
+                    if (rows(Kinds.categories).isNotEmpty()) for (c in book.categories)
+                        if (c.name in CategoryRules.defaultCategories && !isUsed(Kinds.categories, c.id) && book[Kinds.items].values.none { c.id in it.data }) {
+                            drop(Kinds.categories, c.id)
+                            db.delete("outbox", "tbl='categories' AND id=?", arrayOf(c.id))
+                        }
+                    // The account's own name and picture count, not what was typed here before.
+                    if (rows(Kinds.profiles).isNotEmpty()) db.delete("outbox", "tbl='profiles'", null)
                 }
                 db.setMeta("starter", null)
                 val before = book[Kinds.transactions].keys.toSet()
                 val parents = listOf(Kinds.accounts, Kinds.categories)
-                for (kind in Kinds.all - parents.toSet()) for (row in rows(kind)) take(kind, row) { if (row.deleted) drop(kind, row.id) else receive(kind, row) }
+                for (kind in Kinds.all - parents.toSet()) for (row in rows(kind)) take(kind, row) {
+                    // Not uploaded any more once a payment is confirmed. That is no reason to lose it here.
+                    if (kind == Kinds.transactions && row.isNull(rawText)) db.record(kind, row.id)?.text(rawText)?.let { row.put(rawText, it) }
+                    if (row.deleted) drop(kind, row.id) else receive(kind, row)
+                }
                 // Live rows first, so a linked bank app can move to the account that replaced a deleted one.
                 for ((kind, row) in parents.flatMap { kind -> rows(kind).map { kind to it } }.sortedBy { it.second.deleted }) take(kind, row) {
                     when {
@@ -243,5 +302,6 @@ class SyncStore(private val store: Store) {
     }
 }
 
+private const val rawText = "raw_notification_text"
 private val JSONObject.id: String get() = getString("id")
 private val JSONObject.deleted: Boolean get() = !isNull("deleted_at")

@@ -23,12 +23,29 @@ enum NameRules {
     }
 }
 
+/// For new passwords only. Older, shorter ones keep working. Length is what counts (NIST), so letters, digits and signs
+/// are nobody's business. Ported to Kotlin.
 enum PasswordRules {
+    static let minimum = 15
+
+    static func length(_ password: String) -> Int { password.unicodeScalars.count }
+
     /// Why a new password can't be used, or nil when it can. The server ignores everything after 72 bytes.
-    static func problem(_ password: String, repeated: String) -> String? {
-        if password.count < 8 { return "Use at least 8 characters." }
-        if password.utf8.count > 72 { return "That password is too long." }
-        return password == repeated ? nil : "The two passwords don't match."
+    static func problem(_ password: String, repeated: String, username: String = "", email: String = "") -> String? {
+        if length(password) < minimum { return "Use at least \(minimum) characters. A few random words work well." }
+        if password.utf8.count > 72 { return "That password is too long. Use at most 72 characters." }
+        if isEasy(password.lowercased(), [username, email, email.components(separatedBy: "@")[0]].map { $0.lowercased() }) {
+            return "That password is too easy to guess. Try a few random words."
+        }
+        return password == repeated ? nil : "The passwords aren't the same."
+    }
+
+    /// Long, but the first thing anyone would try: a word or a sign repeated, a row of keys, or the login itself.
+    private static func isEasy(_ password: String, _ names: [String]) -> Bool {
+        let signs = Array(password.unicodeScalars)
+        if (1...signs.count / 2).contains(where: { size in signs.indices.allSatisfy { signs[$0] == signs[$0 % size] } }) { return true }
+        let rows = ["abcdefghijklmnopqrstuvwxyz", "012345678901234567890123456789", "qwertyuiopasdfghjklzxcvbnm", "1q2w3e4r5t6y7u8i9o0p", "1qaz2wsx3edc4rfv5tgb6yhn7ujm"]
+        return names.contains(password) || rows.contains { $0.contains(password) || String($0.reversed()).contains(password) }
     }
 }
 

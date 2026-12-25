@@ -7,11 +7,24 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 96); Android 0.9.20
+- **Version:** 1.0 (build 97); Android 0.10.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 97) and Android 0.10.0, accounts done properly
+
+- **Create Account works.** The link to it was hidden by the keyboard, so "Continue without an account" was the only way on and people ended up at Home as a guest. The first page now has Create Account and Log In as buttons, each with its own pages, and nothing but the guest link reaches Home without signing in.
+- **Sign up with an email:** address (with "Did you mean…?" for a likely typo), a 6-digit code, then a username and a password typed twice. Closing Trekk to read the email doesn't lose the step. It shows once a mail service is set up; until then a username and a password make an account.
+- **Forgot password** sends an email with a link and a code, then asks for a new password and goes back to Log In. Before, Trekk only advised to log in with Google.
+- **Password fields** delete one character at a time. iOS emptied the whole field at the first key after coming back to it. An eye shows the text and keeps the cursor. New passwords need 15 characters and nothing else.
+- **Everyone has their own data on the phone.** Each account and the guest have a separate store and settings. Switching no longer removes or replaces anything, so the question about it is gone. Changes that never reached the account wait for that person.
+- **Guest data stays apart.** After signing in Trekk asks once whether to copy it to the account; Backup & Sync offers it later.
+- **Account & Security** in Profile: username, email, password, ways to sign in, Sign Out, Delete Account. Profile shows the verified email, and guests get Create Account and Log In there.
+- **Privacy & Data** in More replaces "What gets uploaded?". The text of a bank alert is no longer uploaded once its payment is confirmed.
+- Fixed on the way: a sync still running for one person could sign out the next, or reuse their login; reminders are now cleared before the server is asked; an account's name and picture are no longer replaced by a guest's.
+- Tests: 361 unit tests and the sign-in UI tests on the iPhone; on Android the unit tests and the emulator tests. Against the live server on the simulator, with new accounts deleted afterwards: sign-up with a code, wrong code, restart in between, signing out and in, reset by link, updating from build 96, and guest data. Codes and links were put on the server by hand: real emails need the mail service first (`supabase/setup-login.py`).
 
 ### 1.0 (build 96) and Android 0.9.20, a new sign-in page
 

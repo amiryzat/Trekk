@@ -11,6 +11,7 @@ extension Repository {
     static let deviceKey = "trekk.sync.deviceID"
     static let cursorKey = "trekk.sync.cursors"
     static let settingsKey = "trekk.sync.settings"
+    private static let alertText = "raw_notification_text"
     static let moneySettings = ["trekk.cashBufferSen", "trekk.essentialMonthlySen", "trekk.repaymentBudgetSen"]
 
     /// Set by SyncEngine: something is waiting to be uploaded.
@@ -23,12 +24,15 @@ extension Repository {
 
     /// The account this phone's data belongs to, also while logged out.
     var linkedUserID: String? { defaults.string(forKey: Self.userKey) }
-    var linkedEmail: String? { defaults.string(forKey: Self.emailKey) }
+    var linkedEmail: String? {
+        get { defaults.string(forKey: Self.emailKey) }
+        set { defaults.set(newValue, forKey: Self.emailKey) }
+    }
 
     var deviceID: String {
-        if let id = defaults.string(forKey: Self.deviceKey) { return id }
+        if let id = device.string(forKey: Self.deviceKey) { return id }
         let id = UUID().uuidString
-        defaults.set(id, forKey: Self.deviceKey)
+        device.set(id, forKey: Self.deviceKey)
         return id
     }
 
@@ -102,24 +106,31 @@ extension Repository {
 
     static let welcomedKey = "trekk.welcomed"
 
-    /// Signed out on purpose. The data and what waits to be uploaded stay, behind the login page, until the same person
-    /// signs in again or someone chooses to remove them. An expired login doesn't set this: Trekk keeps working then.
+    /// Signed out on purpose. The data and what waits to be uploaded stay in their space, behind the login page.
+    /// An expired login doesn't set this: Trekk keeps working then.
     var isSignedOut: Bool {
-        get { defaults.bool(forKey: "trekk.signedOut") }
-        set { defaults.set(newValue, forKey: "trekk.signedOut") }
+        get { device.bool(forKey: "trekk.signedOut") }
+        set { device.set(newValue, forKey: "trekk.signedOut") }
+    }
+
+    /// Signed in, but the account has no username yet. Kept, so closing Trekk doesn't skip the question.
+    var needsUsername: Bool {
+        get { linkedUserID != nil && defaults.bool(forKey: "trekk.username.missing") }
+        set { defaults.set(newValue, forKey: "trekk.username.missing") }
     }
 
     /// Nothing recorded, no account, and the welcome page not answered yet. The starter categories don't count.
     /// When the store can't be read this is false: an existing user must never be asked.
     var isFirstTime: Bool {
-        guard !defaults.bool(forKey: Self.welcomedKey), linkedUserID == nil else { return false }
-        func isEmpty<M: SyncModel>(_ type: M.Type) -> Bool {
-            type.table == .categories || (try? context.fetchCount(FetchDescriptor<M>())) == 0
-        }
-        return Self.syncModels.allSatisfy { isEmpty($0) }
+        !device.bool(forKey: Self.welcomedKey) && linkedUserID == nil && Self.syncModels.allSatisfy { $0.table == .categories || count($0) == 0 }
     }
 
-    /// Ties this phone's data to an account and queues all of it. Only for data that belongs to that person.
+    /// More than the starter categories and a name. Also true when the store can't be read.
+    var hasRecords: Bool { Self.syncModels.contains { ![.categories, .profiles].contains($0.table) && count($0) != 0 } }
+
+    private func count<M: SyncModel>(_ type: M.Type) -> Int? { try? context.fetchCount(FetchDescriptor<M>()) }
+
+    /// Ties this data to an account and queues all of it. Only for data that belongs to that person.
     func link(userID: String, email: String) throws {
         // A phone with nothing on it yet takes the account's categories instead of adding the starter ones.
         if try isEmptyForSync, linkedUserID == nil, try budgetModels().isEmpty {
@@ -154,14 +165,44 @@ extension Repository {
         }
     }
 
-    /// Removes one person's data before another person's account is loaded. The user confirms this first.
-    func eraseForAccountSwitch() throws {
+    // MARK: Data recorded without an account
+
+    /// Copies everything from `guest` into this account, then empties it there. Ids stay, so stopping halfway and doing
+    /// it again adds nothing twice. Fails without changing anything.
+    func takeOver(_ guest: Repository) throws {
+        let known = Set(try transactions().map(\.id))
+        do {
+            for type in Self.syncModels { try copy(type, from: guest) }
+            try commit()
+        } catch { context.rollback(); throw error }
+        // These categories are the user's now, not starter ones to replace with the account's.
+        defaults.removeObject(forKey: "trekk.sync.starterOnly")
+        for name in Self.moneySettings where defaults.object(forKey: name) == nil {
+            if let value = guest.defaults.object(forKey: name) { defaults.set(value, forKey: name) }
+        }
+        // A starter category deleted there doesn't come back here.
+        for key in [Self.seededKey, Self.subscriptionsKey] where guest.defaults.bool(forKey: key) { defaults.set(true, forKey: key) }
+        try? guest.empty()
+        try? reconcile(newTransactions: Set(try transactions().map(\.id)).subtracting(known))
+    }
+
+    private func copy<M: SyncModel>(_ type: M.Type, from guest: Repository) throws {
+        let known = Set(try context.fetch(FetchDescriptor<M>()).map(\.id))
+        for old in try guest.context.fetch(FetchDescriptor<M>()) where !known.contains(old.id) {
+            let new = type.blank(old.id)
+            context.insert(new)
+            for field in type.fields { field.write(new, field.read(old)) }
+            if let new = new as? TransactionModel, new.loggedBy == nil,
+               [TransactionSource.notification.rawValue, TransactionSource.wallet.rawValue].contains(new.sourceRaw) { new.loggedBy = deviceID }
+        }
+    }
+
+    private func empty() throws {
         for type in Self.syncModels { try eraseAll(type) }
-        for change in try queuedChanges().values { context.delete(change) }
         try context.save()
         let drafts = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(LoanFormDraft.prefix) }
         for key in Self.moneySettings + drafts { defaults.removeObject(forKey: key) }
-        try unlink()
+        try restoreStarterCategories()
     }
 
     private func eraseAll<M: SyncModel>(_ type: M.Type) throws {
@@ -210,6 +251,8 @@ extension Repository {
             guard let model = models[change.recordID] else { continue }
             var row = SyncRow()
             for field in type.fields { row[field.name] = field.read(model) }
+            // The words of a bank alert leave the phone only while another phone may need them to match a payment.
+            if (model as? TransactionModel)?.statusRaw == TransactionStatus.confirmed.rawValue { row[Self.alertText] = .null }
             row.merge(stamp(change)) { _, new in new }
             row["deleted_at"] = .null
             result.rows.append(row)
@@ -236,8 +279,18 @@ extension Repository {
     func applyRemote(_ remote: [SyncTable: [SyncRow]], keepingUsed: Bool) throws -> Applied {
         var applied = Applied()
         var queue = try queuedChanges()
-        if defaults.bool(forKey: "trekk.sync.starterOnly"), remote[.categories]?.isEmpty == false {
-            for model in try categoryModels() {
+        if defaults.bool(forKey: "trekk.sync.starterOnly") {
+            // First data of this account on this phone. It wins over the starter categories and over a name typed before
+            // the login. A category made or used here meanwhile stays, and `reconcile` joins it with one of the same name.
+            for model in try remote[.categories]?.isEmpty == false ? categoryModels() : []
+            where Self.defaultCategoryNames.contains(model.name) {
+                guard try !isUsed(model.id, table: .categories) else { continue }
+                queue.removeValue(forKey: key(model)).map(context.delete)
+                context.delete(model)
+            }
+        }
+        if defaults.bool(forKey: "trekk.sync.starterOnly"), remote[.profiles]?.isEmpty == false {
+            for model in try context.fetch(FetchDescriptor<ProfileModel>()) {
                 queue.removeValue(forKey: key(model)).map(context.delete)
                 context.delete(model)
             }
@@ -278,7 +331,10 @@ extension Repository {
                     models[id] = model
                     if type.table == .transactions { applied.newTransactions.insert(id) }
                 }
-                for field in type.fields { if let value = row[field.name] { field.write(model, value) } }
+                for field in type.fields {
+                    guard let value = row[field.name], field.name != Self.alertText || value != .null else { continue }
+                    field.write(model, value)
+                }
             }
             if let change {
                 context.delete(change)

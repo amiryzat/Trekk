@@ -423,12 +423,6 @@ enum Store {
                                 PayLaterAccountModel.self, PayLaterPurchaseModel.self,
                                 SyncChangeModel.self, ProfileModel.self, ItemModel.self])
 
-    /// Single container shared between the main app and App Intents.
-    static let shared: ModelContainer = {
-        do { return try container() }
-        catch { fatalError("Could not open the on-device store: \(error)") }
-    }()
-
     /// `url == nil` and `inMemory == false` uses SwiftData's default on-device location.
     static func container(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         let config: ModelConfiguration
