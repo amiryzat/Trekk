@@ -56,7 +56,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | "Subscriptions" default category (one-time add on existing installs) | Done |
 | UI | Account cards with real bank logos, designs and icons; accounts screen as a wallet stack or a list; live card in the editor; hide balances; a Manage cards page on Home | Build 83, Android 0.9.9. The user likes the cards and their animation (25 December 2026). |
 | UI | Small dots under the cards, nothing behind the last card, no entry buttons above them | Build 84, Android 0.9.10. Tested on simulators, not yet confirmed by the user. |
-| UI | The spending trend's line follows the finger | Build 83, Android 0.9.9. Tested on simulators, not yet confirmed by the user. |
+| UI | The spending trend's line follows the finger | Build 83, Android 0.9.9. The user likes the Android one and found the iPhone's jagged; build 86 makes it glide. Installed on the iPhone, not yet confirmed by the user. |
 | UI | Dots under the card carousel; tap or scrub to jump | Done |
 | 5 | Wallet-compatible CSV import (preview, duplicate skip) and export, More → CSV Import & Export | Done, verified on the phone (build 9). Build 71: a bank's plain name (`Provider.named`) goes to the only account at that bank, and payments dated before `balanceBaselineAt` get an earlier `createdAt`, so they don't move a balance the user set. Not tried on the phone. |
 | 4 | Receipt scan (camera or photo import, Vision OCR) as form suggestions | Implemented; accuracy and phone check pending |
@@ -321,7 +321,7 @@ Trekk/
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
     RootView.swift                — tab bar: Home, Transactions, +, Goals, More
-    HomeView.swift                — account carousel with pill pager, spending trend (W/M/Y), Recent Activity card
+    HomeView.swift                — account cards with small dots, spending trend and the line that follows the finger (W/M/Y), Recent Activity card
     TransactionsView.swift        — one glass card per day, search, date filter, spending-by-category chart
     TransactionFormView.swift     — add/edit transaction form
     AccountsView.swift            — the accounts screen: cards or list, sorting, deleting
@@ -344,7 +344,7 @@ Trekk/
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
     AccountEditView.swift         — add or edit an account with the live card, opening balance and balance adjustment
-    TrendGeometry.swift           — plain CoreGraphics geometry for the trend scrub readout
+    TrendGeometry.swift           — plain geometry for the trend scrub readout, and `TrendFollow`, which evens out the finger's movement
     AICategorizer.swift           — fills categories for logged expenses after saving: chain list, then the on-device model
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     AccountCard.swift             — the account card, the Manage cards page, the eye and the figures on a card
