@@ -119,7 +119,7 @@ final class WelcomeUITests: XCTestCase {
     @MainActor private func fill(_ app: XCUIApplication, email: String?, password: String) {
         XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
         if let email { app.textFields["Email"].typeText(email) }
-        for field in ["Password (8+ characters)", "Repeat password"] {
+        for field in ["Password", "Repeat password"] {
             app.secureTextFields[field].tap()
             closePasswordOffer(app)
             app.typeText(password)
@@ -141,7 +141,7 @@ final class WelcomeUITests: XCTestCase {
 
     /// One backspace is one character, also right after coming back to the field, and the eye changes nothing else.
     @MainActor private func checkPasswordField(_ app: XCUIApplication) throws {
-        let title = "Password (8+ characters)"
+        let title = "Password"
         func field() -> XCUIElement { app.secureTextFields[title].exists ? app.secureTextFields[title] : app.textFields[title] }
         func shown() -> String { app.textFields[title].exists ? app.textFields[title].value as? String ?? "" : "hidden" }
         let eye = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' password' AND (label BEGINSWITH 'Show' OR label BEGINSWITH 'Hide')")).firstMatch

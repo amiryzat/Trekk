@@ -61,11 +61,11 @@ class LoginPagesTest : PretendPhone() {
     private fun words() = nodes().mapNotNull { it.text?.toString() }
     private val signUp = "Don't have an account? Sign up"
     private val byName = "Sign in with email or username"
-    private val newPassword = "Password (8+ characters)"
+    private val newPassword = "Password"
 
     @Test fun twoButtonsAndNoWayAround() {
         server.emailCodes = false; sync.checkOptions(); settle(); server.add("used@example.com", password, "taken_name")
-        open(); sees("Sign in with Google"); assertEquals(listOf("Trekk", "Know where your money goes.", "Sign in with Google", byName, signUp), words()); assertFalse(atHome())
+        open(); sees("Sign in with Google"); assertEquals(listOf("Trekk", "Sign in with Google", byName, signUp), words()); assertFalse(atHome())
         tap(signUp); sees("Sign up"); type("Email", "used@example.com"); type(newPassword, "seven77"); type("Repeat password", "seven77"); tap("Continue")
         sees("Use at least 8 characters."); type(newPassword, "zz-pass8"); type("Repeat password", "zz-pass8"); tap("Continue"); sees("That email already has a Trekk account. Sign in with it instead.")
         tap("Sign in instead"); sees("Forgot password?"); type("Email or username", "nobody@example.com"); type("Password", "not the password"); tap("Sign In")
@@ -135,6 +135,6 @@ class LoginPagesTest : PretendPhone() {
         val user = server.add("forgot@example.com", "the old password", "forgot_one")
         send("forgot@example.com", recovering = true); open(); assertFalse(atHome())
         comeBack(server.link(user)); sees("New password"); type(newPassword, password); type("Repeat password", password); tap("Save Password")
-        sees("Password changed. Sign in with the new one."); sees("forgot@example.com"); type("Password", password); tap("Sign In"); sees("Transactions"); assertEquals("forgot@example.com", state.email)
+        sees("Password changed."); sees("forgot@example.com"); type("Password", password); tap("Sign In"); sees("Transactions"); assertEquals("forgot@example.com", state.email)
     }
 }

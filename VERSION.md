@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 98); Android 0.10.1
+- **Version:** 1.0 (build 99); Android 0.10.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 99) and Android 0.10.2, less text on the sign-in pages
+
+- Gone: "(8+ characters)" in the password fields, "Only works for a confirmed email.", the line under the title of the first page, and the instructions after asking for a reset. A password that is too short still says so after Continue.
+- Built only, not tested, at the user's request.
 
 ### 1.0 (build 98) and Android 0.10.1, a normal sign in and sign up
 

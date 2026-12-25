@@ -54,7 +54,6 @@ fun SignUpStep(address: String, setAddress: (String) -> Unit, password: String, 
 fun ForgotStep(address: String, setAddress: (String) -> Unit, send: () -> Unit) = StepPage("Forgot your password?") {
     Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setAddress)
     MeantAddress(address, setAddress)
-    Text("Only works for a confirmed email.", Modifier.padding(horizontal = 18.dp), style = F.footnote, color = c.muted)
 }
 
 /** Offered, never filled in by itself. */
@@ -101,7 +100,7 @@ fun SendAgain(sentAt: Long, enabled: Boolean, again: () -> Unit) {
 /** After asking for a reset. Its link opens Trekk again. Codes work here too once they are switched on. */
 @Composable
 fun CheckEmailStep(address: String, codes: Boolean, code: String, setCode: (String) -> Unit, send: () -> Unit, sentAt: Long, enabled: Boolean, again: () -> Unit, change: () -> Unit) =
-    StepPage("Check your email", "If $address has an account, an email is on its way. " + if (codes) "Open the link in it on this phone, or enter the code." else "Open the link in it on this phone.") {
+    StepPage("Check your email", "If $address can be reset by email, a link is on its way.") {
         if (codes) CodeField(code, setCode, send)
         Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
             if (codes) SendAgain(sentAt, enabled, again)
@@ -141,7 +140,7 @@ fun ResetStep(password: String, setPassword: (String) -> Unit, again: String, se
 /** Both fields of a new password on the sign-in page. */
 @Composable
 fun NewPassword(password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit, first: FocusRequester = remember { FocusRequester() }) {
-    Field(R.drawable.ic_lock, password, "Password (8+ characters)", KeyboardType.Password, ContentType.NewPassword, Modifier.focusRequester(first), next = true, onChange = setPassword)
+    Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.NewPassword, Modifier.focusRequester(first), next = true, onChange = setPassword)
     Field(R.drawable.ic_lock, again, "Repeat password", KeyboardType.Password, ContentType.NewPassword, onDone = send, onChange = setAgain)
 }
 
