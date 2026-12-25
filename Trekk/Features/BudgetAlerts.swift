@@ -51,6 +51,6 @@ final class BudgetAlertPresenter: NSObject, UNUserNotificationCenterDelegate, Se
     static let shared = BudgetAlertPresenter()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [Self.prefix, ReminderScheduler.prefix].contains { notification.request.identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
+        [Self.prefix, ReminderScheduler.prefix, RenewReminder.prefix].contains { notification.request.identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
     }
 }

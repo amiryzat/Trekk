@@ -16,6 +16,7 @@ import UserNotifications
             TrekkNotification.requestPermission()
         }
         UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
+        RenewReminder.plan()
         AppLock.shared.start()
         _ = SyncEngine.shared  // also when Shortcuts starts Trekk in the background, so logged payments go up
     }

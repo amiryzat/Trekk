@@ -244,6 +244,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%.
 - Savings goals can have a deadline, which shows the amount needed each month, and automatic saving.
 - Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date. Reminders are separate from payments.
+- While the iPhone app is signed with a free Apple account, it reminds the user the day before it stops opening.
 - A money plan compares needs, wants and savings with income (50/30/20 unless changed).
 
 ### FR14: People
