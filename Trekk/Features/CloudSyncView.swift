@@ -31,9 +31,9 @@ struct CloudSyncView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    Button("Log Out") { Task { await engine.logOut() } }
+                    SignOutButton(engine: engine)
                 } footer: {
-                    Text("Your data stays on this phone. Syncing stops until you log in again.\(email.isEmpty ? " Make sure you know your password: there's no email to reset it with." : "")")
+                    Text("Backs up everything first. You get it back when you sign in again.")
                 }
                 .listRowBackground(Theme.card)
                 Section {
@@ -80,13 +80,7 @@ struct CloudSyncView: View {
         } message: {
             Text("This can't be undone. Your other phones stop syncing but keep the data they have.")
         }
-        .alert("Replace the data on this phone?", isPresented: Binding(
-            get: { engine.switching != nil }, set: { if !$0 { engine.switching = nil } }), presenting: engine.switching) { session in
-            Button("Replace", role: .destructive) { Task { await engine.confirmSwitch(to: session) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { session in
-            Text(switchMessage(session))
-        }
+        .modifier(ReplaceDataQuestion(engine: engine))
     }
 
     @ViewBuilder private var problems: some View {
@@ -98,10 +92,63 @@ struct CloudSyncView: View {
                 .foregroundStyle(Theme.error)
         }
     }
+}
 
-    private func switchMessage(_ session: CloudSession) -> String {
-        let unsaved = engine.unsavedChanges
-        return "This phone holds another account's data. Continuing as \(session.email.isEmpty ? "another username" : session.email) removes it from this phone. Its cloud copy stays."
-            + (unsaved == 0 ? "" : " \(unsaved) change\(unsaved == 1 ? " hasn't" : "s haven't") been uploaded and would be lost.")
+/// Asked when someone else logs in on a phone that holds data, also from the welcome page.
+struct ReplaceDataQuestion: ViewModifier {
+    let engine: SyncEngine
+
+    func body(content: Content) -> some View {
+        content.alert("Replace the data on this phone?", isPresented: Binding(
+            get: { engine.switching != nil }, set: { if !$0 { engine.switching = nil } }), presenting: engine.switching) { session in
+            Button("Replace", role: .destructive) { Task { await engine.confirmSwitch(to: session) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { session in
+            Text(engine.switchMessage(session))
+        }
+    }
+}
+
+/// In Profile and Backup & Sync. RootView shows the login page afterwards.
+struct SignOutButton: View {
+    let engine: SyncEngine
+    @State private var isAsking = false
+    @State private var isLeaving = false
+    /// Changes that couldn't be backed up.
+    @State private var left = 0
+
+    var body: some View {
+        Button(role: .destructive) { isAsking = true } label: {
+            HStack {
+                Text(isLeaving ? "Backing up…" : "Sign Out")
+                if isLeaving {
+                    Spacer()
+                    ProgressView()
+                }
+            }
+        }
+        .disabled(isLeaving)
+        .alert("Sign out of Trekk?", isPresented: $isAsking) {
+            Button("Sign Out", role: .destructive) { signOut() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Trekk backs up everything to your account first. You get it all back when you sign in again. Payments from your bank alerts are still logged."
+                 + (engine.email?.isEmpty == true ? "\n\nMake sure you know your password. There's no email to reset it with." : ""))
+        }
+        .alert("Not everything is backed up", isPresented: Binding(get: { left > 0 }, set: { if !$0 { left = 0 } })) {
+            Button("Try Again") { signOut() }
+            Button("Sign Out Anyway", role: .destructive) { signOut(anyway: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(left) change\(left == 1 ? "" : "s") couldn't reach your account. If you sign out now, they stay locked on this phone and are backed up when you sign in here again.")
+        }
+    }
+
+    private func signOut(anyway: Bool = false) {
+        isLeaving = true
+        Task {
+            left = await engine.signOut(anyway: anyway)
+            isLeaving = false
+        }
     }
 }

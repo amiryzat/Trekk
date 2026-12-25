@@ -1,7 +1,7 @@
 package com.amiryzat.trekk
 
 import androidx.test.platform.app.InstrumentationRegistry
-import com.amiryzat.trekk.domain.Provider
+import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -29,11 +29,25 @@ class UsernameLiveTest {
         return sync.state.value
     }
     private fun save(name: String) = runBlocking { sync.saveUsername(name) }
-    private fun freshPhone() { sync.logOut(); settle(); data.eraseForSwitch(); data.restoreStarterCategories() }
+    private fun signOut(anyway: Boolean = true) = runBlocking { sync.signOut(anyway) }
+    private fun freshPhone() { signOut(); sync.startWithoutAccount {}; settle() }
     private fun signUp(name: String): Sync.State { sync.signUp(name, password); return settle().also { if (it.email != null) made += name } }
     private fun logIn(name: String, with: String = password): Sync.State { sync.logIn(name, with); return settle() }
 
+    private fun offline(on: Boolean) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cmd connectivity airplane-mode ${if (on) "enable" else "disable"}").close()
+        for (i in 1..60) { if (runCatching { sync.cloud.isOn("email") }.isFailure == on) return; Thread.sleep(500) }
+        fail("The emulator's connection didn't change")
+    }
+    private fun spend(sen: Long) = store.write {
+        val now = System.currentTimeMillis()
+        val account = book.accounts.firstOrNull() ?: createAccount("Synthetic", Provider.RYT, 10_000)
+        saveTransaction(Transaction(newId(), TransactionType.EXPENSE, sen, now, account.id, merchant = "Synthetic $sen", createdAt = now, updatedAt = now))
+    }
+    private val amounts get() = store.book().transactions.map { it.amountSen ?: 0 }.sorted()
+
     @After fun deleteAccounts() {
+        offline(false)
         for (name in made) { freshPhone(); if (logIn(name).email != null) { sync.deleteAccount(); settle() } }
         freshPhone()
     }
@@ -76,7 +90,7 @@ class UsernameLiveTest {
         assertEquals(listOf("Synthetic"), store.book().accounts.map { it.name })
 
         // Someone else's login on this phone still has to be confirmed.
-        sync.logOut(); settle()
+        assertEquals(0, signOut(anyway = false))
         assertNotNull(logIn(b).switching); assertEquals(a, shown)
         sync.cancelSwitch()
 
@@ -85,5 +99,46 @@ class UsernameLiveTest {
         sync.deleteAccount(); settle(); made -= a
         freshPhone()
         assertEquals("", signUp(a).email)
+    }
+
+    /** The same rules as SignOutTests on the iPhone. */
+    @Test fun signingOutLosesNothing() {
+        assumeTrue("needs -e usernames yes", InstrumentationRegistry.getArguments().getString("usernames") == "yes")
+        val name = "zz_o.$stamp"
+        freshPhone()
+        assertEquals("", signUp(name).email)
+        for (sen in 1L..20L) spend(sen)
+
+        // Backed up first. The data stays on the phone, behind the login page.
+        assertEquals(0, signOut(anyway = false))
+        var state = sync.state.value
+        assertTrue(state.signedOut && state.email == null && state.lastSynced == null && Sync.isSignedOut(context))
+        assertEquals(0, data.waiting); assertEquals((1L..20L).toList(), amounts)
+        assertNull(SessionVault(context).loadSession())
+
+        // A payment logged while signed out waits, and nothing is sent.
+        spend(21); sync.now(); settle()
+        assertTrue(data.waiting > 0)
+        state = logIn(name)
+        assertTrue(!state.signedOut && !Sync.isSignedOut(context) && state.lastSynced != null)
+        assertEquals(0, data.waiting)
+
+        // Without a connection nobody is signed out unless they insist, and then the change still waits.
+        offline(true)
+        spend(22)
+        val waiting = data.waiting
+        assertEquals(waiting, signOut(anyway = false))
+        assertTrue(sync.state.value.email != null && !sync.state.value.signedOut)
+        assertEquals(0, signOut(anyway = true))
+        assertTrue(sync.state.value.signedOut && data.waiting == waiting && sync.state.value.unsaved == waiting)
+        offline(false)
+        assertEquals("", logIn(name).email); assertEquals(0, data.waiting)
+
+        // Removed from this phone, then back from the account: every payment.
+        signOut(anyway = false)
+        sync.startWithoutAccount {}; settle()
+        assertTrue(!Sync.isSignedOut(context) && store.book().transactions.isEmpty() && data.userId == null)
+        logIn(name)
+        assertEquals((1L..22L).toList(), amounts); assertEquals(name, shown)
     }
 }

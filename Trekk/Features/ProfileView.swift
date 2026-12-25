@@ -111,6 +111,11 @@ struct ProfileView: View {
 
             Section("Password") { passwordRows }
                 .listRowBackground(Theme.card)
+
+            if engine.isLoggedIn {
+                Section { SignOutButton(engine: engine) }
+                    .listRowBackground(Theme.card)
+            }
         }
         .font(Theme.font(.body))
         .themedForm()
@@ -123,7 +128,7 @@ struct ProfileView: View {
                 }
             }
         }
-        .onDisappear { if draft != nil, !engine.isLoggedIn { saveName() } }  // reserving a name can fail, so that needs Save
+        .onDisappear { if draft != nil, !engine.isLoggedIn, !engine.signedOut { saveName() } }  // reserving a name can fail, so that needs Save
         .task(id: photo) { await loadPhoto() }
         .task(id: engine.isLoggedIn) { await checkPassword() }
         .sheet(isPresented: $settingPassword) {

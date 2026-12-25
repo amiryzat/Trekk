@@ -22,6 +22,8 @@ import UIKit
     var usernamePrompt: UsernamePrompt?
     /// What to call the login on screen. An account made with a username has no email.
     var account: String? { email.map { $0.isEmpty ? "Signed in with your username" : $0 } }
+    /// The login page covers everything. See `Repository.isSignedOut`.
+    private(set) var signedOut: Bool
     /// Someone else's login on a phone that holds data. Waits for the user's choice.
     var switching: CloudSession?
 
@@ -41,12 +43,13 @@ import UIKit
         self.repository = repository
         // The Keychain outlives a deleted app. Without the link the login is a leftover, so don't use it.
         let session = server == nil ? SessionKeychain.load() : nil
-        let keep = repository.linkedUserID != nil && session?.userID == repository.linkedUserID
+        signedOut = repository.isSignedOut
+        let keep = !repository.isSignedOut && repository.linkedUserID != nil && session?.userID == repository.linkedUserID
         let isReal = server == nil  // tests must not touch the Keychain
         client = CloudClient(session: keep ? session : nil, config: config) { if isReal { SessionKeychain.save($0) } }
         if session != nil, !keep { SessionKeychain.save(nil) }
         self.server = server ?? client
-        email = server == nil ? client.session?.email : repository.linkedEmail
+        email = server == nil ? client.session?.email : repository.isSignedOut ? nil : repository.linkedEmail
         name = client.session?.name
         lastSynced = repository.defaults.object(forKey: "trekk.sync.last") as? Date
         if server == nil { Repository.onQueuedChange = { [weak self] in self?.schedule() } }
@@ -147,6 +150,16 @@ import UIKit
         await sync()
     }
 
+    /// The question for `switching`.
+    func switchMessage(_ session: CloudSession) -> String {
+        "This phone holds another account's data. Continuing as \(session.email.isEmpty ? "another username" : session.email) removes it from this phone. Its cloud copy stays." + unsavedWarning
+    }
+
+    var unsavedWarning: String {
+        let count = unsavedChanges
+        return count == 0 ? "" : " \(count) change\(count == 1 ? " hasn't" : "s haven't") been uploaded and would be lost."
+    }
+
     var unsavedChanges: Int { (try? repository.queuedChanges().count) ?? 0 }
 
     /// Replaces the other person's data on this phone with the new login's. They keep their cloud copy.
@@ -162,7 +175,40 @@ import UIKit
         } catch { fail(error) }
     }
 
+    /// Signs out once everything is in the account. Returns how many changes couldn't be backed up: nobody is signed out
+    /// then, unless they want to `anyway`. Those stay on this phone and go up at the next login.
+    func signOut(anyway: Bool = false) async -> Int {
+        if !anyway {
+            for _ in 0..<50 where running { try? await Task.sleep(for: .milliseconds(100)) }
+            if unsavedChanges > 0 { await sync() }
+            let left = unsavedChanges
+            if left > 0 { return left }
+        }
+        await logOut()
+        PlannedAlerts.clear()
+        return 0
+    }
+
+    /// Goes on without an account on a phone where someone signed out. Their data leaves this phone; the cloud copy stays.
+    func startWithoutAccount() -> Bool {
+        do {
+            try repository.eraseForAccountSwitch()
+            try repository.restoreStarterCategories()
+            repository.defaults.removeObject(forKey: "trekk.sync.last")
+            lastSynced = nil
+            repository.isSignedOut = false
+            signedOut = false
+            return true
+        } catch {
+            fail(error)
+            return false
+        }
+    }
+
     func logOut() async {
+        // First, so Trekk stays closed even if it is stopped right here.
+        repository.isSignedOut = true
+        signedOut = true
         waiting?.cancel()
         email = nil
         usernameChecked = nil
@@ -187,6 +233,8 @@ import UIKit
     private func use(_ session: CloudSession) {
         client.use(session)
         email = session.email
+        repository.isSignedOut = false
+        signedOut = false
         stuck = []
         refused = 0
     }

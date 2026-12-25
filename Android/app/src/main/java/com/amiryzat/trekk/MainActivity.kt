@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("trekk", Context.MODE_PRIVATE)
         var dark by mutableStateOf(prefs.getString("trekk.appearance", "dark") != "light")
         // Decided before a login coming back from the browser links this phone. Runs once per install; afterwards the flag answers.
-        var welcome by mutableStateOf(!prefs.getBoolean("trekk.welcomed", false) && SyncStore(store).isNew)
+        var welcome by mutableStateOf(!prefs.getBoolean("trekk.welcomed", false) && SyncStore(store).isNew || Sync.isSignedOut(this))
         fun welcomed() { welcome = false; prefs.edit().putBoolean("trekk.welcomed", true).apply() }
         if (!welcome) welcomed()
         if (state == null) arrived(intent)
@@ -56,8 +56,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            val sync by Sync.get(this).state.collectAsState()
+            LaunchedEffect(sync.signedOut) { if (sync.signedOut) { ui.stack.clear(); welcome = true } }
             LaunchedEffect(page) { 
-                if (page == Notices.openAutomation) ui.push { AutomationPage() }
+                if (page == Notices.openAutomation && !welcome) ui.push { AutomationPage() }
                 if (page == SpendingWidget.openAdd && !welcome && store.books.filterNotNull().first().accounts.isNotEmpty()) ui.push(form = true) { TransactionForm() }
                 page = null
             }

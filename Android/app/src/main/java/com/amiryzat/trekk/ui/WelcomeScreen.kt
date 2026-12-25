@@ -42,6 +42,10 @@ fun Welcome(done: () -> Unit) {
     val sync = remember { Sync.get(context) }
     val state by sync.state.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    if (removing) Ask("Remove the data from this phone?", "Trekk starts empty. What is in your account stays there, and you get it back when you sign in." + unsavedWarning(state.unsaved),
+        "Remove and Continue", close = { removing = false }) { sync.startWithoutAccount(done) }
+    ReplaceDataQuestion()
     val signedIn = state.email != null
     val synced = signedIn && state.lastSynced != null
     LaunchedEffect(synced) { if (synced) done() }
@@ -60,6 +64,7 @@ fun Welcome(done: () -> Unit) {
                         else -> "Use the same login as on your other phone. Your accounts, transactions, budgets and plans come to this one."
                     }, style = F.subhead, color = c.muted)
                 }
+                if (state.signedOut) Note("You're signed out. Your data is safe and locked until you sign in again." + if (state.unsaved == 0) "" else " ${plural(state.unsaved, "change")} on this phone will be uploaded then.", color = c.text)
                 if (!signedIn) Note("Not sure which? With Google, either one works: it opens your Trekk account, or makes one if you don't have it yet.")
             }
             Column(Modifier.fillMaxWidth().padding(top = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
@@ -75,7 +80,7 @@ fun Welcome(done: () -> Unit) {
                 }
                 if (!signedIn) key(creating) { PasswordLogin(creating, boxed = true) }
                 // Signed in but the first sync failed: Trekk tries again by itself while it's open.
-                if (!waiting) TextButton(done) { Text(if (signedIn) "Continue, sync later" else "Continue without an account", style = F.subhead.semi, color = c.amber, textAlign = TextAlign.Center) }
+                if (!waiting) TextButton({ if (state.signedOut) removing = true else done() }) { Text(if (signedIn) "Continue, sync later" else "Continue without an account", style = F.subhead.semi, color = c.amber, textAlign = TextAlign.Center) }
                 if (!signedIn) Text("An account is optional. With one, everything in Trekk is uploaded to it, including the text of bank alerts in Review. Verification codes are never saved. You can sign in later in More → Backup & Sync.",
                     style = F.caption, color = c.muted, textAlign = TextAlign.Center)
             }

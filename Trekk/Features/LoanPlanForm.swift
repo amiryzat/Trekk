@@ -143,7 +143,8 @@ struct LoanFormDraft: Codable, Equatable {
     var paymentModeRaw: String
     var logo: Data?
 
-    static func key(editing: UUID?) -> String { "trekk.loanFormDraft." + (editing?.uuidString ?? "new") }
+    static let prefix = "trekk.loanFormDraft."
+    static func key(editing: UUID?) -> String { prefix + (editing?.uuidString ?? "new") }
 
     static func load(editing: UUID?, defaults: UserDefaults = .standard) -> LoanFormDraft? {
         defaults.data(forKey: key(editing: editing)).flatMap { try? JSONDecoder().decode(LoanFormDraft.self, from: $0) }

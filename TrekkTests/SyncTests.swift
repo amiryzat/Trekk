@@ -14,6 +14,7 @@ import Testing
     var tables: [SyncTable: [String: SyncRow]] = [:]
     var clock = 0
     var offline = false
+    var expired = false
     var refuse: (SyncRow) -> Bool = { _ in false }
     /// Runs once, in the middle of the next upload.
     var duringSave: (() -> Void)?
@@ -38,6 +39,7 @@ import Testing
     }
 
     func rows(in table: SyncTable, since: String?) async throws -> [SyncRow] {
+        if expired { throw CloudError.signedOut }
         if offline { throw CloudError.offline }
         let all = (tables[table] ?? [:]).values.sorted { text($0["updated_at"]) < text($1["updated_at"]) }
             .filter { text($0["updated_at"]) >= since ?? "" }

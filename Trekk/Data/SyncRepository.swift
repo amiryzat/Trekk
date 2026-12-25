@@ -102,6 +102,13 @@ extension Repository {
 
     static let welcomedKey = "trekk.welcomed"
 
+    /// Signed out on purpose. The data and what waits to be uploaded stay, behind the login page, until the same person
+    /// signs in again or someone chooses to remove them. An expired login doesn't set this: Trekk keeps working then.
+    var isSignedOut: Bool {
+        get { defaults.bool(forKey: "trekk.signedOut") }
+        set { defaults.set(newValue, forKey: "trekk.signedOut") }
+    }
+
     /// Nothing recorded, no account, and the welcome page not answered yet. The starter categories don't count.
     /// When the store can't be read this is false: an existing user must never be asked.
     var isFirstTime: Bool {
@@ -152,7 +159,8 @@ extension Repository {
         for type in Self.syncModels { try eraseAll(type) }
         for change in try queuedChanges().values { context.delete(change) }
         try context.save()
-        for key in Self.moneySettings { defaults.removeObject(forKey: key) }
+        let drafts = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(LoanFormDraft.prefix) }
+        for key in Self.moneySettings + drafts { defaults.removeObject(forKey: key) }
         try unlink()
     }
 

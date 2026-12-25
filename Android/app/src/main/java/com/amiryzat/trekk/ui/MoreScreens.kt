@@ -130,9 +130,8 @@ private fun CloudPage() = Page("Backup & Sync") {
                     ValueRow("Last synced", state.lastSynced?.let { stamp(it) } ?: "Not yet")
                     ActionRow(if (state.busy) "Syncing…" else "Sync now", icon = R.drawable.ic_cloud_sync, enabled = !state.busy, onClick = sync::now)
                 }
-                Section(footer = "Logging out keeps your data on this phone and stops syncing. Deleting your account removes everything Trekk stored online; the data on this phone stays." +
-                    if (email.isEmpty()) " Before you log out, make sure you know your password: there's no email to reset it with." else "") {
-                    ActionRow("Log Out", onClick = sync::logOut)
+                Section(footer = "Signing out backs up everything first, and you get it back when you sign in again. Deleting your account removes everything Trekk stored online; the data on this phone stays.") {
+                    SignOutRow()
                     ActionRow("Delete Account and Cloud Data", c.error) { deleting = true }
                 }
             }
@@ -140,13 +139,44 @@ private fun CloudPage() = Page("Backup & Sync") {
             if (state.refused > 0) Note("${plural(state.refused, "item")} couldn't be uploaded. They're safe on this phone.", Modifier.padding(horizontal = 16.dp), c.error)
         }
         if (deleting) Ask("Delete your account and cloud data?", "This can't be undone. Your other phones stop syncing but keep the data they have.", "Delete", close = { deleting = false }, action = sync::deleteAccount)
-        state.switching?.let { other ->
-            AlertDialog(sync::cancelSwitch, { TextButton(sync::confirmSwitch) { Text("Replace", style = F.subhead.semi, color = c.error) } }, dismissButton = { TextButton(sync::cancelSwitch) { Text("Cancel", color = c.muted) } },
-                containerColor = c.card, title = { Text("Replace the data on this phone?", style = F.title3) },
-                text = { Text("This phone holds another account's data. Continuing as ${other.email.ifEmpty { "another username" }} removes it from this phone. Its cloud copy stays." +
-                    if (state.unsaved == 0) "" else " ${state.unsaved} change${if (state.unsaved == 1) " hasn't" else "s haven't"} been uploaded and would be lost.", style = F.subhead, color = c.muted) })
-        }
+        ReplaceDataQuestion()
     }
+}
+
+/** Asked when someone else logs in on a phone that holds data, also from the welcome page. */
+@Composable
+fun ReplaceDataQuestion() {
+    val sync = Sync.get(LocalContext.current)
+    val state by sync.state.collectAsState()
+    val other = state.switching ?: return
+    Ask("Replace the data on this phone?", "This phone holds another account's data. Continuing as ${other.email.ifEmpty { "another username" }} removes it from this phone. Its cloud copy stays." + unsavedWarning(state.unsaved),
+        "Replace", close = sync::cancelSwitch) { sync.confirmSwitch(other) }
+}
+
+fun unsavedWarning(count: Int) = if (count == 0) "" else " $count change${if (count == 1) " hasn't" else "s haven't"} been uploaded and would be lost."
+
+/** In Profile and Backup & Sync. MainActivity shows the login page afterwards. */
+@Composable
+fun SignOutRow() {
+    val sync = Sync.get(LocalContext.current)
+    val state by sync.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    /** Changes that couldn't be backed up. */
+    var left by remember { mutableIntStateOf(0) }
+    fun signOut(anyway: Boolean = false) { leaving = true; scope.launch { left = sync.signOut(anyway); leaving = false } }
+    ActionRow(if (leaving) "Backing up…" else "Sign Out", c.error, enabled = !leaving) { asking = true }
+    if (asking) Ask("Sign out of Trekk?", "Trekk backs up everything to your account first. You get it all back when you sign in again. Payments from your bank alerts are still logged." +
+        if (state.email?.isEmpty() == true) "\n\nMake sure you know your password. There's no email to reset it with." else "", "Sign Out", close = { asking = false }) { signOut() }
+    if (left > 0) AlertDialog({ left = 0 }, {
+        Column(horizontalAlignment = Alignment.End) {
+            TextButton({ left = 0; signOut() }) { Text("Try Again", style = F.subhead.semi, color = c.amber) }
+            TextButton({ left = 0; signOut(anyway = true) }) { Text("Sign Out Anyway", style = F.subhead.semi, color = c.error) }
+            TextButton({ left = 0 }) { Text("Cancel", style = F.subhead.semi, color = c.muted) }
+        }
+    }, containerColor = c.card, title = { Text("Not everything is backed up", style = F.title3) },
+        text = { Text("${plural(left, "change")} couldn't reach your account. If you sign out now, they stay locked on this phone and are backed up when you sign in here again.", style = F.subhead, color = c.muted) })
 }
 
 // MARK: Files

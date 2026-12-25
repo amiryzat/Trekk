@@ -23,6 +23,17 @@ import UserNotifications
         }
     }
 
+    /// After signing out: nothing about the money shows, also what already arrived. The pages plan again after the next login.
+    static func clear() {
+        wanted = wanted.filter { $0.key == RenewReminder.prefix }
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
+        center.getPendingNotificationRequests { pending in
+            let ids = pending.map(\.identifier).filter { !$0.hasPrefix(RenewReminder.prefix) }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        }
+    }
+
     private static func plan(replacing pending: [String]) {
         let center = UNUserNotificationCenter.current()
         let mine = pending.filter { id in wanted.keys.contains { id.hasPrefix($0) } }

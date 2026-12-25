@@ -47,7 +47,7 @@ enum PasswordProblem: String {
         switch self {
         case .weak: "That password is too easy to guess. Choose a longer one."
         case .same: "That's already your password. Choose a different one."
-        case .loginTooOld: "Log out, log in again, then set the password."
+        case .loginTooOld: "Sign out, sign in again, then set the password."
         case .wrong: "Wrong username, email or password. No password yet? Use Google."
         case .switchedOff: "Password login isn't switched on for Trekk yet."
         case .nameTaken: "That username is taken. Choose another one."

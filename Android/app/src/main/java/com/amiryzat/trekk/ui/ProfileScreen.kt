@@ -50,6 +50,7 @@ fun ProfilePage() = Page("Profile", gap = 22.dp) {
                 }
             }
             PasswordSection(cloud.email)
+            if (cloud.email != null) Section { SignOutRow() }
         }
     }
 }

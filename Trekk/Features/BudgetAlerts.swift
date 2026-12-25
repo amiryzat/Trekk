@@ -20,7 +20,7 @@ import UserNotifications
     }
 
     static func check(_ repository: Repository, post: @MainActor (_ id: UUID, _ title: String, _ body: String) -> Void = notify) {
-        guard let budgets = try? repository.budgets(), !budgets.isEmpty,
+        guard !repository.isSignedOut, let budgets = try? repository.budgets(), !budgets.isEmpty,
               let transactions = try? repository.transactions(), let categories = try? repository.categories() else { return }
         let defaults = repository.defaults, now = repository.now()
         let isOn = defaults.object(forKey: enabledKey) as? Bool ?? true

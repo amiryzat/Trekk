@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
-/** This month's spending on the home screen. Drawn again after every change and at midnight. App Lock hides the amounts. */
+/** This month's spending on the home screen. Drawn again after every change and at midnight. App Lock and signing out hide the amounts. */
 class SpendingWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
@@ -56,7 +56,7 @@ class SpendingWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, SpendingWidget::class.java))
             if (ids.isEmpty()) return
             val dark = context.getSharedPreferences("trekk", Context.MODE_PRIVATE).getString("trekk.appearance", "dark") != "light"
-            val (title, amount, note) = words(book, YearMonth.from(Ledger.today()), AppLock.isOn(context))
+            val (title, amount, note) = words(book, YearMonth.from(Ledger.today()), AppLock.isOn(context) || Sync.isSignedOut(context))
             val ink = if (dark) 0xFFFFFFFF.toInt() else 0xFF17171C.toInt()
             val muted = if (dark) 0xFFA1A1A1.toInt() else 0xFF565662.toInt()
             fun open(code: Int, page: String?) = PendingIntent.getActivity(context, code, Intent(context, MainActivity::class.java).putExtra("open", page), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

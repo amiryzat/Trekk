@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 93); Android 0.9.17
+- **Version:** 1.0 (build 94); Android 0.9.18
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 94) and Android 0.9.18, Sign Out
+
+- **Sign Out** is at the bottom of Profile and in Backup & Sync, where it replaces Log Out. It asks first.
+- **Everything is backed up before you leave.** Trekk uploads what is still waiting. If something can't go up, for example without a connection, it says how many changes that is and you stay signed in, unless you choose Sign Out Anyway. Those changes stay on the phone and go up when you sign in there again.
+- **Then the login page opens**, and Trekk stays closed after a restart too. The data stays on the phone behind that page. Signing in again as the same person shows it at once and brings the rest from the account.
+- **Nobody else sees it.** Another person has to confirm Replace, which removes the data from the phone first, along with forms that were left open. "Continue without an account" does the same and starts empty. While signed out there are no reminders or budget warnings, and Android's widget hides its amounts. Payments from bank alerts are still logged and wait for the next sign-in.
+- An expired login doesn't close Trekk: it only asks to log in again, as before.
+- No stored records changed. Tests: 7 new tests on the iPhone and the older ones for sync, profile and budgets; on the Android emulator the same rules against the live server with a throwaway account, also with the connection cut, where all 22 payments came back; and the pages by hand on both.
 
 ### 1.0 (build 93) and Android 0.9.17, one username per person
 

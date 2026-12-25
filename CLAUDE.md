@@ -74,13 +74,14 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 2 | Declined Apple Pay taps removed, Setel's final price replaces the hold | Build 75, Android 0.8. Needs Wallet and Setel in the iPhone's automation; not confirmed on the phone. |
 | UI | Date Range card and Spending by Category card; top 4 categories + Other (builds 17–18). Build 90 repairs the movement the user filmed | Tested on the simulator, not yet confirmed by the user. |
 | UI | The user's name instead of "Home" as the heading | Build 92, Android 0.9.16. Not tested, at the user's request; not yet confirmed. |
+| Sync | Sign Out: backs up first, then the login page; the data stays locked on the phone | Build 94, Android 0.9.18. Tested on simulators against the live server, not yet confirmed by the user. |
 | Sync | Unique usernames: sign up and log in with one, asked for once after Google | Build 93, Android 0.9.17. Tested on simulators against the live server, not yet confirmed by the user. |
 | UI | Transactions filters: types, accounts, categories, amount, dates with presets, four orders; chips for what is on; the ring and totals follow | Build 91, Android 0.9.15. Tested on simulators, not yet confirmed by the user. |
 | UI | More page in grouped cards, and a soft blur under the status bar | Build 90, Android 0.9.14. Tested on simulators, not yet confirmed by the user. |
 
 ### Android (`Android/`)
 
-Version 0.9.17 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9.18 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -90,7 +91,7 @@ Version 0.9.17 has the iPhone app's screens and features, sized for the user's X
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 91 unit tests, and 54 on an emulator (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards.
+- **Tests.** 91 unit tests, and 55 on an emulator (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
 - **Emulator tests never touch the phone.** `connectedDebugAndroidTest` runs on every connected device and uninstalls Trekk afterwards. Run `adb disconnect` first and set `ANDROID_SERIAL=emulator-5554`.
 - **The phone gets a release build (since 0.9.12).** `install.sh` installs `assembleRelease` and has Android compile it at once, because a debug build made the cards lag. It is signed with the same key as the debug build, so either updates the other and keeps the data; never change that key. No code shrinking, because logos are found by name. The emulator tests still use the debug build.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
@@ -146,7 +147,9 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 - **Merging.** Duplicate categories and same-name accounts of the same provider become one (the older stays); same name, other provider gets a number. Every rule must pick the same survivor on every phone.
 - **One payment, two phones** (`CrossPhone`, ported to Kotlin): automatic logs only, same account and amount within 5 minutes, different `loggedBy`. Same shop counts once; different shops go to Review. Two halves of a transfer seen by different phones are paired.
 - **Generated payments** use `UUID(stable:)`, so two phones that record the same bill make one row.
-- **Accounts.** Logging out keeps the data and the link. Another person's login asks before replacing the phone's data, and never uploads it. Deleting the account clears the cloud and keeps the phone's data.
+- **Accounts.** Signing out keeps the data and the link (see "Sign Out"). Another person's login asks before replacing the phone's data, and never uploads it. Deleting the account clears the cloud and keeps the phone's data.
+- **Sign Out (build 94, Android 0.9.18).** `signOut` uploads what waits and returns how many changes couldn't go up; with any left nobody is signed out, unless `anyway`. The user asked for that: nothing may be lost. `trekk.signedOut` (per phone) keeps the login page in front, also after a restart, and is set before the session is dropped. The data and the upload queue stay. The same person's login clears the flag; another person's goes through Replace; "Continue without an account" erases after a question (on Android also which bank app belongs to which account). Reminders, budget warnings and the widget's amounts stay quiet meanwhile, and bank alerts are still logged, as with App Lock. An expired login never sets the flag.
+- **A question that is closing has already cleared its state** on iPhone, so its button must carry what it needs (`confirmSwitch(to:)`). Before build 93 Replace did nothing because of this.
 - **Edit times matter.** A new row's `edited_at` equals its `created_at`, because `loggedExpensesNeedingCategory` uses that to find unedited rows.
 - **No packages for login or sync.** Login (PKCE in the browser) and table access are plain HTTPS in `CloudClient.swift` and `Sync.kt`. Sessions live in the Keychain and the Android Keystore.
 
@@ -397,6 +400,7 @@ TrekkTests/
   SmokeTests.swift                — basic sanity checks
   SyncTests.swift                 — two phones and an in-memory server: restore, merge, conflicts, deletions, double logging, account switching. Three more run only against the live project (TEST_RUNNER_TREKK_LIVE_*)
   OwnTransfersTests.swift         — transfers where one bank's alert can't be read, also across two phones
+  SignOutTests.swift              — backed up first, offline, someone else, without an account, and nothing lost
   AlertNoiseTests.swift           — promotions, notices and payments told apart, and learning (made-up alerts)
   LoggedNewsTests.swift           — which payments the bar counts
   DeclinedPaymentTests.swift      — declined taps in every alert order, and payments that must stay
@@ -424,7 +428,7 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 327 `@Test` functions. On build 89 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 334 `@Test` functions. On build 89 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -437,6 +441,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 94, Android 0.9.18: Sign Out. Waiting for the user: signing out and in again with Google on both phones.
 - Build 93, Android 0.9.17: usernames. Waiting for the user: the page that asks for a name after a real Google login (their own name was reserved already), and logging in with the username.
 - Build 92, Android 0.9.16: the name on Home was only built and installed. Waiting for the user: whether the right name shows, and its size.
 - Build 91, Android 0.9.15: the Transactions filters were tested on simulators on 25 December 2026. Waiting for the user: whether the filter page and chips feel right, and whether a filter is missing. VoiceOver and TalkBack weren't tried.

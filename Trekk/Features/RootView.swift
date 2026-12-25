@@ -25,7 +25,7 @@ struct RootView: View {
 
     init(repository: Repository) {
         self.repository = repository
-        _welcoming = State(initialValue: repository.isFirstTime)
+        _welcoming = State(initialValue: repository.isFirstTime || repository.isSignedOut)
     }
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
@@ -129,8 +129,13 @@ struct RootView: View {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
         }
         .preferredColorScheme(appearance.colorScheme)
-        .background { ReminderScheduler() }
+        .background { if !welcoming { ReminderScheduler() } }
         .background { if !welcoming { UsernamePromptSheet() } }
+        .onChange(of: SyncEngine.shared.signedOut) { _, signedOut in
+            guard signedOut else { return }
+            selection = .home
+            withAnimation(reduceMotion ? nil : .smooth) { welcoming = true }
+        }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in BudgetAlerts.checkSoon(repository) }
         .task {
             do {

@@ -45,7 +45,7 @@ sealed class CloudError(message: String) : Exception(message) {
         "email_provider_disabled" -> "Password login isn't switched on for Trekk yet."
         "weak_password" -> "That password is too easy to guess. Try a longer one."
         "same_password" -> "That's already your password. Choose a different one."
-        "reauthentication_needed" -> "Log out, log in again, then set the password."
+        "reauthentication_needed" -> "Sign out, sign in again, then set the password."
         "username_taken" -> "That username is taken. Choose another one."
         "username_invalid" -> "Use 3 to 20 letters, numbers, dots or underscores."
         "too_many_tries" -> "Too many tries. Wait 15 minutes, or continue with Google."
@@ -216,6 +216,9 @@ class SessionVault(context: Context) {
 class Sync private constructor(private val app: Context) {
     companion object {
         @Volatile private var instance: Sync? = null
+        /** Signed out on purpose. The data and what waits to be uploaded stay, behind the login page, until the same person signs in
+         *  again or someone chooses to remove them. An expired login doesn't set this: Trekk keeps working then. */
+        fun isSignedOut(context: Context) = context.getSharedPreferences("trekk", Context.MODE_PRIVATE).getBoolean("trekk.signedOut", false)
         fun get(context: Context): Sync = instance ?: synchronized(this) { instance ?: Sync(context.applicationContext).also { instance = it } }
     }
 
@@ -223,7 +226,7 @@ class Sync private constructor(private val app: Context) {
         /** Records the server refused. They stay on this phone. */
         val refused: Int = 0,
         /** Someone else's login on a phone that holds data, waiting for the user's choice. */
-        val switching: Session? = null, val unsaved: Int = 0, val asking: Asking? = null) {
+        val switching: Session? = null, val unsaved: Int = 0, val asking: Asking? = null, val signedOut: Boolean = false) {
         /** What to call the login on screen. An account made with a username has no email. */
         val account get() = email?.ifEmpty { "Signed in with your username" }
     }
@@ -231,7 +234,7 @@ class Sync private constructor(private val app: Context) {
     /** The login has no username yet, or the one on this phone is someone else's. */
     data class Asking(val taken: String?)
 
-    val state = MutableStateFlow(State())
+    val state = MutableStateFlow(State(signedOut = isSignedOut(app)))
     private val store = Store.get(app)
     private val data = SyncStore(store)
     private val vault = SessionVault(app)
@@ -245,8 +248,8 @@ class Sync private constructor(private val app: Context) {
 
     init {
         worker.execute {
-            cloud.session = vault.loadSession()?.takeIf { it.userId == data.userId }
-            state.update { it.copy(email = cloud.session?.email, name = cloud.session?.name, lastSynced = data.lastSynced) }
+            cloud.session = vault.loadSession()?.takeIf { it.userId == data.userId && !isSignedOut(app) }
+            state.update { it.copy(email = cloud.session?.email, name = cloud.session?.name, lastSynced = data.lastSynced.takeIf { _ -> !isSignedOut(app) }, unsaved = data.waiting) }
         }
         store.onQueued = ::schedule
     }
@@ -351,16 +354,17 @@ class Sync private constructor(private val app: Context) {
     private fun begin(session: Session) {
         cloud.use(session)
         stuck = emptySet()
+        setSignedOut(false)
         state.update { it.copy(email = session.email, name = session.name, refused = 0, switching = null) }
     }
 
     fun cancelSwitch() = state.update { it.copy(switching = null) }
 
     /** Replaces the other person's data on this phone with the new login's. They keep their cloud copy. */
-    fun confirmSwitch() {
-        val session = state.value.switching ?: return
+    fun confirmSwitch(session: Session) {
+        cancelSwitch()
         task {
-            data.eraseForSwitch()
+            erase()
             data.link(session.userId, session.email)
             begin(session)
             sync()
@@ -368,7 +372,51 @@ class Sync private constructor(private val app: Context) {
         }
     }
 
-    fun logOut() = task { usernameChecked = null; state.update { it.copy(email = null, name = null, error = null, asking = null) }; cloud.logOut() }
+    /** Signs out once everything is in the account. Returns how many changes couldn't be backed up: nobody is signed out then,
+     *  unless they want to [anyway]. Those stay on this phone and go up at the next login. */
+    suspend fun signOut(anyway: Boolean = false): Int = withContext(calls) {
+        state.update { it.copy(busy = true) }
+        try {
+            if (!anyway) {
+                if (data.waiting > 0) try { sync() } catch (e: Exception) { fail(e) }
+                data.waiting.let { if (it > 0) return@withContext it }
+            }
+            logOut()
+            0
+        } finally { state.update { it.copy(busy = false) } }
+    }
+
+    /** On [worker] only. */
+    private fun logOut() {
+        setSignedOut(true) // first, so Trekk stays closed even if it is stopped right here
+        usernameChecked = null
+        state.update { it.copy(email = null, name = null, error = null, asking = null, lastSynced = null, unsaved = data.waiting) }
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        cloud.logOut()
+    }
+
+    /** The widget shows no amounts while signed out. */
+    private fun setSignedOut(value: Boolean) {
+        if (value == isSignedOut(app)) return
+        app.getSharedPreferences("trekk", Context.MODE_PRIVATE).edit().putBoolean("trekk.signedOut", value).commit()
+        state.update { it.copy(signedOut = value) }
+        SpendingWidget.update(app)
+    }
+
+    /** Goes on without an account on a phone where someone signed out. Their data leaves this phone; the cloud copy stays. */
+    fun startWithoutAccount(done: () -> Unit) = task {
+        erase()
+        data.restoreStarterCategories()
+        setSignedOut(false)
+        state.update { it.copy(unsaved = 0) }
+        app.mainExecutor.execute(done)
+    }
+
+    private fun erase() {
+        data.eraseForSwitch()
+        // Forms that were left open hold amounts and names too.
+        app.getSharedPreferences("trekk", Context.MODE_PRIVATE).run { edit().apply { all.keys.filter { it.startsWith("trekk.loanFormDraft.") }.forEach(::remove) }.commit() }
+    }
 
     fun deleteAccount() = task {
         cloud.deleteAccount()

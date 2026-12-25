@@ -22,6 +22,7 @@ struct WelcomeView: View {
     @State var engine = SyncEngine.shared
     let onDone: () -> Void
     @State private var mode = Mode.signIn
+    @State private var isRemoving = false
     @Environment(\.webAuthenticationSession) private var browser
 
     private var isBusy: Bool { engine.status == .syncing }
@@ -69,7 +70,9 @@ struct WelcomeView: View {
                 .buttonStyle(.press)
                 .disabled(isBusy)
                 if !engine.isLoggedIn { PasswordLogin(engine: engine, boxed: true, creating: mode == .create).id(mode) }
-                Button(engine.isLoggedIn ? "Continue to Trekk" : "Continue without an account", action: onDone)
+                Button(engine.isLoggedIn ? "Continue to Trekk" : "Continue without an account") {
+                    if engine.signedOut { isRemoving = true } else { onDone() }
+                }
                     .font(Theme.font(.body, weight: .semibold))
                     .foregroundStyle(Theme.apricot)
                     .frame(minHeight: 44)
@@ -77,8 +80,9 @@ struct WelcomeView: View {
                     .opacity(isBusy ? 0.5 : 1)
                 if !engine.isLoggedIn {
                     VStack(spacing: 8) {
+                        if engine.signedOut { Text(signedOutNote).foregroundStyle(Theme.text) }
                         Text(mode.note)
-                        Text("With an account, everything in Trekk is uploaded, including the text of bank alerts in Review. Verification codes are never saved. Without one, your data stays on this phone. You can sign in later in More → Backup & Sync.")
+                        Text("With an account, everything in Trekk is uploaded, including the text of bank alerts in Review. Verification codes are never saved.\(engine.signedOut ? "" : " Without one, your data stays on this phone. You can sign in later in More → Backup & Sync.")")
                     }
                     .font(Theme.font(.footnote))
                     .foregroundStyle(Theme.muted)
@@ -91,6 +95,13 @@ struct WelcomeView: View {
         .scrollBounceBehavior(.basedOnSize)
         .mainTabBackground()
         .task { await engine.checkPasswordLogin() }
+        .modifier(ReplaceDataQuestion(engine: engine))
+        .alert("Remove the data from this phone?", isPresented: $isRemoving) {
+            Button("Remove and Continue", role: .destructive) { if engine.startWithoutAccount() { onDone() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Trekk starts empty. What is in your account stays there, and you get it back when you sign in.\(engine.unsavedWarning)")
+        }
         .onChange(of: engine.status) { _, status in
             // Signed in and the first sync is through. A cancelled login also ends idle, but isn't signed in.
             if status == .idle, engine.isLoggedIn { onDone() }
@@ -98,6 +109,12 @@ struct WelcomeView: View {
         .onChange(of: engine.isLoggedIn) { _, isLoggedIn in
             if isLoggedIn { AccessibilityNotification.Announcement("Getting your data").post() }
         }
+    }
+
+    private var signedOutNote: String {
+        let count = engine.unsavedChanges
+        return "You're signed out. Your data is safe and locked until you sign in again."
+            + (count == 0 ? "" : " \(count) change\(count == 1 ? "" : "s") on this phone will be uploaded then.")
     }
 
     private func signIn() {

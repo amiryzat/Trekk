@@ -243,7 +243,9 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A username belongs to one login only, whatever the capitals: 3 to 20 letters A to Z, numbers, dots or underscores. Trekk asks for one once after a Google login. Logged in, it can be changed but not removed.
 - Someone who is logged in can create or change a password, after unlocking the phone again. They can then log in with their username or email and the password instead of Google. New accounts are made with Google, or with a username and a password. The second kind has no email, so its password can't be reset.
 
-**Accept when:** a name and picture set on one phone appear on the other, no two logins have the same username, and a password is never stored or logged by the app.
+- Sign Out asks first, uploads everything that is waiting, ends the login on that phone and opens the login page. When something can't be uploaded, the user is told and stays signed in unless they insist. The data stays on the phone, locked, and comes back with the next sign-in of the same person. Anyone else, or going on without an account, removes it from the phone after a confirmation.
+
+**Accept when:** signing out and in again loses no record, also without a connection, a name and picture set on one phone appear on the other, no two logins have the same username, and a password is never stored or logged by the app.
 
 ### FR13: Planning
 - Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%.

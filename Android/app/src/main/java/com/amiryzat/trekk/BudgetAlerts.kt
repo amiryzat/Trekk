@@ -15,6 +15,7 @@ object BudgetAlerts {
 
     /** After a change. A bank alert and the open app can both ask, so one at a time. */
     @Synchronized fun check(context: Context, store: Store = Store.get(context), now: Long = System.currentTimeMillis(), post: (Budget, Pair<String, String>) -> Unit = { b, text -> Notices.budget(context, b.id, text) }) {
+        if (Sync.isSignedOut(context)) return
         val book = store.book()
         if (book.budgets.isEmpty()) return
         val seen = prefs(context).getString(seenKey, null)?.let(::JSONObject) ?: JSONObject()

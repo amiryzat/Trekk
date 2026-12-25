@@ -21,6 +21,8 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email
 - Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
 - A forgotten password is replaced by logging in with Google and setting a new one. An account made with a username has no email, so its password can only be changed on a phone that is still logged in.
 
+- Signing out ends only that phone's login (`scope=local`). Changing the password ends the others.
+
 ## Usernames
 
 - `usernames` holds one name per login, unique whatever the capitals. A login sees and changes only its own. Saving a taken name fails with 409. Deleting the account frees the name. `profiles.username` is the copy the phones show; this table decides.
