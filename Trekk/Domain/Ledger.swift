@@ -16,6 +16,8 @@ struct DayGroup: Identifiable, Equatable, Sendable {
 struct CategorySpend: Identifiable, Equatable, Sendable {
     var name: String
     var amountSen: Int
+    /// The categories in it: several for "Other". Nil is no category.
+    var categoryIDs: Set<UUID?> = []
     var id: String { name }
 }
 
@@ -184,43 +186,56 @@ enum Ledger {
     /// Categories shown on their own in the spending card; the rest fold into "Other".
     static let visibleCategoryCount = 4
 
-    /// Net spending (expenses minus refunds) by category, ranked by what was actually spent in `transactions`
+    /// Sorted by amount, whatever the kind of transaction. The newest comes first among equals.
+    static func byAmount(_ transactions: [Transaction], highestFirst: Bool) -> [Transaction] {
+        transactions.sorted {
+            let a = $0.amountSen ?? 0, b = $1.amountSen ?? 0
+            return a == b ? ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) : highestFirst ? a > b : a < b
+        }
+    }
+
+    /// Net spending (expenses minus refunds), or income, by category, ranked by what was actually spent in `transactions`
     /// (so the order follows the user's habits and the selected period). Only the top `visibleCategoryCount`
     /// stay separate; the rest merge into "Other" (one extra category is never hidden behind "Other").
     static func categorySpending(
         for transactions: [Transaction],
         categories: [Category],
-        inMonthOf date: Date? = nil
+        inMonthOf date: Date? = nil,
+        of breakdown: TransactionFilter.Breakdown = .spending
     ) -> (slices: [CategorySpend], totalNetSen: Int) {
         let month = date.flatMap { calendar.dateInterval(of: .month, for: $0) }
         let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
-        var byCategory: [String: Int] = [:]
+        var byCategory: [String: CategorySpend] = [:]
         var totalNet = 0
 
         for t in transactions where t.status == .confirmed {
             if let month {
                 guard let date = t.occurredAt, date >= month.start, date < month.end else { continue }
             }
-            let delta = t.spendingSen
+            let delta = breakdown == .income ? t.incomeSen : t.spendingSen
             guard delta != 0 else { continue }
             totalNet += delta
-            let name = t.categoryID.flatMap { categoryNames[$0] } ?? "Uncategorised"
-            byCategory[name, default: 0] += delta
+            let known = t.categoryID.flatMap { categoryNames[$0] }
+            let name = known ?? "Uncategorised"
+            byCategory[name, default: CategorySpend(name: name, amountSen: 0)].amountSen += delta
+            byCategory[name]?.categoryIDs.insert(known == nil ? nil : t.categoryID)
         }
 
-        let positive = byCategory
-            .filter { $0.value > 0 }
-            .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
-            .map { CategorySpend(name: $0.key, amountSen: $0.value) }
+        let positive = byCategory.values
+            .filter { $0.amountSen > 0 }
+            .sorted { $0.amountSen == $1.amountSen ? $0.name < $1.name : $0.amountSen > $1.amountSen }
 
         guard positive.count > visibleCategoryCount + 1 else { return (positive, totalNet) }
 
         var top = Array(positive.prefix(visibleCategoryCount))
-        let restSum = positive.dropFirst(visibleCategoryCount).reduce(0) { $0 + $1.amountSen }
+        let rest = positive.dropFirst(visibleCategoryCount)
+        let restSum = rest.reduce(0) { $0 + $1.amountSen }
+        let restIDs = rest.reduce(into: Set<UUID?>()) { $0.formUnion($1.categoryIDs) }
         if let existingOtherIdx = top.firstIndex(where: { $0.name == "Other" }) {
             top[existingOtherIdx].amountSen += restSum
+            top[existingOtherIdx].categoryIDs.formUnion(restIDs)
         } else {
-            top.append(CategorySpend(name: "Other", amountSen: restSum))
+            top.append(CategorySpend(name: "Other", amountSen: restSum, categoryIDs: restIDs))
         }
         return (top, totalNet)
     }

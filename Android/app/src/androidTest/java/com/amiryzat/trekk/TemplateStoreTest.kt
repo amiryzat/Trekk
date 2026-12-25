@@ -48,4 +48,26 @@ class TemplateStoreTest {
         for (key in expected.keys()) assertEquals(key, expected[key].toString(), saved[key].toString())
         assertEquals(template, TemplateType.read(expected, id))
     }
+
+    /** The same text is in the iPhone's TransactionFilterTests. */
+    @Test fun filterJson() {
+        val id = "11111111-2222-4333-8444-555555550000"
+        fun other(end: String) = "11111111-2222-4333-8444-55555555$end"
+        val wire = """{"accountIDs":["11111111-2222-4333-8444-55555555AAAA"],"categoryIDs":["11111111-2222-4333-8444-55555555BBBB","11111111-2222-4333-8444-55555555CCCC"],"id":"11111111-2222-4333-8444-555555550000","maxSen":5000,"minSen":1000,"name":"Synthetic","noCategory":true,"period":"lastMonth","query":"kopi","sort":"highest","types":["expense","refund"]}"""
+        val filter = TransactionFilter(id, "Synthetic", "kopi", setOf(TransactionType.REFUND, TransactionType.EXPENSE), setOf(other("cccc"), other("bbbb")), true, setOf(other("aaaa")), 1_000, 5_000,
+            DatePeriod.LAST_MONTH, sort = TransactionSort.HIGHEST)
+        store.write { saveItem(FilterType, filter) }
+        val saved = JSONObject(store.book()[Kinds.items][id]!!.data)
+        val expected = JSONObject(wire)
+        assertEquals(expected.keys().asSequence().toSet(), saved.keys().asSequence().toSet())
+        for (key in expected.keys()) assertEquals(key, expected[key].toString(), saved[key].toString())
+        assertEquals(filter, FilterType.read(expected, id))
+        // Saved by iPhone build 90 or Android 0.9.14 or older.
+        val old = JSONObject("""{"accountID":"11111111-2222-4333-8444-55555555AAAA","categoryID":"11111111-2222-4333-8444-55555555BBBB","from":819820800,"id":"11111111-2222-4333-8444-555555550000","name":"Old","to":819820800,"type":"expense"}""")
+        val day = java.time.LocalDate.of(2026, 12, 25)
+        assertEquals(TransactionFilter(id, "Old", null, setOf(TransactionType.EXPENSE), setOf(other("bbbb")), accountIds = setOf(other("aaaa")), from = day, to = day), FilterType.read(old, id))
+        // Something a later version adds must not lose the whole filter.
+        val later = FilterType.read(JSONObject("""{"name":"Later","period":"nextCentury","sort":"random","types":["expense","barter"]}"""), id)
+        assertEquals(TransactionFilter(id, "Later", types = setOf(TransactionType.EXPENSE)), later)
+    }
 }

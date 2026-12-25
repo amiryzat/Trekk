@@ -140,7 +140,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - The dashboard shows the accounts as cards in the order the user chooses, current-month income and expenses, and remaining overall budget when configured.
 - Accounts cover banks, cash, e-wallets and credit cards.
 - Categories can be created with a user-selected icon and colour.
-- Transaction history can be searched, date-filtered and sorted newest or oldest.
+- Transaction history can be searched, filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
 - The user can set one overall monthly budget and category-specific monthly limits.
 - A primary Goals tab combines animated budget progress cards and user-managed savings-goal cards. Category management lives under More.
 - Monthly recurring expenses and income are generated as confirmed transactions when Trekk opens and an item is due.

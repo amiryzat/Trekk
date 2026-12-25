@@ -171,6 +171,57 @@ struct AddPill: View {
     }
 }
 
+/// Chips on as many lines as they need.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let frames = frames(subviews, width: width)
+        return CGSize(width: width.isFinite ? width : frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(subviews, width: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(_ views: Subviews, width: CGFloat) -> [CGRect] {
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        return views.map { view in
+            var size = view.sizeThatFits(.unspecified)
+            size.width = min(size.width, width)  // a long name is cut, not pushed off the screen
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + spacing, 0) }
+            defer { x += size.width + spacing; line = max(line, size.height) }
+            return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        }
+    }
+}
+
+/// A chip that is on or off.
+struct ToggleChip: View {
+    let title: String
+    var symbol: String?
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let symbol { Image(systemName: symbol).font(Theme.font(.caption, weight: .semibold)) }
+                Text(title).font(Theme.font(.subheadline, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(isOn ? Theme.onAction : Theme.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(isOn ? Theme.actionFill : Theme.raised, in: .capsule)
+        }
+        .buttonStyle(.press)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 struct IconBadge: View {
     let symbol: String
     var highlighted = false
