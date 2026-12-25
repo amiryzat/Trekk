@@ -527,6 +527,20 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
         }
     }
 
+/** Chips that can all be on, on as many lines as they need. */
+@Composable
+fun <T> ToggleChips(items: List<T>, isOn: (T) -> Boolean, title: (T) -> String, modifier: Modifier = Modifier.padding(12.dp), icon: (T) -> Int? = { null }, onTap: (T) -> Unit) =
+    FlowRow(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        for (item in items) {
+            val on = isOn(item)
+            Row(Modifier.clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.Checkbox) { onTap(item) }.semantics { selected = on }
+                .heightIn(min = 42.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                icon(item)?.let { Icon(painterResource(it), null, Modifier.size(16.dp), if (on) c.onAction else c.text) }
+                Text(title(item), style = F.subhead.semi, color = if (on) c.onAction else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
 /** "Paid from" chips: the accounts money can leave from, and "Not set". */
 @Composable
 fun PayerChips(selected: String?, onSelect: (String?) -> Unit) {

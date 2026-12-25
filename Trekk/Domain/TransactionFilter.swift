@@ -1,46 +1,226 @@
 import Foundation
 
-/// What the Transactions tab shows. Saved ones have a name. The dates are the first and last day, both included.
+/// A stretch of days that moves along with today. Raw values are stored.
+enum DatePeriod: String, CaseIterable, Codable, Sendable {
+    case thisWeek, thisMonth, lastMonth, last90Days, thisYear
+
+    var title: String {
+        switch self {
+        case .thisWeek: "This week"
+        case .thisMonth: "This month"
+        case .lastMonth: "Last month"
+        case .last90Days: "Last 90 days"
+        case .thisYear: "This year"
+        }
+    }
+
+    /// The first and the last day, in Kuala Lumpur.
+    func days(at now: Date) -> ClosedRange<Date> {
+        let calendar = Ledger.calendar, today = calendar.startOfDay(for: now)
+        func whole(_ unit: Calendar.Component, _ date: Date) -> ClosedRange<Date> {
+            guard let interval = calendar.dateInterval(of: unit, for: date),
+                  let last = calendar.date(byAdding: .day, value: -1, to: interval.end) else { return today...today }
+            return interval.start...last
+        }
+        return switch self {
+        case .thisWeek: whole(.weekOfYear, today)
+        case .thisMonth: whole(.month, today)
+        case .lastMonth: whole(.month, calendar.date(byAdding: .month, value: -1, to: Ledger.startOfMonth(containing: today)) ?? today)
+        case .last90Days: (calendar.date(byAdding: .day, value: -89, to: today) ?? today)...today
+        case .thisYear: whole(.year, today)
+        }
+    }
+}
+
+/// Raw values are stored.
+enum TransactionSort: String, CaseIterable, Codable, Sendable {
+    case newest, oldest, highest, lowest
+
+    var title: String {
+        switch self {
+        case .newest: "Newest first"
+        case .oldest: "Oldest first"
+        case .highest: "Highest amount"
+        case .lowest: "Lowest amount"
+        }
+    }
+
+    /// Sorted by amount, days no longer keep rows together.
+    var isByAmount: Bool { self == .highest || self == .lowest }
+}
+
+/// What the Transactions tab shows. Several choices of one kind add up ("Food or Transport"); different kinds narrow it
+/// down ("and paid with this account"). Saved ones have a name.
 struct TransactionFilter: SyncedItem {
     static let kind = "filter"
     var id = UUID()
     var name = ""
     var query: String?
-    var type: TransactionType?
-    var categoryID: UUID?
-    var accountID: UUID?
+    var types: Set<TransactionType> = []
+    var categoryIDs: Set<UUID> = []
+    /// Payments without a category, together with `categoryIDs`.
+    var noCategory = false
+    var accountIDs: Set<UUID> = []
+    /// Both included.
+    var minSen: Int?
+    var maxSen: Int?
+    /// Wins over `from` and `to`, which are the first and last day the user chose, both included.
+    var period: DatePeriod?
     var from: Date?
     var to: Date?
+    var sort = TransactionSort.newest
 
     /// The types to choose from. Balance adjustments aren't payments.
     static let types: [TransactionType] = [.expense, .income, .transfer, .refund]
 
-    /// Whether type, category or account leaves anything out. Search and dates have their own controls.
-    var isOn: Bool { type != nil || categoryID != nil || accountID != nil }
-
-    /// Only type, category and account; `Ledger.filter` does the search and the dates.
-    func matches(_ t: Transaction) -> Bool {
-        (type == nil || t.type == type) && (categoryID == nil || t.categoryID == categoryID)
-            && (accountID == nil || t.accountID == accountID || t.destinationAccountID == accountID)
+    /// One thing that is on, and can be switched off by itself.
+    enum Part: Hashable, Sendable {
+        case type(TransactionType), category(UUID), noCategory, account(UUID), amount, query, dates, sort
     }
 
-    /// "Expense · Food · Synthetic Bank". The search and dates come last.
-    func summary(accounts: [Account], categories: [Category]) -> String {
-        let style = Date.FormatStyle(locale: Locale(identifier: "en_MY"), timeZone: Ledger.timeZone).day().month(.abbreviated).year()
-        let dates = from.map { from in
-            let to = to ?? from
-            return from == to ? from.formatted(style) : "\(from.formatted(style)) – \(to.formatted(style))"
+    /// What the card above the list breaks down by category.
+    enum Breakdown: Sendable { case spending, income }
+
+    var search: String { (query ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Whether anything is left out. Sorting leaves nothing out.
+    var isOn: Bool {
+        !types.isEmpty || !categoryIDs.isEmpty || noCategory || !accountIDs.isEmpty || minSen != nil || maxSen != nil
+            || !search.isEmpty || period != nil || from != nil
+    }
+
+    func days(at now: Date = .now) -> ClosedRange<Date>? {
+        if let period { return period.days(at: now) }
+        return from.map { min($0, to ?? $0)...max($0, to ?? $0) }
+    }
+
+    /// Nothing to break down when only transfers are shown: they are neither spending nor income.
+    var breakdown: Breakdown? {
+        if types.isEmpty || types.contains(.expense) || types.contains(.refund) { return .spending }
+        return types.contains(.income) ? .income : nil
+    }
+
+    /// Every list and total of the Transactions tab and its calendar comes from here, so they always agree.
+    /// A transfer is one row, also when both of its accounts are chosen.
+    func apply(to transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now) -> [Transaction] {
+        let on = without(missingFrom: accounts, categories)
+        let known = Set(categories.map(\.id))
+        let limits = [on.minSen, on.maxSen].compactMap(\.self)
+        let least = on.minSen == nil ? 0 : limits.min()!, most = on.maxSen == nil ? Int.max : limits.max()!
+        return Ledger.filter(transactions, query: on.search, dateRange: on.days(at: now), accounts: accounts, categories: categories).filter { t in
+            if !on.types.isEmpty, !(t.type.map(on.types.contains) ?? false) { return false }
+            if !on.accountIDs.isEmpty, ![t.accountID, t.destinationAccountID].contains(where: { $0.map(on.accountIDs.contains) ?? false }) { return false }
+            if !limits.isEmpty, !(least...most).contains(t.amountSen ?? -1) { return false }
+            guard on.noCategory || !on.categoryIDs.isEmpty else { return true }
+            if let id = t.categoryID, known.contains(id) { return on.categoryIDs.contains(id) }
+            return on.noCategory && t.type != .transfer && t.type?.isBalanceAdjustment != true  // those never have one
         }
-        return [type?.rawValue.capitalized, categories.first { $0.id == categoryID }?.name, accounts.first { $0.id == accountID }?.name,
-                query.map { "“\($0)”" }, dates].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// Everything that is on, in words.
+    func parts(accounts: [Account], categories: [Category]) -> [(part: Part, label: String)] {
+        var parts: [(part: Part, label: String)] = Self.types.filter(types.contains).map { (.type($0), $0.rawValue.capitalized) }
+        parts += categories.filter { categoryIDs.contains($0.id) }.map { (.category($0.id), $0.name) }
+        if noCategory { parts.append((.noCategory, "No category")) }
+        parts += accounts.filter { accountIDs.contains($0.id) }.map { (.account($0.id), $0.name) }
+        switch (minSen, maxSen) {
+        case (let low?, let high?): parts.append((.amount, "\(Money.format(min(low, high))) – \(Money.format(max(low, high)))"))
+        case (let low?, nil): parts.append((.amount, "\(Money.format(low)) or more"))
+        case (nil, let high?): parts.append((.amount, "\(Money.format(high)) or less"))
+        case (nil, nil): break
+        }
+        if !search.isEmpty { parts.append((.query, "“\(search)”")) }
+        if let period { parts.append((.dates, period.title)) } else if let days = days() { parts.append((.dates, Self.words(days))) }
+        if sort != .newest { parts.append((.sort, sort.title)) }
+        return parts
+    }
+
+    /// "1 Dec 2026 – 25 Dec 2026", or one day.
+    static func words(_ days: ClosedRange<Date>) -> String {
+        let style = Date.FormatStyle(locale: Locale(identifier: "en_MY"), timeZone: Ledger.timeZone).day().month(.abbreviated).year()
+        let first = days.lowerBound.formatted(style), last = days.upperBound.formatted(style)
+        return first == last ? first : "\(first) – \(last)"
+    }
+
+    func removing(_ part: Part) -> TransactionFilter {
+        var filter = self
+        switch part {
+        case .type(let type): filter.types.remove(type)
+        case .category(let id): filter.categoryIDs.remove(id)
+        case .noCategory: filter.noCategory = false
+        case .account(let id): filter.accountIDs.remove(id)
+        case .amount: (filter.minSen, filter.maxSen) = (nil, nil)
+        case .query: filter.query = nil
+        case .dates: (filter.period, filter.from, filter.to) = (nil, nil, nil)
+        case .sort: filter.sort = .newest
+        }
+        return filter
+    }
+
+    /// "Expense · Food · Synthetic Bank · This month".
+    func summary(accounts: [Account], categories: [Category]) -> String {
+        parts(accounts: accounts, categories: categories).map(\.label).joined(separator: " · ")
+    }
+
+    /// "24 transactions · Income RM2,000.00 · Transfers RM300.00": how much was found, and the money the card doesn't show.
+    func result(_ rows: [Transaction]) -> String {
+        let income = breakdown == .income ? 0 : rows.reduce(0) { $0 + $1.incomeSen }
+        let moved = rows.reduce(0) { $0 + ($1.type == .transfer ? $1.amountSen ?? 0 : 0) }
+        return [rows.count == 1 ? "1 transaction" : "\(rows.count) transactions", income == 0 ? nil : "Income \(Money.format(income))",
+                moved == 0 ? nil : "Transfers \(Money.format(moved))"].compactMap(\.self).joined(separator: " · ")
     }
 
     /// A deleted account or category leaves nothing to filter by.
     func without(missingFrom accounts: [Account], _ categories: [Category]) -> TransactionFilter {
         var filter = self
-        if !accounts.contains(where: { $0.id == accountID }) { filter.accountID = nil }
-        if !categories.contains(where: { $0.id == categoryID }) { filter.categoryID = nil }
+        filter.accountIDs.formIntersection(accounts.map(\.id))
+        filter.categoryIDs.formIntersection(categories.map(\.id))
         return filter
+    }
+}
+
+/// Stored like the other items: nothing empty is written, and the names are the same on Android.
+extension TransactionFilter {
+    private enum Key: String, CodingKey {
+        case id, name, query, types, categoryIDs, noCategory, accountIDs, minSen, maxSen, period, from, to, sort
+        /// One of each, up to build 90.
+        case type, categoryID, accountID
+    }
+
+    init(from decoder: any Decoder) throws {
+        let row = try decoder.container(keyedBy: Key.self)
+        id = try row.decode(UUID.self, forKey: .id)
+        name = try row.decodeIfPresent(String.self, forKey: .name) ?? ""
+        query = try row.decodeIfPresent(String.self, forKey: .query)
+        // Read as text: a newer app may know more of them.
+        let names = try row.decodeIfPresent([String].self, forKey: .types) ?? [row.decodeIfPresent(String.self, forKey: .type)].compactMap(\.self)
+        types = Set(names.compactMap(TransactionType.init))
+        categoryIDs = try Set(row.decodeIfPresent([UUID].self, forKey: .categoryIDs) ?? [row.decodeIfPresent(UUID.self, forKey: .categoryID)].compactMap(\.self))
+        noCategory = try row.decodeIfPresent(Bool.self, forKey: .noCategory) ?? false
+        accountIDs = try Set(row.decodeIfPresent([UUID].self, forKey: .accountIDs) ?? [row.decodeIfPresent(UUID.self, forKey: .accountID)].compactMap(\.self))
+        minSen = try row.decodeIfPresent(Int.self, forKey: .minSen)
+        maxSen = try row.decodeIfPresent(Int.self, forKey: .maxSen)
+        period = try row.decodeIfPresent(String.self, forKey: .period).flatMap(DatePeriod.init)
+        from = try row.decodeIfPresent(Date.self, forKey: .from)
+        to = try row.decodeIfPresent(Date.self, forKey: .to)
+        sort = try row.decodeIfPresent(String.self, forKey: .sort).flatMap(TransactionSort.init) ?? .newest
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var row = encoder.container(keyedBy: Key.self)
+        try row.encode(id, forKey: .id)
+        try row.encode(name, forKey: .name)
+        try row.encodeIfPresent(search.isEmpty ? nil : search, forKey: .query)
+        if !types.isEmpty { try row.encode(types.map(\.rawValue).sorted(), forKey: .types) }
+        if !categoryIDs.isEmpty { try row.encode(categoryIDs.sorted { $0.uuidString < $1.uuidString }, forKey: .categoryIDs) }
+        if noCategory { try row.encode(true, forKey: .noCategory) }
+        if !accountIDs.isEmpty { try row.encode(accountIDs.sorted { $0.uuidString < $1.uuidString }, forKey: .accountIDs) }
+        try row.encodeIfPresent(minSen, forKey: .minSen)
+        try row.encodeIfPresent(maxSen, forKey: .maxSen)
+        try row.encodeIfPresent(period, forKey: .period)
+        try row.encodeIfPresent(period == nil ? from : nil, forKey: .from)
+        try row.encodeIfPresent(period == nil ? to : nil, forKey: .to)
+        if sort != .newest { try row.encode(sort, forKey: .sort) }
     }
 }
 

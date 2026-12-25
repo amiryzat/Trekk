@@ -13,7 +13,8 @@ enum class TrendRange(val label: String) { WEEK("W"), MONTH("M"), YEAR("Y") }
 
 /** One chart point. [day] is the start of the bucket: a day, or a month for [TrendRange.YEAR]. */
 data class DailySpend(val day: LocalDate, val amountSen: Long)
-data class CategorySpend(val name: String, val amountSen: Long)
+/** [categoryIds] are the categories in it: several for "Other". Null is no category. */
+data class CategorySpend(val name: String, val amountSen: Long, val categoryIds: Set<String?> = emptySet())
 data class MonthTotals(val spendingSen: Long, val incomeSen: Long)
 
 val LocalDate.startMs: Long get() = atStartOfDay(Ledger.zone).toInstant().toEpochMilli()
@@ -105,25 +106,30 @@ object Ledger {
     /** Categories shown on their own in the spending card; the rest fold into "Other". */
     const val visibleCategoryCount = 4
 
-    /** Net spending by category, most first, and the net total. One extra category is never hidden behind "Other". */
-    fun categorySpending(transactions: List<Transaction>, categories: List<Category>, month: YearMonth? = null): Pair<List<CategorySpend>, Long> {
+    /** Sorted by amount, whatever the kind of transaction. The newest comes first among equals. */
+    fun byAmount(transactions: List<Transaction>, highestFirst: Boolean): List<Transaction> =
+        transactions.sortedWith((if (highestFirst) compareByDescending { it.amountSen ?: 0 } else compareBy<Transaction> { it.amountSen ?: 0 }).thenByDescending { it.occurredAt })
+
+    /** Net spending, or income, by category, most first, and the net total. One extra category is never hidden behind "Other". */
+    fun categorySpending(transactions: List<Transaction>, categories: List<Category>, month: YearMonth? = null, of: Breakdown = Breakdown.SPENDING): Pair<List<CategorySpend>, Long> {
         val names = categories.associate { it.id to it.name }
-        val totals = mutableMapOf<String, Long>()
+        val totals = mutableMapOf<String, CategorySpend>()
         var net = 0L
         for (t in transactions) {
             if (month != null && YearMonth.from(day(t.occurredAt)) != month) continue
-            val sen = spendingSen(t)
+            val sen = if (of == Breakdown.INCOME) t.incomeSen else spendingSen(t)
             if (sen == 0L) continue
             net += sen
-            totals.merge(names[t.categoryId] ?: "Uncategorised", sen, Long::plus)
+            val known = names[t.categoryId]
+            totals.merge(known ?: "Uncategorised", CategorySpend(known ?: "Uncategorised", sen, setOf(if (known == null) null else t.categoryId))) { a, b -> CategorySpend(a.name, a.amountSen + b.amountSen, a.categoryIds + b.categoryIds) }
         }
-        val positive = totals.filter { it.value > 0 }.map { CategorySpend(it.key, it.value) }
-            .sortedWith(compareByDescending<CategorySpend> { it.amountSen }.thenBy { it.name })
+        val positive = totals.values.filter { it.amountSen > 0 }.sortedWith(compareByDescending<CategorySpend> { it.amountSen }.thenBy { it.name })
         if (positive.size <= visibleCategoryCount + 1) return positive to net
         val top = positive.take(visibleCategoryCount)
-        val rest = positive.drop(visibleCategoryCount).sumOf { it.amountSen }
-        return (if (top.any { it.name == "Other" }) top.map { if (it.name == "Other") it.copy(amountSen = it.amountSen + rest) else it }
-            else top + CategorySpend("Other", rest)) to net
+        val rest = positive.drop(visibleCategoryCount)
+        val other = CategorySpend("Other", rest.sumOf { it.amountSen }, rest.flatMapTo(mutableSetOf()) { it.categoryIds })
+        return (if (top.any { it.name == "Other" }) top.map { if (it.name == "Other") it.copy(amountSen = it.amountSen + other.amountSen, categoryIds = it.categoryIds + other.categoryIds) else it }
+            else top + other) to net
     }
 
     /** What stops a transaction from being confirmed, or null. Any date is allowed. */

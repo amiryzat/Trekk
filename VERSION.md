@@ -7,11 +7,22 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 90); Android 0.9.14
+- **Version:** 1.0 (build 91); Android 0.9.15
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 91) and Android 0.9.15, filters for Transactions
+
+- **A filter button beside the calendar.** Choose any mix of types, accounts, categories, "No category", a lowest and highest amount, dates and an order. The page counts the matches while you choose. It used to be hidden in the "…" menu and took one of each only.
+- **What is on is always visible.** Each filter is a chip under the search field. Its × removes that one, and the round × at the end removes everything.
+- **Dates in one tap.** This week, This month, Last month, Last 90 days, This year or your own. The dates now stay when their card is closed; before, closing it dropped them.
+- **Everything follows the filters.** The list, the ring, the calendar and a new line in the card with the number of payments and the income and transfers among them. With only income chosen the ring shows income. A transfer is one payment, also when both its accounts are chosen, and never counts as spending or income.
+- **Tap a category in the ring** to see its payments.
+- **Sort by highest or lowest amount**, next to newest and oldest.
+- Saved filters keep all of this, and "This month" in one stays the current month. Filters saved earlier still work, and they sync as before. An older version of Trekk shows the new ones without the parts it doesn't know.
+- No stored data changed its form. Tests: 10 new tests of the rules on the iPhone and 8 on Android with the same made-up payments, one that both apps write the same saved filter, a UI test of the whole flow on the iPhone, and the older tests that touch the page. All 89 Android unit tests passed. The Android page was tried by hand on the emulator. Not tried: VoiceOver, TalkBack, and the feel on the real phones.
 
 ### 1.0 (build 90) and Android 0.9.14, calmer edges and a tidier More page
 

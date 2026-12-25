@@ -20,12 +20,12 @@ struct TransactionCalendarView: View {
         let accounts = accountModels.map(\.value).inOrder
         let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
         let days = days
-        let shown = Ledger.filter(txModels.map(\.value), query: filter.query ?? "", dateRange: days[0]...days[days.count - 1],
-                                  accounts: accounts, categories: categories).filter(filter.matches)
+        let criteria = filter.removing(.dates).removing(.sort)
+        var inMonth = criteria
+        let _ = (inMonth.from, inMonth.to) = (days[0], days[days.count - 1])
+        let shown = inMonth.apply(to: txModels.map(\.value), accounts: accounts, categories: categories)
         let daily = Ledger.dailySpending(for: shown, inMonthOf: month)
         let spent = Dictionary(uniqueKeysWithValues: daily.map { ($0.day, $0.amountSen) })
-        var criteria = filter
-        let _ = (criteria.from = nil, criteria.to = nil)
         let summary = criteria.summary(accounts: accounts, categories: categories)
 
         ScrollView {
