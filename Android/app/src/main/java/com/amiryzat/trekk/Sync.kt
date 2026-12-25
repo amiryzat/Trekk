@@ -337,13 +337,13 @@ class Sync private constructor(private val app: Context) {
         usernameChecked = user
     }
 
-    /** Same person, or a phone never linked: continue. Anyone else has to be confirmed first. */
+    /** Same person, or a phone never linked: continue. Anyone else replaces the data here, and is asked first only when changes would be lost. */
     fun accept(session: Session) {
         val linked = data.userId
         // The account was deleted and made again by the same person: everything goes up afresh.
         val samePerson = session.email.isNotEmpty() && data.email.equals(session.email, ignoreCase = true)
         if (linked != null && linked != session.userId && !samePerson) {
-            state.update { it.copy(switching = session, unsaved = data.waiting) }
+            if (!switchTo(session, onlyIfBackedUp = true)) state.update { it.copy(switching = session, unsaved = data.waiting) }
             return
         }
         if (linked != session.userId) data.link(session.userId, session.email)
@@ -363,13 +363,16 @@ class Sync private constructor(private val app: Context) {
     /** Replaces the other person's data on this phone with the new login's. They keep their cloud copy. */
     fun confirmSwitch(session: Session) {
         cancelSwitch()
-        task {
-            erase()
-            data.link(session.userId, session.email)
-            begin(session)
-            sync()
-            data.restoreStarterCategories()
-        }
+        task { switchTo(session) }
+    }
+
+    private fun switchTo(session: Session, onlyIfBackedUp: Boolean = false): Boolean {
+        if (!erase(onlyIfBackedUp)) return false
+        data.link(session.userId, session.email)
+        begin(session)
+        sync()
+        data.restoreStarterCategories()
+        return true
     }
 
     /** Signs out once everything is in the account. Returns how many changes couldn't be backed up: nobody is signed out then,
@@ -412,10 +415,11 @@ class Sync private constructor(private val app: Context) {
         app.mainExecutor.execute(done)
     }
 
-    private fun erase() {
-        data.eraseForSwitch()
+    private fun erase(onlyIfBackedUp: Boolean = false): Boolean {
+        if (!data.eraseForSwitch(onlyIfBackedUp)) return false
         // Forms that were left open hold amounts and names too.
         app.getSharedPreferences("trekk", Context.MODE_PRIVATE).run { edit().apply { all.keys.filter { it.startsWith("trekk.loanFormDraft.") }.forEach(::remove) }.commit() }
+        return true
     }
 
     fun deleteAccount() = task {
@@ -461,6 +465,7 @@ class Sync private constructor(private val app: Context) {
         for (batch in data.outgoing(stuck)) for (part in batch.split(200)) upload(part)
         val now = System.currentTimeMillis()
         data.finished(now)
+        data.restoreApps()
         state.update { it.copy(name = cloud.session?.name, lastSynced = now, error = null, refused = stuck.size) }
         checkUsername()
     }

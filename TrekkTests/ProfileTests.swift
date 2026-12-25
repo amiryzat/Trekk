@@ -82,9 +82,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(try profile(a)?.username == "First person")
         server.tables = [:]  // the other person's own, empty cloud
         try await a.logIn("user-b", email: "b@example.com")
-        let login = try #require(a.engine.switching)
-        a.engine.switching = nil  // the question closes before its button's work starts
-        await a.engine.confirmSwitch(to: login)
+        #expect(a.engine.switching == nil && a.repo.linkedUserID == "user-b")
         #expect(try profile(a) == nil)
         #expect(server.live(.profiles).isEmpty)
     }

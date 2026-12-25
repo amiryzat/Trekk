@@ -94,14 +94,14 @@ struct CloudSyncView: View {
     }
 }
 
-/// Asked when someone else logs in on a phone that holds data, also from the welcome page.
+/// Asked when another account logs in while this phone still holds changes that were never uploaded. Otherwise it just switches.
 struct ReplaceDataQuestion: ViewModifier {
     let engine: SyncEngine
 
     func body(content: Content) -> some View {
-        content.alert("Replace the data on this phone?", isPresented: Binding(
+        content.alert("Not everything is backed up", isPresented: Binding(
             get: { engine.switching != nil }, set: { if !$0 { engine.switching = nil } }), presenting: engine.switching) { session in
-            Button("Replace", role: .destructive) { Task { await engine.confirmSwitch(to: session) } }
+            Button("Continue Anyway", role: .destructive) { Task { await engine.confirmSwitch(to: session) } }
             Button("Cancel", role: .cancel) {}
         } message: { session in
             Text(engine.switchMessage(session))

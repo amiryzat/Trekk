@@ -469,6 +469,24 @@ class StoreTest {
         assertNull(SyncStore(store).userId)
     }
 
+    @Test fun aSwitchWaitsForTheBackupAndKeepsBankLinksForTheirOwner() {
+        val store = phone(); val sync = SyncStore(store); val server = Server()
+        val account = store.account("Synthetic bank").id
+        store.write { linkApp("com.test", "Test", account); saveTransaction(expense(account, 100)) }
+        store.link()
+        assertFalse(sync.eraseForSwitch(onlyIfBackedUp = true)); assertEquals(1, store.book().transactions.size)
+        server.pass(store)
+        assertTrue(sync.eraseForSwitch(onlyIfBackedUp = true)); assertTrue(store.book().accounts.isEmpty() && store.book().apps.isEmpty())
+
+        sync.link("other", "other@example.com"); sync.restoreApps()
+        assertTrue(store.book().apps.isEmpty())
+        assertTrue(sync.eraseForSwitch())
+        store.link(); server.pass(store); sync.restoreApps()
+        assertEquals(listOf("com.test" to account), store.book().apps.map { it.packageName to it.accountId })
+        store.write { unlinkApp("com.test") }; sync.restoreApps()
+        assertTrue("unlinked by the user stays unlinked", store.book().apps.isEmpty())
+    }
+
     @Test fun onlyAnUntouchedPhoneIsNew() {
         fun isNew(change: (Store) -> Unit) = SyncStore(phone().also(change)).isNew
         assertTrue(isNew {})

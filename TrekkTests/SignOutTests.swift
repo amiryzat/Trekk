@@ -65,7 +65,7 @@ import Testing
         try await a.logIn("user-b", email: "")  // a username account
         let other = try #require(a.engine.switching)
         let waiting = a.engine.unsavedChanges
-        #expect(a.engine.switchMessage(other).contains("another username") && a.engine.switchMessage(other).contains("\(waiting) changes haven't been uploaded"))
+        #expect(a.engine.switchMessage(other).contains("another username") && a.engine.switchMessage(other).contains("\(waiting) changes on this phone haven't been uploaded"))
         #expect(a.engine.signedOut && !a.engine.isLoggedIn)
 
         a.engine.switching = nil  // Cancel
@@ -78,6 +78,28 @@ import Testing
         #expect(try a.repo.accounts().isEmpty && a.repo.transactions().isEmpty)
         #expect(a.repo.defaults.data(forKey: LoanFormDraft.key(editing: nil)) == nil)
         #expect(server.live(.transactions).isEmpty)
+    }
+
+    /// With everything backed up, another account just opens, and the first one comes back whole.
+    @Test func switchingAfterABackupAsksNothing() async throws {
+        let a = try Phone(server, clock: clock)
+        try await a.logIn()
+        for sen in 1...20 { try spend(a, sen) }
+        a.repo.defaults.set(Data(), forKey: LoanFormDraft.key(editing: nil))
+        #expect(await a.engine.signOut() == 0)
+        let first = server.tables
+        server.tables = [:]  // user B's own, empty cloud
+        try await a.logIn("user-b", email: "b@example.com")
+        #expect(a.engine.switching == nil && a.engine.isLoggedIn && !a.engine.signedOut && a.repo.linkedUserID == "user-b")
+        #expect(try a.repo.accounts().isEmpty && a.repo.transactions().isEmpty && a.repo.categories().count == Repository.defaultCategoryNames.count)
+        #expect(a.repo.defaults.data(forKey: LoanFormDraft.key(editing: nil)) == nil)
+        #expect(server.live(.transactions).isEmpty && server.live(.accounts).isEmpty)
+
+        #expect(await a.engine.signOut() == 0)
+        server.tables = first
+        try await a.logIn()
+        #expect(a.engine.switching == nil && a.engine.isLoggedIn)
+        #expect(try a.confirmed().compactMap(\.amountSen).sorted() == Array(1...20))
     }
 
     @Test func goingOnWithoutAnAccountStartsEmpty() async throws {
