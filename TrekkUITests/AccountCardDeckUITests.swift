@@ -5,7 +5,7 @@ import XCTest
 final class AccountCardDeckUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    func testSwipeAndPeekCycleThroughCardsAndSeeAllOpensAccounts() {
+    func testSwipeAndPeekMoveThroughCardsAndSeeAllOpensAccounts() {
         let app = XCUIApplication()
         app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
@@ -79,18 +79,28 @@ final class AccountCardDeckUITests: XCTestCase {
         deck.swipeLeft()
         assertVisibleCard(names[2], in: deck)
         assertPage(3, of: 4, in: app)
+        // Only "Manage cards" is left behind the last account.
+        XCTAssertEqual(next.frame.minX, deck.frame.maxX, accuracy: 1)
+        XCTAssertEqual(next.frame.width, 14, accuracy: 1)
 
         deck.swipeLeft()
         assertVisibleCard("Manage cards", in: deck)
         assertPage(4, of: 4, in: app)
         deck.swipeLeft()
         assertVisibleCard("Manage cards", in: deck)
+        assertPage(4, of: 4, in: app)
 
-        let peek = next.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        peek.tap()
+        // Nothing comes after it, so there is no edge to tap.
+        XCTAssertFalse(next.exists)
+
+        // Back to the first card with its dot.
+        let pager = app.descendants(matching: .any).matching(identifier: "Card").firstMatch
+        XCTAssertGreaterThanOrEqual(pager.frame.height, 43.9)
+        XCTAssertGreaterThanOrEqual(pager.frame.minY, deck.frame.maxY - 1)
+        pager.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 17, dy: 0)).tap()
         assertVisibleCard(names[0], in: deck)
         assertPage(1, of: 4, in: app)
-        peek.tap()
+        next.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         assertVisibleCard(names[1], in: deck)
         assertPage(2, of: 4, in: app)
 

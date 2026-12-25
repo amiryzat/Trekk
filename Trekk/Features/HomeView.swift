@@ -2,13 +2,6 @@ import Charts
 import SwiftData
 import SwiftUI
 
-private struct HomeFormTarget: Identifiable {
-    /// Nil adds a new one of `type`.
-    var transaction: Transaction?
-    var type = TransactionType.expense
-    let id = UUID()
-}
-
 /// The accounts screen, with a card to open.
 private struct AccountsTarget: Hashable {
     var card: UUID?
@@ -26,7 +19,7 @@ struct HomeView: View {
     @Query private var subscriptionModels: [SubscriptionModel]
     @Query private var payLaterProfiles: [PayLaterAccountModel]
     @Query private var payLaterPurchases: [PayLaterPurchaseModel]
-    @State private var form: HomeFormTarget?
+    @State private var editing: Transaction?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var showingBills = false
@@ -57,7 +50,7 @@ struct HomeView: View {
 
                 Section {
                     accountDeck
-                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } header: {
@@ -76,29 +69,33 @@ struct HomeView: View {
                 }
                 .listSectionMargins(.bottom, 0)
 
-                overview
-                    .cardListRow()
-
-                billsCard
-                    .cardListRow()
-
-                spendingTrend
-                    .cardListRow()
-
-                if confirmedTransactions.isEmpty {
-                    ContentUnavailableView(
-                        accounts.isEmpty ? "Add an account first" : "No transactions yet",
-                        systemImage: accounts.isEmpty ? "building.columns" : "tray",
-                        description: Text(accounts.isEmpty
-                            ? "Open More → Accounts and add one, then come back to log a transaction."
-                            : "Tap + to log your first one."))
-                    .cardListRow()
-                }
-
-                if !recentTransactions.isEmpty {
-                    recentActivityCard
+                Section {
+                    overview
+                        .listRowInsets(.top, 0)
                         .cardListRow()
+
+                    billsCard
+                        .cardListRow()
+
+                    spendingTrend
+                        .cardListRow()
+
+                    if confirmedTransactions.isEmpty {
+                        ContentUnavailableView(
+                            accounts.isEmpty ? "Add an account first" : "No transactions yet",
+                            systemImage: accounts.isEmpty ? "building.columns" : "tray",
+                            description: Text(accounts.isEmpty
+                                ? "Open More → Accounts and add one, then come back to log a transaction."
+                                : "Tap + to log your first one."))
+                        .cardListRow()
+                    }
+
+                    if !recentTransactions.isEmpty {
+                        recentActivityCard
+                            .cardListRow()
+                    }
                 }
+                .listSectionMargins(.top, 0) // The pager's touch area is all the room above it.
             }
             .listStyle(.plain)
             .listSectionSpacing(20)
@@ -124,12 +121,11 @@ struct HomeView: View {
                                            names: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
                                            now: .now)
             }
-            .sheet(item: $form) { target in
-                if let transaction = target.transaction, transaction.type?.isBalanceAdjustment == true {
+            .sheet(item: $editing) { transaction in
+                if transaction.type?.isBalanceAdjustment == true {
                     BalanceAdjustmentDetailView(transaction: transaction, accounts: accounts)
                 } else {
-                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: target.transaction,
-                                        type: target.type)
+                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: transaction)
                 }
             }
             .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -175,38 +171,11 @@ struct HomeView: View {
     private var accountDeck: some View {
         let data = PayLaterSnapshot(accounts: accountModels, profiles: payLaterProfiles, purchases: payLaterPurchases, transactions: txModels)
         let figures = AccountFigures.all(data, monthOf: .now)
-        return VStack(spacing: 14) {
-            if !data.accounts.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        addPill("Expense", "arrow.up", Theme.error, .expense)
-                        addPill("Income", "arrow.down", Theme.income, .income)
-                        addPill("Transfer", "arrow.left.arrow.right", Theme.text, .transfer)
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .contentMargins(.horizontal, 20, for: .scrollContent)
-            }
+        // Keep the stack: as the row's own root view, the deck follows the finger at only a third of the frames.
+        return VStack(spacing: 0) {
             AccountCardDeck(cards: data.accounts.map { AccountCard($0, figures[$0.id]) },
                             availableSen: AccountFigures.availableSen(data.accounts, figures)) { accountsPage = AccountsTarget(card: $0) }
         }
-    }
-
-    private func addPill(_ title: String, _ symbol: String, _ color: Color, _ type: TransactionType) -> some View {
-        Button { form = HomeFormTarget(type: type) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).foregroundStyle(color)
-                Text(title).foregroundStyle(Theme.text)
-            }
-            .font(Theme.font(.subheadline, weight: .semibold))
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .background(Theme.card, in: .capsule)
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.press)
-        .accessibilityLabel("Add \(title.lowercased())")
     }
 
     private var overview: some View {
@@ -480,7 +449,7 @@ struct HomeView: View {
 
             VStack(spacing: 0.5) { // Match the space occupied by dividers in Transactions.
                 ForEach(recentTransactions) { transaction in
-                    Button { form = HomeFormTarget(transaction: transaction) } label: {
+                    Button { editing = transaction } label: {
                         TransactionRow(
                             transaction: transaction,
                             accounts: accounts,
@@ -724,11 +693,11 @@ private struct AccountCardDeck: View {
     /// The accounts and "Manage cards".
     private var count: Int { cards.count + 1 }
     private var depth: Int { min(count - 1, 2) }
-    private var peekWidth: CGFloat { CGFloat(depth) * AccountCardStack.peek }
-    private var current: Int { AccountCardStack.index(at: page, of: count) }
+    /// The cards that peek out behind the front one: fewer on the last pages.
+    private var exposed: Int { min(count - 1 - page, depth) }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             GeometryReader { geometry in
                 let travel = geometry.size.width - AccountCardStack.inset
                 // Worked out for every frame instead of with `withAnimation`: a finger can then catch the cards exactly
@@ -742,14 +711,14 @@ private struct AccountCardDeck: View {
                 .background(Color.clear.contentShape(Rectangle()))
                 .simultaneousGesture(swipe(travel: travel))
                 .overlay(alignment: .trailing) {
-                    if depth > 0 {
-                        Button { move(to: page + 1) } label: {
+                    if exposed > 0 {
+                        Button { if canSwipe(1) { move(to: page + 1) } } label: {
                             Color.clear
-                                .frame(width: peekWidth, height: AccountCard.height - AccountCardStack.peek)
+                                .frame(width: CGFloat(exposed) * AccountCardStack.peek, height: AccountCard.height - AccountCardStack.peek)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.press)
-                        .padding(.trailing, AccountCardStack.inset)
+                        .padding(.trailing, AccountCardStack.inset + CGFloat(depth - exposed) * AccountCardStack.peek)
                         .accessibilityLabel("Next account card")
                     }
                 }
@@ -758,14 +727,11 @@ private struct AccountCardDeck: View {
             .frame(height: AccountCard.height)
 
             if count > 1 {
-                PagerIndicator(count: count, current: current) { target in
-                    let difference = target - current
-                    if abs(difference) == 1 {
-                        move(to: page + difference)
-                    } else {
-                        jump(to: page + difference)
-                    }
+                PagerIndicator(count: count, current: page) { target in
+                    if abs(target - page) == 1 { move(to: target) } else { jump(to: target) }
                 }
+            } else {
+                Spacer().frame(height: 20)
             }
         }
         .task(id: settling?.start) {
@@ -781,13 +747,13 @@ private struct AccountCardDeck: View {
     }
 
     private func canSwipe(_ direction: Int) -> Bool {
-        (0..<count).contains(current + direction)
+        (0..<count).contains(page + direction)
     }
 
     private func open() {
         // The card moves with the finger, so a short drag ends as a tap on it too.
         guard isHorizontalDrag == nil else { return }
-        onOpen(cards.indices.contains(current) ? cards[current].id : nil)
+        onOpen(cards.indices.contains(page) ? cards[page].id : nil)
     }
 
     private func swipe(travel: CGFloat) -> some Gesture {
@@ -858,10 +824,10 @@ private struct AccountCardStack: View {
         let shift = atEdge ? (CGFloat(page) - position) * travel : 0
         let first = Int(front.rounded(.down))
         ZStack(alignment: .leading) {
-            ForEach(first...(first + depth + 1), id: \.self) { slot in
+            ForEach((first...(first + depth + 1)).filter { (0..<count).contains($0) }, id: \.self) { slot in
                 let distance = CGFloat(slot) - front
                 let layer = min(max(distance, 0), CGFloat(depth + 1))
-                card(at: Self.index(at: slot, of: count))
+                card(at: slot)
                     .frame(width: width)
                     .onTapGesture(perform: onOpen)
                     .scaleEffect(x: 1, y: 1 - layer * Self.peek / AccountCard.height)
@@ -881,9 +847,6 @@ private struct AccountCardStack: View {
     @ViewBuilder private func card(at index: Int) -> some View {
         if index < cards.count { cards[index] } else { ManageCard(availableSen: availableSen) }
     }
-
-    /// The exposed edge can cycle from the last card back to the first.
-    static func index(at slot: Int, of count: Int) -> Int { (slot % count + count) % count }
 }
 
 /// Where the cards are on screen while they spring to a page, so a finger can take hold of them there.
@@ -921,7 +884,7 @@ struct DeckSettle {
     }
 
     /// Whether a pull with no card on that side moves the whole stack. Not when the finger caught a card that was still
-    /// on its way from there, as after cycling from the last card to the first.
+    /// on its way from there.
     static func pullsEdge(_ pulled: CGFloat, from grab: CGFloat, already: Bool) -> Bool {
         already || pulled * grab <= 0 || abs(grab) < 0.1
     }
@@ -941,6 +904,19 @@ struct DeckSettle {
 }
 
 enum PagerMath {
+    static let dot: CGFloat = 6
+    static let gap: CGFloat = 7
+    /// How much wider the dot of the current page is.
+    static let stretch: CGFloat = 12
+
+    /// Page under a touch at `x` from the start of the first dot. Each dot owns half of the gaps beside it.
+    static func page(atX x: CGFloat, current: Int, count: Int) -> Int {
+        let pitch = dot + gap
+        // Without the extra width of the current dot, every page is as wide as the others.
+        let extra = current < count - 1 ? min(max(x - CGFloat(current) * pitch, 0), stretch) : 0
+        return page(atX: x - extra + gap / 2, width: pitch * CGFloat(count), count: count)
+    }
+
     /// Page under a touch at `x` on a track `width` wide that is split evenly between `count` pages.
     static func page(atX x: CGFloat, width: CGFloat, count: Int) -> Int {
         guard count > 0, width > 0 else { return 0 }
@@ -956,36 +932,32 @@ private struct PagerIndicator: View {
     let onSelect: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let dot: CGFloat = 6
-    private let stretch: CGFloat = 14
-    private let hPad: CGFloat = 12
-    @State private var trackWidth: CGFloat = 0
+    private let hPad: CGFloat = 14
     @State private var lastTouched: Int?
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: PagerMath.gap) {
             ForEach(0..<count - 1, id: \.self) { index in
                 Capsule()
-                    .fill(index == current ? Theme.controlAccent : Theme.muted.opacity(0.35))
-                    .frame(width: index == current ? dot + stretch : dot, height: dot)
+                    .fill(index == current ? Theme.text : Theme.muted.opacity(0.35))
+                    .frame(width: PagerMath.dot + (index == current ? PagerMath.stretch : 0), height: PagerMath.dot)
             }
             Image(systemName: "plus.circle")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(current == count - 1 ? Theme.controlAccent : Theme.muted.opacity(0.7))
+                .resizable()
+                .frame(width: 13, height: 13)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(current == count - 1 ? Theme.text : Theme.muted, current == count - 1 ? Theme.text : Theme.muted.opacity(0.35))
         }
         .animation(reduceMotion ? nil : .spring(DeckSettle.spring), value: current)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }
         .padding(.horizontal, hPad)
-        .frame(minHeight: 44)
-        .background(Theme.card, in: .capsule)
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
-        .contentShape(.capsule)
+        .frame(height: 44)
+        .contentShape(.rect)
         // Tap or scrub: whichever page is under the finger becomes the active one, so a short drag
-        // along the pill moves several cards.
+        // along the dots moves several cards.
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    let target = PagerMath.page(atX: value.location.x - hPad, width: trackWidth, count: count)
+                    let target = PagerMath.page(atX: value.location.x - hPad, current: current, count: count)
                     guard target != lastTouched else { return }
                     lastTouched = target
                     onSelect(target)

@@ -108,7 +108,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - Account cards are near-black with a soft glow in the bottom right corner, in the colour of the bank's logo or of the chosen design, and a thin edge in the same colour. They show the logo, name, kind, balance, and this month's income and spending, and look the same in Dark and Light.
-- My Cards is a stack with right-peeking layers. The cards follow horizontal drags and spring into place on release. A pill pager sits beneath the deck. Expense, Income and Transfer buttons sit above it.
+- My Cards is a stack with right-peeking layers. The cards follow horizontal drags and spring into place on release. Only cards that come next peek out, so nothing sits behind the last one. Small bare dots sit close beneath the deck: the active one is a short bar in the text colour, and a plus stands for Manage cards.
 - The account cards come first, in the user's order. The total is only on the last page, Manage cards.
 - The accounts screen is a wallet: cards fan out from one pile, a tapped card springs to the top while the others slide into a pile below, and a held card can be moved. In the editor the glow fades over, the logo pops and one light crosses the card.
 - On the trend chart a line, a dot and a short text follow the finger along the curve.

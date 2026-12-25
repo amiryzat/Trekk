@@ -157,11 +157,6 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
                     Text("My Cards", Modifier.weight(1f).semantics { heading() }, style = F.title2, color = c.text)
                     Text("See All", Modifier.clip(CircleShape).clickable(role = Role.Button) { ui.push { AccountsPage() } }.padding(10.dp, 8.dp), style = F.subhead.semi, color = c.apricot)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EntryPill(TransactionType.EXPENSE, R.drawable.ic_arrow_upward, c.error)
-                    EntryPill(TransactionType.INCOME, R.drawable.ic_arrow_downward, c.income)
-                    EntryPill(TransactionType.TRANSFER, R.drawable.ic_swap_horiz, c.text)
-                }
                 CardDeck(remember(book, month) { accountCards(book, month) }, book.availableSen)
             }
         }
@@ -232,17 +227,6 @@ private fun Metric(title: String, sen: Long, icon: Int, color: Color, fill: Colo
 
 // MARK: Cards
 
-/** An entry button above the cards: the form opens with that type chosen. */
-@Composable
-private fun EntryPill(type: TransactionType, icon: Int, color: Color) {
-    val ui = LocalUi.current
-    Row(Modifier.clip(CircleShape).background(c.card).border(0.5.dp, c.hairline, CircleShape).clickable(role = Role.Button) { ui.push(form = true) { TransactionForm(start = Template("", "", type)) } }
-        .heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), color)
-        Text(type.label, style = F.subhead.semi, color = c.text)
-    }
-}
-
 /** The page after the last account: what can be spent, and the way to the accounts screen. */
 @Composable
 private fun ManageCard(available: Long, modifier: Modifier) = CardFace(CardDesign.all[0], modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
@@ -267,7 +251,7 @@ internal object DeckMath {
     fun pull(give: Float) = give.coerceIn(-0.3f, 0.3f).let { it / (0.35f - abs(it)) }
 
     /** Whether a pull with no card on that side moves the whole stack. Not when the finger caught a card that was still on
-     *  its way from there, as after going from the last page to the first. */
+     *  its way from there. */
     fun pullsEdge(pulled: Float, grab: Float, already: Boolean) = already || pulled * grab <= 0 || abs(grab) < 0.1f
 
     /** One card either way, or as far as the cards still were when the finger caught them. */
@@ -283,6 +267,10 @@ internal object DeckMath {
 
     /** The first card to draw at this place. After quick taps the one still leaving is more than a card behind. */
     fun first(page: Int, drag: Float) = minOf(page - 1, page + floor(drag).toInt())
+
+    /** The pages to draw: the cards from [first] to one behind the [depth] that peek out, and nothing before the first page or
+     *  behind the last. */
+    fun slots(page: Int, first: Int, depth: Int, count: Int) = maxOf(first, 0)..minOf(page + depth + 1, count - 1)
 }
 
 /** A stack that peeks out on the right, with the Manage page as its last. The front card follows the finger and the next one grows into its place. */
@@ -295,15 +283,16 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     var page by rememberSaveable(count) { mutableIntStateOf(0) }
+    if (page !in 0..<count) page = 0 // a page saved before accounts were deleted comes back as it was
     val drag = remember(count) { Animatable(0f) }
     var edge by remember(count) { mutableStateOf(false) } // pulling where there is no card
     val depth = minOf(count - 1, 2)
     val peek = with(density) { 14.dp.toPx() }
-    val current = page.mod(count)
-    fun canSwipe(direction: Int) = page.mod(count) + direction in 0..<count
+    val exposed = minOf(count - 1 - page, depth) // cards that peek out now
+    fun canSwipe(direction: Int) = page + direction in 0..<count
     /** Without a [velocity], cards that still move keep their speed. */
     fun move(to: Int, velocity: Float? = null) {
-        scope.launch {
+        if (to in 0..<count) scope.launch {
             if (to != page) edge = false
             val speed = velocity ?: drag.velocity
             drag.snapTo(drag.value - (to - page)) // same picture, counted from the new page
@@ -312,9 +301,9 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
             edge = false
         }
     }
-    LaunchedEffect(current) { if (page != 0) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    LaunchedEffect(page) { if (page != 0) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.bleed(20.dp).fillMaxWidth().height(height).clipToBounds()) {
             val inset = with(density) { 20.dp.toPx() }
             val travel = constraints.maxWidth - inset
@@ -338,8 +327,8 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                 val step = DeckMath.step(grabbed, pulled, pulled + speed * 0.2f)
                 move(if (canSwipe(step)) page + step else page, speed.coerceIn(-4f, 4f))
             })) {
-                for (slot in first..page + depth + 1) {
-                    val card = cards.getOrNull(slot.mod(count))
+                for (slot in DeckMath.slots(page, first, depth, count)) {
+                    val card = cards.getOrNull(slot)
                     key(slot, card?.id) {
                         Box(Modifier.zIndex(-slot.toFloat()).size(width, height).graphicsLayer {
                             val pull = drag.value
@@ -356,27 +345,24 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                     }
                 }
             }
-            if (depth > 0) Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(14.dp * depth, height - 14.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
+            if (exposed > 0) Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp + 14.dp * (depth - exposed)).size(14.dp * exposed, height - 14.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
                 onClickLabel = "Next account card", role = Role.Button) { move(page + 1) }.semantics { contentDescription = "Next account card" })
         }
-        Pager(count, current) { to ->
-            val step = to - current
-            if (abs(step) == 1) move(page + step) else { page += step; scope.launch { edge = false; drag.snapTo(0f) } }
-        }
+        Pager(count, page) { to -> if (abs(to - page) == 1) move(to) else { page = to; scope.launch { edge = false; drag.snapTo(0f) } } }
     }
 }
 
-/** The dots, and a plus for the Manage page. Tap or slide along them to choose a card. */
+/** The dots, and a plus for the Manage page. Tap or slide along them to choose a card. The touch area is taller than the room
+ *  they take: it reaches from the card into the gap above the next section. */
 @Composable
 private fun Pager(count: Int, current: Int, onSelect: (Int) -> Unit) {
     val select by rememberUpdatedState(onSelect)
     val now by rememberUpdatedState(current)
-    Row(Modifier.clip(CircleShape).background(c.card).border(0.5.dp, c.hairline, CircleShape).pointerInput(count) {
+    Row(Modifier.height(22.dp).wrapContentHeight(Alignment.Top, unbounded = true).pointerInput(count) {
         awaitEachGesture {
             var last = -1
             fun touch(x: Float) {
-                val pad = 12.dp.toPx()
-                val to = pageAt(x - pad, size.width - 2 * pad, count)
+                val to = pageAt(x.toDp().value - 12, now, count)
                 if (to != last) { last = to; if (to != now) select(to) }
             }
             val down = awaitFirstDown()
@@ -388,16 +374,22 @@ private fun Pager(count: Int, current: Int, onSelect: (Int) -> Unit) {
         stateDescription = "${current + 1} of $count"
         progressBarRangeInfo = ProgressBarRangeInfo(current.toFloat(), 0f..(count - 1).toFloat(), maxOf(count - 2, 0))
         setProgress { select(it.roundToInt().coerceIn(0, count - 1)); true }
-    }.heightIn(min = 40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    }.height(40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
         repeat(count) { i ->
-            if (i == count - 1) return@repeat Icon(painterResource(R.drawable.ic_add_circle), null, Modifier.size(18.dp), animateColorAsState(if (i == current) c.controlAccent else c.muted.copy(alpha = 0.6f), label = "plus").value)
-            val width by animateDpAsState(if (i == current) 20.dp else 6.dp, label = "dot")
-            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (i == current) c.controlAccent else c.muted.copy(alpha = 0.35f)))
+            val on = i == current
+            if (i == count - 1) return@repeat Box(Modifier.size(13.dp).border(1.dp, if (on) c.text else c.muted.copy(alpha = 0.35f), CircleShape), Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_add), null, Modifier.size(12.dp), animateColorAsState(if (on) c.text else c.muted, label = "plus").value)
+            }
+            val width by animateDpAsState(if (on) 18.dp else 6.dp, label = "dot")
+            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (on) c.text else c.muted.copy(alpha = 0.35f)))
         }
     }
 }
-/** Page under a touch at [x] on a track split evenly between [count] pages. */
-internal fun pageAt(x: Float, width: Float, count: Int): Int = if (count <= 0 || width <= 0) 0 else ((x / width).coerceIn(0f, 0.999_999f) * count).toInt()
+/** The page nearest to a touch [x] dp from the first dot. A page takes 13 (a dot and a gap), the [current] one 12 more. */
+internal fun pageAt(x: Float, current: Int, count: Int): Int {
+    fun page(at: Float) = floor((at + 3.5f) / 13).toInt()
+    return minOf(page(x), maxOf(current, page(x - 12))).coerceIn(0, count - 1)
+}
 
 // MARK: Trend
 
