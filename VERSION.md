@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 86); Android 0.9.11
+- **Version:** 1.0 (build 87); Android 0.9.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 87), a reminder to renew Trekk
+
+- **A notification at 9:00 on the day before Trekk stops opening.** Apps signed with a free Apple account last 7 days. Trekk reads its own end date, so the reminder moves when the app is renewed.
+- **The blank logo in notifications** isn't in the app: iOS kept the picture from before build 78. Restarting the iPhone brings the logo. Reproduced and fixed that way on the simulator.
+- iPhone only. Android's notifications already show the logo (checked on the emulator), so Android didn't change.
+- Tests: 296 unit tests (3 more need the live server and were skipped) and all twelve UI test classes passed on the optimised build. iOS accepted the planned reminder on the simulator. Not tried: the reminder arriving on the phone.
 
 ### 1.0 (build 86), the trend line glides
 

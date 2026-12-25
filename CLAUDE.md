@@ -66,6 +66,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | Debt | Bills & Debt (one Home card, also in More; the Bills checklist and Debt are two halves of one page since build 80 and Android 0.9.7): PayLater accounts, purchases (exact / confirmed total / estimate), monthly bills, payments as transfers, refunds, cancellations, fee corrections, possible late charges, reminders, 90-day cash forecast, affordability check, deterministic spending insights with optional on-device AI wording | Shipped in build 63 (user confirmed by asking to push). |
 | Debt | Loans & BNPL (in Bills & Debt → Debt since build 81 and Android 0.9.8, before that in Goals): add sheet (Instalment plan / Running balance), provider chips with auto-created accounts, Compare rates, tenure tiles, charge modes incl. reducing balance, lender figures, instalments already paid, Track in Bills (Automatically / When I tick it / Reminder only), Settle in full, provider and plan screens, DSR and repayment budget | Shipped in build 63. Build 65: only paid instalments (and down payments) count as spending; form drafts survive leaving the app (build 64). Shipped after the user confirmed on the phone. |
 | UI | A row's title is only the note and merchant the user kept; past merchants and notes are offered while typing; number fields take only numbers | Build 79, Android 0.9.4. Tested on simulators, not yet confirmed by the user. |
+| UI | iPhone reminder on the day before Trekk's 7-day signing ends (`RenewReminder`) | Build 87. Tested on simulators; not yet seen on the phone. |
 | UI | Logo on both apps, with every iPhone home-screen style (Default, Dark, Clear, Tinted) and an Android themed icon | Build 78, Android 0.9.3. Installed on both phones; styles not yet confirmed by the user. |
 | UI | Movement and press feedback: cards caught while moving, `PressStyle`, springs on Android pages, vibration when a bill is paid | Build 77, Android 0.9.2. Installed on both phones; the feel isn't confirmed by the user yet. |
 | 2 | Declined Apple Pay taps removed, Setel's final price replaces the hold | Build 75, Android 0.8. Needs Wallet and Setel in the iPhone's automation; not confirmed on the phone. |
@@ -115,6 +116,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Savings goals** can have a deadline and automatic saving, which only raises the saved amount.
 - **Recurring.** Bills (fixed or changing amount, optional end date), any repeat cycle, and transfers between own accounts. Read `isRunning`, never `isActive`: non-monthly items and transfers are stored inactive with `extra.active`, because older versions would post them monthly. An automatic bill with an end date is stored as When I tick it with `SubscriptionExtra.automatic`, for the same reason. Repeating transfers aren't in the cash forecast.
 - **Reminders** are items. The iPhone schedules the nearest 64.
+- **Renewing the iPhone app (build 87).** A free Apple account signs for 7 days, then Trekk stops opening. `RenewReminder` reads the end date from the app's own `embedded.mobileprovision` and plans one notification at 9:00 on the day before, each time Trekk starts. Installing again doesn't always give 7 new days: Xcode reuses its saved profile while that is still valid (build 86, installed on 25 December 2026, ends on 30 December). Android has no such limit.
 - **Who Owes Who and Bill Split.** Their money never counts as spending or income, except a friend's refund, which lowers spending to the user's own share. What is owed is worked out from transactions, so editing or deleting a row updates it. While friends have paid, the expense can't be deleted or change type. Repayments without an account are stored inside the debt: two phones adding one before they sync keep the later only.
 - **Trips** total the spending in their dates, plus payments added and minus those left out.
 - **Entry.** Templates fill the form and never save by themselves. A sentence (English or everyday Malay) is read on the phone by rules. Categories have optional subcategories and Need or Want.
@@ -194,7 +196,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Hide balances** is per phone (`trekk.hideBalances`) and covers the cards and the accounts screen, also for screen readers. The other totals on Home still show.
 - **The iPhone deck has no `withAnimation` (build 82).** A `TimelineView` asks `DeckSettle` for the position of every frame. With `withAnimation`, any plain state change at the same moment (the end of a gesture is one) cancelled the spring, and a caught card jumped. The UI tests don't notice a missing animation, so record the screen after changing the deck.
 - **Movement (build 77, Android 0.9.2).** Use `.buttonStyle(.press)` (Theme.swift) instead of `.plain`, so everything answers the finger. A gesture starts from where the thing is on screen, even while it still moves (`DeckSettle` on iPhone, `drag.value` on Android). The finger's own movement gives a swipe's direction and where it is heading decides whether the card changes; keep both apps the same. Anything that slides needs a Reduce Motion version on iPhone.
-- **Logo (build 78, Android 0.9.3).** `Trekk/AppIcon.icon` holds every iPhone home-screen style; change it in Icon Composer. The same shape is `TrekkMark` (WelcomeView.swift) and, on Android, `ic_trekk` (launcher, themed icon, lock screen, welcome page) and `ic_notify` (notifications). Change all four together. It is black or white, never orange.
+- **Logo (build 78, Android 0.9.3).** `Trekk/AppIcon.icon` holds every iPhone home-screen style; change it in Icon Composer. The same shape is `TrekkMark` (WelcomeView.swift) and, on Android, `ic_trekk` (launcher, themed icon, lock screen, welcome page) and `ic_notify` (notifications). Change all four together. It is black or white, never orange. iOS keeps showing an app's old blank icon in notifications after an update adds the first icon, until the phone restarts (reproduced on the simulator on 25 December 2026). Nothing in the app can change that.
 - **Card pager (build 84, Android 0.9.10).** Bare dots with no capsule, because the user found the old one too big: the active dot is a short bar in the text colour, and a small plus at the end is the Manage cards page. Tap or scrub to choose a card. The touch area is taller than the room the dots take, and a touch goes to the nearest dot (`PagerMath`, Kotlin `pageAt`).
 - **The deck ends (build 84, Android 0.9.10).** It doesn't loop: only cards that really come next peek out, and nothing sits behind Manage cards. Tap the exposed right edge to advance. On iPhone, keep the plain `VStack` around `AccountCardDeck`: as the list row's own root view the deck drew only a third of the frames while dragged, and no test noticed. The user likes the cards' animation and size, so don't change them, not even to fill the empty edge beside the last card.
 - **No entry buttons on Home (build 84, Android 0.9.10).** The user removed Expense, Income and Transfer from above the cards because they pushed the page down. The + in the tab bar adds all three.
@@ -333,6 +335,7 @@ Trekk/
     PayLaterView.swift            — the Debt half of Bills & Debt, bill detail and purchase detail
     PayLaterForms.swift           — PayLater account, purchase, payment, adjustment and cash-forecast settings forms
     PayLaterReminders.swift       — local due-date reminders for unpaid PayLater bills
+    RenewReminder.swift           — says a day ahead that the 7-day signing ends
     AffordabilityView.swift       — affordability simulator, spending insights screen and the optional on-device AI explainer
     LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, Compare rates, running-balance bill form, provider badges
     LoansView.swift               — the Loans & BNPL card in Debt, provider screen, Settle in full, repayment budget
@@ -375,6 +378,7 @@ TrekkTests/
   OwnTransfersTests.swift         — transfers where one bank's alert can't be read, also across two phones
   DeclinedPaymentTests.swift      — declined taps in every alert order, and payments that must stay
   FuelHoldTests.swift             — Setel hold and final price in both orders, also across two phones
+  RenewReminderTests.swift        — the date inside a signed profile, and when the reminder comes
   ProfileTests.swift              — profile sync, password rules and server messages
   ItemsTests, BudgetPlanTests, BillsAndRecurringTests, PaymentMatchTests, PeopleTests, QuickEntryTests, ReportsTests,
   StatementImportTests            — the features of build 76
@@ -395,7 +399,7 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 297 `@Test` functions. On build 86 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 299 `@Test` functions. On build 87 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -408,6 +412,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 87: waiting for the user: whether the logo shows in notifications after restarting the iPhone, and whether the renew reminder arrives. `install-iphone.sh` can't get a new profile by itself; making it do so touches signing, so ask first.
 - Build 86: the trend line's movement was measured on the simulator at 60 Hz on 25 December 2026. Waiting for the user: whether it now feels like Android's on the iPhone at 120 Hz, and the vibration.
 - Build 84, Android 0.9.10: the small dots, the deck's end and the removed buttons were tested and recorded on simulators on 25 December 2026. Waiting for the user's opinion on both phones.
 - Build 83, Android 0.9.9: the account cards, the accounts screen, the editor and the trend line that follows the finger were tested and recorded on simulators on 25 December 2026. Waiting for the user: how they feel on both phones, and whether the logos are the right ones. Tabung Haji's picture is its app's THiJARI logo, because its website couldn't be reached. On iPhone the page doesn't scroll while a card is dragged, so with many accounts a long move takes two drags. VoiceOver and TalkBack weren't tried.
