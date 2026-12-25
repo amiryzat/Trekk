@@ -45,7 +45,12 @@ if ! ready; then
     service=_remotepairing._tcp.local
     ask() { dig +short +time=2 +tries=2 "@$1" -p 5353 "$2" "$3" 2>/dev/null | grep -v '^;' || true; }
     net=$(ipconfig getifaddr en0 | cut -d. -f1-3)
-    found=$(for i in {1..254}; do ( name=$(ask $net.$i $service PTR | head -1); [ -z "$name" ] || echo "$net.$i $name" ) & done; wait)
+    # A dozing iPhone doesn't answer every time.
+    for try in {1..6}; do
+        found=$(for i in {1..254}; do ( name=$(ask $net.$i $service PTR | head -1); [ -z "$name" ] || echo "$net.$i $name" ) & done; wait)
+        [ -z "$found" ] || break
+        sleep 5
+    done
     helpers=()
     trap 'kill $helpers 2>/dev/null || true' EXIT
     for line in ${(f)found}; do

@@ -15,7 +15,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ### 1.0 (build 88), Trekk renews itself
 
-- **The Mac renews Trekk on the iPhone by itself.** Every hour, and when it wakes up, it checks how long the signing lasts. From 3 days before the end it asks Apple for 7 new days and installs over Wi-Fi, once the iPhone is unlocked and on the same network. `./install-iphone.sh schedule` switches this on.
+- **The Mac renews Trekk on the iPhone by itself.** Every hour, and when it wakes up, it checks how long the signing lasts. From 3 days before the end it asks Apple for 7 new days and installs over Wi-Fi, once the iPhone is unlocked and on the same network. The whole renewal ran once from the background job and installed this build. `./install-iphone.sh schedule` switches this on.
 - The reminder on the day before now says what to do when that didn't happen.
 - iPhone only. Android didn't change.
 - Tests: 296 unit tests (3 more need the live server and were skipped) and one UI test class passed; only the reminder's text changed in the app since build 87, where all twelve passed.
