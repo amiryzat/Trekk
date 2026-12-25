@@ -143,6 +143,26 @@ class LoginTest : PretendPhone() {
         logIn("moved@example.com"); assertEquals(listOf(100L, 200L), amounts); assertEquals(2, user.transactions)
     }
 
+    /** What sign-up is while no email can be sent. */
+    @Test fun anEmailAndAUsernameMakeAnAccount() {
+        server.add("used@example.com", password, "someone")
+        val taken = "That email already has a Trekk account. Sign in with it instead."
+        assertEquals(taken, run { sync.checkIsFree(" Used@example.com ") }); assertNull(run { sync.checkIsFree("mine@example.com") })
+        sync.signUp("mine_one", password, "used@example.com"); assertEquals(taken, settle().error); assertNull(state.email)
+        sync.signUp("mine_one", password, " Mine@example.com "); settle()
+        assertNull(state.error); assertEquals("mine_one", shown); assertTrue(state.registered && !state.needsSignIn)
+        assertEquals("not proven", "" to "Mine@example.com", state.email to state.typedEmail); assertEquals("Mine@example.com", state.account); assertEquals("", data.email)
+        assertEquals("Mine@example.com", SessionVault(context).loadSession()!!.typedEmail)
+        val mine = data.userId
+        for (name in listOf("mine_one", "MINE@example.com ")) { signOut(); assertTrue(state.needsSignIn); assertEquals("", logIn(name).email); assertEquals(mine, data.userId) }
+        // Its owner comes with Google: another account, and each password opens its own.
+        val owner = server.add("mine@example.com", "the owner's words", "owner_one", "google"); signOut()
+        sync.logIn("mine@example.com", "the owner's words"); settle(); assertEquals(owner.id, data.userId); assertEquals("mine@example.com", state.account)
+        // Proven by a code later, it is the login's own.
+        signOut(); server.users -= owner; logIn("mine_one"); assertNull(run { sync.changeEmail("Mine@example.com") }); assertNull(run { sync.addEmail("Mine@example.com", PretendServer.code) })
+        assertEquals("mine@example.com" to null, state.email to state.typedEmail); assertEquals(mine, data.userId)
+    }
+
     @Test fun aUsernameAccountGetsAnEmail() {
         val user = server.add("abc@username.trekk.invalid", password, "only_name")
         server.add("used@example.com", password, "someone")
@@ -236,7 +256,7 @@ class LoginTest : PretendPhone() {
     @Test fun hold() {
         val seconds = InstrumentationRegistry.getArguments().getString("hold")?.toLong()
         assumeTrue("needs -e hold seconds", seconds != null)
-        firstStart(); spend(1)
+        newPhone(); spend(1)
         // `-e off yes`: as the real server is now.
         if (InstrumentationRegistry.getArguments().getString("off") == "yes") { server.emailCodes = false; server.linking = false }
         server.add("known@example.com", password, "known_one", "email", "google")

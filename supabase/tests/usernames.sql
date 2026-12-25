@@ -56,7 +56,24 @@ break'] loop
     exception when insufficient_privilege then null;
     end;
 
+    -- The address typed at sign-up is for the functions only.
+    begin
+        update public.usernames set email = 'zz@example.com';
+        raise exception 'Typed an address in';
+    exception when insufficient_privilege then null;
+    end;
+    begin
+        perform public.trekk_email_taken('zz@example.com');
+        raise exception 'Addresses can be looked up';
+    exception when insufficient_privilege then null;
+    end;
+
     set local role anon;
+    begin
+        perform public.trekk_email_taken('zz@example.com');
+        raise exception 'Addresses can be looked up while logged out';
+    exception when insufficient_privilege then null;
+    end;
     begin
         select count(*) into n from public.usernames;
         raise exception 'Usernames are readable while logged out';
@@ -69,7 +86,25 @@ break'] loop
     if public.trekk_attempt(array['zz a','zz b'], array[2,5], 15) then raise exception 'Not stopped'; end if;
     if not public.trekk_attempt(array['zz b'], array[3], 15) then raise exception 'A refused try was counted'; end if;
 
+    if public.trekk_email_taken('Zz.Synthetic@example.com') then raise exception 'A free address looks taken'; end if;
+    update public.usernames set email = 'zz.synthetic@Example.com' where user_id = them[1];
+    if not public.trekk_email_taken('ZZ.Synthetic@example.com') then raise exception 'A typed address looks free'; end if;
+    begin
+        update public.usernames set email = 'ZZ.synthetic@example.com' where user_id = them[2];
+        raise exception 'The same address twice';
+    exception when unique_violation then null;
+    end;
+    foreach bad in array array['zz','zz@example','z z@example.com','@example.com'] loop
+        begin
+            update public.usernames set email = bad where user_id = them[2];
+            raise exception 'Allowed %', bad;
+        exception when check_violation then null;
+        end;
+    end loop;
+
     reset role;
+    update auth.users set email = 'zz.proven@example.com' where id = them[2];
+    if not public.trekk_email_taken('ZZ.proven@example.com') then raise exception 'A proven address looks free'; end if;
     delete from auth.users where id = them[2];
     select count(*) into n from public.usernames where key = 'zz_synthetic.1';
     if n <> 0 then raise exception 'A deleted account keeps its username'; end if;

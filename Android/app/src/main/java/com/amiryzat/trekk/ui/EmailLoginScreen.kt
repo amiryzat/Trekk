@@ -23,11 +23,10 @@ import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.Sync
 import com.amiryzat.trekk.domain.EmailAddress
-import com.amiryzat.trekk.domain.PasswordRules
 import com.amiryzat.trekk.domain.Username
 import kotlinx.coroutines.delay
 
-// The pages of the sign-in page that work with a code sent by email. [Welcome] holds what was typed, and the one main button.
+// The pages for signing up and for a forgotten password. [Welcome] holds what was typed, and the one main button.
 
 /** A page of the sign-in page: its question, then what answers it. The links stay above the keyboard. */
 @Composable
@@ -44,12 +43,18 @@ fun StepPage(title: String, line: String? = null, content: @Composable ColumnSco
 private fun rememberFirstField() = remember { FocusRequester() }.also { LaunchedEffect(Unit) { it.requestFocus() } }
 
 @Composable
-fun EmailStep(title: String, address: String, setAddress: (String) -> Unit, send: () -> Unit, enabled: Boolean, note: String? = null, logIn: (() -> Unit)? = null) = StepPage(title) {
-    val first = rememberFirstField()
-    Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(first), onDone = send, onChange = setAddress)
-    if (note != null) Text(note, Modifier.padding(horizontal = 18.dp), style = F.footnote, color = c.muted)
+fun SignUpStep(address: String, setAddress: (String) -> Unit, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit, enabled: Boolean, signIn: () -> Unit) = StepPage("Sign up") {
+    Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), next = true, onChange = setAddress)
     MeantAddress(address, setAddress)
-    if (logIn != null) Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Log in instead", enabled, 44.dp, logIn) }
+    NewPassword(password, setPassword, again, setAgain, send)
+    Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Sign in instead", enabled, 44.dp, signIn) }
+}
+
+@Composable
+fun ForgotStep(address: String, setAddress: (String) -> Unit, send: () -> Unit) = StepPage("Forgot your password?") {
+    Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setAddress)
+    MeantAddress(address, setAddress)
+    Text("Only works for a confirmed email.", Modifier.padding(horizontal = 18.dp), style = F.footnote, color = c.muted)
 }
 
 /** Offered, never filled in by itself. */
@@ -108,11 +113,11 @@ fun CheckEmailStep(address: String, codes: Boolean, code: String, setCode: (Stri
 private fun CodeField(code: String, setCode: (String) -> Unit, send: () -> Unit) =
     Field(R.drawable.ic_lock, code, "6-digit code", KeyboardType.Number, ContentType.SmsOtpCode, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setCode)
 
-/** Someone new, whose address is proven: how to call them, and a password for when no code can come. */
+/** The last step of signing up. [asksPassword] when Trekk was closed since it was typed. */
 @Composable
-fun AlmostDoneStep(name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit) = StepPage("Almost done") {
-    NewName(name, setName)
-    NewPassword(password, setPassword, again, setAgain, send)
+fun NameStep(name: String, setName: (String) -> Unit, asksPassword: Boolean, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit) = StepPage("Choose a username") {
+    NewName(name, setName, send.takeIf { !asksPassword })
+    if (asksPassword) NewPassword(password, setPassword, again, setAgain, send)
 }
 
 /** After a login that has no username. [later] only when choosing one didn't work, so nobody is locked out of their data. */
@@ -136,19 +141,11 @@ fun ResetStep(password: String, setPassword: (String) -> Unit, again: String, se
 /** Both fields of a new password on the sign-in page. */
 @Composable
 fun NewPassword(password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit, first: FocusRequester = remember { FocusRequester() }) {
-    Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.NewPassword, Modifier.focusRequester(first), next = true, onChange = setPassword)
-    LengthNote(password, Modifier.padding(horizontal = 18.dp))
+    Field(R.drawable.ic_lock, password, "Password (8+ characters)", KeyboardType.Password, ContentType.NewPassword, Modifier.focusRequester(first), next = true, onChange = setPassword)
     Field(R.drawable.ic_lock, again, "Repeat password", KeyboardType.Password, ContentType.NewPassword, onDone = send, onChange = setAgain)
 }
 
-@Composable
-fun LengthNote(password: String, modifier: Modifier = Modifier) {
-    val length = PasswordRules.length(password)
-    val enough = length >= PasswordRules.minimum
-    Text(if (enough) "Long enough" else "$length of ${PasswordRules.minimum}", modifier, style = F.footnote, color = if (enough) c.income else c.muted)
-}
-
-/** The rule, and "Available" or "Taken" shortly after the last key. Nothing about [own], or when the server won't say. */
+/** What is wrong with it, or "Available" or "Taken" shortly after the last key. Nothing about [own], or when the server won't say. */
 @Composable
 fun NameCheck(name: String, own: String? = null) {
     val sync = Sync.get(androidx.compose.ui.platform.LocalContext.current)
@@ -159,6 +156,6 @@ fun NameCheck(name: String, own: String? = null) {
         delay(400)
         free = sync.isFree(typed)
     }
-    Text(when (free) { true -> "Available"; false -> "Taken"; null -> "3 to 20 letters, numbers, dots or underscores" }, Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    Text(when (free) { true -> "Available"; false -> "Taken"; null -> if (typed.isEmpty()) "" else Username.problem(typed).orEmpty() }, Modifier.padding(horizontal = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
         style = F.footnote, color = when (free) { true -> c.income; false -> c.error; null -> c.muted })
 }

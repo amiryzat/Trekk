@@ -8,7 +8,7 @@ final class TransactionFilterUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
     func testFiltersCombineShowAndComeOffOneByOne() {
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         app.tabBars.buttons["More"].tap()
         app.buttons["Accounts, Manage your accounts"].tap()

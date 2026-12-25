@@ -23,7 +23,7 @@ enum CloudError: Error, Equatable {
     var message: String {
         switch self {
         case .offline: "Can't reach the server. Trekk keeps working and syncs when you're back online."
-        case .signedOut: "Your login expired. Log in again to keep syncing."
+        case .signedOut: "Your login expired. Sign in again to keep syncing."
         case .notSetUp: "Google login isn't switched on for Trekk yet."
         case .cancelled: "Login cancelled."
         case .browserFailed: "Google couldn't sign you in. Try again."
@@ -54,14 +54,14 @@ enum PasswordProblem: String {
 
     var message: String {
         switch self {
-        case .weak: "That password is too easy to guess. Choose a longer one."
+        case .weak: "That password is too easy to guess. Choose another one."
         case .same: "That's already your password. Choose a different one."
         case .loginTooOld: "Sign out, sign in again, then set the password."
         case .wrong: "Wrong username, email or password. No password yet? Use Google."
         case .switchedOff: "Password login isn't switched on for Trekk yet."
         case .nameTaken: "That username is taken. Choose another one."
         case .nameInvalid: "Use 3 to 20 letters, numbers, dots or underscores."
-        case .tooManyTries: "Too many tries. Wait 15 minutes, or continue with Google."
+        case .tooManyTries: "Too many tries. Wait 15 minutes, or sign in with Google."
         case .codeWrong: "That code is wrong or has expired."
         case .codeTooSoon: "Too many emails for now. Try again in a while."
         case .tooFast: "Too many tries. Wait a few minutes."
@@ -84,6 +84,8 @@ struct CloudSession: Codable, Equatable, Sendable {
     var email: String
     /// The name on the Google account. Nil in a login kept by build 91 or older, until its next refresh.
     var name: String?
+    /// The address typed at sign-up, while nobody has proven whose it is. It signs in and is shown, nothing more.
+    var typedEmail: String?
 }
 
 /// What the server lets people sign in with. Kept on the phone, so the pages look the same while offline.
@@ -287,9 +289,19 @@ struct LoginInfo: Equatable {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    /// "login" or "signup". Supabase only knows emails, so its function `username` does this. Answers like `token`.
-    func usernameSession(_ action: String, _ username: String, _ password: String) async throws -> CloudSession {
-        try await session(from: request("functions/v1/username"), ["action": action, "username": username, "password": password])
+    /// "login", with a username or an email, or "signup". Supabase only knows proven emails, so its function `username`
+    /// does this. Answers like `token`.
+    func usernameSession(_ action: String, _ username: String, _ password: String, email: String? = nil) async throws -> CloudSession {
+        var body = ["action": action, "username": username, "password": password]
+        body["email"] = email
+        return try await session(from: request("functions/v1/username"), body)
+    }
+
+    /// Whether an account can still be made with this address.
+    func isFree(email: String) async throws -> Bool {
+        struct Reply: Decodable { var free: Bool }
+        let data = try await send(try request("functions/v1/username", "POST", ["action": "email".json, "email": email.json]))
+        return try JSONDecoder().decode(Reply.self, from: data).free
     }
 
     func token(_ grant: String, _ body: [String: String]) async throws -> CloudSession {
@@ -311,10 +323,12 @@ struct LoginInfo: Equatable {
         let reply = try JSONDecoder().decode(Reply.self, from: data)
         var name: String?
         if case .string(let text)? = reply.user.user_metadata?["full_name"] ?? reply.user.user_metadata?["name"] { name = text }
-        let email = reply.user.email ?? ""
+        let email = reply.user.email ?? "", isProven = !email.hasSuffix(Username.noEmail)
+        var typed: String?
+        if !isProven, case .string(let text)? = reply.user.user_metadata?["typed_email"] { typed = text }
         return CloudSession(accessToken: reply.access_token, refreshToken: reply.refresh_token,
                             expiresAt: Date(timeIntervalSinceNow: reply.expires_in), userID: reply.user.id.lowercased(),
-                            email: email.hasSuffix(Username.noEmail) ? "" : email, name: name)
+                            email: isProven ? email : "", name: name, typedEmail: typed)
     }
 
     /// Ends this phone's session. Works offline too; the server copy then expires by itself.

@@ -1,31 +1,33 @@
 import XCTest
 
-/// The page for first-time users. Needs a store without data, so delete Trekk from the "Trekk UITest" simulator first
+/// The sign-in pages. Needs a store without data, so delete Trekk from the "Trekk UITest" simulator first
 /// (`simctl uninstall`). Don't erase the simulator right before: a new one doesn't show the notification question at
 /// first, whichever way Trekk asks.
-/// It never signs in.
 final class WelcomeUITests: XCTestCase {
-    @MainActor func testEveryPageThenSkipOnce() throws {
+    private let signUp = "Sign up", byName = "Sign in with email or username"
+
+    /// Asks the server only whether an address is free. No account is made.
+    @MainActor func testEveryPageAndNoWayAround() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let skip = app.buttons["Continue without an account"]
-        XCTAssertTrue(skip.waitForExistence(timeout: 10), "Delete the app first: this phone already has data")
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["Trekk"].exists)
-        XCTAssertTrue(app.buttons["Continue with Google"].exists)
-        // Log In and Create Account are pages of their own, and each leads to the other while the keyboard is up.
-        app.buttons["Log In"].tap()
-        XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Continue with Google"].exists)
-        XCTAssertFalse(app.buttons["Log In"].isEnabled)
-        app.textFields["Username or email"].typeText("zz synthetic")
+        XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10), "Delete the app first: this phone is signed in")
+        XCTAssertTrue(app.buttons[byName].exists && app.buttons[signUp].isHittable)
+        XCTAssertEqual(app.buttons.allElementsBoundByIndex.filter(\.isHittable).count, 3)
+        shoot(app, "start")
+        app.buttons[byName].tap()
+        XCTAssertTrue(app.secureTextFields["Password"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Sign In"].isEnabled)
+        app.textFields["Email or username"].typeText("zz.synthetic@example.com")
         XCTAssertTrue(app.buttons["Forgot password?"].isHittable)
-        app.buttons["Create account"].tap()
+        shoot(app, "sign-in")
+        // The address comes along, and each page leads to the other while the keyboard is up.
+        app.buttons[signUp].tap()
         XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Create Account"].isEnabled)
+        XCTAssertEqual(app.textFields["Email"].value as? String, "zz.synthetic@example.com")
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
         try checkPasswordField(app)
-        app.buttons["Log in instead"].tap()
+        app.buttons["Sign in instead"].tap()
         XCTAssertTrue(app.buttons["Forgot password?"].waitForExistence(timeout: 5))
         app.buttons["Forgot password?"].tap()
         XCTAssertTrue(app.buttons["Send Reset Email"].waitForExistence(timeout: 5))
@@ -34,37 +36,118 @@ final class WelcomeUITests: XCTestCase {
         // Closing Trekk in the middle is no way around signing in.
         app.terminate()
         app.launch()
-        XCTAssertTrue(skip.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        app.buttons["Create Account"].tap()
-        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
-        app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons["Continue with Google"].waitForExistence(timeout: 5))
-        XCTAssertTrue(skip.isHittable)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "welcome"; shot.lifetime = .keepAlways
-        add(shot)
-        // The notification question comes only after the page. Answered here, or the next install won't be asked.
-        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        XCTAssertFalse(system.buttons["Allow"].exists)
-        skip.tap()
-        XCTAssertTrue(system.buttons["Allow"].waitForExistence(timeout: 30))
-        system.buttons["Don’t Allow"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
 
-        app.terminate()
+        // Email and password first, then the username. Going back keeps what was typed.
+        app.buttons[signUp].tap()
+        fill(app, email: "zz.synthetic@example.com", password: "seven77")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Use at least 8 characters."].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        app.buttons[signUp].tap()
+        fill(app, email: nil, password: "zz-pass8")
+        shoot(app, "sign-up")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.textFields["Username"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Sign Up"].exists)
+        shoot(app, "username")
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Continue"].isEnabled)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons[byName].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+    }
+
+    /// A real account from sign-up to deletion, only when asked for: TEST_RUNNER_TREKK_LIVE_SIGNUP=1.
+    @MainActor func testARealAccount() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TREKK_LIVE_SIGNUP"] != nil)
+        continueAfterFailure = false
+        let stamp = String(Int(Date.now.timeIntervalSince1970), radix: 36), email = "zz.\(stamp)@example.com"
+        let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
-        XCTAssertFalse(skip.exists)
+        XCTAssertTrue(app.buttons[signUp].waitForExistence(timeout: 10))
+        app.buttons[signUp].tap()
+        fill(app, email: email, password: "zz-pass8")
+        app.buttons["Continue"].tap()
+        let name = app.textFields["Username"]
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        XCTAssertEqual(name.value as? String, "zz.\(stamp)")
+        app.buttons["Sign Up"].tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if system.buttons["Don’t Allow"].waitForExistence(timeout: 30) { system.buttons["Don’t Allow"].tap() }
+        let more = app.tabBars.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        openSecurity(app)
+        XCTAssertTrue(app.staticTexts["\(email) · Not confirmed"].exists)
+        shoot(app, "security")
+        while !app.buttons["Sign Out"].isHittable { app.swipeUp() }
+        app.buttons["Sign Out"].tap()
+        app.alerts.buttons["Sign Out"].tap()
+        XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+
+        app.buttons[byName].tap()
+        app.textFields["Email or username"].typeText(email.uppercased())
+        app.secureTextFields["Password"].tap()
+        app.typeText("zz-pass8")
+        app.buttons["Sign In"].tap()
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        openSecurity(app)
+        while !app.buttons["Delete Account"].isHittable { app.swipeUp() }
+        app.buttons["Delete Account"].tap()
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
+        app.buttons["Delete"].tap()
+        // The phone's own unlock comes first. A simulator takes any passcode.
+        let passcode = XCUIApplication(bundleIdentifier: "com.apple.springboard").secureTextFields.firstMatch
+        if passcode.waitForExistence(timeout: 5) { passcode.typeText("1\n") }
+        XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+    }
+
+    @MainActor private func openSecurity(_ app: XCUIApplication) {
+        app.tabBars.buttons["More"].tap()
+        app.buttons["profile-setting"].tap()
+        let security = app.buttons["Account & Security"]
+        XCTAssertTrue(security.waitForExistence(timeout: 10))
+        while !security.isHittable { app.swipeUp() }
+        security.tap()
+        XCTAssertTrue(app.staticTexts["Email"].waitForExistence(timeout: 20))
+    }
+
+    @MainActor private func fill(_ app: XCUIApplication, email: String?, password: String) {
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
+        if let email { app.textFields["Email"].typeText(email) }
+        for field in ["Password (8+ characters)", "Repeat password"] {
+            app.secureTextFields[field].tap()
+            closePasswordOffer(app)
+            app.typeText(password)
+        }
+    }
+
+    /// iOS offers a strong password in place of the keyboard, once there is an email.
+    @MainActor private func closePasswordOffer(_ app: XCUIApplication) {
+        let close = app.buttons["Close"].firstMatch
+        if close.waitForExistence(timeout: 2) { close.tap() }
+        XCTAssertTrue(app.keys["delete"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor private func shoot(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name; shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// One backspace is one character, also right after coming back to the field, and the eye changes nothing else.
     @MainActor private func checkPasswordField(_ app: XCUIApplication) throws {
-        func field() -> XCUIElement { app.secureTextFields["Password"].exists ? app.secureTextFields["Password"] : app.textFields["Password"] }
-        func shown() -> String { app.textFields["Password"].exists ? app.textFields["Password"].value as? String ?? "" : "hidden" }
+        let title = "Password (8+ characters)"
+        func field() -> XCUIElement { app.secureTextFields[title].exists ? app.secureTextFields[title] : app.textFields[title] }
+        func shown() -> String { app.textFields[title].exists ? app.textFields[title].value as? String ?? "" : "hidden" }
         let eye = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' password' AND (label BEGINSWITH 'Show' OR label BEGINSWITH 'Hide')")).firstMatch
         let delete = app.keys["delete"]
         field().tap()
+        closePasswordOffer(app)
         field().typeText("abcdef")
         XCTAssertEqual(shown(), "hidden")
         app.secureTextFields["Repeat password"].tap()

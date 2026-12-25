@@ -32,7 +32,6 @@ open class PretendPhone {
     fun verify(email: String, code: String = PretendServer.code, recovering: Boolean = false) = run { sync.verify(code, email, recovering) }
     fun logIn(name: String): Sync.State { sync.logIn(name, password); return settle() }
     fun signOut() = run { sync.signOut() }
-    fun asGuest() { sync.startWithoutAccount {}; settle() }
 
     /** Nobody was ever here. The app itself never erases anything, so the tests do. */
     fun newPhone() {
@@ -43,12 +42,12 @@ open class PretendPhone {
                 if (space.id.isNotEmpty()) space.settings.edit().clear().commit()
             }
             Store.open(context, Store.space(context, ""))
-            prefs.edit().remove("trekk.spaces").remove("trekk.space").commit()
+            prefs.edit().remove("trekk.spaces").remove("trekk.space").remove("trekk.signedOut").commit()
+            sync.state.value = Sync.State(options = state.options, passwords = state.passwords)
         }
-        asGuest()
     }
-    /** As on the day Trekk was installed: nobody chose anything yet. */
-    fun firstStart() { newPhone(); prefs.edit().remove("trekk.welcomed").commit(); sync.state.value = state.copy(asGuest = false, error = null) }
+    /** The server doesn't know this login any more. Trekk stays open. */
+    fun expire(user: PretendServer.User) { server.users -= user; server.expireTokens(); sync.now(); settle() }
     fun spend(sen: Long, at: Store = store) = at.write {
         val now = System.currentTimeMillis()
         val account = book.accounts.firstOrNull() ?: createAccount("Synthetic", Provider.RYT, 10_000)

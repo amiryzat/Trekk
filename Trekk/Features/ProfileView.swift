@@ -37,10 +37,10 @@ struct ProfileRow: View {
         HStack(spacing: 12) {
             ProfileAvatar(size: 40)
             VStack(alignment: .leading, spacing: 3) {
-                Text(profiles.first?.username ?? (SyncEngine.shared.person == .guest ? "Guest" : "Profile"))
+                Text(profiles.first?.username ?? "Profile")
                     .font(Theme.font(.headline, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                Text(SyncEngine.shared.account ?? (SyncEngine.shared.person == .guest ? "Not backed up. Create an account" : "Signed out. Log in again"))
+                Text(SyncEngine.shared.account ?? "Signed out. Sign in again")
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.muted)
             }
@@ -93,15 +93,16 @@ struct ProfileView: View {
                 Section {
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
                     if !stored.isEmpty { LabeledContent("Username", value: stored) }
-                    if let email = engine.email, !email.isEmpty { LabeledContent("Email", value: "\(email) · Verified") }
+                    if let email = engine.email, !email.isEmpty { LabeledContent("Email", value: "\(email) · Verified")
+                    } else if let typed = engine.typedEmail { LabeledContent("Email", value: typed) }
                     NavigationLink("Account & Security") { AccountSecurityView(engine: engine) }
                 }
                 .listRowBackground(Theme.card)
             } else {
                 Section {
-                    Text(engine.person == .guest ? "You're using Trekk as a guest. Your data is only on this phone." : "Your login expired. Log in again to keep syncing.")
+                    Text("Your login expired. Sign in again to keep syncing.")
                         .foregroundStyle(Theme.muted)
-                    LoginButtons(engine: engine)
+                    Button("Sign In") { engine.wantsLogin = true }
                 }
                 .listRowBackground(Theme.card)
                 Section {
@@ -156,16 +157,6 @@ struct ProfileView: View {
         if let picture { save { try repository.setProfilePicture(picture) } }
         else { errorMessage = "Couldn't load that picture. Try another one." }
         self.photo = nil
-    }
-}
-
-/// Straight to the sign-in pages.
-struct LoginButtons: View {
-    let engine: SyncEngine
-
-    var body: some View {
-        if engine.person == .guest { Button("Create Account") { engine.wantsLogin = .create }.font(Theme.font(.body, weight: .semibold)) }
-        Button("Log In") { engine.wantsLogin = .logIn }
     }
 }
 

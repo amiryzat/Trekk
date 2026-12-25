@@ -54,7 +54,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             Row(Modifier.card().fillMaxWidth().clickable { ui.push { ProfilePage() } }.padding(14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Avatar(profile, 48.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(profile?.username ?: if (cloud.email != null || cloud.linked) "Profile" else "Guest", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(profile?.username ?: "Profile", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(cloud.account ?: if (cloud.linked) "Not signed in" else "Not backed up. Create an account", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
@@ -118,7 +118,7 @@ private fun CloudPage() = Page("Backup & Sync") {
         var adding by remember { mutableStateOf(false) }
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (state.email == null) Section {
-                FormText("Back up Trekk and see the same data on all your phones.")
+                FormText("Your login expired. Sign in again to keep syncing.")
                 SignInRows()
             } else Section {
                 CardRow(R.drawable.ic_verified, "Account & Security", state.account, grouped = true) { ui.push { AccountPage() } }
@@ -156,8 +156,8 @@ fun GuestQuestion(close: () -> Unit) {
 @Composable
 private fun PrivacyPage() = Page("Privacy & Data", gap = 20.dp) {
     for ((title, text) in listOf(
-        "On this phone" to "Everything you record. Each account's data is kept apart, and so is what you record without an account.",
-        "In your account" to "When you're signed in, a copy of your records, categories, budgets, plans, username and picture. Only your login can open it.",
+        "On this phone" to "Everything you record. Each account's data is kept apart.",
+        "In your account" to "A copy of your records, categories, budgets, plans, username and picture. Only your login can open it.",
         "Bank alerts" to "Read on this phone. The text of an alert is uploaded only while it waits in Review or after you dismiss it, so your other phone can match it. Payments from before December 2026 can still have it. Verification codes are never saved.",
         "Never" to "No ads, no tracking, and nothing is sent to an AI service.")) item { Section(title) { FormText(text, c.text) } }
 }
@@ -172,7 +172,7 @@ fun SignOutRow() {
     var leaving by remember { mutableStateOf(false) }
     ActionRow(if (leaving) "Backing up…" else "Sign Out", c.error, enabled = !leaving) { asking = true }
     if (asking) Ask("Sign out of Trekk?", "Your data stays in your account and opens again when you sign in." +
-        if (state.email?.isEmpty() == true) "\n\nMake sure you know your password. There's no email to reset it with." else "", "Sign Out", close = { asking = false }) { leaving = true; scope.launch { sync.signOut(); leaving = false } }
+        if (state.email?.isEmpty() == true) "\n\nMake sure you know your password. It can't be reset by email yet." else "", "Sign Out", close = { asking = false }) { leaving = true; scope.launch { sync.signOut(); leaving = false } }
 }
 
 // MARK: Files

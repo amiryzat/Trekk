@@ -33,11 +33,13 @@ data class Session(val access: String, val refresh: String, val expiresAt: Long,
     /** Empty for an account made with a username. */
     val email: String,
     /** The name on the Google account. Null in a login kept by 0.9.15 or older, until its next refresh. */
-    val name: String? = null)
+    val name: String? = null,
+    /** The address typed at sign-up, while nobody has proven whose it is. It signs in and is shown, nothing more. */
+    val typedEmail: String? = null)
 
 sealed class CloudError(message: String) : Exception(message) {
     class Offline : CloudError("Can't reach the server. Trekk keeps working and syncs when you're back online.")
-    class SignedOut : CloudError("Your login expired. Log in again to keep syncing.")
+    class SignedOut : CloudError("Your login expired. Sign in again to keep syncing.")
     class NotSetUp : CloudError("Google login isn't switched on for Trekk yet.")
     class NoBrowser : CloudError("Install a web browser to log in.")
     class LoginFailed : CloudError("That login didn't go through. Try again.")
@@ -49,12 +51,12 @@ sealed class CloudError(message: String) : Exception(message) {
         fun explain(code: String?) = when (code) {
             "invalid_credentials" -> "Wrong username, email or password. No password yet? Use Google."
             "email_provider_disabled" -> "Password login isn't switched on for Trekk yet."
-            "weak_password" -> "That password is too easy to guess. Try a longer one."
+            "weak_password" -> "That password is too easy to guess. Choose another one."
             "same_password" -> "That's already your password. Choose a different one."
             "reauthentication_needed" -> "Sign out, sign in again, then set the password."
             "username_taken" -> "That username is taken. Choose another one."
             "username_invalid" -> "Use 3 to 20 letters, numbers, dots or underscores."
-            "too_many_tries" -> "Too many tries. Wait 15 minutes, or continue with Google."
+            "too_many_tries" -> "Too many tries. Wait 15 minutes, or sign in with Google."
             "otp_expired" -> "That code is wrong or has expired."
             "over_email_send_rate_limit" -> "Too many emails for now. Try again in a while."
             "over_request_rate_limit" -> "Too many tries. Wait a few minutes."
@@ -155,9 +157,13 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
 
     fun token(grant: String, body: JSONObject) = session(send("POST", "auth/v1/token?grant_type=$grant", body.toString()))
 
-    /** "login" or "signup". Supabase only knows emails, so its function `username` does this. Answers like [token]. */
-    fun usernameSession(action: String, username: String, password: String) =
-        session(send("POST", "functions/v1/username", JSONObject().put("action", action).put("username", username).put("password", password).toString()))
+    /** "login", with a username or an email, or "signup". Supabase only knows proven emails, so its function `username` does
+     *  this. Answers like [token]. */
+    fun usernameSession(action: String, username: String, password: String, email: String? = null) =
+        session(send("POST", "functions/v1/username", JSONObject().put("action", action).put("username", username).put("password", password).putOpt("email", email).toString()))
+
+    /** Whether an account can still be made with this address. */
+    fun isEmailFree(email: String) = JSONObject(send("POST", "functions/v1/username", JSONObject().put("action", "email").put("email", email).toString())).getBoolean("free")
 
     /** The login's reserved username. */
     fun username(login: Session? = null): String? = JSONArray(authorized("GET", "rest/v1/usernames?select=username", login = login)).optJSONObject(0)?.getString("username")
@@ -174,9 +180,12 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
     private fun session(answer: String): Session {
         val reply = JSONObject(answer)
         val user = reply.getJSONObject("user")
+        val email = user.optString("email")
+        val proven = !email.endsWith(Username.noEmail)
         return Session(reply.getString("access_token"), reply.getString("refresh_token"),
-            System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), user.optString("email").let { if (it.endsWith(Username.noEmail)) "" else it },
-            user.optJSONObject("user_metadata")?.run { optString("full_name").ifEmpty { optString("name") } }?.ifEmpty { null })
+            System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), if (proven) email else "",
+            user.optJSONObject("user_metadata")?.run { optString("full_name").ifEmpty { optString("name") } }?.ifEmpty { null },
+            if (proven) null else user.optJSONObject("user_metadata")?.optString("typed_email")?.ifEmpty { null })
     }
 
     fun logOut() {
@@ -286,31 +295,27 @@ class SessionVault(context: Context) {
     } catch (_: java.security.GeneralSecurityException) { null } // key lost: log in again
 
     fun saveSession(s: Session?) = save("login", s?.let {
-        JSONObject().put("a", it.access).put("r", it.refresh).put("e", it.expiresAt).put("u", it.userId).put("m", it.email).putOpt("n", it.name).toString() })
-    fun loadSession(): Session? = load("login")?.let(::JSONObject)?.let { Session(it.getString("a"), it.getString("r"), it.getLong("e"), it.getString("u"), it.getString("m"), it.optString("n").ifEmpty { null }) }
+        JSONObject().put("a", it.access).put("r", it.refresh).put("e", it.expiresAt).put("u", it.userId).put("m", it.email).putOpt("n", it.name).putOpt("t", it.typedEmail).toString() })
+    fun loadSession(): Session? = load("login")?.let(::JSONObject)?.let { Session(it.getString("a"), it.getString("r"), it.getLong("e"), it.getString("u"), it.getString("m"), it.optString("n").ifEmpty { null }, it.optString("t").ifEmpty { null }) }
 }
 
 /** Fetch, apply, tidy, upload. The phone's own database stays the one the app reads, so a failure only means "later". */
 class Sync private constructor(private val app: Context) {
     companion object {
         @Volatile private var instance: Sync? = null
-        /** Its name is from when it only meant that the first page was left. */
-        private const val guestKey = "trekk.welcomed"
         /** Signed out on purpose. The data and what waits to be uploaded stay, behind the login page, until the same person signs in
          *  again. An expired login doesn't set this: Trekk keeps working then. */
         fun isSignedOut(context: Context) = context.getSharedPreferences("trekk", Context.MODE_PRIVATE).getBoolean("trekk.signedOut", false)
         fun get(context: Context): Sync = instance ?: synchronized(this) { instance ?: Sync(context.applicationContext).also { instance = it } }
     }
 
-    data class State(val email: String? = null, val name: String? = null, val busy: Boolean = false, val error: String? = null, val lastSynced: Long? = null,
+    data class State(val email: String? = null, val name: String? = null, /** See [Session.typedEmail]. */ val typedEmail: String? = null, val busy: Boolean = false, val error: String? = null, val lastSynced: Long? = null,
         /** Records the server refused. They stay on this phone. */
         val refused: Int = 0,
         /** Changes that wait to be uploaded. */
         val unsaved: Int = 0, val asking: Asking? = null, val signedOut: Boolean = false,
         /** The open space belongs to an account, also while its login has expired. */
         val linked: Boolean = false,
-        /** The user chose to go on without an account, or did so before there was a choice. */
-        val asGuest: Boolean = false,
         /** The login was made just now, so there is nothing to wait for. */
         val registered: Boolean = false,
         /** The server's last answer, also while offline. [passwords] is null until it has answered. */
@@ -324,9 +329,9 @@ class Sync private constructor(private val app: Context) {
         /** Someone opened the link in a reset email. */
         val reset: Reset? = null) {
         /** Trekk is closed: signed out, nobody here yet, or a login without a username. An expired login leaves it open. */
-        val needsSignIn get() = signedOut || !linked && !asGuest || asking != null
-        /** What to call the login on screen. An account made with a username has no email. */
-        val account get() = email?.ifEmpty { "Signed in with your username" }
+        val needsSignIn get() = signedOut || !linked || asking != null
+        /** What to call the login on screen. */
+        val account get() = email?.ifEmpty { typedEmail ?: "Signed in with your username" }
     }
 
     /** The records of space [id], with this many payments. */
@@ -339,7 +344,7 @@ class Sync private constructor(private val app: Context) {
     data class Asking(val taken: String?)
 
     private val prefs = app.getSharedPreferences("trekk", Context.MODE_PRIVATE)
-    val state = MutableStateFlow(SyncStore(Store.get(app)).let { State(signedOut = isSignedOut(app), linked = it.userId != null, asGuest = it.userId == null && (prefs.getBoolean(guestKey, false) || !it.isNew),
+    val state = MutableStateFlow(SyncStore(Store.get(app)).let { State(signedOut = isSignedOut(app), linked = it.userId != null,
         asking = it.askingUsername?.takeIf { _ -> it.userId != null && !isSignedOut(app) }?.let { taken -> Asking(taken.ifEmpty { null }) }, options = LoginOptions(prefs.getBoolean("trekk.login.emailCodes", false), prefs.getBoolean("trekk.login.linking", false), prefs.getBoolean("trekk.login.apple", false))) })
     /** The open space. It only changes on [worker], where everything here runs, so a pass always ends in the space it began in
      *  and a request never goes out with the login of whoever came after. */
@@ -357,7 +362,7 @@ class Sync private constructor(private val app: Context) {
     init {
         worker.execute {
             cloud.session = vault.loadSession()?.takeIf { it.userId == data.userId && !isSignedOut(app) }
-            state.update { it.copy(email = cloud.session?.email, name = cloud.session?.name, asking = it.asking.takeIf { cloud.session != null }, lastSynced = data.lastSynced.takeIf { _ -> !isSignedOut(app) }, unsaved = data.waiting) }
+            state.update { it.copy(email = cloud.session?.email, name = cloud.session?.name, typedEmail = cloud.session?.typedEmail, asking = it.asking.takeIf { cloud.session != null }, lastSynced = data.lastSynced.takeIf { _ -> !isSignedOut(app) }, unsaved = data.waiting) }
             store.onQueued = ::schedule
             findGuest()
         }
@@ -380,7 +385,7 @@ class Sync private constructor(private val app: Context) {
         vault.saveSession(session)
         if (session == null || session.userId != data.userId) return
         data.email = session.email
-        state.update { if (it.email == null) it else it.copy(email = session.email, name = session.name) }
+        state.update { if (it.email == null) it else it.copy(email = session.email, name = session.name, typedEmail = session.typedEmail) }
     }
 
     // MARK: Account
@@ -469,13 +474,15 @@ class Sync private constructor(private val app: Context) {
     private fun words(e: Throwable) = (e as? CloudError)?.message ?: "Something went wrong. Please try again."
 
     suspend fun setPassword(password: String): String? = problem { cloud.setPassword(password) }
-    /** With a username or an email. Usernames never have an "@". */
-    fun logIn(name: String, password: String) = task {
-        accept(if ('@' in name) cloud.token("password", JSONObject().put("email", name.trim()).put("password", password)) else cloud.usernameSession("login", name.trim(), password))
-    }
+    /** With a username or an email. */
+    fun logIn(name: String, password: String) = task { accept(cloud.usernameSession("login", name.trim(), password)) }
 
-    /** A new account without Google. The caller has checked the name and the password. */
-    fun signUp(username: String, password: String) = task { accept(cloud.usernameSession("signup", username, password), new = true) }
+    /** A new account without Google, while no codes can be sent. The caller has checked everything. The email signs in from now
+     *  on, but isn't proven: only a code makes it the login's own address ([addEmail]). */
+    fun signUp(username: String, password: String, email: String) = task { accept(cloud.usernameSession("signup", username, password, EmailAddress.clean(email)), new = true) }
+
+    /** Null when an account can still be made with it. */
+    suspend fun checkIsFree(email: String) = problem { if (!cloud.isEmailFree(EmailAddress.clean(email))) throw CloudError.Rejected(400, "email_exists") }
 
     // MARK: Codes by email
 
@@ -568,8 +575,8 @@ class Sync private constructor(private val app: Context) {
 
     // MARK: Username
 
-    /** Null when the server won't say. */
-    suspend fun isFree(username: String): Boolean? = ask { cloud.isFree(username, unfinished) }.getOrNull()
+    /** Null when the server won't say. It only tells someone with a login; for anyone else, signing up decides. */
+    suspend fun isFree(username: String): Boolean? = ask { if (cloud.session == null && unfinished == null) null else cloud.isFree(username, unfinished) }.getOrNull()
 
     /** Null when it was saved, otherwise what to tell the user. Logged in, the name is reserved before this phone shows it. */
     suspend fun saveUsername(typed: String): String? {
@@ -649,8 +656,7 @@ class Sync private constructor(private val app: Context) {
         if (sentCode?.recovering == false) forgetCode()
         stuck = emptySet()
         setSignedOut(false)
-        prefs.edit().remove(guestKey).apply()
-        state.update { it.copy(email = session.email, name = session.name, asGuest = false, registered = new, refused = 0, lastSynced = data.lastSynced) }
+        state.update { it.copy(email = session.email, name = session.name, typedEmail = session.typedEmail, registered = new, refused = 0, lastSynced = data.lastSynced) }
     }
 
     // MARK: What was recorded before signing in
@@ -701,24 +707,13 @@ class Sync private constructor(private val app: Context) {
         SpendingWidget.update(app)
     }
 
-    /** "Continue without an account", the only way into Trekk without a login. Whoever signed out here keeps their own space. */
-    fun startWithoutAccount(done: () -> Unit) = task {
-        if (isSignedOut(app)) openSpace(Store.all(app).find { SyncStore(it).userId == null } ?: Store.create(app))
-        if (sentCode?.recovering == false) forgetCode()
-        if (data.userId == null) { // otherwise a login expired, and this only closes the page
-            prefs.edit().putBoolean(guestKey, true).apply()
-            state.update { it.copy(asGuest = true) }
-        }
-        setSignedOut(false)
-        app.mainExecutor.execute(done)
-    }
-
-    /** What is on this phone stays, and is from then on what was recorded without an account. */
+    /** What is on this phone stays, and is offered to whoever signs in next. */
     fun deleteAccount() = task {
         cloud.deleteAccount()
         data.unlink()
+        setSignedOut(true)
         usernameChecked = null
-        state.update { it.copy(email = null, name = null, lastSynced = null, asking = null, guest = null, linked = false, asGuest = !data.isNew) }
+        state.update { it.copy(email = null, name = null, lastSynced = null, asking = null, guest = null, linked = false) }
     }
 
     private fun task(block: () -> Unit) = worker.execute {

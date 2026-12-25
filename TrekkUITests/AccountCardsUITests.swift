@@ -8,7 +8,7 @@ final class AccountCardsUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
     func testAnAccountFromLogoToDeletion() {
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
 
         // Without accounts Home shows only "Manage cards".

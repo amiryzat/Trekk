@@ -6,7 +6,7 @@ final class AppearanceUITests: XCTestCase {
 
     func testBothAppearancesAndRelaunch() {
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         addSampleExpense(in: app)
         let billName = addSampleBill(in: app)

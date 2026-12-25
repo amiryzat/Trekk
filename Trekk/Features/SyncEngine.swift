@@ -12,7 +12,9 @@ import UIKit
 
     private(set) var status: Status = .idle
     private(set) var lastSynced: Date?
-    private(set) var email: String? { didSet { name = email == nil ? nil : client.session?.name } }
+    private(set) var email: String? { didSet { name = email == nil ? nil : client.session?.name; typedEmail = email == nil ? nil : client.session?.typedEmail } }
+    /// See `CloudSession.typedEmail`.
+    private(set) var typedEmail: String?
     /// The name on the Google account.
     private(set) var name: String?
     /// Records the server refused. They stay on the phone and are tried again next launch.
@@ -21,8 +23,8 @@ import UIKit
     private(set) var takenUsername: String?
     /// Mirrors `Repository.needsUsername`, for the screens.
     private(set) var needsUsername = false
-    /// What to call the login on screen. An account made with a username has no email.
-    var account: String? { email.map { $0.isEmpty ? "Signed in with your username" : $0 } }
+    /// What to call the login on screen.
+    var account: String? { email.map { $0.isEmpty ? typedEmail ?? "Signed in with your username" : $0 } }
     /// The login page covers everything. See `Repository.isSignedOut`.
     private(set) var signedOut: Bool
     /// Someone signed in on a phone that holds data recorded without an account. Waits for their choice.
@@ -31,11 +33,13 @@ import UIKit
     var isLoggedIn: Bool { email != nil }
 
     /// Who is using Trekk. Decides between the sign-in pages and Home; nothing else does.
-    enum Person { case nobody, withoutUsername, signedIn, expired, guest }
+    enum Person { case nobody, withoutUsername, signedIn, expired }
     var person: Person {
         if isLoggedIn { return needsUsername ? .withoutUsername : .signedIn }
-        if signedOut || repository.isFirstTime { return .nobody }
-        return repository.linkedUserID == nil ? .guest : .expired
+        #if targetEnvironment(simulator)  // Lets UI tests open Home without a login. The phones' app doesn't contain this.
+        if repository.device.bool(forKey: "trekk.tests.home") { return .expired }
+        #endif
+        return signedOut || repository.linkedUserID == nil ? .nobody : .expired
     }
     /// From the login until the first sync and the username check are through.
     private(set) var isSigningIn = false
@@ -76,6 +80,7 @@ import UIKit
         self.server = server ?? client
         email = server == nil ? client.session?.email : repository.isSignedOut ? nil : repository.linkedEmail
         name = client.session?.name
+        typedEmail = client.session?.typedEmail
         lastSynced = repository.defaults.object(forKey: "trekk.sync.last") as? Date
         needsUsername = repository.needsUsername
         options = Self.storedOptions(repository.device)
@@ -96,20 +101,23 @@ import UIKit
         } catch CloudError.cancelled { status = .idle } catch { fail(error) }
     }
 
-    /// With a username or an email. Usernames never have an "@".
+    /// With a username or an email.
     func logIn(name: String, password: String) async {
         status = .syncing
         do {
-            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            try await accept(try await name.contains("@") ? client.token("password", ["email": name, "password": password])
-                             : client.usernameSession("login", name, password))
+            try await accept(try await client.usernameSession("login", name.trimmingCharacters(in: .whitespacesAndNewlines), password))
         } catch { fail(error) }
     }
 
-    /// A new account without Google. The caller has checked the name and the password.
-    func signUp(username: String, password: String) async {
+    /// A new account without Google, while no codes can be sent. The caller has checked everything. The email signs in from
+    /// now on, but isn't proven: only a code makes it the login's own address (`addEmail`).
+    func signUp(username: String, password: String, email: String) async {
         status = .syncing
-        do { try await accept(try await client.usernameSession("signup", username, password)) } catch { fail(error) }
+        do { try await accept(try await client.usernameSession("signup", username, password, email: EmailAddress.clean(email))) } catch { fail(error) }
+    }
+
+    func checkIsFree(email: String) async throws {
+        guard try await client.isFree(email: EmailAddress.clean(email)) else { throw CloudError.password(.emailTaken) }
     }
 
     /// Nil when it was saved, otherwise what to tell the user. Logged in, the name is reserved before this phone shows it.
@@ -168,9 +176,8 @@ import UIKit
         setNeedsUsername(false)
     }
 
-    /// A guest asked for a sign-in page, from Profile or Backup & Sync. AppView shows it.
-    enum LoginPage { case create, logIn }
-    var wantsLogin: LoginPage?
+    /// Someone whose login expired asked for the sign-in page, from Profile or Backup & Sync. AppView shows it.
+    var wantsLogin = false
     /// The link in a password reset email, just opened.
     var resetLink: URL?
 
@@ -298,7 +305,7 @@ import UIKit
     /// A refreshed login can bring another name or address.
     private func showRenewedLogin() {
         guard isLoggedIn, let session = client.session else { return }
-        if email != session.email { email = session.email } else if name != session.name { name = session.name }
+        if email != session.email || typedEmail != session.typedEmail { email = session.email } else if name != session.name { name = session.name }
     }
 
     /// Opens the data of whoever signed in: theirs from before, or empty. What anyone else has here stays as it is.
@@ -357,15 +364,6 @@ import UIKit
         await logOut()
     }
 
-    /// Goes on without an account on a phone where someone signed out: with what was recorded that way before, or empty.
-    func startWithoutAccount() {
-        if signedOut { open(spaces.guest ?? spaces.create()) }
-        repository.device.set(true, forKey: Repository.welcomedKey)
-        repository.isSignedOut = false
-        signedOut = false
-        status = .idle
-    }
-
     func logOut() async {
         // First, so Trekk stays closed even if it is stopped right here.
         repository.isSignedOut = true
@@ -378,6 +376,7 @@ import UIKit
         await client.logOut()
     }
 
+    /// The data on this phone stays, and is offered to whoever signs in next.
     func deleteAccount() async {
         waiting?.cancel()
         status = .syncing
@@ -387,7 +386,10 @@ import UIKit
             email = nil
             lastSynced = nil
             repository.defaults.removeObject(forKey: "trekk.sync.last")
-            try repository.unlink()
+            try repository.unlink()  // before the rest: a signed-out store with an owner opens only for that owner
+            repository.isSignedOut = true
+            signedOut = true
+            PlannedAlerts.clear()
             status = .idle
         } catch { fail(error) }
     }

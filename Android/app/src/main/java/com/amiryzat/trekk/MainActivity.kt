@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         val stores = Store.current(this)
         val prefs = getSharedPreferences("trekk", Context.MODE_PRIVATE)
         var dark by mutableStateOf(prefs.getString("trekk.appearance", "dark") != "light")
-        /** The sign-in page. It closes itself, once someone is signed in or goes on without an account. A code on its way opens it again. */
+        /** The sign-in page. It closes itself, once someone is signed in. A code on its way opens it again. */
         var signingIn by mutableStateOf(Sync.get(this).run { if (this.state.value.needsSignIn || registering) SignIn.START else null })
         if (state == null) arrived(intent)
         lifecycleScope.launch {

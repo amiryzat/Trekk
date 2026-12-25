@@ -55,44 +55,61 @@ class LoginPagesTest : PretendPhone() {
     @Before fun installed() {
         phone.uiAutomation.serviceInfo = phone.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         phone.uiAutomation.grantRuntimePermission(context.packageName, "android.permission.POST_NOTIFICATIONS")
-        firstStart()
     }
     @After fun leave() = close()
 
-    @Test fun createAccountOpensRegistrationAndOnlyTheGuestLinkOpensHome() {
-        server.emailCodes = false; sync.checkOptions(); settle()
-        open(); sees("Continue with Google"); sees("Log In"); assertFalse(atHome())
-        tap("Create Account"); sees("Create account"); sees("Username"); sees("Repeat password"); assertFalse(atHome())
-        type("Username", "someone_new"); type("Password", "too short"); type("Repeat password", "too short"); tap("Create Account")
-        assertFalse(atHome()); assertNull(state.email); assertTrue(state.needsSignIn)
-        tap("Log in instead"); sees("Welcome back"); tap("Create account"); sees("Repeat password"); tap("Log in instead")
-        type("Username or email", "nobody"); type("Password", "not the password"); tap("Log In"); assertFalse(atHome()); assertNull(state.email)
-        tap("Forgot password?"); sees("Forgot your password?"); assertFalse(atHome())
-        back(); back(); back(); assertFalse(atHome()); open(); assertFalse("not after a restart either", atHome())
-        tap("Continue without an account"); sees("Transactions"); assertTrue(atHome() && state.asGuest)
-        open(); assertTrue("chosen once", atHome())
+    private fun words() = nodes().mapNotNull { it.text?.toString() }
+    private val signUp = "Don't have an account? Sign up"
+    private val byName = "Sign in with email or username"
+    private val newPassword = "Password (8+ characters)"
+
+    @Test fun twoButtonsAndNoWayAround() {
+        server.emailCodes = false; sync.checkOptions(); settle(); server.add("used@example.com", password, "taken_name")
+        open(); sees("Sign in with Google"); assertEquals(listOf("Trekk", "Know where your money goes.", "Sign in with Google", byName, signUp), words()); assertFalse(atHome())
+        tap(signUp); sees("Sign up"); type("Email", "used@example.com"); type(newPassword, "seven77"); type("Repeat password", "seven77"); tap("Continue")
+        sees("Use at least 8 characters."); type(newPassword, "zz-pass8"); type("Repeat password", "zz-pass8"); tap("Continue"); sees("That email already has a Trekk account. Sign in with it instead.")
+        tap("Sign in instead"); sees("Forgot password?"); type("Email or username", "nobody@example.com"); type("Password", "not the password"); tap("Sign In")
+        sees("Wrong username, email or password. No password yet? Use Google."); assertNull(state.email)
+        tap("Forgot password?"); sees("Forgot your password?"); sees("nobody@example.com")
+        tap("Back"); tap("Sign up"); sees("nobody@example.com"); tap("Back"); assertFalse(atHome()); sees(byName); open(); assertFalse("not after a restart either", atHome())
+        assertTrue(state.needsSignIn)
     }
 
     @Test fun aNewAccountOpensHomeAlsoWhenItsFirstSyncFails() {
-        server.emailCodes = false; sync.checkOptions(); settle(); open()
-        tap("Create Account"); type("Username", "someone_new"); type("Password", password); type("Repeat password", password)
-        server.broken = "rest/v1/items"; tap("Create Account"); sees("Transactions")
-        assertTrue(atHome()); assertEquals("someone_new", server.users.single().username); assertTrue(state.linked && !state.needsSignIn)
+        server.emailCodes = false; sync.checkOptions(); settle(); server.add("used@example.com", password, "taken_name"); open()
+        tap(signUp); type("Email", "some.one@example.com"); type(newPassword, password); type("Repeat password", password); tap("Continue")
+        sees("Choose a username"); sees("some.one"); assertNull("typed already", find("Repeat password")); assertEquals(1, server.users.size)
+        // Back and forth keeps what was typed.
+        tap("Back"); sees("some.one@example.com"); tap("Continue"); type("Username", "taken_name"); tap("Sign Up"); sees("That username is taken. Choose another one.")
+        server.offline = true; type("Username", "someone_new"); tap("Sign Up"); sees("Can't reach the server. Check your connection."); server.offline = false
+        server.broken = "rest/v1/items"; tap("Sign Up"); sees("Transactions")
+        assertTrue(atHome()); assertEquals("someone_new" to "some.one@example.com", server.users.last().run { username to typed }); assertTrue(state.linked && !state.needsSignIn)
         close(); signOut(); server.broken = "rest/v1/items"; open()
-        tap("Log In"); type("Username or email", "someone_new"); type("Password", password); tap("Log In")
+        sees("Welcome back"); tap(byName); type("Email or username", "Some.One@example.com"); type("Password", password); tap("Sign In")
         sees("Continue, sync later"); assertFalse("a login waits for its data", atHome()); server.broken = null; tap("Try Again"); sees("Transactions")
     }
 
     @Test fun aCodeOnItsWaySurvivesARestart() {
-        open(); tap("Create Account"); sees("What's your email?"); type("Email", "coded@example.com"); tap("Continue"); sees("Enter the code")
+        open(); tap(signUp); type("Email", "coded@example.com"); type(newPassword, password); type("Repeat password", password); tap("Continue"); sees("Enter the code")
         open(); sees("Enter the code"); sees("We sent it to coded@example.com."); assertFalse(atHome())
-        type("6-digit code", PretendServer.code); sees("Almost done"); assertNull(find("Skip for now")); assertFalse(atHome()); assertNull(state.email)
-        type("Username", "coded_one"); type("Password", password); type("Repeat password", password); tap("Create Account"); sees("Transactions")
+        // The password is never kept, so it is asked for again.
+        type("6-digit code", PretendServer.code); sees("Choose a username"); sees("coded"); assertFalse(atHome()); assertNull(state.email)
+        type("Username", "coded_one"); type(newPassword, password); type("Repeat password", password); tap("Sign Up"); sees("Transactions")
         assertEquals("coded@example.com", state.email); assertEquals("coded_one", shown)
     }
 
-    @Test fun aGuestsCodeAlsoOpensItsPageUntilTheyLeaveIt() {
-        asGuest(); send("coded@example.com"); open(); sees("Enter the code"); assertFalse(atHome())
+    @Test fun withACodeThePasswordIsTypedOnce() {
+        open(); tap(signUp); type("Email", "coded@example.com"); type(newPassword, password); type("Repeat password", password); tap("Continue")
+        type("6-digit code", PretendServer.code); sees("Choose a username"); assertNull(find("Repeat password")); tap("Sign Up"); sees("Transactions")
+        assertEquals("coded@example.com", state.email); assertEquals("coded", shown); close(); signOut(); assertEquals("coded@example.com", logIn("coded").email)
+    }
+
+    /** An expired login leaves Trekk open. */
+    @Test fun anExpiredLoginGetsToThePagesAndBack() {
+        val user = server.add("a@example.com", password, "person_a"); logIn("a@example.com"); spend(1); expire(user); assertFalse(state.needsSignIn)
+        open(); assertTrue(atHome()); tap("More"); tap("person_a"); sees("Your login expired. Sign in again to keep syncing.")
+        tap("Sign In"); sees("Forgot password?"); tap("Back"); tap("Not now"); assertTrue(state.linked)
+        close(); send("coded@example.com"); open(); sees("Enter the code"); assertFalse(atHome())
         tap("Back"); tap("Back"); tap("Not now"); sees("Transactions"); open(); assertTrue(atHome())
     }
 
@@ -106,19 +123,18 @@ class LoginPagesTest : PretendPhone() {
         type("Username", "free_name"); tap("Continue"); sees("Transactions"); assertEquals("free_name", user.username)
     }
 
-    @Test fun aGuestIsAskedAboutTheirDataAndProfileOpensThePages() {
-        server.add("a@example.com", password, "person_a"); asGuest(); spend(1); open()
-        tap("More"); sees("Guest"); sees("Not backed up. Create an account"); tap("Guest"); sees("You're using Trekk as a guest. Your data is only on this phone.")
-        tap("Create Account"); sees("What's your email?"); tap("Log in instead"); tap("Back"); tap("Not now"); assertFalse(state.linked)
-        tap("Log In"); sees("Welcome back"); type("Username or email", "person_a"); type("Password", password); tap("Log In")
-        assertTrue("signing in leads Home", nodes().none { it.says("Profile") && it.isHeading }); sees("Add the data on this phone?"); sees("You recorded 1 payment before signing in. They can be copied to your account and backed up online, or stay on this phone, separate from your account.")
+    /** Until 0.10.0 Trekk could be used without an account. */
+    @Test fun whatWasRecordedWithoutAnAccountIsOffered() {
+        server.add("a@example.com", password, "person_a"); spend(1); open(); sees(byName); assertFalse(atHome())
+        tap(byName); type("Email or username", "person_a"); type("Password", password); tap("Sign In")
+        sees("Add the data on this phone?"); sees("You recorded 1 payment before signing in. They can be copied to your account and backed up online, or stay on this phone, separate from your account.")
         back(); sees("Add the data on this phone?"); tap("Add to My Account"); sees("Spending Trend"); settle(); assertEquals(listOf(1L), amounts)
     }
 
     @Test fun theLinkInAResetEmailOpensItsPage() {
         val user = server.add("forgot@example.com", "the old password", "forgot_one")
-        asGuest(); send("forgot@example.com", recovering = true); open(); assertTrue(atHome())
-        comeBack(server.link(user)); sees("New password"); type("Password", password); type("Repeat password", password); tap("Save Password")
-        sees("Password changed. Log in with the new one."); sees("forgot@example.com"); type("Password", password); tap("Log In"); sees("Transactions"); assertEquals("forgot@example.com", state.email)
+        send("forgot@example.com", recovering = true); open(); assertFalse(atHome())
+        comeBack(server.link(user)); sees("New password"); type(newPassword, password); type("Repeat password", password); tap("Save Password")
+        sees("Password changed. Sign in with the new one."); sees("forgot@example.com"); type("Password", password); tap("Sign In"); sees("Transactions"); assertEquals("forgot@example.com", state.email)
     }
 }

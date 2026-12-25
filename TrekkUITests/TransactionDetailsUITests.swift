@@ -15,7 +15,7 @@ final class TransactionDetailsUITests: XCTestCase {
 
     func testRemovedMerchantStaysRemovedAndPastDetailsCanBePicked() {
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         app.tabBars.buttons["More"].tap()
         app.buttons["Accounts, Manage your accounts"].tap()

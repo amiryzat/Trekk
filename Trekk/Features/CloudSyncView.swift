@@ -10,7 +10,7 @@ struct CloudSyncView: View {
         Form {
             if let email = engine.email {
                 Section {
-                    LabeledContent("Account", value: email.isEmpty ? "Username and password" : email)
+                    LabeledContent("Account", value: email.isEmpty ? engine.typedEmail ?? "Username and password" : email)
                     if let username = profiles.first?.username { LabeledContent("Username", value: username) }
                     LabeledContent("Last synced", value: engine.lastSynced.map {
                         $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone))
@@ -35,11 +35,8 @@ struct CloudSyncView: View {
                     .listRowBackground(Theme.card)
             } else {
                 Section {
-                    Text("Back up Trekk and see the same data on all your phones.").foregroundStyle(Theme.muted)
-                    LoginButtons(engine: engine)
-                    problems
-                } footer: {
-                    Text("Accounts with the same name on two phones become one, so check your balances after the first sync.")
+                    Text("Your login expired. Sign in again to keep syncing.").foregroundStyle(Theme.muted)
+                    Button("Sign In") { engine.wantsLogin = true }
                 }
                 .listRowBackground(Theme.card)
             }
@@ -86,7 +83,7 @@ struct SignOutButton: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Your data stays in your account and opens again when you sign in."
-                 + (engine.email?.isEmpty == true ? "\n\nMake sure you know your password. There's no email to reset it with." : ""))
+                 + (engine.email?.isEmpty == true ? "\n\nMake sure you know your password. It can't be reset by email yet." : ""))
         }
     }
 }

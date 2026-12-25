@@ -7,7 +7,7 @@ final class LoanFormDraftUITests: XCTestCase {
 
     func testTypedPlanSurvivesLeavingTheApp() {
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         openDebt(app)
         openSheet(app)

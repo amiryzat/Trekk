@@ -20,6 +20,8 @@ object PretendServer {
     class User(val id: String, var email: String, var password: String? = null, var username: String? = null, val providers: MutableSet<String> = mutableSetOf("email"), var marked: Boolean = password != null) {
         val tables = mutableMapOf<String, MutableMap<String, JSONObject>>()
         var nextEmail: String? = null
+        /** Typed at sign-up and never proven. */
+        var typed: String? = null
         val confirmed = mutableSetOf<String>()
         val transactions get() = tables["transactions"].orEmpty().size
     }
@@ -90,7 +92,7 @@ object PretendServer {
 
     private fun no(code: String, status: Int = 400) = status to JSONObject().put("error_code", code).toString()
     private fun session(user: User) = 200 to JSONObject().put("access_token", "token-${user.id}").put("refresh_token", "again-${user.id}").put("expires_in", 3600)
-        .put("user", JSONObject().put("id", user.id).put("email", user.email)).toString()
+        .put("user", JSONObject().put("id", user.id).put("email", user.email).put("user_metadata", JSONObject().putOpt("typed_email", user.typed))).toString()
 
     private fun mail(email: String): Pair<Int, String> {
         if (System.currentTimeMillis() - (sentAt[email] ?: 0) < 60_000) return no("over_email_send_rate_limit", 429)
@@ -135,8 +137,16 @@ object PretendServer {
                 }
                 else -> session(users.first { it.id == text("auth_code") }) // the browser's code is the user's id here
             }
-            "functions/v1/username" -> return if (text("action") == "signup") { if (users.any { it.username.equals(text("username"), true) }) no("username_taken", 409) else session(add("$count@username.trekk.invalid", text("password"), text("username"))) }
-                else users.firstOrNull { it.username == text("username") && it.password == text("password") }?.let(::session) ?: no("invalid_credentials")
+            "functions/v1/username" -> {
+                fun taken(email: String) = users.any { it.email.equals(email, true) || it.typed.equals(email, true) }
+                return when (text("action")) {
+                    "email" -> 200 to """{"free":${!taken(text("email"))}}"""
+                    "signup" -> if (users.any { it.username.equals(text("username"), true) }) no("username_taken") else if (body.has("email") && taken(text("email"))) no("email_exists")
+                        else session(add("$count@username.trekk.invalid", text("password"), text("username")).apply { typed = text("email").ifEmpty { null } })
+                    // A proven address comes before a typed one.
+                    else -> users.sortedBy { it.typed.equals(text("username"), true) }.firstOrNull { user -> listOf(user.username, user.email, user.typed).any { it.equals(text("username"), true) } && user.password == text("password") }?.let(::session) ?: no("invalid_credentials")
+                }
+            }
         }
         val user = users.firstOrNull { "token-${it.id}" == token }
         if (user == null || user.id in expired) return 401 to "{}"
@@ -164,7 +174,7 @@ object PretendServer {
                 "adopt_email" -> {
                     val other = users.first { "token-${it.id}" == text("proof") }
                     if (!user.email.endsWith(".invalid")) no("not_needed") else if (other.username != null || other.marked) no("email_exists")
-                    else { users -= other; user.email = other.email; 200 to """{"email":"${user.email}"}""" }
+                    else { users -= other; user.email = other.email; user.typed = null; 200 to """{"email":"${user.email}"}""" }
                 }
                 "adopt_google" -> { user.email = "google.synthetic@example.com"; 200 to """{"email":"${user.email}"}""" }
                 else -> if (!user.marked) no("no_password") else { user.providers += "email"; 200 to """{"email":"${user.email}"}""" }
