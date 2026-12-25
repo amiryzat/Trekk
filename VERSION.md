@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 83); Android 0.9.9
+- **Version:** 1.0 (build 84); Android 0.9.10
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 84) and Android 0.9.10, a smaller card slider
+
+- **Small dots** under the cards instead of the big capsule. The page below moves up by about 30 points.
+- **Expense, Income and Transfer buttons** above the cards are gone. The + in the tab bar adds all three.
+- **Nothing sits behind the last card.** The deck no longer starts over after Manage cards.
+- A tap on a dot always goes to that dot's card. Before, some taps chose the one beside it.
+- The cards' animation and size didn't change. No stored data changed.
+- Tests: iPhone 292 unit tests (3 more need the live server and were skipped) and all twelve UI test classes, Android 72 unit tests and 47 on the emulator, all passed. The swipe was recorded before and after on both and compared. Not tried: the real phones.
 
 ### 1.0 (build 83) and Android 0.9.9, account cards with logos
 

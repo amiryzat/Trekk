@@ -20,6 +20,22 @@ struct PagerMathTests {
         #expect(PagerMath.page(atX: 10, width: 100, count: 0) == 0)
     }
 
+    /// The middle of every dot and of the plus belongs to its own page, whichever dot is the wide one.
+    @Test func everyDotChoosesItsOwnPage() {
+        for count in 2...13 {
+            for current in 0..<count {
+                var x: CGFloat = 0
+                for page in 0..<count {
+                    let width: CGFloat = page == count - 1 ? 13 : page == current ? 18 : 6
+                    #expect(PagerMath.page(atX: x + width / 2, current: current, count: count) == page)
+                    x += width + 7
+                }
+                #expect(PagerMath.page(atX: -14, current: current, count: count) == 0)
+                #expect(PagerMath.page(atX: x + 14, current: current, count: count) == count - 1)
+            }
+        }
+    }
+
     /// Taking hold of a moving card starts from where it is on screen.
     @Test func settlingCardsAreFollowed() {
         let start = Date(timeIntervalSinceReferenceDate: 0)
@@ -47,7 +63,7 @@ struct PagerMathTests {
         for shown in [-0.2, -0.05, 0, 0.1] as [CGFloat] {
             #expect(abs(DeckSettle.give(for: DeckSettle.pull(for: shown)) - shown) < 0.0001)
         }
-        // Cycling from the last card to the first, half way: not an edge pull.
+        // Caught half way from the side without a card: not an edge pull.
         #expect(!DeckSettle.pullsEdge(-0.5, from: -0.5, already: false))
         #expect(DeckSettle.held(-0.5, from: -0.5) == -0.5)
         // At rest, or in the last tiny overshoot, a pull there does move the edge.
