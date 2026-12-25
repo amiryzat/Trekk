@@ -1075,6 +1075,29 @@ final class Repository {
         model.statusRaw = TransactionStatus.discarded.rawValue
         model.updatedAt = now()
         try commit()
+        try filterReview()  // the ones like it go too
+    }
+
+    /// The user says an alert that was put away by itself is a payment after all. Ones like it stay in Review from now on.
+    func keepAlert(id: UUID) throws {
+        guard let model = try transactionModel(id) else { throw RepositoryError.notFound }
+        model.statusRaw = TransactionStatus.needsReview.rawValue
+        model.reviewReason = AlertNoise.kept
+        model.updatedAt = now()
+        try commit()
+    }
+
+    /// Puts adverts and notices in Review away. Also those from before Trekk could tell.
+    func filterReview() throws {
+        let models = try allTransactionModels()
+        let past = models.map(\.value)
+        for model in models where model.statusRaw == TransactionStatus.needsReview.rawValue && AlertNoise.isUnread(model.reviewReason) && model.reviewReason != AlertNoise.kept {
+            guard let text = model.rawNotificationText, let reason = AlertNoise.reason(text, past: past) else { continue }
+            model.statusRaw = TransactionStatus.discarded.rawValue
+            model.reviewReason = reason
+            model.updatedAt = now()
+        }
+        try commit()
     }
 
     func reviewItems() throws -> [Transaction] {

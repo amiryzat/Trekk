@@ -258,10 +258,27 @@ fun ReviewPage() {
     val book by rememberUpdatedState(LocalBook.current)
     val export = rememberSaver("application/x-ndjson") { reviewLog(book) }
     val items = remember(book) { book.review.sortedByDescending { it.createdAt } }
+    val filtered = remember(book) { book.filtered() }
     Page("Review Inbox", actions = { MenuButton(R.drawable.ic_more_vert, "More options", listOf(MenuItem("Export for Claude", R.drawable.ic_ios_share) { export("trekk-review-log.jsonl") })) }) {
         if (items.isEmpty()) item { Empty("No items to review", R.drawable.ic_check_circle, "Unrecognised notifications will appear here.") }
         items(items, { it.id }) { t ->
             CardRow(R.drawable.ic_warning, t.reviewReason ?: "Needs review", listOfNotNull(book.account(t.accountId)?.name, stamp(t.createdAt)).joinToString(" · "), highlighted = true) { ui.push(form = true) { ReviewItem(t.id) } }
+        }
+        if (filtered.isNotEmpty()) item { CardRow(R.drawable.ic_notifications, "Filtered alerts", "Promotions Trekk put away in the last 30 days") { ui.push { FilteredPage() } } }
+    }
+}
+
+private fun Book.filtered() = transactions.filter { AlertNoise.isFiltered(it) && it.createdAt > System.currentTimeMillis() - 30 * 86_400_000L }.sortedByDescending { it.createdAt }
+
+@Composable
+private fun FilteredPage() {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val items = remember(book) { book.filtered() }
+    Page("Filtered Alerts") {
+        item { Note("Trekk put these away because they aren't payments. Open one to bring it back if that is wrong.", Modifier.padding(start = 4.dp)) }
+        items(items, { it.id }) { t ->
+            CardRow(R.drawable.ic_notifications, t.rawText.orEmpty().replace('\n', ' '), listOfNotNull(t.reviewReason?.removePrefix(AlertNoise.prefix)?.replaceFirstChar(Char::uppercase), stamp(t.createdAt)).joinToString(" · ")) { ui.push(form = true) { ReviewItem(t.id) } }
         }
     }
 }
@@ -277,8 +294,9 @@ private fun ReviewItem(id: String) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val book = LocalBook.current
-    val open = book[Kinds.transactions][id]?.takeIf { it.status == Status.NEEDS_REVIEW }
+    val open = book[Kinds.transactions][id]?.takeIf { it.status == Status.NEEDS_REVIEW || AlertNoise.isFiltered(it) }
     val t = lastKnown(open) ?: return
+    LaunchedEffect(id) { ui.logged.mark(listOf(id), book.transactions) } // saved by the user, so it isn't news afterwards
     LaunchedEffect(open == null) { if (open == null) ui.close(screen) } // converted, dismissed, or handled on another phone
     FormPage("Review Item", save = null) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -293,9 +311,11 @@ private fun ReviewItem(id: String) {
             ValueRow(t.type.label, Money.format(t.amountSen))
             t.merchant?.let { ValueRow("Shop or person", it) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (AlertNoise.isFiltered(t)) BigButton("Bring Back to Review", icon = R.drawable.ic_undo) { ui.write("Couldn't update") { keepAlert(id) } }
+        else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BigButton(if (read) "Check and Save" else "Convert to Transaction", icon = R.drawable.ic_check_circle) { ui.open(t) }
             BigButton("Dismiss as Noise", icon = R.drawable.ic_cancel, fill = c.card, color = c.text) { ui.write("Couldn't update") { dismissReview(id) } }
+            Note("Trekk learns from this: alerts like one you dismiss stay out of Review.")
         }
     }
 }

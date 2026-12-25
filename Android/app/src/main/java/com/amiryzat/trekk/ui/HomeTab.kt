@@ -69,20 +69,23 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
     androidx.activity.compose.BackHandler(tab != Tab.HOME) { go(Tab.HOME, false) }
     Stack(ui) {
         Column(Modifier.fillMaxSize().background(c.canvas)) {
-            AnimatedContent(tab, Modifier.weight(1f), {
-                if (slide) (slideInHorizontally(tween(270)) { it } togetherWith slideOutHorizontally(tween(270)) { -it / 5 }) else (fadeIn(tween(120)) togetherWith fadeOut(tween(90)))
-            }, label = "tab") { shown ->
-                kept.SaveableStateProvider(shown.name) {
-                    Box(Modifier.fillMaxSize().background(c.canvas).glow()) {
-                        when (shown) {
-                            Tab.HOME -> HomeTab({ go(Tab.TRANSACTIONS, true) }, { go(Tab.MORE, false) })
-                            Tab.TRANSACTIONS -> TransactionsTab()
-                            Tab.GOALS -> GoalsTab()
-                            Tab.MORE -> MoreTab(dark, setDark)
-                            Tab.ADD -> {}
+            Box(Modifier.weight(1f)) {
+                AnimatedContent(tab, Modifier.fillMaxSize(), {
+                    if (slide) (slideInHorizontally(tween(270)) { it } togetherWith slideOutHorizontally(tween(270)) { -it / 5 }) else (fadeIn(tween(120)) togetherWith fadeOut(tween(90)))
+                }, label = "tab") { shown ->
+                    kept.SaveableStateProvider(shown.name) {
+                        Box(Modifier.fillMaxSize().background(c.canvas).glow()) {
+                            when (shown) {
+                                Tab.HOME -> HomeTab({ go(Tab.TRANSACTIONS, true) }, { go(Tab.MORE, false) })
+                                Tab.TRANSACTIONS -> TransactionsTab()
+                                Tab.GOALS -> GoalsTab()
+                                Tab.MORE -> MoreTab(dark, setDark)
+                                Tab.ADD -> {}
+                            }
                         }
                     }
                 }
+                LoggedBar(Modifier.align(Alignment.BottomCenter))
             }
             Row(Modifier.fillMaxWidth().background(if (c.dark) Color(0xFF0E0E0E) else c.card).topLine(c.hairline).navigationBarsPadding().height(66.dp).padding(horizontal = 8.dp).semantics { selectableGroup() },
                 verticalAlignment = Alignment.CenterVertically) {

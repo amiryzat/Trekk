@@ -120,18 +120,18 @@ enum OwnTransfers {
     }
 
     // NSRegularExpression on purpose: it is the engine Android uses (ICU), so both apps read a pattern the same way.
-    private static func regex(_ pattern: String) -> NSRegularExpression {
+    static func regex(_ pattern: String) -> NSRegularExpression {
         try! NSRegularExpression(pattern: pattern, options: .caseInsensitive)
     }
     private static func match(_ regex: NSRegularExpression, _ text: String) -> NSTextCheckingResult? {
         regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
     }
-    private static func has(_ regex: NSRegularExpression, _ text: String) -> Bool { match(regex, text) != nil }
+    static func has(_ regex: NSRegularExpression, _ text: String) -> Bool { match(regex, text) != nil }
     private static func first(_ regex: NSRegularExpression, in text: String) -> String? {
         match(regex, text).flatMap { Range($0.range(at: 1), in: text) }.map { String(text[$0]) }
     }
 
-    private static let mentionsMoney = regex(#"(?:RM|MYR)\s*[0-9]|[0-9]\s*MYR"#)
+    static let mentionsMoney = regex(#"(?:RM|MYR)\s*[0-9]|[0-9]\s*MYR"#)
     private static let notMoved = regex(#"\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|"#
         + #"gagal|tidak berjaya|ditolak|dibatalkan|belum|menunggu|perlu dibayar|tertunggak|peringatan|penyata)\b"#)
     private static let money = regex(#"(?:RM|MYR)\s*(\d[\d,]*(?:\.\d{1,2})?)"#)

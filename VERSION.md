@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 88); Android 0.9.12
+- **Version:** 1.0 (build 89); Android 0.9.13
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 89) and Android 0.9.13, a cleaner Review and news of what was logged
+
+- **Promotions and notices stay out of Review.** Trekk now tells them from payments by rules made from the alerts that had collected there. An alert that says money moved always goes to Review. Promotions that mention an amount can be seen for 30 days under Review Inbox → Filtered alerts and brought back. Those already waiting in Review are put away when Trekk opens.
+- **Trekk learns from you.** Alerts like one you dismiss stay out of Review, and alerts like one you bring back stay in. It happens on the phone, and what one phone learned reaches the other through Backup & Sync.
+- **"Logged 2 new transactions" above the tab bar.** It shows after opening Trekk when payments were logged by themselves. Review lists them. It leaves after 8 seconds or with a swipe down.
+- **iPhone: the dots move the cards.** A dot further away used to change the card at once, without any movement. Now the deck goes through the cards in between, as on Android. Swiping by hand is as before.
+- **iPhone: readable balances in the accounts list.** The balance was drawn smaller than the account's name. With large text the amounts now sit under the name.
+- **Add and edit account:** the explanations under the logos and under Count in Net Worth are gone, on both apps.
+- No stored data changed its form. Tests: iPhone 306 unit tests (3 more need the live server and were skipped) and the UI test classes for the cards, the deck and the transaction form; Android 81 unit tests and 49 on the emulator. All passed. Eight UI test classes also passed on the build before the alert filter. The iPhone's Filtered alerts page and the removed texts were not looked at on a simulator.
 
 ### Android 0.9.12, light card swipes
 

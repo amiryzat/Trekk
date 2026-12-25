@@ -80,10 +80,13 @@ enum LogTransactionHandler {
             return "Skipped: not a transaction"
 
         case .unrecognised:
+            let noise = AlertNoise.reason(receivedText, past: try repository.transactions())
+            if noise == AlertNoise.noAmount { return "Skipped: not a payment" }  // no payment alert comes without one, so it isn't kept either
             let item = try repository.addReviewItem(
                 accountID: account.id, source: .notification,
-                reason: "Unrecognised \(provider.displayName) notification",
-                rawText: receivedText)
+                reason: noise ?? "Unrecognised \(provider.displayName) notification",
+                rawText: receivedText, status: noise == nil ? .needsReview : .discarded)
+            if noise != nil { return "Skipped: not a payment" }
             if let transfer = pairedTransfer(item.id, repository) { return transfer }
             return "Logged for review (\(provider.displayName))"
 

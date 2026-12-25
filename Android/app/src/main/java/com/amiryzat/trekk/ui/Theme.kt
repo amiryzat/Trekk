@@ -45,6 +45,8 @@ class Palette(val dark: Boolean) {
     val gridline = of(0x000000, 0xFFFFFF, 0.08f, 0.05f)
     val chartGuide = of(0x000000, 0xFFFFFF, 0.28f, 0.28f)
     val segment = of(0xFFFFFF, 0x48484A)
+    /** The bar that says what was logged. Dark in both, so it stands out from the cards. */
+    val notice = of(0x17171C, 0x303034)
     val trendStroke = if (dark) listOf(amber, apricot) else List(2) { Color(0xFFEA6A2A) }
     val trendFill = if (dark) listOf(amber.copy(alpha = 0.34f), amber.copy(alpha = 0.02f)) else listOf(Color(0xFFF97316).copy(alpha = 0.14f), Color(0x00F97316))
     val chart = listOf(of(0xEA6A2A, 0xFFAA70), of(0xCC5337, 0xFF7938, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.78f), of(0xBC5D76, 0xC58E76),

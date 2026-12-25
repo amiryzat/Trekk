@@ -70,8 +70,6 @@ struct AccountEditView: View {
                     Toggle("Count in Net Worth", isOn: Binding(get: { extra.leftOutOfNetWorth != true }, set: { extra.leftOutOfNetWorth = $0 ? nil : true }))
                         .tint(Theme.controlAccent)
                     ClearableTextField(title: "Note (optional)", text: Binding(get: { extra.note ?? "" }, set: { extra.note = $0.isEmpty ? nil : $0 }), axis: .vertical)
-                } footer: {
-                    Text("Switch it off for money that isn't yours, such as a child's savings.")
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
@@ -175,8 +173,6 @@ struct AccountEditView: View {
                     .id(logo.id)
                 }
             }
-            Text("Show the real logo on this card instead of a generic icon.")
-                .font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 20)
         }
         .padding(.vertical, 12)
         .listRowInsets(EdgeInsets())

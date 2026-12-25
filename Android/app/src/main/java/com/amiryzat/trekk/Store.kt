@@ -138,7 +138,7 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
             val result = when (val outcome = AlertPipeline.decide(alert, app.label, account, book.transactions, book.categories)) {
                 Outcome.Ignore -> null
                 is Outcome.Review -> Transaction(newId(), null, null, occurredAt, account.id, source = Source.NOTIFICATION,
-                    status = Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device).let {
+                    status = if (outcome.reason.startsWith(AlertNoise.prefix)) Status.DISCARDED else Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device).let {
                     // Filled in, so it can be confirmed by hand if the bank's alert never comes.
                     if (outcome.reason == FuelHold.waitingReason) it.copy(type = TransactionType.EXPENSE, amountSen = FuelHold.charged(it.rawText!!), merchant = "Setel") else it
                 }
@@ -149,6 +149,7 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
             }
             if (result == null) return@write null
             put(Kinds.transactions, result)
+            if (result.status == Status.DISCARDED) return@write null // an advert is nothing to tell the user about
             val pair = pairOwnTransfers().find { it.keep == result.id || it.remove == result.id }
             val fuel = settleFuelHolds().find { it.payment == result.id || it.alert == result.id }
             book[Kinds.transactions][pair?.keep ?: fuel?.payment ?: result.id]
