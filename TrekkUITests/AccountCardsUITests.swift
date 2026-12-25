@@ -20,10 +20,10 @@ final class AccountCardsUITests: XCTestCase {
         // A logo fills in the name and the type of a new account.
         app.buttons["Add account"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["New account"].waitForExistence(timeout: 5))
-        row("Bank or e-wallet").tap()
+        row("Logo").tap()
         app.buttons["Maybank"].tap()
         XCTAssertEqual(app.textFields["Name"].value as? String, "Maybank")
-        XCTAssertTrue(picker("Type").label.contains("Maybank") || picker("Type").value as? String == "Maybank", picker("Type").debugDescription)
+        XCTAssertTrue(picker("Provider").label.contains("Maybank") || picker("Provider").value as? String == "Maybank", picker("Provider").debugDescription)
         row("Card design").tap()
         app.buttons["Emerald"].tap()
         XCTAssertTrue(row("Card design").label.contains("Emerald"))
@@ -66,9 +66,9 @@ final class AccountCardsUITests: XCTestCase {
         shoot("Opened card")
         app.buttons["Edit card"].tap()
         XCTAssertTrue(app.navigationBars["Edit account"].waitForExistence(timeout: 5))
-        row("Bank or e-wallet").tap()
+        row("Logo").tap()
         app.buttons["CIMB"].tap()
-        XCTAssertTrue(picker("Type").label.contains("Maybank") || picker("Type").value as? String == "Maybank", picker("Type").debugDescription)
+        XCTAssertTrue(picker("Provider").label.contains("Maybank") || picker("Provider").value as? String == "Maybank", picker("Provider").debugDescription)
         row("Card design").tap()
         app.buttons["Midnight"].tap()
         app.buttons["Save"].tap()
@@ -76,7 +76,7 @@ final class AccountCardsUITests: XCTestCase {
         app.buttons["Edit card"].tap()
         XCTAssertTrue(row("Card design").waitForExistence(timeout: 5))
         XCTAssertTrue(row("Card design").label.contains("Midnight"))
-        XCTAssertTrue(row("Bank or e-wallet").label.contains("CIMB"))
+        XCTAssertTrue(row("Logo").label.contains("CIMB"))
         app.buttons["Cancel"].tap()
 
         // Its transactions, and back to all cards with a drag.

@@ -121,11 +121,11 @@ struct AccountEditView: View {
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("Name")
             }
-            Picker("Type", selection: Binding(get: { provider }, set: { provider = $0; pickedProvider = true })) {
+            Picker("Provider", selection: Binding(get: { provider }, set: { provider = $0; pickedProvider = true })) {
                 ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
 
-            unfolding("Bank or e-wallet", .logo) { Text(style.logo?.name ?? "None") }
+            unfolding("Logo", .logo) { Text(style.logo?.name ?? "None") }
             if unfolded == .logo { logos(style) }
 
             unfolding("Card design", .design) { Text(CardDesign.find(extra.design)?.name ?? "Automatic") }
@@ -216,7 +216,7 @@ struct AccountEditView: View {
                 }
             }
             if style.logo != nil {
-                Text("The card shows its icon when Bank or e-wallet is None.")
+                Text("The card shows its icon when Logo is None.")
                     .font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 20)
             }
         }

@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 84); Android 0.9.10
+- **Version:** 1.0 (build 85); Android 0.9.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 85) and Android 0.9.11, clearer account settings
+
+- In the account form, "Type" is **Provider** again and "Bank or e-wallet" is **Logo**. Only the names changed: accounts, logging and stored data stay the same.
+- Tests: iPhone 292 unit tests (3 more need the live server and were skipped) and all twelve UI test classes, Android 72 unit tests and 47 on the emulator, all passed.
 
 ### 1.0 (build 84) and Android 0.9.10, a smaller card slider
 
