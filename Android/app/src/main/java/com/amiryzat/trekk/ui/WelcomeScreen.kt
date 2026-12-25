@@ -55,12 +55,12 @@ fun Welcome(done: () -> Unit) {
                 Column(Modifier.fillMaxWidth().card().padding(16.dp), Arrangement.spacedBy(8.dp)) {
                     Text(if (signedIn) "You're signed in" else if (creating) "Back up from day one" else "Get your data back", style = F.title3, color = c.text)
                     Text(when {
-                        signedIn -> state.email.orEmpty()
-                        creating -> "Trekk keeps a copy of everything under your Google login and shows the same data on all your phones. There's no new password."
-                        else -> "Use the same Google account as on your other phone. Your accounts, transactions, budgets and plans come to this one."
+                        signedIn -> state.account.orEmpty()
+                        creating -> "Trekk keeps a copy of everything under your login and shows the same data on all your phones. No Google? A username and a password work too."
+                        else -> "Use the same login as on your other phone. Your accounts, transactions, budgets and plans come to this one."
                     }, style = F.subhead, color = c.muted)
                 }
-                if (!signedIn) Note("Not sure which? Both use Google and either one works: it opens your Trekk account, or makes one if you don't have it yet.")
+                if (!signedIn) Note("Not sure which? With Google, either one works: it opens your Trekk account, or makes one if you don't have it yet.")
             }
             Column(Modifier.fillMaxWidth().padding(top = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                 val waiting = signedIn && (state.busy || state.error == null)
@@ -73,7 +73,7 @@ fun Welcome(done: () -> Unit) {
                         if (signedIn) sync.now() else sync.openGoogle(context)
                     }
                 }
-                if (!signedIn && !creating) EmailLogin()
+                if (!signedIn) key(creating) { PasswordLogin(creating, boxed = true) }
                 // Signed in but the first sync failed: Trekk tries again by itself while it's open.
                 if (!waiting) TextButton(done) { Text(if (signedIn) "Continue, sync later" else "Continue without an account", style = F.subhead.semi, color = c.amber, textAlign = TextAlign.Center) }
                 if (!signedIn) Text("An account is optional. With one, everything in Trekk is uploaded to it, including the text of bank alerts in Review. Verification codes are never saved. You can sign in later in More → Backup & Sync.",

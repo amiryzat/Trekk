@@ -1,6 +1,6 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All four migrations are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All five migrations and the function [username](functions/username/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 
@@ -17,9 +17,18 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email
 
 ## Passwords
 
-- Accounts are made with Google. Email sign-up isn't offered: Supabase's built-in mail only reaches the project's own team, two messages an hour, so nobody else could confirm an address. Add a mail service first if that is ever wanted.
+- Accounts are made with Google or with a username and a password. Email sign-up isn't offered: Supabase's built-in mail only reaches the project's own team, two messages an hour, so nobody else could confirm an address. Add a mail service first if that is ever wanted.
 - Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
-- A forgotten password is replaced by logging in with Google and setting a new one.
+- A forgotten password is replaced by logging in with Google and setting a new one. An account made with a username has no email, so its password can only be changed on a phone that is still logged in.
+
+## Usernames
+
+- `usernames` holds one name per login, unique whatever the capitals. A login sees and changes only its own. Saving a taken name fails with 409. Deleting the account frees the name. `profiles.username` is the copy the phones show; this table decides.
+- Supabase can't log in with a username, so the Edge Function `username` does (`{"action": "login" or "signup", "username", "password"}`). It answers with the same session as Supabase's own login. It never tells anyone the email behind a name, and an unknown name looks like a wrong password.
+- It gives a new account the address `<random>@username.trekk.invalid`, which can't exist. The apps never show it. Don't switch on automatic email confirmation instead: anyone could then claim someone else's address.
+- It uses the secret key that Supabase puts in the function's own environment. It is deployed with `verify_jwt` off, because people call it before they are logged in. After changing the file, deploy it again.
+- `login_attempts` counts tries for an hour. Only the function can use it, so the security check's note that it has no policies is intended.
+- After a change, run [tests/usernames.sql](tests/usernames.sql) as postgres. It rolls back and must end in PASS.
 
 ## Rules
 

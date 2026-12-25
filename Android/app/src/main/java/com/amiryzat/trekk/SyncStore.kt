@@ -15,6 +15,10 @@ class SyncStore(private val store: Store) {
     private fun meta(key: String) = store.readableDatabase.meta(key)
     val userId: String? get() = meta("user")
     val email: String? get() = meta("email")
+    /** The login that was asked for a username, which happens once. */
+    var usernameAsked: String?
+        get() = meta("username.asked")
+        set(user) { store.writableDatabase.setMeta("username.asked", user.orEmpty()) }
     val lastSynced: Long? get() = meta("last")?.toLong()
     val waiting: Int get() = store.readableDatabase.all("SELECT 1 AS x FROM outbox") { true }.size
     /** Nothing recorded here and never tied to an account. A new install already has the starter categories. */

@@ -55,7 +55,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
                 Avatar(profile, 48.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                     Text(profile?.username ?: "Profile", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cloud.email ?: "Add your name and picture", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cloud.account ?: "Add your name and picture", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
             }
@@ -92,7 +92,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before", grouped = true) { ui.push { ItemPricesPage() } }
         }
         group("Backup & Import") {
-            CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", cloud.email ?: "Optional Google login", grouped = true) { ui.push { CloudPage() } }
+            CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", cloud.account ?: "Optional login", grouped = true) { ui.push { CloudPage() } }
             CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot", grouped = true) { ui.push { StatementImportPage() } }
             CardRow(R.drawable.ic_csv, "CSV Import & Export", "Wallet-compatible transactions", grouped = true) { ui.push { CsvPage() } }
         }
@@ -121,14 +121,17 @@ private fun CloudPage() = Page("Backup & Sync") {
                 Box(Modifier.padding(16.dp)) {
                     BigButton(if (state.busy) "Please wait…" else "Continue with Google", enabled = !state.busy) { sync.openGoogle(context) }
                 }
-                EmailLogin()
+                PasswordLogin()
+                PasswordLogin(creating = true)
             } else {
                 Section("Account") {
-                    FormText(email, c.text, F.body)
+                    FormText(email.ifEmpty { "Username and password" }, c.text, F.body)
+                    LocalBook.current.profile?.username?.let { ValueRow("Username", it) }
                     ValueRow("Last synced", state.lastSynced?.let { stamp(it) } ?: "Not yet")
                     ActionRow(if (state.busy) "Syncing…" else "Sync now", icon = R.drawable.ic_cloud_sync, enabled = !state.busy, onClick = sync::now)
                 }
-                Section(footer = "Logging out keeps your data on this phone and stops syncing. Deleting your account removes everything Trekk stored online; the data on this phone stays.") {
+                Section(footer = "Logging out keeps your data on this phone and stops syncing. Deleting your account removes everything Trekk stored online; the data on this phone stays." +
+                    if (email.isEmpty()) " Before you log out, make sure you know your password: there's no email to reset it with." else "") {
                     ActionRow("Log Out", onClick = sync::logOut)
                     ActionRow("Delete Account and Cloud Data", c.error) { deleting = true }
                 }
@@ -140,7 +143,7 @@ private fun CloudPage() = Page("Backup & Sync") {
         state.switching?.let { other ->
             AlertDialog(sync::cancelSwitch, { TextButton(sync::confirmSwitch) { Text("Replace", style = F.subhead.semi, color = c.error) } }, dismissButton = { TextButton(sync::cancelSwitch) { Text("Cancel", color = c.muted) } },
                 containerColor = c.card, title = { Text("Replace the data on this phone?", style = F.title3) },
-                text = { Text("This phone holds another account's data. Continuing as ${other.email} removes it from this phone. Its cloud copy stays." +
+                text = { Text("This phone holds another account's data. Continuing as ${other.email.ifEmpty { "another username" }} removes it from this phone. Its cloud copy stays." +
                     if (state.unsaved == 0) "" else " ${state.unsaved} change${if (state.unsaved == 1) " hasn't" else "s haven't"} been uploaded and would be lost.", style = F.subhead, color = c.muted) })
         }
     }

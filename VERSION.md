@@ -7,11 +7,22 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 92); Android 0.9.16
+- **Version:** 1.0 (build 93); Android 0.9.17
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 93) and Android 0.9.17, one username per person
+
+- **Nobody else can have your username.** The server keeps the names and refuses one that is taken, also with other capitals. A name is 3 to 20 letters A to Z, numbers, dots or underscores. Names people already had were reserved, if they fit.
+- **Sign up with a username and a password**, without Google, on the welcome page and in Backup & Sync. There is no email then, so a forgotten password can't be reset. It can only be changed on a phone that is still logged in. Trekk says so.
+- **Log in with your username or your email**, once the account has a password.
+- **After a Google login without a username, Trekk asks for one**, once. It can be skipped and changed later in Profile. A name typed before logging in is reserved at login; if someone else has it, Trekk asks for another.
+- **Home greets the username first**, then the Google name, then a name from the email.
+- **Fixed on the iPhone: "Replace" did nothing** when another person logged in on a phone that held someone's data. The question forgot the login as it closed.
+- Guessing is slowed down: 10 logins per name and 10 new accounts per 15 minutes from one place.
+- New on the server: the tables `usernames` and `login_attempts`, and the function `username`. Records on the phones kept their form. Tests: the rules in the database (rolled back), 24 checks of the function and several people asking for one name at the same moment on the live project with throwaway accounts (deleted), 7 new iPhone tests and the older login and sync tests, the whole flow on the Android emulator against the live server, and every page by hand on both. Not tried: a real Google login on a phone without a username.
 
 ### 1.0 (build 92) and Android 0.9.16, your name on Home
 

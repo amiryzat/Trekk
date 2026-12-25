@@ -2,9 +2,9 @@ import Foundation
 
 /// What Home calls the user. Ported to Kotlin.
 enum DisplayName {
-    /// The login's own name, then the username from Profile, then one made from the email. Nil when there is none.
-    static func of(account: String?, username: String?, email: String?) -> String? {
-        for name in [account, username] {
+    /// The username, which the user chose, then the login's own name, then one made from the email. Nil when there is none.
+    static func of(username: String?, account: String?, email: String?) -> String? {
+        for name in [username, account] {
             if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
         }
         return email.flatMap(fromEmail)

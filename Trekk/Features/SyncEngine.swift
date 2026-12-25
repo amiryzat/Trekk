@@ -17,6 +17,11 @@ import UIKit
     private(set) var name: String?
     /// Records the server refused. They stay on the phone and are tried again next launch.
     private(set) var refused = 0
+    /// The login has no username yet, or the one on this phone is someone else's.
+    struct UsernamePrompt: Equatable { var taken: String? }
+    var usernamePrompt: UsernamePrompt?
+    /// What to call the login on screen. An account made with a username has no email.
+    var account: String? { email.map { $0.isEmpty ? "Signed in with your username" : $0 } }
     /// Someone else's login on a phone that holds data. Waits for the user's choice.
     var switching: CloudSession?
 
@@ -29,6 +34,8 @@ import UIKit
     @ObservationIgnored private var again = false
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var stuck = Set<String>()
+    /// The login whose username was compared with this phone's since Trekk started.
+    @ObservationIgnored private var usernameChecked: String?
 
     init(repository: Repository, server: (any SyncServer)? = nil, config: URLSessionConfiguration = .ephemeral) {
         self.repository = repository
@@ -59,13 +66,61 @@ import UIKit
         } catch CloudError.cancelled { status = .idle } catch { fail(error) }
     }
 
-    /// For someone who already set a password in Profile. New accounts are made with Google only.
-    func logIn(email: String, password: String) async {
+    /// With a username or an email. Usernames never have an "@".
+    func logIn(name: String, password: String) async {
         status = .syncing
         do {
-            let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
-            try await accept(try await client.token("password", ["email": email, "password": password]))
+            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await accept(try await name.contains("@") ? client.token("password", ["email": name, "password": password])
+                             : client.usernameSession("login", name, password))
         } catch { fail(error) }
+    }
+
+    /// A new account without Google. The caller has checked the name and the password.
+    func signUp(username: String, password: String) async {
+        status = .syncing
+        do { try await accept(try await client.usernameSession("signup", username, password)) } catch { fail(error) }
+    }
+
+    /// Nil when it was saved, otherwise what to tell the user. Logged in, the name is reserved before this phone shows it.
+    func saveUsername(_ name: String) async -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isLoggedIn || !name.isEmpty, let problem = Username.problem(name) { return problem }
+        let user = repository.linkedUserID
+        do {
+            if isLoggedIn {
+                try await server.claim(name)
+                guard isLoggedIn, repository.linkedUserID == user else { return CloudError.signedOut.message }
+            }
+            try repository.setUsername(name)
+            usernamePrompt = nil
+            return nil
+        } catch CloudError.offline { return "Can't reach the server, so your username didn't change. Try again."
+        } catch { return (error as? CloudError)?.message ?? userMessage(for: error) }
+    }
+
+    /// Once per start and login: the reserved name is the one this phone shows. A name typed before logging in is
+    /// reserved now, if it's still free. Without any, Trekk asks once.
+    private func checkUsername() async {
+        guard isLoggedIn, let user = repository.linkedUserID, usernameChecked != user else { return }
+        usernameChecked = user
+        let shown = repository.username
+        do {
+            let reserved = try await server.username()
+            guard isLoggedIn, repository.linkedUserID == user else { return }
+            if let reserved {
+                if repository.username != reserved { try repository.setUsername(reserved) }
+            } else if let shown, Username.problem(shown) == nil {
+                try await server.claim(shown)
+            } else if repository.defaults.string(forKey: "trekk.username.asked") != user {
+                repository.defaults.set(user, forKey: "trekk.username.asked")
+                usernamePrompt = UsernamePrompt()
+            }
+        } catch CloudError.password(.nameTaken) {
+            guard isLoggedIn, repository.linkedUserID == user else { return }
+            try? repository.setUsername("")
+            usernamePrompt = UsernamePrompt(taken: shown)
+        } catch { usernameChecked = nil }  // tried again after the next sync
     }
 
     /// Nil until the server has answered.
@@ -95,8 +150,8 @@ import UIKit
     var unsavedChanges: Int { (try? repository.queuedChanges().count) ?? 0 }
 
     /// Replaces the other person's data on this phone with the new login's. They keep their cloud copy.
-    func confirmSwitch() async {
-        guard let session = switching else { return }
+    /// Takes the login itself: the question clears `switching` as it closes, before this starts.
+    func confirmSwitch(to session: CloudSession) async {
         switching = nil
         do {
             try repository.eraseForAccountSwitch()
@@ -110,6 +165,8 @@ import UIKit
     func logOut() async {
         waiting?.cancel()
         email = nil
+        usernameChecked = nil
+        usernamePrompt = nil
         status = .idle
         await client.logOut()
     }
@@ -152,6 +209,11 @@ import UIKit
     }
 
     func sync() async {
+        await syncRecords()
+        if status == .idle { await checkUsername() }
+    }
+
+    private func syncRecords() async {
         guard isLoggedIn else { return }
         if running { again = true; return }
         running = true

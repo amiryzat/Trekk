@@ -68,6 +68,9 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
     var slide by remember { mutableStateOf(false) }
     val kept = rememberSaveableStateHolder()
     val go = { to: Tab, sliding: Boolean -> slide = sliding; tab = to }
+    val sync = Sync.get(LocalContext.current)
+    val cloud by sync.state.collectAsState()
+    LaunchedEffect(cloud.asking) { cloud.asking?.let { asking -> ui.push(form = true) { UsernamePage(asking.taken) }; sync.asked() } }
     // Back from another tab goes Home first, as Android apps do.
     androidx.activity.compose.BackHandler(tab != Tab.HOME) { go(Tab.HOME, false) }
     Stack(ui) {
@@ -151,7 +154,7 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(when (kl(System.currentTimeMillis()).hour) { in 5..11 -> "GOOD MORNING"; in 12..17 -> "GOOD AFTERNOON"; else -> "GOOD EVENING" }, style = F.caption.spaced, color = c.muted)
                     val cloud by Sync.get(LocalContext.current).state.collectAsState()
-                    Text(DisplayName.of(cloud.name, book.profile?.username, cloud.email) ?: "Home", Modifier.semantics { heading() }, style = F.title2.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(DisplayName.of(book.profile?.username, cloud.name, cloud.email) ?: "Home", Modifier.semantics { heading() }, style = F.title2.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(Modifier.size(46.dp).clip(CircleShape).background(c.card).border(1.dp, c.hairline, CircleShape).clickable(role = Role.Button) { ui.push { ReviewPage() } }, Alignment.Center) {
                     val waiting = book.review.isNotEmpty()

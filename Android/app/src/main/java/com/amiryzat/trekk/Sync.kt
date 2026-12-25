@@ -5,6 +5,7 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.amiryzat.trekk.domain.Username
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -27,7 +28,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class Session(val access: String, val refresh: String, val expiresAt: Long, val userId: String, val email: String,
+data class Session(val access: String, val refresh: String, val expiresAt: Long, val userId: String,
+    /** Empty for an account made with a username. */
+    val email: String,
     /** The name on the Google account. Null in a login kept by 0.9.15 or older, until its next refresh. */
     val name: String? = null)
 
@@ -38,11 +41,14 @@ sealed class CloudError(message: String) : Exception(message) {
     class NoBrowser : CloudError("Install a web browser to log in.")
     class LoginFailed : CloudError("That login didn't go through. Try again.")
     class Rejected(val status: Int, val code: String? = null) : CloudError(when (code) {
-        "invalid_credentials" -> "Wrong email or password. No password yet? Log in with Google."
+        "invalid_credentials" -> "Wrong username, email or password. No password yet? Use Google."
         "email_provider_disabled" -> "Password login isn't switched on for Trekk yet."
         "weak_password" -> "That password is too easy to guess. Try a longer one."
         "same_password" -> "That's already your password. Choose a different one."
-        "reauthentication_needed" -> "Log out, log in with Google again, then set the password."
+        "reauthentication_needed" -> "Log out, log in again, then set the password."
+        "username_taken" -> "That username is taken. Choose another one."
+        "username_invalid" -> "Use 3 to 20 letters, numbers, dots or underscores."
+        "too_many_tries" -> "Too many tries. Wait 15 minutes, or continue with Google."
         else -> "The server couldn't save that. Trekk will try again."
     })
 }
@@ -78,11 +84,26 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
 
     fun setPassword(password: String) { authorized("PUT", "auth/v1/user", JSONObject().put("password", password).put("data", JSONObject().put("has_password", true)).toString()) }
 
-    fun token(grant: String, body: JSONObject): Session {
-        val reply = JSONObject(send("POST", "auth/v1/token?grant_type=$grant", body.toString()))
+    fun token(grant: String, body: JSONObject) = session(send("POST", "auth/v1/token?grant_type=$grant", body.toString()))
+
+    /** "login" or "signup". Supabase only knows emails, so its function `username` does this. Answers like [token]. */
+    fun usernameSession(action: String, username: String, password: String) =
+        session(send("POST", "functions/v1/username", JSONObject().put("action", action).put("username", username).put("password", password).toString()))
+
+    /** The login's reserved username. */
+    fun username(): String? = JSONArray(authorized("GET", "rest/v1/usernames?select=username")).optJSONObject(0)?.getString("username")
+
+    /** Reserves it, in place of the one before. */
+    fun claim(username: String) {
+        try { authorized("POST", "rest/v1/usernames?on_conflict=user_id", JSONObject().put("username", username).toString(), "resolution=merge-duplicates,return=minimal") }
+        catch (e: CloudError.Rejected) { throw if (e.status == 409) CloudError.Rejected(409, "username_taken") else e }
+    }
+
+    private fun session(answer: String): Session {
+        val reply = JSONObject(answer)
         val user = reply.getJSONObject("user")
         return Session(reply.getString("access_token"), reply.getString("refresh_token"),
-            System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), user.optString("email"),
+            System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), user.optString("email").let { if (it.endsWith(Username.noEmail)) "" else it },
             user.optJSONObject("user_metadata")?.run { optString("full_name").ifEmpty { optString("name") } }?.ifEmpty { null })
     }
 
@@ -202,7 +223,13 @@ class Sync private constructor(private val app: Context) {
         /** Records the server refused. They stay on this phone. */
         val refused: Int = 0,
         /** Someone else's login on a phone that holds data, waiting for the user's choice. */
-        val switching: Session? = null, val unsaved: Int = 0)
+        val switching: Session? = null, val unsaved: Int = 0, val asking: Asking? = null) {
+        /** What to call the login on screen. An account made with a username has no email. */
+        val account get() = email?.ifEmpty { "Signed in with your username" }
+    }
+
+    /** The login has no username yet, or the one on this phone is someone else's. */
+    data class Asking(val taken: String?)
 
     val state = MutableStateFlow(State())
     private val store = Store.get(app)
@@ -213,6 +240,8 @@ class Sync private constructor(private val app: Context) {
     private val calls = worker.asCoroutineDispatcher()
     private var waiting: ScheduledFuture<*>? = null
     private var stuck = setOf<Pair<String, String>>()
+    /** The login whose username was compared with this phone's since Trekk started. */
+    private var usernameChecked: String? = null
 
     init {
         worker.execute {
@@ -261,7 +290,49 @@ class Sync private constructor(private val app: Context) {
     suspend fun passwordIsOn() = ask { cloud.isOn("email") }.getOrDefault(false)
     suspend fun hasPassword() = ask { cloud.hasPassword() }
     suspend fun setPassword(password: String): String? = ask { cloud.setPassword(password) }.exceptionOrNull()?.let { (it as? CloudError)?.message ?: "Couldn't change the password. Please try again." }
-    fun logIn(email: String, password: String) = task { accept(cloud.token("password", JSONObject().put("email", email.trim()).put("password", password))) }
+    /** With a username or an email. Usernames never have an "@". */
+    fun logIn(name: String, password: String) = task {
+        accept(if ('@' in name) cloud.token("password", JSONObject().put("email", name.trim()).put("password", password)) else cloud.usernameSession("login", name.trim(), password))
+    }
+
+    /** A new account without Google. The caller has checked the name and the password. */
+    fun signUp(username: String, password: String) = task { accept(cloud.usernameSession("signup", username, password)) }
+
+    // MARK: Username
+
+    /** Null when it was saved, otherwise what to tell the user. Logged in, the name is reserved before this phone shows it. */
+    suspend fun saveUsername(typed: String): String? {
+        val name = typed.trim()
+        return ask {
+            val loggedIn = cloud.session != null
+            if (loggedIn || name.isNotEmpty()) Username.problem(name)?.let { return@ask it }
+            if (loggedIn) cloud.claim(name)
+            store.write { saveProfile(name, book.profile?.picture) }
+            null
+        }.getOrElse { if (it is CloudError.Offline) "Can't reach the server, so your username didn't change. Try again." else (it as? CloudError)?.message ?: "Couldn't save. Please try again." }
+    }
+
+    fun asked() = state.update { it.copy(asking = null) }
+
+    /** Once per start and login: the reserved name is the one this phone shows. A name typed before logging in is
+     *  reserved now, if it's still free. Without any, Trekk asks once. */
+    private fun checkUsername() {
+        val user = data.userId
+        if (usernameChecked == user) return
+        val shown = store.book().profile?.username
+        try {
+            val reserved = cloud.username()
+            if (reserved != null) { if (reserved != shown) store.write { saveProfile(reserved, book.profile?.picture) } }
+            else if (shown != null && Username.problem(shown) == null) cloud.claim(shown)
+            else if (data.usernameAsked != user) { data.usernameAsked = user; state.update { it.copy(asking = Asking(null)) } }
+        } catch (_: CloudError.Offline) { return } // tried again after the next sync
+        catch (e: CloudError.Rejected) {
+            if (e.code != "username_taken") return
+            store.write { saveProfile(null, book.profile?.picture) }
+            state.update { it.copy(asking = Asking(shown)) }
+        }
+        usernameChecked = user
+    }
 
     /** Same person, or a phone never linked: continue. Anyone else has to be confirmed first. */
     fun accept(session: Session) {
@@ -297,12 +368,13 @@ class Sync private constructor(private val app: Context) {
         }
     }
 
-    fun logOut() = task { state.update { it.copy(email = null, name = null, error = null) }; cloud.logOut() }
+    fun logOut() = task { usernameChecked = null; state.update { it.copy(email = null, name = null, error = null, asking = null) }; cloud.logOut() }
 
     fun deleteAccount() = task {
         cloud.deleteAccount()
         data.unlink()
-        state.update { it.copy(email = null, name = null, lastSynced = null) }
+        usernameChecked = null
+        state.update { it.copy(email = null, name = null, lastSynced = null, asking = null) }
     }
 
     private fun task(block: () -> Unit) = worker.execute {
@@ -342,6 +414,7 @@ class Sync private constructor(private val app: Context) {
         val now = System.currentTimeMillis()
         data.finished(now)
         state.update { it.copy(name = cloud.session?.name, lastSynced = now, error = null, refused = stuck.size) }
+        checkUsername()
     }
 
     /** One bad record must not hold up the rest, so a refused batch is retried one by one. */
