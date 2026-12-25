@@ -136,18 +136,21 @@ extension View {
     /// Plain canvas for add/edit forms.
     func themedForm() -> some View {
         scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Theme.background)
     }
 
     /// Solid canvas for secondary screens.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .background { Theme.canvas.ignoresSafeArea() }
     }
 
     /// The ambient glow belongs to the four main tab screens.
     func mainTabBackground() -> some View {
         scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .top)  // blurs and fades under the status bar, without the line of the automatic style
             .background { AppBackground() }
     }
 }

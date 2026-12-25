@@ -47,7 +47,7 @@ import java.io.IOException
 fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
     val ui = LocalUi.current
     val cloud by Sync.get(LocalContext.current).state.collectAsState()
-    TabList(gap = 10.dp) {
+    TabList(gap = 24.dp) {
         item { TabTitle("More") }
         item {
             val profile = LocalBook.current.profile
@@ -60,39 +60,50 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
                 Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
             }
         }
-        item {
-            CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.semantics { onClick(if (dark) "Switch to Light" else "Switch to Dark", null) }) { setDark(!dark) }
+        group("Preferences") {
+            CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.semantics { onClick(if (dark) "Switch to Light" else "Switch to Dark", null) }, grouped = true) { setDark(!dark) }
+            CardRow(R.drawable.ic_verified, "App Lock", "Fingerprint or face when Trekk opens", grouped = true) { ui.push { AppLockPage() } }
         }
-        item { CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", cloud.email ?: "Optional Google login") { ui.push { CloudPage() } } }
-        item { CardRow(R.drawable.ic_csv, "CSV Import & Export", "Wallet-compatible transactions") { ui.push { CsvPage() } } }
-        item { CardRow(R.drawable.ic_document_scanner, "Scan Receipt", "Camera or receipt image") { ui.push { ReceiptPage() } } }
-        item { CardRow(R.drawable.ic_warning, "Review Inbox", "Unrecognised notifications", highlighted = true) { ui.push { ReviewPage() } } }
-        item { CardRow(R.drawable.ic_account_balance, "Accounts", "Manage your accounts") { ui.push { AccountsPage() } } }
-        item { CardRow(R.drawable.ic_sell, "Categories", "Manage icons and colours") { ui.push { CategoriesPage() } } }
-        item { CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "Monthly checklist, PayLater and instalments") { ui.push { BillsPage() } } }
-        item { CardRow(R.drawable.ic_autorenew, "Recurring", "Salary, subscriptions and bills") { ui.push { RecurringPage() } } }
-        item { CardRow(R.drawable.ic_bolt, "Smart Automation", "Log payments from bank notifications", highlighted = true) { ui.push { AutomationPage() } } }
-        group("Everyday")
-        item { CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries") { ui.push { TemplatesPage() } } }
-        item { CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot") { ui.push { StatementImportPage() } } }
-        item { CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before") { ui.push { ItemPricesPage() } } }
-        group("Planning")
-        item { CardRow(R.drawable.ic_percent, "Money Plan", "Needs, wants and savings") { ui.push { MoneyPlanPage() } } }
-        item { CardRow(R.drawable.ic_flight, "Trips", "One trip's spending in one place") { ui.push { TripsPage() } } }
-        item { CardRow(R.drawable.ic_notifications, "Reminders", "Dates you don't want to miss") { ui.push { RemindersPage() } } }
-        group("People")
-        item { CardRow(R.drawable.ic_swap_horiz, "Who Owes Who", "Money lent and borrowed") { ui.push { PeoplePage() } } }
-        item { CardRow(R.drawable.ic_restaurant, "Bill Split", "Share a bill with friends") { ui.push { BillSplitPage() } } }
-        group("Insights")
-        item { CardRow(R.drawable.ic_show_chart, "Reports", "Any week, month or year") { ui.push { ReportsPage() } } }
-        item { CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score") { ui.push { MonthlyReportPage() } } }
-        item { CardRow(R.drawable.ic_balance, "Net Worth", "What you own minus what you owe") { ui.push { NetWorthPage() } } }
-        group("Security")
-        item { CardRow(R.drawable.ic_verified, "App Lock", "Fingerprint or face when Trekk opens") { ui.push { AppLockPage() } } }
+        group("Money") {
+            CardRow(R.drawable.ic_account_balance, "Accounts", "Manage your accounts", grouped = true) { ui.push { AccountsPage() } }
+            CardRow(R.drawable.ic_sell, "Categories", "Manage icons and colours", grouped = true) { ui.push { CategoriesPage() } }
+            CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "Monthly checklist, PayLater and instalments", grouped = true) { ui.push { BillsPage() } }
+            CardRow(R.drawable.ic_autorenew, "Recurring", "Salary, subscriptions and bills", grouped = true) { ui.push { RecurringPage() } }
+        }
+        group("Logging") {
+            CardRow(R.drawable.ic_bolt, "Smart Automation", "Log payments from bank notifications", highlighted = true, grouped = true) { ui.push { AutomationPage() } }
+            CardRow(R.drawable.ic_warning, "Review Inbox", "Unrecognised notifications", highlighted = true, grouped = true) { ui.push { ReviewPage() } }
+            CardRow(R.drawable.ic_document_scanner, "Scan Receipt", "Camera or receipt image", grouped = true) { ui.push { ReceiptPage() } }
+            CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
+        }
+        group("Planning") {
+            CardRow(R.drawable.ic_percent, "Money Plan", "Needs, wants and savings", grouped = true) { ui.push { MoneyPlanPage() } }
+            CardRow(R.drawable.ic_flight, "Trips", "One trip's spending in one place", grouped = true) { ui.push { TripsPage() } }
+            CardRow(R.drawable.ic_notifications, "Reminders", "Dates you don't want to miss", grouped = true) { ui.push { RemindersPage() } }
+        }
+        group("People") {
+            CardRow(R.drawable.ic_swap_horiz, "Who Owes Who", "Money lent and borrowed", grouped = true) { ui.push { PeoplePage() } }
+            CardRow(R.drawable.ic_restaurant, "Bill Split", "Share a bill with friends", grouped = true) { ui.push { BillSplitPage() } }
+        }
+        group("Insights") {
+            CardRow(R.drawable.ic_show_chart, "Reports", "Any week, month or year", grouped = true) { ui.push { ReportsPage() } }
+            CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score", grouped = true) { ui.push { MonthlyReportPage() } }
+            CardRow(R.drawable.ic_balance, "Net Worth", "What you own minus what you owe", grouped = true) { ui.push { NetWorthPage() } }
+            CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before", grouped = true) { ui.push { ItemPricesPage() } }
+        }
+        group("Backup & Import") {
+            CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", cloud.email ?: "Optional Google login", grouped = true) { ui.push { CloudPage() } }
+            CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot", grouped = true) { ui.push { StatementImportPage() } }
+            CardRow(R.drawable.ic_csv, "CSV Import & Export", "Wallet-compatible transactions", grouped = true) { ui.push { CsvPage() } }
+        }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String) = item { Text(title, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, style = F.headline, color = c.text) }
+/** Related settings in one card, with a line between them that starts at the text. */
+private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String, rows: @Composable () -> Unit) = item {
+    Text(title, Modifier.padding(start = 14.dp, bottom = 8.dp).semantics { heading() }, style = F.subhead.semi, color = c.muted)
+    Rows(Modifier.fillMaxWidth().card(22.dp), inset = 66.dp, content = rows)
+}
 
 // MARK: Backup & Sync
 

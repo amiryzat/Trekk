@@ -81,7 +81,7 @@ fun TransactionsTab() {
                     MenuItem("Oldest first", if (newest) R.drawable.ic_arrow_upward else R.drawable.ic_check) { newest = false }))
             }
         }
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state, PaddingValues(20.dp, 4.dp, 20.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).softTop(state, 0.dp), state, PaddingValues(20.dp, 4.dp, 20.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item("search") {
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

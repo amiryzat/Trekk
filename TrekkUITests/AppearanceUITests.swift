@@ -20,10 +20,10 @@ final class AppearanceUITests: XCTestCase {
             XCTAssertEqual(appearance.value as? String, mode)
             capture("More · \(mode)", in: app)
 
-            for (label, title) in [("CSV Import & Export", "CSV Import & Export"), ("Scan Receipt", "Scan Receipt"),
-                                   ("Review Inbox", "Review Inbox"), ("Accounts", "Accounts"),
-                                   ("Categories", "Categories"), ("Recurring", "Recurring"),
-                                   ("Smart Automation", "Smart Automation")] {
+            // From the top of the page down.
+            for (label, title) in [("Accounts", "Accounts"), ("Categories", "Categories"), ("Recurring", "Recurring"),
+                                   ("Smart Automation", "Smart Automation"), ("Review Inbox", "Review Inbox"),
+                                   ("Scan Receipt", "Scan Receipt"), ("CSV Import & Export", "CSV Import & Export")] {
                 let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
                 for _ in 0..<3 where !row.isHittable { app.swipeUp() }
                 XCTAssertTrue(row.isHittable, label)
