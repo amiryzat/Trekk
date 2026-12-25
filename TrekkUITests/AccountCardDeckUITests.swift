@@ -41,7 +41,24 @@ final class AccountCardDeckUITests: XCTestCase {
             XCTAssertEqual(next.frame.midY, deck.frame.midY, accuracy: 1)
             XCTAssertEqual(next.frame.width, CGFloat(min(index + 1, 2)) * 14, accuracy: 1)
             XCTAssertLessThan(next.frame.height, deck.frame.height)
+
+            // The plus and back, past every card in between. Only the card in front may ever answer.
+            dot(index + 1, of: index + 2, from: 0, in: app).tap()
+            assertVisibleCard("Manage cards", in: deck)
+            assertPage(index + 2, of: index + 2, in: app)
+            XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "active-account-card").count, 1)
+            dot(0, of: index + 2, from: index + 1, in: app).tap()
+            assertVisibleCard(names[0], in: deck)
+            assertPage(1, of: index + 2, in: app)
         }
+
+        // A finger that slides along the dots.
+        dot(0, of: 4, from: 0, in: app).press(forDuration: 0.05, thenDragTo: dot(2, of: 4, from: 0, in: app), withVelocity: .slow, thenHoldForDuration: 0.2)
+        assertVisibleCard(names[2], in: deck)
+        assertPage(3, of: 4, in: app)
+        dot(2, of: 4, from: 2, in: app).press(forDuration: 0.05, thenDragTo: dot(0, of: 4, from: 2, in: app), withVelocity: .fast, thenHoldForDuration: 0.2)
+        assertVisibleCard(names[0], in: deck)
+        assertPage(1, of: 4, in: app)
 
         let preview = XCTAttachment(screenshot: app.screenshot())
         preview.name = "Two card edges on the right"
@@ -107,6 +124,14 @@ final class AccountCardDeckUITests: XCTestCase {
         app.buttons["See All"].tap()
         XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", names[2] + ",")).firstMatch.isHittable)
+    }
+
+    /// The middle of a dot, or of the plus, while `current` is the wide one.
+    private func dot(_ page: Int, of count: Int, from current: Int, in app: XCUIApplication) -> XCUICoordinate {
+        let pager = app.descendants(matching: .any).matching(identifier: "Card").firstMatch
+        let wide: CGFloat = page > current ? 12 : page == current && page < count - 1 ? 6 : 0
+        return pager.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 14 + CGFloat(page) * 13 + wide + (page == count - 1 ? 6.5 : 3), dy: 0))
     }
 
     private func assertPage(_ page: Int, of count: Int, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

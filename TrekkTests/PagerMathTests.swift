@@ -36,6 +36,20 @@ struct PagerMathTests {
         }
     }
 
+    /// The dots move when another one becomes the wide one. A finger that stays where it is must not change the card again.
+    @Test func aStillFingerKeepsItsCard() {
+        for count in 2...13 {
+            // The row is centred and 6 pt further left while a dot is the wide one instead of the plus.
+            func start(_ current: Int) -> CGFloat { current == count - 1 ? 6 : 0 }
+            for current in 0..<count {
+                for finger in stride(from: -14, through: CGFloat(count) * 13 + 26, by: 0.5) {
+                    let page = PagerMath.page(atX: finger - start(current), current: current, count: count)
+                    #expect(PagerMath.page(atX: finger - start(page), current: page, count: count) == page)
+                }
+            }
+        }
+    }
+
     /// Taking hold of a moving card starts from where it is on screen.
     @Test func settlingCardsAreFollowed() {
         let start = Date(timeIntervalSinceReferenceDate: 0)
