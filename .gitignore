@@ -4,3 +4,6 @@ DerivedData/
 
 # Competitor reference screenshots (not ours to commit)
 References/
+
+# When the signing of the installed iPhone app ends
+.iphone-ends

@@ -1,6 +1,7 @@
 import Foundation
 
-/// A build signed with a free Apple account opens for 7 days. This says so at 9:00 on the day before it stops.
+/// A build signed with a free Apple account opens for 7 days. The Mac renews it by itself (`install-iphone.sh auto`); when it
+/// couldn't, this says so at 9:00 on the day before Trekk stops opening.
 /// Planned each time Trekk starts, also in the background for a payment, so a renewed build moves it to the new date.
 enum RenewReminder {
     static let prefix = "trekk.renew."
@@ -24,7 +25,7 @@ enum RenewReminder {
               let fire = Ledger.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { return nil }
         let time = expiry.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone))
         return .init(id: prefix + "tomorrow", title: "Trekk stops opening tomorrow",
-                     body: "Renew it from your Mac before \(time). Your data stays. If iOS asks, trust it in Settings → General → VPN & Device Management.",
+                     body: "It works until \(time). Open your Mac on the same Wi-Fi and unlock this iPhone, and it renews itself within an hour. If iOS asks, trust it in Settings → General → VPN & Device Management.",
                      sounds: true, fire: fire)
     }
 }

@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 87); Android 0.9.11
+- **Version:** 1.0 (build 88); Android 0.9.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 88), Trekk renews itself
+
+- **The Mac renews Trekk on the iPhone by itself.** Every hour, and when it wakes up, it checks how long the signing lasts. From 3 days before the end it asks Apple for 7 new days and installs over Wi-Fi, once the iPhone is unlocked and on the same network. `./install-iphone.sh schedule` switches this on.
+- The reminder on the day before now says what to do when that didn't happen.
+- iPhone only. Android didn't change.
+- Tests: 296 unit tests (3 more need the live server and were skipped) and one UI test class passed; only the reminder's text changed in the app since build 87, where all twelve passed.
 
 ### 1.0 (build 87), a reminder to renew Trekk
 
