@@ -290,7 +290,8 @@ class Sync private constructor(private val app: Context) {
     /** On the worker like everything else that uses the login. Null when it went through, otherwise what to tell the user. */
     private suspend fun <T> ask(block: () -> T): Result<T> = withContext(calls) { runCatching(block).onFailure { if (it is CloudError.SignedOut) fail(it) } }
 
-    suspend fun passwordIsOn() = ask { cloud.isOn("email") }.getOrDefault(false)
+    /** Null when the server can't be reached. */
+    suspend fun passwordIsOn() = ask { cloud.isOn("email") }.getOrNull()
     suspend fun hasPassword() = ask { cloud.hasPassword() }
     suspend fun setPassword(password: String): String? = ask { cloud.setPassword(password) }.exceptionOrNull()?.let { (it as? CloudError)?.message ?: "Couldn't change the password. Please try again." }
     /** With a username or an email. Usernames never have an "@". */

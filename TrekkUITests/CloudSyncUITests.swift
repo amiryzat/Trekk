@@ -10,10 +10,14 @@ final class CloudSyncUITests: XCTestCase {
         app.tabBars.buttons["More"].tap()
         XCTAssertTrue(app.staticTexts["Optional login"].waitForExistence(timeout: 10))
         app.staticTexts["Backup & Sync"].tap()
-        XCTAssertTrue(app.buttons["Continue with Google"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Sign In or Create Account"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Sign Out"].exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "backup-sync"; shot.lifetime = .keepAlways
         add(shot)
+        app.buttons["Sign In or Create Account"].tap()
+        XCTAssertTrue(app.buttons["Continue with Google"].waitForExistence(timeout: 10))
+        app.buttons["Not now"].tap()
+        XCTAssertTrue(app.staticTexts["Optional login"].waitForExistence(timeout: 10))
     }
 }
