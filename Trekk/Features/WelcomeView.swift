@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// The first page a new user sees. Google both signs in and signs up, so the two modes only differ in what they say.
+/// The first page a new user sees. Google both signs in and signs up. Without Google it's a username and a password.
 struct WelcomeView: View {
     private enum Mode: String, CaseIterable {
         case signIn = "Sign in", create = "Create account"
@@ -15,7 +15,7 @@ struct WelcomeView: View {
         var note: String {
             self == .signIn
                 ? "New here? This works too: Trekk makes an account the first time you use a Google account."
-                : "Already have an account? This works too: you'll be signed in and get your data back."
+                : "Already used this Google account here? This works too: you'll be signed in and get your data back."
         }
     }
 
@@ -68,7 +68,7 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.press)
                 .disabled(isBusy)
-                if mode == .signIn, !engine.isLoggedIn { PasswordLogin(engine: engine, boxed: true) }
+                if !engine.isLoggedIn { PasswordLogin(engine: engine, boxed: true, creating: mode == .create).id(mode) }
                 Button(engine.isLoggedIn ? "Continue to Trekk" : "Continue without an account", action: onDone)
                     .font(Theme.font(.body, weight: .semibold))
                     .foregroundStyle(Theme.apricot)

@@ -3,6 +3,12 @@ import SwiftData
 import Testing
 @testable import Trekk
 
+/// The usernames of all logins, as the server's table keeps them.
+@MainActor final class FakeNames {
+    var taken: [String: String] = [:]  // lowercase name to login
+    var shown: [String: String] = [:]
+}
+
 /// Behaves like the Supabase tables: newest edit wins, deleted transactions lose their details.
 @MainActor final class FakeServer: SyncServer {
     var tables: [SyncTable: [String: SyncRow]] = [:]
@@ -12,6 +18,24 @@ import Testing
     /// Runs once, in the middle of the next upload.
     var duringSave: (() -> Void)?
     var afterFetch: (() -> Void)?
+    let names: FakeNames
+    let user: String
+
+    init(names: FakeNames = FakeNames(), user: String = "user-a") { self.names = names; self.user = user }
+
+    func username() async throws -> String? {
+        if offline { throw CloudError.offline }
+        return names.shown[user]
+    }
+
+    func claim(_ username: String) async throws {
+        if offline { throw CloudError.offline }
+        guard Username.problem(username) == nil else { throw CloudError.rejected(400) }
+        guard names.taken[username.lowercased(), default: user] == user else { throw CloudError.password(.nameTaken) }
+        names.taken = names.taken.filter { $0.value != user }
+        names.taken[username.lowercased()] = user
+        names.shown[user] = username
+    }
 
     func rows(in table: SyncTable, since: String?) async throws -> [SyncRow] {
         if offline { throw CloudError.offline }
@@ -566,7 +590,9 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
         #expect(a.engine.unsavedChanges == 1)
 
         server.tables = [:]  // user B's own, empty cloud
-        await a.engine.confirmSwitch()
+        let login = try #require(a.engine.switching)
+        a.engine.switching = nil  // the question closes before its button's work starts
+        await a.engine.confirmSwitch(to: login)
         #expect(a.repo.linkedUserID == "user-b")
         #expect(try a.repo.accounts().isEmpty && a.repo.transactions().isEmpty)
         #expect(try a.repo.categories().count == Repository.defaultCategoryNames.count)

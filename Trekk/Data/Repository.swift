@@ -1132,7 +1132,9 @@ final class Repository {
         return trimmed
     }
 
-    /// An empty name removes it.
+    var username: String? { (try? context.fetch(FetchDescriptor<ProfileModel>()))?.first?.username }
+
+    /// An empty name removes it. `SyncEngine.saveUsername` first makes sure nobody else has it.
     func setUsername(_ name: String) throws {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // Counted like the server does, where one emoji can be several characters.

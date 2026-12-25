@@ -82,7 +82,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(try profile(a)?.username == "First person")
         server.tables = [:]  // the other person's own, empty cloud
         try await a.logIn("user-b", email: "b@example.com")
-        await a.engine.confirmSwitch()
+        let login = try #require(a.engine.switching)
+        a.engine.switching = nil  // the question closes before its button's work starts
+        await a.engine.confirmSwitch(to: login)
         #expect(try profile(a) == nil)
         #expect(server.live(.profiles).isEmpty)
     }
@@ -150,12 +152,12 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(engine.passwordLoginIsOn == true)
 
         StubServer.replies["POST auth/v1/token"] = (400, #"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#)
-        await engine.logIn(email: "a@example.com", password: "synthetic-1")
-        #expect(engine.status == .failed("Wrong email or password. No password yet? Use Google."))
+        await engine.logIn(name: "a@example.com", password: "synthetic-1")
+        #expect(engine.status == .failed(PasswordProblem.wrong.message))
         #expect(!engine.isLoggedIn && repo.linkedUserID == nil)
 
         StubServer.replies["POST auth/v1/token"] = (200, #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"a@example.com"}}"#)
-        await engine.logIn(email: " a@example.com ", password: "synthetic-1")
+        await engine.logIn(name: " a@example.com ", password: "synthetic-1")
         #expect(engine.isLoggedIn && engine.status == .idle && repo.linkedUserID == "user-a")
         let login = try #require(StubServer.seen.last)
         #expect(login.request.url?.query() == "grant_type=password")
@@ -185,5 +187,132 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         StubServer.replies["PUT auth/v1/user"] = (503, #"{"error_code":"weak_password"}"#)
         await #expect(throws: CloudError.offline) { try await engine.setPassword("synthetic-2") }
         #expect(engine.isLoggedIn)
+    }
+}
+
+extension ProfileTests {
+    @Test func usernameRequestsAndErrors() async throws {
+        let container = try Store.container(inMemory: true)
+        defer { StubServer.replies = [:]; StubServer.seen = []; withExtendedLifetime(container) {} }
+        let repo = Repository(context: container.mainContext, defaults: UserDefaults(suiteName: "trekk.tests.\(UUID().uuidString)")!)
+        let engine = SyncEngine(repository: repo, server: server, config: StubServer.config)
+
+        for (code, problem) in [("username_taken", PasswordProblem.nameTaken), ("username_invalid", .nameInvalid), ("too_many_tries", .tooManyTries)] {
+            StubServer.replies["POST functions/v1/username"] = (400, #"{"error_code":"\#(code)"}"#)
+            await engine.signUp(username: "synthetic", password: "synthetic-1")
+            #expect(engine.status == .failed(problem.message) && !engine.isLoggedIn && repo.linkedUserID == nil)
+        }
+        StubServer.replies["POST functions/v1/username"] = (503, "{}")
+        await engine.logIn(name: "synthetic", password: "synthetic-1")
+        #expect(engine.status == .failed(CloudError.offline.message))
+
+        StubServer.replies["POST functions/v1/username"] = (200, #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"0000@username.trekk.invalid"}}"#)
+        await engine.logIn(name: " synthetic ", password: "synthetic-1")
+        // The made-up address never shows, and an empty one still means logged in.
+        #expect(engine.isLoggedIn && engine.email == "" && repo.linkedUserID == "user-a")
+        let login = try #require(StubServer.seen.last)
+        #expect(try JSONDecoder().decode([String: String].self, from: Data(login.body.utf8)) == ["action": "login", "username": "synthetic", "password": "synthetic-1"])
+
+        let client = CloudClient(session: CloudSession(accessToken: "tok", refreshToken: "ref", expiresAt: .distantFuture, userID: "user-a", email: ""), config: StubServer.config) { _ in }
+        StubServer.replies["GET rest/v1/usernames"] = (200, "[]")
+        #expect(try await client.username() == nil)
+        StubServer.replies["GET rest/v1/usernames"] = (200, #"[{"username":"Synthetic"}]"#)
+        #expect(try await client.username() == "Synthetic")
+        StubServer.replies["POST rest/v1/usernames"] = (201, "")
+        try await client.claim("synthetic.2")
+        let claim = try #require(StubServer.seen.last)
+        #expect(claim.request.url?.query() == "on_conflict=user_id")
+        #expect(claim.request.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+        #expect(claim.request.value(forHTTPHeaderField: "Prefer")?.contains("merge-duplicates") == true)
+        #expect(claim.body == #"{"username":"synthetic.2"}"#)
+        StubServer.replies["POST rest/v1/usernames"] = (409, #"{"code":"23505"}"#)
+        await #expect(throws: CloudError.password(.nameTaken)) { try await client.claim("synthetic.2") }
+    }
+}
+
+/// One username per login. Two people with their own data, and one list of names between them. All data is synthetic.
+@MainActor @Suite("Username") struct UsernameTests {
+    let clock = Clock()
+    let names = FakeNames()
+
+    private func person(_ user: String) -> FakeServer { FakeServer(names: names, user: user) }
+
+    @Test func theRuleIsTheServersRule() {
+        for good in ["abc", "Amir_99", "a.b", "...", "twenty_characters_ok"] { #expect(Username.problem(good) == nil, "\(good)") }
+        for bad in ["", "ab", "has space", "a@b", "ámir", "zzz😀", "twenty_one_characters", "line\nbreak", "one-two"] {
+            #expect(Username.problem(bad) != nil, "\(bad)")
+        }
+        #expect(Username.suggestion(email: "synthetic.name+shop@example.com") == "synthetic.name")
+        #expect(Username.suggestion(email: "a-very-long-synthetic-address@example.com") == "averylongsyntheticad")
+        #expect(Username.suggestion(email: "ab@example.com") == "" && Username.suggestion(email: "") == "" && Username.suggestion(email: nil) == "")
+    }
+
+    @Test func homeUsesTheUsernameFirst() {
+        #expect(DisplayName.of(username: "synthetic_1", account: "Synthetic", email: "s@example.com") == "synthetic_1")
+        #expect(DisplayName.of(username: " ", account: "Synthetic", email: "s@example.com") == "Synthetic")
+        #expect(DisplayName.of(username: nil, account: nil, email: "synthetic.name99+x@example.com") == "Synthetic Name")
+        #expect(DisplayName.of(username: nil, account: "", email: "") == nil)
+    }
+
+    @Test func nobodyGetsATakenName() async throws {
+        let a = try Phone(person("user-a"), clock: clock), b = try Phone(person("user-b"), clock: clock)
+        try await a.logIn(); try await b.logIn("user-b", email: "b@example.com")
+        #expect(await a.engine.saveUsername(" Synthetic ") == nil)
+        #expect(a.repo.username == "Synthetic")
+        #expect(await b.engine.saveUsername("sYNTHETIC") == PasswordProblem.nameTaken.message)
+        #expect(b.repo.username == nil)
+        #expect(await b.engine.saveUsername("no way") != nil)
+        #expect(await b.engine.saveUsername("other") == nil)
+        #expect(await a.engine.saveUsername("synthetic.2") == nil)  // the old one is free again
+        #expect(await b.engine.saveUsername("synthetic") == nil)
+        #expect(a.repo.username == "synthetic.2" && b.repo.username == "synthetic")
+    }
+
+    @Test func aNameTypedBeforeLoggingInIsReservedOrAskedAgain() async throws {
+        let a = try Phone(person("user-a"), clock: clock), b = try Phone(person("user-b"), clock: clock)
+        #expect(await a.engine.saveUsername("synthetic") == nil)
+        #expect(await b.engine.saveUsername("Synthetic") == nil)  // two phones without a login know nothing of each other
+        try await a.logIn()
+        #expect(names.taken["synthetic"] == "user-a" && a.engine.usernamePrompt == nil)
+        try await b.logIn("user-b", email: "b@example.com")
+        #expect(b.engine.usernamePrompt == .init(taken: "Synthetic"))
+        #expect(b.repo.username == nil && names.taken["synthetic"] == "user-a")
+        #expect(await b.engine.saveUsername("synthetic2") == nil)
+        #expect(b.engine.usernamePrompt == nil)
+    }
+
+    @Test func theReservedNameWinsAndReachesEveryPhone() async throws {
+        let server = person("user-a")
+        names.taken["chosen"] = "user-a"; names.shown["user-a"] = "Chosen"  // signed up with it
+        let a = try Phone(server, clock: clock), b = try Phone(server, clock: clock)
+        #expect(await a.engine.saveUsername("typed_before") == nil)
+        try await a.logIn("user-a", email: "")
+        #expect(a.repo.username == "Chosen" && a.engine.usernamePrompt == nil && a.engine.isLoggedIn)
+        #expect(a.engine.account == "Signed in with your username")
+        try await b.logIn("user-a", email: "")
+        #expect(await b.engine.saveUsername("renamed") == nil)
+        await b.engine.sync(); await a.engine.sync()
+        #expect(a.repo.username == "renamed" && names.taken == ["renamed": "user-a"])
+    }
+
+    @Test func asksOnceAfterALoginWithoutAName() async throws {
+        let a = try Phone(person("user-a"), clock: clock)
+        try a.repo.setUsername("Older free name")  // from before the rule: stays until another one is chosen
+        try await a.logIn()
+        #expect(a.engine.usernamePrompt == .init(taken: nil) && a.repo.username == "Older free name")
+        a.engine.usernamePrompt = nil
+        let again = SyncEngine(repository: a.repo, server: person("user-a"))  // Trekk opened again
+        await again.sync()
+        #expect(again.isLoggedIn && again.usernamePrompt == nil)
+    }
+
+    @Test func offlineNothingChanges() async throws {
+        let server = person("user-a")
+        let a = try Phone(server, clock: clock)
+        try await a.logIn()
+        #expect(await a.engine.saveUsername("synthetic") == nil)
+        server.offline = true
+        #expect(await a.engine.saveUsername("another") != nil)
+        #expect(a.repo.username == "synthetic" && names.shown["user-a"] == "synthetic")
     }
 }

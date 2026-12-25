@@ -41,7 +41,7 @@ struct ProfileRow: View {
                 Text(profiles.first?.username ?? "Profile")
                     .font(Theme.font(.headline, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                Text(SyncEngine.shared.email ?? (profiles.first?.username == nil ? "Add your name and picture" : "Profile"))
+                Text(SyncEngine.shared.account ?? (profiles.first?.username == nil ? "Add your name and picture" : "Profile"))
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.muted)
             }
@@ -66,6 +66,7 @@ struct ProfileView: View {
     @State private var draft: String?
     @State private var photo: PhotosPickerItem?
     @State private var errorMessage: String?
+    @State private var savingName = false
     @State private var password = PasswordState.checking
     @State private var settingPassword = false
     @State private var passwordSaved = false
@@ -96,14 +97,15 @@ struct ProfileView: View {
 
             Section {
                 ClearableTextField(title: "Username", text: Binding(get: { draft ?? stored }, set: { draft = $0 }))
+                    .usernameKeyboard()
                     .submitLabel(.done)
                     .onSubmit(saveName)
                 if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
             } header: {
                 Text("Username")
             } footer: {
-                Text(engine.isLoggedIn ? "Your name and picture show on all your phones."
-                     : "Your name and picture stay on this phone until you log in under Backup & Sync.")
+                Text(engine.isLoggedIn ? "Nobody else can have your username. With a password, you can log in with it. It shows on all your phones."
+                     : "Your username and picture stay on this phone until you log in under Backup & Sync. If your account already has a username, you get that one.")
             }
             .listRowBackground(Theme.card)
 
@@ -116,10 +118,12 @@ struct ProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let draft, draft != stored {
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveName) }
+                ToolbarItem(placement: .confirmationAction) {
+                    if savingName { ProgressView() } else { Button("Save", action: saveName) }
+                }
             }
         }
-        .onDisappear { if draft != nil { saveName() } }
+        .onDisappear { if draft != nil, !engine.isLoggedIn { saveName() } }  // reserving a name can fail, so that needs Save
         .task(id: photo) { await loadPhoto() }
         .task(id: engine.isLoggedIn) { await checkPassword() }
         .sheet(isPresented: $settingPassword) {
@@ -143,7 +147,7 @@ struct ProfileView: View {
             case .none, .set:
                 Button(password == .set ? "Change Password" : "Create Password") { settingPassword = true }
                 Text(passwordSaved ? "Password saved. Your other phones will ask you to log in again."
-                     : "Lets you log in with your email as well as Google.")
+                     : engine.email?.isEmpty == true ? "There's no email to reset a forgotten password. While you're logged in, you can always set a new one here." : "Lets you log in with your username or email as well as Google.")
                     .font(Theme.font(.footnote))
                     .foregroundStyle(Theme.muted)
             }
@@ -163,10 +167,13 @@ struct ProfileView: View {
     }
 
     private func saveName() {
-        guard let draft else { return }
-        save {
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines) != stored { try repository.setUsername(draft) }
-            self.draft = nil
+        guard let draft, !savingName else { return }
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines) != stored else { self.draft = nil; errorMessage = nil; return }
+        savingName = true
+        Task {
+            errorMessage = await engine.saveUsername(draft)
+            if errorMessage == nil, self.draft == draft { self.draft = nil }
+            savingName = false
         }
     }
 
@@ -233,7 +240,7 @@ private struct NewPasswordView: View {
                     SecureField("Repeat new password", text: $repeated).textContentType(.newPassword)
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
                 } footer: {
-                    Text("At least 8 characters. Your other phones will ask you to log in again. If you forget it, log in with Google and set a new one here.")
+                    Text("At least 8 characters. Your other phones will ask you to log in again. If you forget it, set a new one here on a phone that is still logged in\(engine.email?.isEmpty == true ? "" : ", or log in with Google first").")
                 }
                 .listRowBackground(Theme.card)
             }
@@ -280,17 +287,91 @@ private struct NewPasswordView: View {
     }
 }
 
-/// "Use email and password", for the welcome page and Backup & Sync. Empty until the server allows password logins.
+/// Asks for a username after the first login without one, or when the one on this phone is someone else's.
+struct UsernamePromptSheet: View {
+    @State private var engine = SyncEngine.shared
+
+    var body: some View {
+        Color.clear.sheet(isPresented: Binding(get: { engine.usernamePrompt != nil }, set: { if !$0 { engine.usernamePrompt = nil } })) {
+            ChooseUsernameView(engine: engine, taken: engine.usernamePrompt?.taken)
+        }
+    }
+}
+
+private struct ChooseUsernameView: View {
+    let engine: SyncEngine
+    let taken: String?
+    @State private var name: String
+    @State private var errorMessage: String?
+    @State private var saving = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(engine: SyncEngine, taken: String?) {
+        self.engine = engine
+        self.taken = taken
+        _name = State(initialValue: taken ?? Username.suggestion(email: engine.email))
+        _errorMessage = State(initialValue: taken.map { "Someone else already has “\($0)”. Choose another one." })
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ClearableTextField(title: "Username", text: $name)
+                        .usernameKeyboard()
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                    if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
+                } footer: {
+                    Text("Nobody else can have the same one. To log in with it, also create a password in More → Profile. You can change both there later.")
+                }
+                .listRowBackground(Theme.card)
+            }
+            .font(Theme.font(.body))
+            .themedForm()
+            .navigationTitle("Choose a Username")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Not Now") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving { ProgressView() } else { Button("Save", action: save).disabled(name.isEmpty) }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        guard !saving else { return }
+        saving = true
+        Task {
+            errorMessage = await engine.saveUsername(name)  // closes this page when it worked
+            saving = false
+        }
+    }
+}
+
+extension View {
+    func usernameKeyboard(_ type: UIKeyboardType = .asciiCapable) -> some View {
+        textContentType(.username).keyboardType(type).textInputAutocapitalization(.never).autocorrectionDisabled()
+    }
+}
+
+/// "Use username and password", or signing up that way, for the welcome page and Backup & Sync. Empty until the server
+/// allows password logins.
 struct PasswordLogin: View {
     let engine: SyncEngine
     var boxed = false  // outside a Form
+    var creating = false
     @State private var isOpen = false
-    @State private var email = ""
+    @State private var name = ""
     @State private var password = ""
+    @State private var repeated = ""
+    @State private var errorMessage: String?
     @FocusState private var focus: Field?
 
-    private enum Field { case email, password }
-    private var isReady: Bool { !email.isEmpty && !password.isEmpty && engine.status != .syncing }
+    private enum Field { case name, password, repeated }
+    private var isReady: Bool { !name.isEmpty && !password.isEmpty && (!creating || !repeated.isEmpty) && engine.status != .syncing }
 
     var body: some View {
         if engine.passwordLoginIsOn == true { fields.tint(boxed ? Theme.apricot : Theme.controlAccent) }
@@ -299,34 +380,40 @@ struct PasswordLogin: View {
     @ViewBuilder private var fields: some View {
         if isOpen {
             Group {
-                ClearableTextField(title: "Email", text: $email)
-                    .textContentType(.username)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .focused($focus, equals: .email)
+                ClearableTextField(title: creating ? "Username" : "Username or email", text: $name)
+                    .usernameKeyboard(creating ? .asciiCapable : .emailAddress)
+                    .focused($focus, equals: .name)
                     .submitLabel(.next)
                     .onSubmit { focus = .password }
                 SecureField("Password", text: $password)
-                    .textContentType(.password)
+                    .textContentType(creating ? .newPassword : .password)
                     .focused($focus, equals: .password)
-                    .submitLabel(.done)
-                    .onSubmit { if isReady { logIn() } }
+                    .submitLabel(creating ? .next : .done)
+                    .onSubmit { if creating { focus = .repeated } else if isReady { submit() } }
+                if creating {
+                    SecureField("Repeat password", text: $repeated)
+                        .textContentType(.newPassword)
+                        .focused($focus, equals: .repeated)
+                        .submitLabel(.done)
+                        .onSubmit { if isReady { submit() } }
+                }
             }
             .multilineTextAlignment(.leading)
             .padding(boxed ? 14 : 0)
             .card(visible: boxed)
-            Button("Log In", action: logIn)
+            if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
+            Button(creating ? "Create Account" : "Log In", action: submit)
                 .font(Theme.font(.body, weight: .semibold))
                 .frame(minHeight: boxed ? 44 : nil)
                 .disabled(!isReady)
-            Text("Forgot it or never made one? Continue with Google, then set a password in More → Profile.")
+            Text(creating ? "Keep the password safe. Without an email, Trekk can't reset it for you. You can only change it on a phone that is still logged in."
+                 : "Forgot it or never made one? Continue with Google, then set a password in More → Profile.")
                 .font(Theme.font(.footnote))
                 .foregroundStyle(Theme.muted)
         } else {
-            Button("Use email and password") {
+            Button(creating ? "Sign up with a username" : "Use username and password") {
                 isOpen = true
-                focus = .email
+                focus = .name
             }
                 .font(Theme.font(.body, weight: .semibold))
                 .frame(minHeight: boxed ? 44 : nil)
@@ -334,10 +421,16 @@ struct PasswordLogin: View {
         }
     }
 
-    private func logIn() {
+    private func submit() {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        errorMessage = creating ? Username.problem(name) ?? PasswordRules.problem(password, repeated: repeated) : nil
+        guard errorMessage == nil else { return }
         Task {
-            await engine.logIn(email: email, password: password)
-            password = ""
+            if creating { await engine.signUp(username: name, password: password) }
+            else {
+                await engine.logIn(name: name, password: password)
+                password = ""
+            }
         }
     }
 }

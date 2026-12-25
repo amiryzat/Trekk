@@ -130,6 +130,7 @@ struct RootView: View {
         }
         .preferredColorScheme(appearance.colorScheme)
         .background { ReminderScheduler() }
+        .background { if !welcoming { UsernamePromptSheet() } }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in BudgetAlerts.checkSoon(repository) }
         .task {
             do {

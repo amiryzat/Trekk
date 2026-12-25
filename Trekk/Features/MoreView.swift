@@ -59,7 +59,7 @@ struct MoreView: View {
                         row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
                     }
                     group("Backup & Import") {
-                        row("Backup & Sync", SyncEngine.shared.email ?? "Optional Google login", "arrow.triangle.2.circlepath.icloud") { CloudSyncView() }
+                        row("Backup & Sync", SyncEngine.shared.account ?? "Optional login", "arrow.triangle.2.circlepath.icloud") { CloudSyncView() }
                         row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }
                         row("CSV Import & Export", "Wallet-compatible transactions", "arrow.up.arrow.down") { CSVTransferView(repository: repository) }
                     }

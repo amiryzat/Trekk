@@ -1,8 +1,10 @@
 import AuthenticationServices
+import SwiftData
 import SwiftUI
 
 struct CloudSyncView: View {
     @State private var engine = SyncEngine.shared
+    @Query private var profiles: [ProfileModel]
     @State private var confirmingDelete = false
     @Environment(\.webAuthenticationSession) private var browser
 
@@ -10,7 +12,8 @@ struct CloudSyncView: View {
         Form {
             if let email = engine.email {
                 Section {
-                    LabeledContent("Account", value: email)
+                    LabeledContent("Account", value: email.isEmpty ? "Username and password" : email)
+                    if let username = profiles.first?.username { LabeledContent("Username", value: username) }
                     LabeledContent("Last synced", value: engine.lastSynced.map {
                         $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone))
                     } ?? "Not yet")
@@ -30,7 +33,7 @@ struct CloudSyncView: View {
                 Section {
                     Button("Log Out") { Task { await engine.logOut() } }
                 } footer: {
-                    Text("Your data stays on this phone. Syncing stops until you log in again.")
+                    Text("Your data stays on this phone. Syncing stops until you log in again.\(email.isEmpty ? " Make sure you know your password: there's no email to reset it with." : "")")
                 }
                 .listRowBackground(Theme.card)
                 Section {
@@ -59,6 +62,7 @@ struct CloudSyncView: View {
                     }
                     .disabled(engine.status == .syncing)
                     PasswordLogin(engine: engine)
+                    PasswordLogin(engine: engine, creating: true)
                     problems
                 } footer: {
                     Text("Everything in Trekk is uploaded to your account: transactions, balances, budgets, plans and the text of bank alerts in Review. Verification codes are never saved. If an account has the same name on two phones, it becomes one, so check your balances after the first sync.")
@@ -78,7 +82,7 @@ struct CloudSyncView: View {
         }
         .alert("Replace the data on this phone?", isPresented: Binding(
             get: { engine.switching != nil }, set: { if !$0 { engine.switching = nil } }), presenting: engine.switching) { session in
-            Button("Replace", role: .destructive) { Task { await engine.confirmSwitch() } }
+            Button("Replace", role: .destructive) { Task { await engine.confirmSwitch(to: session) } }
             Button("Cancel", role: .cancel) {}
         } message: { session in
             Text(switchMessage(session))
@@ -97,7 +101,7 @@ struct CloudSyncView: View {
 
     private func switchMessage(_ session: CloudSession) -> String {
         let unsaved = engine.unsavedChanges
-        return "This phone holds another account's data. Continuing as \(session.email) removes it from this phone. Its cloud copy stays."
+        return "This phone holds another account's data. Continuing as \(session.email.isEmpty ? "another username" : session.email) removes it from this phone. Its cloud copy stays."
             + (unsaved == 0 ? "" : " \(unsaved) change\(unsaved == 1 ? " hasn't" : "s haven't") been uploaded and would be lost.")
     }
 }

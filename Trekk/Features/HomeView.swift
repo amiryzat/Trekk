@@ -1032,7 +1032,7 @@ private struct HomeName: View {
 
     var body: some View {
         let engine = SyncEngine.shared
-        Text(DisplayName.of(account: engine.name, username: profiles.first?.username, email: engine.email) ?? "Home")
+        Text(DisplayName.of(username: profiles.first?.username, account: engine.name, email: engine.email) ?? "Home")
             .font(Theme.font(.title2, weight: .semibold))
             .foregroundStyle(Theme.text)
             .lineLimit(1)

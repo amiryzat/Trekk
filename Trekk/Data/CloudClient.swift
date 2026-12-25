@@ -37,18 +37,22 @@ enum CloudError: Error, Equatable {
     }
 }
 
-/// What the login server says about a password. Raw value = its `error_code`.
+/// What the login server says about a password or a username. Raw value = its `error_code`.
 enum PasswordProblem: String {
     case weak = "weak_password", same = "same_password", loginTooOld = "reauthentication_needed"
     case wrong = "invalid_credentials", switchedOff = "email_provider_disabled"
+    case nameTaken = "username_taken", nameInvalid = "username_invalid", tooManyTries = "too_many_tries"
 
     var message: String {
         switch self {
         case .weak: "That password is too easy to guess. Choose a longer one."
         case .same: "That's already your password. Choose a different one."
-        case .loginTooOld: "Log out, log in with Google again, then set the password."
-        case .wrong: "Wrong email or password. No password yet? Use Google."
+        case .loginTooOld: "Log out, log in again, then set the password."
+        case .wrong: "Wrong username, email or password. No password yet? Use Google."
         case .switchedOff: "Password login isn't switched on for Trekk yet."
+        case .nameTaken: "That username is taken. Choose another one."
+        case .nameInvalid: "Use 3 to 20 letters, numbers, dots or underscores."
+        case .tooManyTries: "Too many tries. Wait 15 minutes, or continue with Google."
         }
     }
 }
@@ -58,6 +62,7 @@ struct CloudSession: Codable, Equatable, Sendable {
     var refreshToken: String
     var expiresAt: Date
     var userID: String
+    /// Empty for an account made with a username.
     var email: String
     /// The name on the Google account. Nil in a login kept by build 91 or older, until its next refresh.
     var name: String?
@@ -69,6 +74,10 @@ struct CloudSession: Codable, Equatable, Sendable {
     func rows(in table: SyncTable, since: String?) async throws -> [SyncRow]
     func save(_ rows: [SyncRow], in table: SyncTable) async throws
     func markDeleted(_ rows: [SyncRow], in table: SyncTable) async throws
+    /// The login's reserved username.
+    func username() async throws -> String?
+    /// Reserves it, in place of the one before. Throws `nameTaken` when it's someone else's.
+    func claim(_ username: String) async throws
 }
 
 /// Google login (browser, PKCE) and table access over HTTPS. No third-party packages.
@@ -151,20 +160,30 @@ struct CloudSession: Codable, Equatable, Sendable {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
+    /// "login" or "signup". Supabase only knows emails, so its function `username` does this. Answers like `token`.
+    func usernameSession(_ action: String, _ username: String, _ password: String) async throws -> CloudSession {
+        try await session(from: request("functions/v1/username"), ["action": action, "username": username, "password": password])
+    }
+
     func token(_ grant: String, _ body: [String: String]) async throws -> CloudSession {
+        try await session(from: request("auth/v1/token", query: [.init(name: "grant_type", value: grant)]), body)
+    }
+
+    private func session(from request: URLRequest, _ body: [String: String]) async throws -> CloudSession {
         struct Reply: Decodable {
             struct User: Decodable { var id: String; var email: String?; var user_metadata: SyncRow? }
             var access_token: String; var refresh_token: String; var expires_in: Double; var user: User
         }
-        var request = request("auth/v1/token", query: [.init(name: "grant_type", value: grant)])
+        var request = request
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(body)
         let reply = try JSONDecoder().decode(Reply.self, from: try await send(request))
         var name: String?
         if case .string(let text)? = reply.user.user_metadata?["full_name"] ?? reply.user.user_metadata?["name"] { name = text }
+        let email = reply.user.email ?? ""
         return CloudSession(accessToken: reply.access_token, refreshToken: reply.refresh_token,
                             expiresAt: Date(timeIntervalSinceNow: reply.expires_in), userID: reply.user.id.lowercased(),
-                            email: reply.user.email ?? "", name: name)
+                            email: email.hasSuffix(Username.noEmail) ? "" : email, name: name)
     }
 
     /// Ends this phone's session. Works offline too; the server copy then expires by itself.
@@ -226,6 +245,22 @@ struct CloudSession: Codable, Equatable, Sendable {
             request.httpBody = try JSONEncoder().encode(body)
             _ = try await sendAuthorized(request)
         }
+    }
+
+    // MARK: Username
+
+    func username() async throws -> String? {
+        let data = try await sendAuthorized(request("rest/v1/usernames", query: [.init(name: "select", value: "username")]))
+        guard case .string(let name)? = try JSONDecoder().decode([SyncRow].self, from: data).first?["username"] else { return nil }
+        return name
+    }
+
+    func claim(_ username: String) async throws {
+        var request = request("rest/v1/usernames", query: [.init(name: "on_conflict", value: "user_id")])
+        request.httpMethod = "POST"
+        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+        request.httpBody = try JSONEncoder().encode(["username": username])
+        do { _ = try await sendAuthorized(request) } catch CloudError.rejected(409) { throw CloudError.password(.nameTaken) }
     }
 
     // MARK: Requests

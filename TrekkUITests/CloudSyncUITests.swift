@@ -8,7 +8,7 @@ final class CloudSyncUITests: XCTestCase {
         app.launchArguments = ["-trekk.welcomed", "YES"]
         app.launch()
         app.tabBars.buttons["More"].tap()
-        XCTAssertTrue(app.staticTexts["Optional Google login"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Optional login"].waitForExistence(timeout: 10))
         app.staticTexts["Backup & Sync"].tap()
         XCTAssertTrue(app.buttons["Continue with Google"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Log Out"].exists)
