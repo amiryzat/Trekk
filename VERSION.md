@@ -21,7 +21,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 - **iPhone: the dots move the cards.** A dot further away used to change the card at once, without any movement. Now the deck goes through the cards in between, as on Android. Swiping by hand is as before.
 - **iPhone: readable balances in the accounts list.** The balance was drawn smaller than the account's name. With large text the amounts now sit under the name.
 - **Add and edit account:** the explanations under the logos and under Count in Net Worth are gone, on both apps.
-- No stored data changed its form. Tests: iPhone 306 unit tests (3 more need the live server and were skipped) and the UI test classes for the cards, the deck and the transaction form; Android 81 unit tests and 49 on the emulator. All passed. Eight UI test classes also passed on the build before the alert filter. The iPhone's Filtered alerts page and the removed texts were not looked at on a simulator.
+- No stored data changed its form. Tests: iPhone 306 unit tests (3 more need the live server and were skipped) and all twelve UI test classes, Android 81 unit tests and the emulator tests that don't need a login. All passed. Filtered alerts was tried on both simulators. Not looked at: the account form without the two texts.
 
 ### Android 0.9.12, light card swipes
 

@@ -412,7 +412,7 @@ TrekkUITests/
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 309 `@Test` functions. On build 89 all passed (3 only run with a throwaway login on the live project). On build 87 all twelve UI test classes passed, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 309 `@Test` functions. On build 89 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
