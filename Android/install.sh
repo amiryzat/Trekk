@@ -49,6 +49,7 @@ phone="$(phones | head -1)"  # one phone can be listed twice, by cable and by Wi
 if [ -z "$phone" ]; then
     echo "No phone found. Check that it is on the same Wi-Fi and that Wireless debugging is on"
     echo "(Settings → Additional settings → Developer options). Or plug in the cable once."
+    echo "If it is on, use the address that page shows: ./install.sh 192.168.0.5:41234"
     exit 1
 fi
 
