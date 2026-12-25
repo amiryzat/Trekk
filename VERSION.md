@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 85); Android 0.9.11
+- **Version:** 1.0 (build 86); Android 0.9.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 86), the trend line glides
+
+- **Spending Trend:** the line, its dot and the text glide with the finger in one piece, as on Android. Before, they moved in whole pixels and trembled with the finger, and every touch rebuilt the whole Home page.
+- `install-iphone.sh` now installs the optimised (Release) build. Signing and data are the same.
+- iPhone only. Android didn't change.
+- Tests: 294 unit tests (3 more need the live server and were skipped) and all twelve UI test classes passed on the optimised build. The movement was measured in recordings before and after. Not tried: 120 frames a second and the feel on the phone itself.
 
 ### 1.0 (build 85) and Android 0.9.11, clearer account settings
 

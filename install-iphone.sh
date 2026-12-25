@@ -26,5 +26,6 @@ if ! ready; then
 fi
 
 out="${TMPDIR:-/tmp}/trekk-iphone"
-xcodebuild build -quiet -project Trekk.xcodeproj -scheme Trekk -destination 'generic/platform=iOS' -derivedDataPath "$out"
-xcrun devicectl device install app --device "$phone" "$out/Build/Products/Debug-iphoneos/Trekk.app"
+# Release: a Debug build runs Swift code without optimisation, which shows in everything that follows a finger.
+xcodebuild build -quiet -configuration Release -project Trekk.xcodeproj -scheme Trekk -destination 'generic/platform=iOS' -derivedDataPath "$out"
+xcrun devicectl device install app --device "$phone" "$out/Build/Products/Release-iphoneos/Trekk.app"

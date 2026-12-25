@@ -60,4 +60,47 @@ struct TrendGeometryTests {
             }
         }
     }
+
+    /// Touches that tremble and come at uneven moments still give an even line: close behind the finger, never past it.
+    @Test func lineFollowsAnUnsteadyFingerEvenly() {
+        // A drag of 60 pt a second, 120 touches a second, each up to 0.6 pt off and up to 4 ms late.
+        let speed = 60.0, wobble = [0.5, -0.3, 0.6, -0.6, 0.1, -0.5, 0.4], late = [0.0, 4, 1, 3, 0, 2, 4, 1, 0, 3, 2].map { $0 / 1000 }
+        let touches = (0...120).map { (at: Double($0) / 120 + late[$0 % 11], x: speed * Double($0) / 120 + wobble[$0 % 7]) }
+
+        func drawn(_ frames: Int) -> [Double] {
+            var follow = TrendFollow(at: 0), next = 0, seen = [0.0]
+            return (0...frames).map { frame in
+                let now = Double(frame) / Double(frames)
+                while next < touches.count, touches[next].at <= now {
+                    follow.move(to: touches[next].x, at: touches[next].at)
+                    seen.append(touches[next].x)
+                    next += 1
+                }
+                let x = follow.position(at: now)
+                #expect(x >= seen.min()! && x <= seen.max()!)
+                return x
+            }
+        }
+        let line = drawn(120), raw = touches.map(\.x)
+        func unevenness(_ x: [Double]) -> Double { zip(zip(x, x.dropFirst()), x.dropFirst(2)).dropFirst(20).map { abs($1 - 2 * $0.1 + $0.0) }.max()! }
+        #expect(unevenness(line) < unevenness(raw) / 4)
+        let behind = (30...120).map { speed * Double($0) / 120 - line[$0] }
+        #expect(behind.reduce(0, +) / Double(behind.count) / speed < 0.030)
+
+        // The same places, however often the screen is drawn.
+        for (frame, x) in drawn(60).enumerated() { #expect(abs(x - line[frame * 2]) < 1e-9) }
+    }
+
+    @Test func lineRestsExactlyWhereTheFingerIs() {
+        var follow = TrendFollow(at: 40)
+        #expect(follow.position(at: 0) == 40 && follow.position(at: 9) == 40)
+        for i in 1...10 { follow.move(to: 40 + Double(i) * 12, at: Double(i) / 120) }  // a flick that stops at once
+        var before = follow.position(at: 10.0 / 120)
+        for ms in stride(from: 0.0, through: 200, by: 1) {
+            let x = follow.position(at: 10.0 / 120 + ms / 1000)
+            #expect(x >= before && x <= 160)
+            before = x
+        }
+        #expect(follow.position(at: 10.0 / 120 + TrendFollow.duration) == 160)
+    }
 }

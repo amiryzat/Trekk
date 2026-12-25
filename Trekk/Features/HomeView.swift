@@ -519,12 +519,48 @@ private struct MetricCard: View {
     }
 }
 
-/// Where the finger is on the trend chart. Only the line reads it, so a moving finger doesn't rebuild Home and its sums.
-@Observable private final class TrendScrub {
+/// Where the finger is on the trend chart. Only the line may observe it, so a moving finger doesn't rebuild Home and its
+/// sums. `date` isn't observed at all, because the chart's binding reads it in Home's body.
+/// Touches only say where the line has to go. It is drawn once for every frame of the screen, until everything rests.
+@Observable @MainActor private final class TrendScrub: NSObject {
     /// Nil when nothing touches the chart.
-    var date: Date? { didSet { if let date { last = date } } }
-    /// Where the line stays while it fades out.
-    private(set) var last = Date.distantPast
+    @ObservationIgnored var date: Date? {
+        didSet {
+            guard date != oldValue else { return }
+            if isOn != (date != nil) { isOn = date != nil }
+            guard let place = date?.timeIntervalSinceReferenceDate else { return }
+            if oldValue == nil {
+                follow = TrendFollow(at: place)  // the finger lands: the line is there at once
+            } else {
+                follow.move(to: place, at: CACurrentMediaTime())
+                draw(until: follow.start + TrendFollow.duration)
+            }
+        }
+    }
+    private(set) var isOn = false
+    /// Where the line is, as a date in seconds. It stays there while it fades out.
+    @ObservationIgnored private(set) var follow = TrendFollow(at: 0)
+    /// When the frame that is being drawn will be on the screen.
+    private(set) var frame: TimeInterval = 0
+    @ObservationIgnored private var restsAt: TimeInterval = 0
+    @ObservationIgnored private var link: CADisplayLink?
+
+    /// Not a `TimelineView`: its date jumps by half a frame when something else changes too, and it can't ask for 120 Hz.
+    func draw(until time: TimeInterval) {
+        restsAt = max(restsAt, time)
+        guard link == nil else { return }
+        link = CADisplayLink(target: self, selector: #selector(next))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func next(_ link: CADisplayLink) {
+        frame = link.targetTimestamp
+        if frame >= restsAt {
+            link.invalidate()
+            self.link = nil
+        }
+    }
 }
 
 /// The line under the finger, its dot on the curve, and the day it is nearest to.
@@ -580,35 +616,36 @@ private struct TrendScrubLine: View {
     let box: CGSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text's place, measured from the line, so it moves with the finger and springs only when it has to make room.
-    @State private var place: CGPoint?
-    @State private var springs = false
+    @State private var place: (x: DeckSettle, y: DeckSettle)?
 
+    /// Line, dot and text are worked out from the same moment. Views only move in whole pixels, so the line and the dot
+    /// are drawn and the text is moved by a transform.
     var body: some View {
-        let isOn = scrub.date != nil
+        let isOn = scrub.isOn, now = Date(timeIntervalSinceReferenceDate: scrub.frame)
+        let date = reduceMotion ? scrub.follow.target : scrub.follow.position(at: scrub.frame)
         // Days still to come have nothing to show.
-        let x = min(max(proxy.position(forX: scrub.last) ?? 0, spots[0].x), spots[spots.count - 1].x)
+        let x = min(max(proxy.position(forX: Date(timeIntervalSinceReferenceDate: date)) ?? 0, spots[0].x), spots[spots.count - 1].x)
         let y = TrendGeometry.height(of: curve, at: x)
         let day = spots.indices.min { abs(spots[$0].x - x) < abs(spots[$1].x - x) } ?? 0
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Theme.chartGuide).frame(width: 1, height: plot.height).offset(x: x - 0.5)
-            Circle().fill(Theme.text).frame(width: 11, height: 11).offset(x: x - 5.5, y: y - 5.5)
+            Canvas { context, size in
+                context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(Theme.chartGuide))
+                context.fill(Path(ellipseIn: CGRect(x: x - 5.5, y: y - 5.5, width: 11, height: 11)), with: .color(Theme.text))
+            }
             if let place {
-                text(texts[day], onRight: place.x > 0)
-                    .animation(springs && !reduceMotion ? .snappy : nil) {
-                        $0.frame(width: box.width, height: box.height, alignment: place.x > 0 ? .leading : .trailing)
-                            .offset(x: place.x, y: place.y)
-                    }
-                    .offset(x: x)
+                let beside = CGPoint(x: place.x.position(at: now), y: place.y.position(at: now))
+                text(texts[day], beside: beside.x)
+                    .transformEffect(CGAffineTransform(translationX: x + beside.x, y: beside.y))
             }
         }
         .frame(width: plot.width, height: plot.height, alignment: .topLeading)
         .animation(.easeOut(duration: 0.18)) { $0.opacity(isOn ? 1 : 0) }
         .accessibilityHidden(!isOn)
-        .onChange(of: isOn) { if isOn { springs = false; place = follow(nil, x, y) } }
-        .onChange(of: x) {
-            guard isOn, let old = place else { return }
-            let next = follow(old, x, y)
-            if next != old { springs = true; place = next }
+        .onChange(of: isOn ? x : nil) { before, _ in
+            guard isOn else { return }
+            guard before != nil, let place else { return move(to: follow(nil, x, y), at: now, springs: false) }
+            let old = CGPoint(x: place.x.to, y: place.y.to), next = follow(old, x, y)
+            if next != old { move(to: next, at: now, springs: !reduceMotion) }
         }
         .sensoryFeedback(.selection, trigger: isOn ? day : nil) { $0 != nil && $1 != nil }
     }
@@ -617,12 +654,27 @@ private struct TrendScrubLine: View {
         TrendGeometry.follow(place, size: box, plot: plot, scrub: CGPoint(x: x, y: y), curve: curve)
     }
 
-    private func text(_ text: (day: String, amount: String), onRight: Bool) -> some View {
-        VStack(alignment: onRight ? .leading : .trailing, spacing: 2) {
-            Text(text.day).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.muted)
-            Text(text.amount).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+    private func move(to next: CGPoint, at now: Date, springs: Bool) {
+        func settle(_ old: DeckSettle?, _ to: CGFloat) -> DeckSettle {
+            guard springs, let old else { return DeckSettle(from: to, to: to, speed: 0, start: now) }
+            return DeckSettle(from: old.position(at: now), to: to, speed: old.speed(at: now), start: now)
+        }
+        place = (settle(place?.x, next.x), settle(place?.y, next.y))
+        if springs { scrub.draw(until: scrub.frame + DeckSettle.duration) }
+    }
+
+    /// `beside` is where the text is, seen from the line: its rows line up on the side of the line, also on the way across.
+    private func text(_ text: (day: String, amount: String), beside: CGFloat) -> some View {
+        let across = min(max((12 - beside) / (24 + box.width), 0), 1)
+        return VStack(alignment: .leading, spacing: 2) {
+            Group {
+                Text(text.day).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.muted)
+                Text(text.amount).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+            }
+            .alignmentGuide(.leading) { ($0.width - box.width) * across }
         }
         .lineLimit(1).minimumScaleFactor(0.6)
+        .frame(width: box.width, height: box.height, alignment: .leading)
         .shadow(color: Theme.chartReadoutShadow, radius: 3)
     }
 }

@@ -111,7 +111,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - My Cards is a stack with right-peeking layers. The cards follow horizontal drags and spring into place on release. Only cards that come next peek out, so nothing sits behind the last one. Small bare dots sit close beneath the deck: the active one is a short bar in the text colour, and a plus stands for Manage cards.
 - The account cards come first, in the user's order. The total is only on the last page, Manage cards.
 - The accounts screen is a wallet: cards fan out from one pile, a tapped card springs to the top while the others slide into a pile below, and a held card can be moved. In the editor the glow fades over, the logo pops and one light crosses the card.
-- On the trend chart a line, a dot and a short text follow the finger along the curve.
+- On the trend chart a line, a dot and a short text glide with the finger along the curve, in one piece.
 - The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
 - The account cards can be caught while they move, and a swipe goes where the finger was heading. Going back, the previous card slides in over the stack on both apps. Pages on Android settle on springs without bouncing.
