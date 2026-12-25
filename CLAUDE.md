@@ -73,12 +73,13 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | Movement and press feedback: cards caught while moving, `PressStyle`, springs on Android pages, vibration when a bill is paid | Build 77, Android 0.9.2. Installed on both phones; the feel isn't confirmed by the user yet. |
 | 2 | Declined Apple Pay taps removed, Setel's final price replaces the hold | Build 75, Android 0.8. Needs Wallet and Setel in the iPhone's automation; not confirmed on the phone. |
 | UI | Date Range card and Spending by Category card; top 4 categories + Other (builds 17–18). Build 90 repairs the movement the user filmed | Tested on the simulator, not yet confirmed by the user. |
+| UI | The user's name instead of "Home" as the heading | Build 92, Android 0.9.16. Not tested, at the user's request; not yet confirmed. |
 | UI | Transactions filters: types, accounts, categories, amount, dates with presets, four orders; chips for what is on; the ring and totals follow | Build 91, Android 0.9.15. Tested on simulators, not yet confirmed by the user. |
 | UI | More page in grouped cards, and a soft blur under the status bar | Build 90, Android 0.9.14. Tested on simulators, not yet confirmed by the user. |
 
 ### Android (`Android/`)
 
-Version 0.9.15 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.9.16 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -209,6 +210,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Nothing is built while the Android deck moves (0.9.12).** The user found it stuck and heavy. Causes that were measured: the debug build, visible cards rebuilt at every page change, new cards built in the middle of a swipe, and a spring that stopped 1% (10 pixels) early and jumped the rest. Now every card is built beforehand, one per frame after Home opens (`built`), the position is read only while drawing, and nothing that changes with the page is passed to `AccountCard`. Keep `visibilityThreshold` on the spring. A far dot goes through all the cards in between. The iPhone does the same since build 89: `AccountCardStack` keeps every card built, because building one in the middle of the movement took longer than a frame.
 - **Card pager (build 84, Android 0.9.10).** Bare dots with no capsule, because the user found the old one too big: the active dot is a short bar in the text colour, and a small plus at the end is the Manage cards page. Tap or scrub to choose a card. The touch area is taller than the room the dots take, and a touch goes to the nearest dot (`PagerMath`, Kotlin `pageAt`).
 - **The deck ends (build 84, Android 0.9.10).** It doesn't loop: only cards that really come next peek out, and nothing sits behind Manage cards. Tap the exposed right edge to advance. On iPhone, keep the plain `VStack` around `AccountCardDeck`: as the list row's own root view the deck drew only a third of the frames while dragged, and no test noticed. The user likes the cards' animation and size, so don't change them, not even to fill the empty edge beside the last card.
+- **The name on Home (build 92, Android 0.9.16).** `DisplayName` (Domain, ported to Kotlin): the Google login's name, then the username from Profile, then one made from the email, else "Home". The login's name is kept with the session, not in a record. The user found the old heading size too big, so it is title 2, on one line.
 - **No entry buttons on Home (build 84, Android 0.9.10).** The user removed Expense, Income and Transfer from above the cards because they pushed the page down. The + in the tab bar adds all three.
 - **The total is only on the last page (build 83).** The user removed the All Accounts card in build 76, then asked for this layout: accounts first, and Available funds on Manage cards at the end. It leaves out PayLater, credit cards and accounts not counted in net worth. Don't add another total to Home. The accounts' order is the user's: More → Accounts, hold and drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
 - **Chart labels** are placed with `ChartProxy` at the middle of a bar or point (Home trend, Reports). An `AxisValueLabel` starts at its date instead of being centred on it.
@@ -318,6 +320,7 @@ Trekk/
     OwnTransfers.swift            — pairs an alert Trekk can't read with the other bank's alert
     PastDetails.swift             — merchants and notes used before, offered in the transaction form
     AlertNoise.swift              — which alerts Trekk can't read are promotions or notices, and what the user taught it
+    DisplayName.swift             — what Home calls the user
     LoggedNews.swift              — which automatic payments the user hasn't been told about
     CrossPhone.swift              — one payment or transfer logged by two phones; ids that match on every phone
     DeclinedPayment.swift         — Wallet's "Declined" notification cancels the Apple Pay log of that tap
@@ -431,6 +434,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 92, Android 0.9.16: the name on Home was only built and installed. Waiting for the user: whether the right name shows, and its size.
 - Build 91, Android 0.9.15: the Transactions filters were tested on simulators on 25 December 2026. Waiting for the user: whether the filter page and chips feel right, and whether a filter is missing. VoiceOver and TalkBack weren't tried.
 - Build 90, Android 0.9.14: the date filter's movement, the grouped More page and the blur under the status bar were tested on simulators on 25 December 2026. Waiting for the user's opinion on both phones.
 - Build 89, Android 0.9.13: the bar, the alert filter, the iPhone's dots and the list's amounts were tested on simulators on 25 December 2026. Waiting for the user: how the dots feel on the iPhone at 120 Hz, whether the bar is useful, and whether a real payment ever lands in Filtered alerts. On the iPhone's bar, VoiceOver, Reduce Motion and a payment that arrives by sync weren't tried.

@@ -143,9 +143,7 @@ struct HomeView: View {
                     .font(Theme.font(.caption, weight: .semibold))
                     .tracking(1.2)
                     .foregroundStyle(Theme.muted)
-                Text("Home")
-                    .font(Theme.font(.largeTitle, weight: .semibold))
-                    .foregroundStyle(Theme.text)
+                HomeName()
             }
             Spacer()
             Button { showingReviewInbox = true } label: {
@@ -1025,5 +1023,18 @@ private struct PagerIndicator: View {
             @unknown default: break
             }
         }
+    }
+}
+
+/// The user's name, or "Home" while nobody is known. By itself, so a login that changes doesn't rebuild Home.
+private struct HomeName: View {
+    @Query private var profiles: [ProfileModel]
+
+    var body: some View {
+        let engine = SyncEngine.shared
+        Text(DisplayName.of(account: engine.name, username: profiles.first?.username, email: engine.email) ?? "Home")
+            .font(Theme.font(.title2, weight: .semibold))
+            .foregroundStyle(Theme.text)
+            .lineLimit(1)
     }
 }

@@ -12,7 +12,9 @@ import UIKit
 
     private(set) var status: Status = .idle
     private(set) var lastSynced: Date?
-    private(set) var email: String?
+    private(set) var email: String? { didSet { name = email == nil ? nil : client.session?.name } }
+    /// The name on the Google account.
+    private(set) var name: String?
     /// Records the server refused. They stay on the phone and are tried again next launch.
     private(set) var refused = 0
     /// Someone else's login on a phone that holds data. Waits for the user's choice.
@@ -38,6 +40,7 @@ import UIKit
         if session != nil, !keep { SessionKeychain.save(nil) }
         self.server = server ?? client
         email = server == nil ? client.session?.email : repository.linkedEmail
+        name = client.session?.name
         lastSynced = repository.defaults.object(forKey: "trekk.sync.last") as? Date
         if server == nil { Repository.onQueuedChange = { [weak self] in self?.schedule() } }
     }
@@ -160,6 +163,7 @@ import UIKit
                 try await pass()
             } while again
             lastSynced = .now
+            if name != client.session?.name { name = client.session?.name }  // a refreshed login brings it along
             repository.defaults.set(lastSynced, forKey: "trekk.sync.last")
             status = .idle
         } catch { fail(error) }

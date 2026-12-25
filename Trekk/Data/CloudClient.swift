@@ -59,6 +59,8 @@ struct CloudSession: Codable, Equatable, Sendable {
     var expiresAt: Date
     var userID: String
     var email: String
+    /// The name on the Google account. Nil in a login kept by build 91 or older, until its next refresh.
+    var name: String?
 }
 
 /// What the sync engine asks of the server. Tests use an in-memory one.
@@ -151,16 +153,18 @@ struct CloudSession: Codable, Equatable, Sendable {
 
     func token(_ grant: String, _ body: [String: String]) async throws -> CloudSession {
         struct Reply: Decodable {
-            struct User: Decodable { var id: String; var email: String? }
+            struct User: Decodable { var id: String; var email: String?; var user_metadata: SyncRow? }
             var access_token: String; var refresh_token: String; var expires_in: Double; var user: User
         }
         var request = request("auth/v1/token", query: [.init(name: "grant_type", value: grant)])
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(body)
         let reply = try JSONDecoder().decode(Reply.self, from: try await send(request))
+        var name: String?
+        if case .string(let text)? = reply.user.user_metadata?["full_name"] ?? reply.user.user_metadata?["name"] { name = text }
         return CloudSession(accessToken: reply.access_token, refreshToken: reply.refresh_token,
                             expiresAt: Date(timeIntervalSinceNow: reply.expires_in), userID: reply.user.id.lowercased(),
-                            email: reply.user.email ?? "")
+                            email: reply.user.email ?? "", name: name)
     }
 
     /// Ends this phone's session. Works offline too; the server copy then expires by itself.

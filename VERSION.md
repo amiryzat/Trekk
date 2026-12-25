@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 91); Android 0.9.15
+- **Version:** 1.0 (build 92); Android 0.9.16
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 92) and Android 0.9.16, your name on Home
+
+- **Home greets you by name.** The heading "Home" is now the name on the Google login, else the username from Profile, else a name made from the email. With none of them it still says Home. It is smaller than the old heading and stays on one line; a long name ends in "…".
+- On a phone that was already logged in, the Google name arrives when the login refreshes, within about an hour. Until then the username shows.
+- No stored records changed. Not tested, at the user's request: only built and installed.
 
 ### 1.0 (build 91) and Android 0.9.15, filters for Transactions
 
