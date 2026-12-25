@@ -8,6 +8,7 @@ struct ReviewInboxView: View {
     private var reviewModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
+    @Query(FilteredAlertsView.recent) private var putAway: [TransactionModel]
     @State private var selected: Transaction?
     @State private var resolving: Transaction?
     @State private var errorMessage: String?
@@ -27,10 +28,21 @@ struct ReviewInboxView: View {
 
             ForEach(reviewModels, id: \.id) { model in
                 let tx = model.value
-                Button { selected = tx } label: {
+                Button {
+                    selected = tx
+                    LoggedSeen.shared.mark([tx.id], repository)  // saved by the user, so it isn't news afterwards
+                } label: {
                     reviewRow(tx)
                 }
                 .buttonStyle(.press)
+                .cardListRow()
+            }
+
+            if putAway.contains(where: FilteredAlertsView.isFiltered) {
+                NavigationLink { FilteredAlertsView(repository: repository) } label: {
+                    CardRow(symbol: "bell.slash", title: "Filtered alerts", subtitle: "Promotions Trekk put away in the last 30 days")
+                }
+                .navigationLinkIndicatorVisibility(.hidden)
                 .cardListRow()
             }
         }
@@ -126,11 +138,60 @@ struct ReviewInboxView: View {
     }
 }
 
+/// What Trekk put away by itself, so a mistake can be seen and undone.
+private struct FilteredAlertsView: View {
+    let repository: Repository
+    @Query(Self.recent) private var models: [TransactionModel]
+    @Query private var accountModels: [AccountModel]
+    @State private var selected: Transaction?
+    @State private var errorMessage: String?
+
+    static var recent: FetchDescriptor<TransactionModel> {
+        let start = Date.now - 30 * 86_400
+        return FetchDescriptor(predicate: #Predicate { $0.statusRaw == "discarded" && $0.createdAt > start }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+    }
+    static func isFiltered(_ model: TransactionModel) -> Bool { model.reviewReason?.hasPrefix(AlertNoise.prefix) == true }
+
+    var body: some View {
+        List {
+            Text("Trekk put these away because they aren't payments. Open one to bring it back if that is wrong.")
+                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                .cardListRow()
+            ForEach(models.filter(Self.isFiltered), id: \.id) { model in
+                let why = (model.reviewReason ?? "").dropFirst(AlertNoise.prefix.count)
+                Button { selected = model.value } label: {
+                    CardRow(symbol: "bell.slash", title: (model.rawNotificationText ?? "").replacingOccurrences(of: "\n", with: " "),
+                            subtitle: why.prefix(1).uppercased() + why.dropFirst() + " · "
+                                + model.createdAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone)))
+                }
+                .buttonStyle(.press)
+                .cardListRow()
+            }
+        }
+        .listStyle(.plain)
+        .themedForm()
+        .navigationTitle("Filtered Alerts")
+        .sheet(item: $selected) { tx in
+            ReviewDetailView(transaction: tx, accounts: accountModels.map(\.value), onKeep: {
+                do { try repository.keepAlert(id: tx.id) } catch { errorMessage = userMessage(for: error) }
+                selected = nil
+            })
+        }
+        .alert("Couldn't update", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+}
+
 private struct ReviewDetailView: View {
     let transaction: Transaction
     let accounts: [Account]
-    let onResolve: () -> Void
-    let onDiscard: () -> Void
+    var onResolve: () -> Void = {}
+    var onDiscard: () -> Void = {}
+    /// Set for an alert that was put away by itself.
+    var onKeep: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -175,24 +236,29 @@ private struct ReviewDetailView: View {
                     // Actions
                     VStack(spacing: 12) {
                         Button {
-                            onResolve()
+                            if let onKeep { onKeep() } else { onResolve() }
                         } label: {
-                            Label("Convert to Transaction", systemImage: "checkmark.circle")
+                            Label(onKeep == nil ? "Convert to Transaction" : "Bring Back to Review", systemImage: onKeep == nil ? "checkmark.circle" : "arrow.uturn.backward")
                                 .font(Theme.font(.headline, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding()
                                 .background(Theme.actionFill, in: .rect(cornerRadius: 14))
                                 .foregroundStyle(Theme.onAction)
                         }
-                        Button {
-                            onDiscard()
-                        } label: {
-                            Label("Dismiss as Noise", systemImage: "xmark.circle")
-                                .font(Theme.font(.headline, weight: .semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Theme.card, in: .rect(cornerRadius: 14))
-                                .foregroundStyle(Theme.text)
+                        if onKeep == nil {
+                            Button {
+                                onDiscard()
+                            } label: {
+                                Label("Dismiss as Noise", systemImage: "xmark.circle")
+                                    .font(Theme.font(.headline, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding()
+                                    .background(Theme.card, in: .rect(cornerRadius: 14))
+                                    .foregroundStyle(Theme.text)
+                            }
+                            Text("Trekk learns from this: alerts like one you dismiss stay out of Review.")
+                                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(.horizontal, 20)

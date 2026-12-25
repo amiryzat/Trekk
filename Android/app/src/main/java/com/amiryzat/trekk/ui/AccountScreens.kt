@@ -469,7 +469,7 @@ fun AccountForm(id: String? = null) {
             ActionRow("Change Opening Balance") { ui.push(form = true) { OpeningForm(account!!) } }
             ActionRow("Adjust Balance With Record") { ui.push(form = true) { AdjustForm(account!!, book.balances[id] ?: 0) } }
         }
-        Section(footer = "Switch it off for money that isn't yours, such as a child's savings.") {
+        Section {
             SwitchRow("Count in Net Worth", extra.leftOutOfNetWorth != true) { extra = extra.copy(leftOutOfNetWorth = if (it) null else true) }
             InputRow(extra.note.orEmpty(), "Note (optional)", 4) { extra = extra.copy(note = it.ifEmpty { null }) }
         }
@@ -509,7 +509,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
                 if (search.isBlank()) item { Choice("None", style.logo == null, { onChange(extra.copy(logo = CardStyle.NO_LOGO)) }) { CardLogo(style.copy(logo = null), 52.dp, c.badge, c.accentIcon) } }
                 items(found, { it.id }) { logo -> Choice(logo.name, style.logo == logo, { focus.clearFocus(); onChange(extra.copy(logo = logo.id)) }) { CardLogo(style.copy(logo = logo), 52.dp, c.badge, c.accentIcon) } }
             }
-            Note(if (found.isEmpty()) "Nothing called \"${search.trim()}\" here." else "Show the real logo on this card instead of a generic icon.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            if (found.isEmpty()) Note("Nothing called \"${search.trim()}\" here.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
         row("Card design", CardDesign.find(extra.design)?.name ?: "Automatic") {
             LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(CardDesign.all.indexOfFirst { it.id == extra.design }.coerceAtLeast(0)), PaddingValues(horizontal = 12.dp)) {

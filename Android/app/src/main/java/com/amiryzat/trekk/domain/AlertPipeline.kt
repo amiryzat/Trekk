@@ -6,6 +6,7 @@ data class Alert(val title: String, val body: String, val occurredAt: Long)
 
 sealed interface Outcome {
     data object Ignore : Outcome
+    /** For the user to look at, or put away when the reason is one of [AlertNoise]. */
     data class Review(val reason: String) : Outcome
     data class Log(val type: TransactionType, val amountSen: Long, val merchant: String?, val method: PaymentMethod?, val categoryId: String?) : Outcome
     /** The other half of a move between the user's own accounts: [existing] becomes this transfer. */
@@ -30,8 +31,10 @@ object AlertPipeline {
         }
         return when (parsed) {
             ParseResult.Skip -> Outcome.Ignore
-            ParseResult.Unrecognised ->
-                if (NotificationParser.mentionsMoney(full)) Outcome.Review("Unrecognised ${provider.label} notification") else Outcome.Ignore
+            ParseResult.Unrecognised -> when (val noise = AlertNoise.reason(full, transactions)) {
+                AlertNoise.noAmount -> Outcome.Ignore // no payment alert comes without one, so it isn't kept either
+                else -> Outcome.Review(noise ?: "Unrecognised ${provider.label} notification")
+            }
             is ParseResult.Parsed -> match(parsed, alert.occurredAt, account.id, transactions) ?: Outcome.Log(
                 parsed.type, parsed.amountSen, parsed.merchant?.let(CategoryRules::shortName), parsed.method,
                 suggestCategory(parsed.merchant, transactions, categories))

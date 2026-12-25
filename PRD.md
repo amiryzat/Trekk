@@ -151,6 +151,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 ### FR2: Auto-logging (Phase 2)
 - A "Log Bank Alert" App Intent accepts the app name and notification body. A "Log Expense" App Intent accepts amount, merchant and card name for Wallet (Apple Pay) payments.
 - Both intents post a local push notification confirming what was logged.
+- When Trekk opens, a bar above the tabs says how many payments were logged since the user last looked, with Review. It leaves by itself.
 - It should work without opening the app. Verify locked-phone behaviour on a real device.
 - The app bundles signed `.shortcut` automation files (notification trigger and Wallet trigger) and provides setup guides in the More tab.
 - Each provider has an isolated parser with its own tests.
@@ -172,6 +173,9 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR4: Review inbox (Phases 2 and 3)
 - Show the reason for each item. The user can edit, confirm or discard it.
+- Promotions, notices and questions to approve a payment stay out of Review. The ones that mention an amount can be seen for 30 days and brought back.
+- Trekk learns on the phone from what the user dismisses or brings back.
+- An alert that says money moved always goes to Review when it can't be read.
 
 ### FR5: Scanning (Phase 4)
 - Scan with VisionKit or import an image, then extract text with Vision.
@@ -266,7 +270,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Financial data may go only to Trekk's own Supabase project, and only after the user logs in. This includes the text of alerts kept in Review. It is not end-to-end encrypted: whoever manages the project can read it. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
 - PayLater provider logos and brand artwork are not used; providers appear as neutral initial badges. (Account cards do show bank logos, at the user's request.)
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
-- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with the provider, received time and filtered raw text. Ignore everything else.
+- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with the provider, received time and filtered raw text. A message without an amount isn't stored. Promotions with an amount are kept as discarded rows, so Trekk can learn from them.
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.
 - Do not commit real names, account numbers, reference numbers or unredacted samples.
 - Test fixtures must be anonymised. Synthetic fixtures must be labelled as synthetic and cannot prove a provider's real format.

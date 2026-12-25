@@ -14,6 +14,8 @@ struct RootView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var selection: AppTab = .home
+    /// How far up the tab bar reaches, as the pages see it.
+    @State private var tabBar: CGFloat = 0
     @State private var historySlide: CGFloat = 0
     @State private var homeTransitionAnchor = UIView()
     @State private var historyBackdrop: UIView?
@@ -38,6 +40,7 @@ struct RootView: View {
                     onProfile: { selection = .more }
                 )
                 .tint(Theme.amber)
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBar = $0 }
                 .background {
                     HistoryTransitionView(view: homeTransitionAnchor)
                         .allowsHitTesting(false)
@@ -107,7 +110,7 @@ struct RootView: View {
                 }
                 .transition(.opacity)
             } else {
-                tabs
+                tabs.modifier(LoggedBar(repository: repository, tabBar: tabBar))
             }
         }
         .font(Theme.font(.body))
@@ -155,6 +158,7 @@ struct RootView: View {
             BudgetAlerts.checkSoon(repository)
             _ = try? repository.pairOwnTransfers()  // tried again after the next alert or sync
             _ = try? repository.settleFuelHolds()
+            try? repository.filterReview()
             _ = try? repository.removeDeclinedPayments()
             await AICategorizer.run(repository)
         }

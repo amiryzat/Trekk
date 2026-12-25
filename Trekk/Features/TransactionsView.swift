@@ -389,6 +389,7 @@ struct TransactionDayCard: View {
     let accounts: [Account]
     let categories: [Category]
     let repository: Repository
+    var showDate = false
     @Binding var form: TxFormTarget?
     @Binding var errorMessage: String?
 
@@ -403,7 +404,7 @@ struct TransactionDayCard: View {
                 }
                 Button { form = TxFormTarget(transaction: transaction) } label: {
                     TransactionRow(transaction: transaction, accounts: accounts, categories: categories,
-                                   grouped: true, compact: true, smallText: true)
+                                   showDate: showDate, grouped: true, compact: true, smallText: true)
                 }
                 .buttonStyle(.press)
                 // Keep deletion one long-press away on each transaction.

@@ -330,6 +330,19 @@ fun Edit.deleteTransaction(id: String) {
 fun Edit.dismissReview(id: String) {
     val t = book[Kinds.transactions][id] ?: throw Problem(gone)
     put(Kinds.transactions, t.copy(status = Status.DISCARDED, updatedAt = now))
+    filterReview() // the ones like it go too
+}
+
+/** The user says an alert that was put away by itself is a payment after all. Ones like it stay in Review from now on. */
+fun Edit.keepAlert(id: String) {
+    val t = book[Kinds.transactions][id] ?: throw Problem(gone)
+    put(Kinds.transactions, t.copy(status = Status.NEEDS_REVIEW, reviewReason = AlertNoise.kept, updatedAt = now))
+}
+
+/** Puts adverts and notices in Review away. Also those from before Trekk could tell. */
+fun Edit.filterReview() {
+    for (t in book.review) if (AlertNoise.isUnread(t.reviewReason) && t.reviewReason != AlertNoise.kept) t.rawText?.let { AlertNoise.reason(it, book.transactions) }
+        ?.let { put(Kinds.transactions, t.copy(status = Status.DISCARDED, reviewReason = it, updatedAt = now)) }
 }
 
 /** Automatic logs without a real category that nobody has edited. */
