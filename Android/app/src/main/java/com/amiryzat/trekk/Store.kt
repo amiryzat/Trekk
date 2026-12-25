@@ -2,21 +2,58 @@ package com.amiryzat.trekk
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.SharedPreferences
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 
-/** The phone's data. Screens read [books]; every change goes through [write], like Repository on iOS. */
-class Store internal constructor(context: Context, /** Null keeps it in memory, for tests. */ name: String? = "trekk.db") : SQLiteOpenHelper(context, name, null, 3) {
+/**
+ * One person's data, or what was recorded without an account: a space, with its own file and [settings]. Screens read [books];
+ * every change goes through [write], like Repository on iOS. One space is open at a time. Whoever starts a piece of work asks
+ * for it once with [get] and keeps it, so work that is still running never lands in someone else's data.
+ */
+class Store internal constructor(context: Context, /** Null keeps it in memory, for tests. */ name: String? = "trekk.db",
+    /** Empty for the one from before there were several. Its file and settings stay where they always were. */
+    val id: String = "") : SQLiteOpenHelper(context, name, null, 3) {
+    /** What belongs to this person and not to the phone: drafts, what was shown or tried already. */
+    val settings: SharedPreferences = context.getSharedPreferences(if (id.isEmpty()) "trekk" else "trekk.$id", Context.MODE_PRIVATE)
+
     companion object {
-        @Volatile private var instance: Store? = null
-        fun get(context: Context): Store = instance ?: synchronized(this) {
-            instance ?: Store(context.applicationContext).also { instance = it; SpendingWidget.watch(context.applicationContext, it) }
+        private const val openKey = "trekk.space"
+        private const val listKey = "trekk.spaces"
+        /** Kept while Trekk runs, so a file is never opened twice. */
+        private val loaded = mutableMapOf<String, Store>()
+        private val opened = MutableStateFlow<Store?>(null)
+        private fun phone(context: Context) = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+        private fun ids(context: Context) = phone(context).getString(listKey, "")!!.split(',')
+
+        /** The space that is open. */
+        fun get(context: Context): Store = opened.value ?: synchronized(loaded) {
+            opened.value ?: space(context, phone(context).getString(openKey, "")!!).also { opened.value = it; SpendingWidget.watch(context.applicationContext) }
+        }
+        /** Follows a switch. Never null. */
+        fun current(context: Context): StateFlow<Store?> { get(context); return opened }
+
+        fun space(context: Context, id: String): Store = synchronized(loaded) {
+            loaded.getOrPut(id) { Store(context.applicationContext, if (id.isEmpty()) "trekk.db" else "trekk.$id.db", id) }
+        }
+        /** The one used last comes first. */
+        fun all(context: Context): List<Store> = ids(context).map { space(context, it) }
+
+        /** Not in the list before it is opened. It logs as the same phone as the others. */
+        fun create(context: Context): Store = space(context, newId()).also { it.writableDatabase.setMeta("device", space(context, "").writableDatabase.deviceId()) }
+
+        /** Only [Sync] calls this, on its one thread. One saved value decides, so stopping halfway can't mix two people. */
+        fun open(context: Context, store: Store) {
+            store.book() // before anyone looks
+            check(phone(context).edit().putString(openKey, store.id).putString(listKey, (listOf(store.id) + (ids(context) - store.id)).joinToString(",")).commit())
+            opened.value = store
         }
 
         /** The same text from the same app this close together is one alert being re-posted, not two payments. */

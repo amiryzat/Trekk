@@ -50,7 +50,7 @@ async function logIn(username: string, password: string, ip: string) {
 }
 
 async function signUp(username: string, password: string, ip: string) {
-  if (password.length < 8 || new TextEncoder().encode(password).length > 72) return no("weak_password");
+  if (password.length < 15 || new TextEncoder().encode(password).length > 72) return no("weak_password");
   // Trying names that are taken doesn't use up the few accounts someone can make.
   if (!await mayTry({ [`name ${ip}`]: 40 })) return no("too_many_tries");
   if (await owner(username)) return no("username_taken");

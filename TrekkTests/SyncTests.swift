@@ -19,6 +19,8 @@ import Testing
     /// Runs once, in the middle of the next upload.
     var duringSave: (() -> Void)?
     var afterFetch: (() -> Void)?
+    /// Answers late, so other work gets its turn.
+    var waits = false
     let names: FakeNames
     let user: String
 
@@ -44,6 +46,7 @@ import Testing
         let all = (tables[table] ?? [:]).values.sorted { text($0["updated_at"]) < text($1["updated_at"]) }
             .filter { text($0["updated_at"]) >= since ?? "" }
         let hook = afterFetch; afterFetch = nil; hook?()
+        if waits { for _ in 0..<200 { await Task.yield() } }
         return all
     }
 
@@ -86,19 +89,24 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
 /// Two phones, one account. All data is synthetic.
 @MainActor final class Phone {
     let container: ModelContainer
-    let repo: Repository
     let engine: SyncEngine
+    /// The data on screen: another one after someone else signs in.
+    var repo: Repository { engine.repository }
 
     init(_ server: any SyncServer, clock: Clock) throws {
         container = try Store.container(inMemory: true)
         let suite = "trekk.tests.\(UUID().uuidString)"
-        repo = Repository(context: container.mainContext, now: { clock.tick() }, defaults: UserDefaults(suiteName: suite)!)
+        let repo = Repository(context: container.mainContext, now: { clock.tick() }, defaults: UserDefaults(suiteName: suite)!)
         engine = SyncEngine(repository: repo, server: server)
         try repo.seedDefaultCategoriesIfNeeded()
     }
 
-    func logIn(_ user: String = "user-a", email: String = "a@example.com") async throws {
+    /// Data recorded before the login is added to the account, unless the user keeps it `apart`.
+    func logIn(_ user: String = "user-a", email: String = "a@example.com", apart: Bool = false) async throws {
         try await engine.accept(CloudSession(accessToken: "", refreshToken: "", expiresAt: .distantFuture, userID: user, email: email))
+        guard engine.offersGuestData, !apart else { return }
+        #expect(engine.addGuestData() == nil)
+        await engine.sync()
     }
 
     func bankAlert(_ account: Trekk.Account, sen: Int, _ type: TransactionType = .expense, merchant: String?, at date: Date,
@@ -579,26 +587,25 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
         }
     }
 
-    @Test func anotherPersonsLoginAsksFirstAndNeverUploadsThisData() async throws {
+    @Test func anotherPersonsLoginOpensTheirOwnDataAndNeverUploadsThis() async throws {
         let (a, _, account) = try await twoPhones()
+        let first = a.repo
         try a.repo.addTransaction(expense(account, 100))
         await a.engine.logOut()
-        let uploads = server.clock
-        try await a.logIn("user-b", email: "b@example.com")
-        #expect(a.engine.switching != nil)
-        #expect(!a.engine.isLoggedIn)
-        await a.engine.sync()
-        #expect(server.clock == uploads)
-        #expect(a.engine.unsavedChanges == 1)
-
+        let theirs = server.tables
         server.tables = [:]  // user B's own, empty cloud
-        let login = try #require(a.engine.switching)
-        a.engine.switching = nil  // the question closes before its button's work starts
-        await a.engine.confirmSwitch(to: login)
-        #expect(a.repo.linkedUserID == "user-b")
+        try await a.logIn("user-b", email: "b@example.com")
+        #expect(a.engine.isLoggedIn && a.repo !== first && a.repo.linkedUserID == "user-b")
         #expect(try a.repo.accounts().isEmpty && a.repo.transactions().isEmpty)
         #expect(try a.repo.categories().count == Repository.defaultCategoryNames.count)
         #expect(server.live(.transactions).isEmpty && server.live(.accounts).isEmpty)
+        // What the first person hadn't uploaded waits for them.
+        #expect(first.linkedUserID == "user-a")
+        #expect(try first.queuedChanges().count == 1 && first.transactions().count == 1)
+        await a.engine.logOut()
+        server.tables = theirs
+        try await a.logIn()
+        #expect(a.repo === first && a.engine.unsavedChanges == 0 && server.live(.transactions).count == 1)
     }
 
     @Test func switchingLoginDuringASyncStopsIt() async throws {

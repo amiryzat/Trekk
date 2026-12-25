@@ -36,7 +36,7 @@ struct AccountCard: View, Identifiable {
     let name: String
     let style: CardStyle
     let figures: AccountFigures
-    @AppStorage(HideBalancesButton.key) private var hidden = false
+    @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
 
     init(id: UUID, name: String, style: CardStyle, figures: AccountFigures) {
         self.id = id
@@ -107,7 +107,7 @@ struct AccountCard: View, Identifiable {
 /// The page after the last account in the deck on Home.
 struct ManageCard: View {
     let availableSen: Int
-    @AppStorage(HideBalancesButton.key) private var hidden = false
+    @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
 
     var body: some View {
         let ink = CardDesign.all[0].ink
@@ -177,7 +177,7 @@ extension EnvironmentValues {
 /// The eye. Hides the amounts on every card and in the accounts screen of this phone.
 struct HideBalancesButton: View {
     static let key = "trekk.hideBalances"
-    @AppStorage(key) private var hidden = false
+    @AppStorage(key, store: .standard) private var hidden = false
     @Environment(\.cardIsDragged) private var isDragged
 
     var body: some View {

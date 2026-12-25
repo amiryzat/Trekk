@@ -21,8 +21,8 @@ enum AICategorizer {
             categories.first { $0.id == id }.map { CategoryRules.categoryKey($0.name) == otherKey } ?? false
         }
         // ponytail: ids the model already answered for live in UserDefaults (unclassifiable rows only, so it stays small).
-        var tried = Set(UserDefaults.standard.stringArray(forKey: triedKey) ?? [])
-        defer { UserDefaults.standard.set(Array(tried), forKey: triedKey) }
+        var tried = Set(repository.defaults.stringArray(forKey: triedKey) ?? [])
+        defer { repository.defaults.set(Array(tried), forKey: triedKey) }
         // ponytail: rows nothing can place stay in the scan; the limit keeps each run's cost flat.
         let pending = rows.filter { !tried.contains($0.id.uuidString) }.prefix(limit)
         for row in pending {

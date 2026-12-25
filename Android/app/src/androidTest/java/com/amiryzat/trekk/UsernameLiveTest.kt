@@ -29,8 +29,14 @@ class UsernameLiveTest {
         return sync.state.value
     }
     private fun save(name: String) = runBlocking { sync.saveUsername(name) }
-    private fun signOut(anyway: Boolean = true) = runBlocking { sync.signOut(anyway) }
-    private fun freshPhone() { signOut(); sync.startWithoutAccount {}; settle() }
+    private fun signOut() = runBlocking { sync.signOut() }
+    /** As on another phone: an empty space, with none of what the others know. */
+    private fun freshPhone() {
+        signOut(); settle()
+        val field = Sync::class.java.getDeclaredField("worker").apply { isAccessible = true }
+        (field.get(sync) as java.util.concurrent.ExecutorService).submit { context.getSharedPreferences("trekk", 0).edit().remove("trekk.spaces").commit(); Store.open(context, Store.create(context)) }.get()
+        sync.startWithoutAccount {}; settle()
+    }
     private fun signUp(name: String): Sync.State { sync.signUp(name, password); return settle().also { if (it.email != null) made += name } }
     private fun logIn(name: String, with: String = password): Sync.State { sync.logIn(name, with); return settle() }
 
@@ -57,13 +63,13 @@ class UsernameLiveTest {
         val a = "zz_a.$stamp"; val b = "zz_b.$stamp"; val c = "zz_c.$stamp"
         freshPhone()
 
-        // Signing up on a phone with data and another name: the new account's name is the one that counts.
+        // Signing up on a phone with another name: the new account's name is the one that counts.
         assertNull(save("typed_before"))
-        store.write { createAccount("Synthetic", Provider.RYT, 10_000) }
         var state = signUp(a)
         assertEquals(null, state.error)
         assertEquals("", state.email); assertEquals("Signed in with your username", state.account)
         assertNull(state.asking); assertEquals(a, shown)
+        store.write { createAccount("Synthetic", Provider.RYT, 10_000) }
 
         // A name can change, and frees the old one. It can't be removed while logged in.
         assertNull(save(c)); assertEquals(c, shown)
@@ -89,24 +95,18 @@ class UsernameLiveTest {
         assertEquals("", state.email); assertEquals(a, shown)
         assertEquals(listOf("Synthetic"), store.book().accounts.map { it.name })
 
-        // Someone else's login is held back while a change would be lost.
+        // Someone else's login opens their own data, and the change that waits here goes up when the first person is back.
         offline(true)
         val account = store.write { linkApp("com.synthetic.bank", "Synthetic", book.accounts.single().id); book.accounts.single().id }
         spend(5)
-        assertEquals(0, signOut(anyway = true))
+        signOut()
         offline(false)
-        assertNotNull(logIn(b).switching); assertEquals(a, shown); assertEquals(listOf(5L), amounts)
-        sync.cancelSwitch()
-
-        // With everything backed up it just opens, with nothing of the first person's. Their bank app link comes back with them.
-        assertEquals("", logIn(a).email); assertEquals(0, signOut(anyway = false))
         state = logIn(b)
-        assertNull(state.switching); assertEquals("", state.email); assertEquals(b, shown)
-        assertTrue(store.book().accounts.isEmpty() && store.book().apps.isEmpty() && amounts.isEmpty())
-        assertEquals(0, signOut(anyway = false))
-        assertNull(logIn(a).switching); assertEquals(a, shown); assertEquals(listOf(5L), amounts)
+        assertEquals("", state.email); assertEquals(b, shown); assertTrue(store.book().accounts.isEmpty() && store.book().apps.isEmpty() && amounts.isEmpty())
+        signOut()
+        assertEquals("", logIn(a).email); assertEquals(a, shown); assertEquals(listOf(5L), amounts); assertEquals(0, data.waiting)
         assertEquals(listOf(account), store.book().apps.map { it.accountId })
-        assertEquals(0, signOut(anyway = false))
+        signOut()
 
         // A deleted account gives its name back.
         assertEquals("", logIn(a).email)
@@ -124,7 +124,7 @@ class UsernameLiveTest {
         for (sen in 1L..20L) spend(sen)
 
         // Backed up first. The data stays on the phone, behind the login page.
-        assertEquals(0, signOut(anyway = false))
+        signOut()
         var state = sync.state.value
         assertTrue(state.signedOut && state.email == null && state.lastSynced == null && Sync.isSignedOut(context))
         assertEquals(0, data.waiting); assertEquals((1L..20L).toList(), amounts)
@@ -137,19 +137,17 @@ class UsernameLiveTest {
         assertTrue(!state.signedOut && !Sync.isSignedOut(context) && state.lastSynced != null)
         assertEquals(0, data.waiting)
 
-        // Without a connection nobody is signed out unless they insist, and then the change still waits.
+        // Without a connection the user is signed out too, and the change still waits.
         offline(true)
         spend(22)
         val waiting = data.waiting
-        assertEquals(waiting, signOut(anyway = false))
-        assertTrue(sync.state.value.email != null && !sync.state.value.signedOut)
-        assertEquals(0, signOut(anyway = true))
-        assertTrue(sync.state.value.signedOut && data.waiting == waiting && sync.state.value.unsaved == waiting)
+        signOut()
+        assertTrue(sync.state.value.signedOut && waiting > 0 && data.waiting == waiting && sync.state.value.unsaved == waiting)
         offline(false)
         assertEquals("", logIn(name).email); assertEquals(0, data.waiting)
 
-        // Removed from this phone, then back from the account: every payment.
-        signOut(anyway = false)
+        // Going on without an account shows none of it, and it is all back afterwards.
+        signOut()
         sync.startWithoutAccount {}; settle()
         assertTrue(!Sync.isSignedOut(context) && store.book().transactions.isEmpty() && data.userId == null)
         logIn(name)

@@ -4,15 +4,23 @@ import UIKit
 
 /// Which automatic payments the user has been told about in Trekk. Nothing logged before the first time counts as new.
 @MainActor @Observable final class LoggedSeen {
-    static let shared = LoggedSeen()
+    private static var open: LoggedSeen?
+    /// Each person's own.
+    static func of(_ repository: Repository) -> LoggedSeen {
+        if let open, open.defaults === repository.defaults { return open }
+        let new = LoggedSeen(repository.defaults)
+        open = new
+        return new
+    }
     private static let sinceKey = "trekk.logged.since", idsKey = "trekk.logged.seen"
 
     private(set) var seen: LoggedNews.Seen { didSet { save() } }
     /// As it was when Trekk started. Not observed, so the tabs aren't rebuilt when `seen` changes.
     @ObservationIgnored let since: Date
+    @ObservationIgnored private let defaults: UserDefaults
 
-    private init() {
-        let defaults = UserDefaults.standard
+    private init(_ defaults: UserDefaults) {
+        self.defaults = defaults
         let stored = defaults.object(forKey: Self.sinceKey) as? Date
         since = stored ?? .now
         seen = LoggedNews.Seen(since: since, ids: Set((defaults.stringArray(forKey: Self.idsKey) ?? []).compactMap(UUID.init)))
@@ -25,8 +33,8 @@ import UIKit
     }
 
     private func save() {
-        UserDefaults.standard.set(seen.since, forKey: Self.sinceKey)
-        UserDefaults.standard.set(seen.ids.map(\.uuidString), forKey: Self.idsKey)
+        defaults.set(seen.since, forKey: Self.sinceKey)
+        defaults.set(seen.ids.map(\.uuidString), forKey: Self.idsKey)
     }
 }
 
@@ -54,14 +62,14 @@ struct LoggedBar: ViewModifier {
     init(repository: Repository, tabBar: CGFloat) {
         self.repository = repository
         self.tabBar = tabBar
-        let since = LoggedSeen.shared.since
+        let since = LoggedSeen.of(repository).since
         _models = Query(filter: #Predicate {
             $0.statusRaw == "confirmed" && $0.createdAt > since && ($0.sourceRaw == "notification" || $0.sourceRaw == "wallet")
         })
     }
 
     func body(content: Content) -> some View {
-        let ids = LoggedNews.list(models.map(\.value), LoggedSeen.shared.seen).map(\.id)
+        let ids = LoggedNews.list(models.map(\.value), LoggedSeen.of(repository).seen).map(\.id)
         content
             .overlay {
                 ZStack(alignment: .bottom) {
@@ -93,7 +101,7 @@ struct LoggedBar: ViewModifier {
                     guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
                     if Self.isSeen, !isTyping, pull == 0 { left -= 1 }
                 }
-                LoggedSeen.shared.mark(ids, repository)
+                LoggedSeen.of(repository).mark(ids, repository)
             }
             .sheet(item: $opened) { LoggedPage(repository: repository, ids: $0.ids) }
     }
@@ -107,7 +115,7 @@ struct LoggedBar: ViewModifier {
             Button {
                 guard !ids.isEmpty else { return }  // already leaving
                 opened = Opened(ids: ids)
-                LoggedSeen.shared.mark(ids, repository)
+                LoggedSeen.of(repository).mark(ids, repository)
             } label: {
                 Text("Review").fontWeight(.semibold).foregroundStyle(Theme.amber)
                     .fixedSize()
@@ -128,9 +136,9 @@ struct LoggedBar: ViewModifier {
         .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($isHeld) { _, held, _ in held = true }
             .onChanged { pull = max(0, $0.translation.height) }
-            .onEnded { if pull > 24 || $0.velocity.height > 600 { LoggedSeen.shared.mark(ids, repository) } })
+            .onEnded { if pull > 24 || $0.velocity.height > 600 { LoggedSeen.of(repository).mark(ids, repository) } })
         .accessibilityElement(children: .contain)
-        .accessibilityAction(.escape) { LoggedSeen.shared.mark(ids, repository) }
+        .accessibilityAction(.escape) { LoggedSeen.of(repository).mark(ids, repository) }
     }
 
     /// Only the time it can really be seen counts. With VoiceOver it stays until it is closed.

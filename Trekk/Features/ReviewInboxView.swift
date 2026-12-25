@@ -30,7 +30,7 @@ struct ReviewInboxView: View {
                 let tx = model.value
                 Button {
                     selected = tx
-                    LoggedSeen.shared.mark([tx.id], repository)  // saved by the user, so it isn't news afterwards
+                    LoggedSeen.of(repository).mark([tx.id], repository)  // saved by the user, so it isn't news afterwards
                 } label: {
                     reviewRow(tx)
                 }

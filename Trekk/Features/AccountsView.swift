@@ -129,8 +129,8 @@ private struct AccountsPage: View {
     let categories: [Category]
     let act: (AccountsAction) -> Void
 
-    @AppStorage("trekk.accountsAsList") private var asList = false
-    @AppStorage(HideBalancesButton.key) private var hidden = false
+    @AppStorage("trekk.accountsAsList", store: .standard) private var asList = false
+    @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     /// Opened from its card on Home, so cards are shown whatever was chosen before.

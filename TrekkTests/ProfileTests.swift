@@ -51,11 +51,18 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         try a.repo.setUsername("  Synthetic 😀  ")  // before any login
         try a.repo.setProfilePicture(Data([1, 2, 3]))
         #expect(try a.repo.queuedChanges().isEmpty)
-        try b.repo.setUsername("Newer")
+        try b.repo.setUsername("Typed as a guest")  // newer, but the account's own profile is never replaced silently
         try await a.logIn()
         #expect(server.live(.profiles).count == 1)
         try await b.logIn()
         await a.engine.sync()
+        for phone in [a, b] {
+            #expect(try profile(phone)?.username?.hasPrefix("Synthetic") == true)
+            #expect(try profile(phone)?.picture == Data([1, 2, 3]))
+        }
+        try b.repo.setUsername("Newer")
+        try b.repo.setProfilePicture(nil)
+        await b.engine.sync(); await a.engine.sync()
         for phone in [a, b] {
             #expect(try profile(phone)?.username == "Newer")
             #expect(try profile(phone)?.picture == nil)
@@ -82,7 +89,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(try profile(a)?.username == "First person")
         server.tables = [:]  // the other person's own, empty cloud
         try await a.logIn("user-b", email: "b@example.com")
-        #expect(a.engine.switching == nil && a.repo.linkedUserID == "user-b")
+        #expect(a.engine.isLoggedIn && a.repo.linkedUserID == "user-b")
         #expect(try profile(a) == nil)
         #expect(server.live(.profiles).isEmpty)
     }
@@ -128,14 +135,6 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(ProfilePicture.jpeg(Data("not a picture".utf8)) == nil)
     }
 
-    @Test func passwordRules() {
-        #expect(PasswordRules.problem("abcdefg", repeated: "abcdefg") != nil)
-        #expect(PasswordRules.problem("abcdefgh", repeated: "abcdefgh") == nil)
-        #expect(PasswordRules.problem("abcdefgh", repeated: "abcdefgH") != nil)
-        #expect(PasswordRules.problem(String(repeating: "a", count: 72), repeated: String(repeating: "a", count: 72)) == nil)
-        #expect(PasswordRules.problem(String(repeating: "é", count: 37), repeated: String(repeating: "é", count: 37)) != nil)
-    }
-
     @Test func passwordRequestsAndErrors() async throws {
         let container = try Store.container(inMemory: true)
         defer { StubServer.replies = [:]; StubServer.seen = []; withExtendedLifetime(container) {} }
@@ -143,10 +142,10 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         let engine = SyncEngine(repository: repo, server: server, config: StubServer.config)
 
         StubServer.replies["GET auth/v1/settings"] = (200, #"{"external":{"google":true,"email":false}}"#)
-        await engine.checkPasswordLogin()
+        await engine.checkLoginOptions()
         #expect(engine.passwordLoginIsOn == false)
         StubServer.replies["GET auth/v1/settings"] = (200, #"{"external":{"google":true,"email":true}}"#)
-        await engine.checkPasswordLogin()
+        await engine.checkLoginOptions()
         #expect(engine.passwordLoginIsOn == true)
 
         StubServer.replies["POST auth/v1/token"] = (400, #"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#)
@@ -162,11 +161,12 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(try JSONDecoder().decode([String: String].self, from: Data(login.body.utf8)) == ["email": "a@example.com", "password": "synthetic-1"])
 
         StubServer.replies["GET auth/v1/user"] = (200, #"{"id":"user-a","identities":[{"provider":"google"}]}"#)
-        #expect(try await !engine.hasPassword())
+        #expect(try await !engine.loginInfo().hasPassword)
+        // Someone who signed in with a code has an email identity and no password anyone knows.
         StubServer.replies["GET auth/v1/user"] = (200, #"{"id":"user-a","identities":[{"provider":"google"},{"provider":"email"}]}"#)
-        #expect(try await engine.hasPassword())
+        #expect(try await !engine.loginInfo().hasPassword)
         StubServer.replies["GET auth/v1/user"] = (200, #"{"id":"user-a","identities":[{"provider":"google"}],"user_metadata":{"name":"Synthetic","has_password":true}}"#)
-        #expect(try await engine.hasPassword())
+        #expect(try await engine.loginInfo().hasPassword)
 
         StubServer.replies["PUT auth/v1/user"] = (200, "{}")
         try await engine.setPassword("synthetic-2")
@@ -271,12 +271,12 @@ extension ProfileTests {
         #expect(await a.engine.saveUsername("synthetic") == nil)
         #expect(await b.engine.saveUsername("Synthetic") == nil)  // two phones without a login know nothing of each other
         try await a.logIn()
-        #expect(names.taken["synthetic"] == "user-a" && a.engine.usernamePrompt == nil)
+        #expect(names.taken["synthetic"] == "user-a" && !a.engine.needsUsername)
         try await b.logIn("user-b", email: "b@example.com")
-        #expect(b.engine.usernamePrompt == .init(taken: "Synthetic"))
+        #expect(b.engine.needsUsername && b.engine.takenUsername == "Synthetic" && b.engine.person == .withoutUsername)
         #expect(b.repo.username == nil && names.taken["synthetic"] == "user-a")
         #expect(await b.engine.saveUsername("synthetic2") == nil)
-        #expect(b.engine.usernamePrompt == nil)
+        #expect(!b.engine.needsUsername && b.engine.takenUsername == nil && b.engine.person == .signedIn)
     }
 
     @Test func theReservedNameWinsAndReachesEveryPhone() async throws {
@@ -285,7 +285,7 @@ extension ProfileTests {
         let a = try Phone(server, clock: clock), b = try Phone(server, clock: clock)
         #expect(await a.engine.saveUsername("typed_before") == nil)
         try await a.logIn("user-a", email: "")
-        #expect(a.repo.username == "Chosen" && a.engine.usernamePrompt == nil && a.engine.isLoggedIn)
+        #expect(a.repo.username == "Chosen" && !a.engine.needsUsername && a.engine.isLoggedIn)
         #expect(a.engine.account == "Signed in with your username")
         try await b.logIn("user-a", email: "")
         #expect(await b.engine.saveUsername("renamed") == nil)
@@ -297,11 +297,12 @@ extension ProfileTests {
         let a = try Phone(person("user-a"), clock: clock)
         try a.repo.setUsername("Older free name")  // from before the rule: stays until another one is chosen
         try await a.logIn()
-        #expect(a.engine.usernamePrompt == .init(taken: nil) && a.repo.username == "Older free name")
-        a.engine.usernamePrompt = nil
+        #expect(a.engine.needsUsername && a.engine.takenUsername == nil && a.repo.username == "Older free name")
+        #expect(SyncEngine(repository: a.repo, server: person("user-a")).person == .withoutUsername)  // closing Trekk doesn't skip it
+        a.engine.skipUsername()
         let again = SyncEngine(repository: a.repo, server: person("user-a"))  // Trekk opened again
         await again.sync()
-        #expect(again.isLoggedIn && again.usernamePrompt == nil)
+        #expect(again.person == .signedIn)
     }
 
     @Test func offlineNothingChanges() async throws {

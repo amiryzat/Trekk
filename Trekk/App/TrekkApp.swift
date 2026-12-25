@@ -3,16 +3,12 @@ import SwiftUI
 import UserNotifications
 
 @main struct TrekkApp: App {
-    private let container: ModelContainer
-    private let repository: Repository
-
     init() {
-        container = Store.shared
-        repository = Repository(context: container.mainContext)
+        let repository = Spaces.shared.current
         // A first-time user is asked when the welcome page closes. Everyone else never sees that page, even after
         // logging out or deleting everything.
         if !repository.isFirstTime {
-            repository.defaults.set(true, forKey: Repository.welcomedKey)
+            repository.device.set(true, forKey: Repository.welcomedKey)
             TrekkNotification.requestPermission()
         }
         UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
@@ -23,8 +19,7 @@ import UserNotifications
 
     var body: some Scene {
         WindowGroup {
-            RootView(repository: repository)
+            AppView()
         }
-        .modelContainer(container)
     }
 }

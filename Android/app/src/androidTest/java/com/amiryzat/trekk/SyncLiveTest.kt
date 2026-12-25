@@ -29,7 +29,8 @@ class SyncLiveTest {
         return (field.get(sync) as java.util.concurrent.ExecutorService).submit(java.util.concurrent.Callable { block() }).get()
     }
 
-    private fun wipe() { data.eraseForSwitch(); data.restoreStarterCategories() }
+    /** As on another phone: an empty space, with none of what the others know. */
+    private fun wipe() { onWorker { context.getSharedPreferences("trekk", 0).edit().remove("trekk.spaces").commit(); Store.open(context, Store.create(context)) } }
 
     @Test fun b_roundTripAndMerge() {
         val session = logIn()
@@ -79,16 +80,16 @@ class SyncLiveTest {
         }
     }
 
-    @Test fun d_anotherLoginIsHeldBack() {
+    @Test fun d_anotherLoginGetsItsOwnSpace() {
         onWorker { sync.accept(logIn()) }
+        val mine = store
         store.change { saveGoal(null, "Synthetic waiting", 100, 0) }
-        assertTrue(SyncStore(store).waiting > 0) // with nothing waiting it would just switch
-        val count = store.book().transactions.size
-        val other = Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")
-        onWorker { sync.accept(other) }
-        assertEquals(other, sync.state.value.switching)
-        assertEquals(count, store.book().transactions.size)
-        sync.cancelSwitch()
+        val waiting = SyncStore(mine).waiting
+        runCatching { onWorker { sync.accept(Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")) } } // the server refuses it
+        assertNotSame(mine, store); assertTrue(store.book().transactions.isEmpty())
+        assertEquals(waiting, SyncStore(mine).waiting)
+        onWorker { sync.accept(logIn()) }
+        assertSame(mine, store); assertEquals(0, SyncStore(mine).waiting)
     }
 
     @Test fun e_vaultEncryptsTheSession() {

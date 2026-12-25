@@ -54,8 +54,8 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             Row(Modifier.card().fillMaxWidth().clickable { ui.push { ProfilePage() } }.padding(14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Avatar(profile, 48.dp)
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(profile?.username ?: "Profile", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cloud.account ?: "Add your name and picture", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(profile?.username ?: if (cloud.email != null || cloud.linked) "Profile" else "Guest", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cloud.account ?: if (cloud.linked) "Not signed in" else "Not backed up. Create an account", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
             }
@@ -92,15 +92,16 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before", grouped = true) { ui.push { ItemPricesPage() } }
         }
         group("Backup & Import") {
-            CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", cloud.account ?: "Optional login", grouped = true) { ui.push { CloudPage() } }
+            CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", if (cloud.email == null) "Off" else "On", grouped = true) { ui.push { CloudPage() } }
             CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot", grouped = true) { ui.push { StatementImportPage() } }
             CardRow(R.drawable.ic_csv, "CSV Import & Export", "Wallet-compatible transactions", grouped = true) { ui.push { CsvPage() } }
+            CardRow(R.drawable.ic_lock, "Privacy & Data", "What Trekk keeps, and where", grouped = true) { ui.push { PrivacyPage() } }
         }
     }
 }
 
 /** Related settings in one card, with a line between them that starts at the text. */
-private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String, rows: @Composable () -> Unit) = item {
+fun androidx.compose.foundation.lazy.LazyListScope.group(title: String, rows: @Composable () -> Unit) = item {
     Text(title, Modifier.padding(start = 14.dp, bottom = 8.dp).semantics { heading() }, style = F.subhead.semi, color = c.muted)
     Rows(Modifier.fillMaxWidth().card(22.dp), inset = 66.dp, content = rows)
 }
@@ -113,45 +114,55 @@ private fun CloudPage() = Page("Backup & Sync") {
         val context = LocalContext.current
         val sync = Sync.get(context)
         val state by sync.state.collectAsState()
-        var deleting by remember { mutableStateOf(false) }
+        val ui = LocalUi.current
+        var adding by remember { mutableStateOf(false) }
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            val email = state.email
-            if (email == null) Section(footer = "Accounts with the same name on two phones become one, so check your balances after the first sync.") {
+            if (state.email == null) Section {
                 FormText("Back up Trekk and see the same data on all your phones.")
-                val ui = LocalUi.current
-                ActionRow("Sign In or Create Account") { ui.push { val screen = LocalScreen.current; Welcome(opened = true) { ui.close(screen) } } }
-            } else {
-                Section("Account") {
-                    FormText(email.ifEmpty { "Username and password" }, c.text, F.body)
-                    LocalBook.current.profile?.username?.let { ValueRow("Username", it) }
-                    ValueRow("Last synced", state.lastSynced?.let { stamp(it) } ?: "Not yet")
-                    ActionRow(if (state.busy) "Syncing…" else "Sync now", icon = R.drawable.ic_cloud_sync, enabled = !state.busy, onClick = sync::now)
-                }
-                Section(footer = "Signing out backs up everything first, and you get it back when you sign in again. Deleting your account removes everything Trekk stored online; the data on this phone stays.") {
-                    SignOutRow()
-                    ActionRow("Delete Account and Cloud Data", c.error) { deleting = true }
-                }
+                SignInRows()
+            } else Section {
+                CardRow(R.drawable.ic_verified, "Account & Security", state.account, grouped = true) { ui.push { AccountPage() } }
+                ValueRow("Last synced", state.lastSynced?.let { stamp(it) } ?: "Not yet")
+                ActionRow(if (state.busy) "Syncing…" else "Sync now", icon = R.drawable.ic_cloud_sync, enabled = !state.busy, onClick = sync::now)
             }
+            if (state.email != null && state.guest != null) Section { ActionRow("Add Data From Before You Signed In") { adding = true } }
             state.error?.let { Note(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.error) }
+            if (adding) GuestQuestion { adding = false }
             if (state.refused > 0) Note("${plural(state.refused, "item")} couldn't be uploaded. They're safe on this phone.", Modifier.padding(horizontal = 16.dp), c.error)
         }
-        if (deleting) Ask("Delete your account and cloud data?", "This can't be undone. Your other phones stop syncing but keep the data they have.", "Delete", close = { deleting = false }, action = sync::deleteAccount)
     }
 }
 
-/** Asked when another account logs in while this phone still holds changes that were never uploaded. Otherwise it just switches. */
+/** What was recorded without an account never goes up by itself. Asked after signing in, and again whenever the user wants. */
 @Composable
-fun ReplaceDataQuestion() {
+fun GuestQuestion(close: () -> Unit) {
     val sync = Sync.get(LocalContext.current)
     val state by sync.state.collectAsState()
-    val other = state.switching ?: return
-    Ask("Not everything is backed up", "${state.unsaved} change${if (state.unsaved == 1) " on this phone hasn't" else "s on this phone haven't"} been uploaded to the account they belong to. Continuing as ${other.email.ifEmpty { "another username" }} removes them for good. To keep them, sign in to that account first.",
-        "Continue Anyway", close = sync::cancelSwitch) { sync.confirmSwitch(other) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val payments = state.guest?.payments ?: return
+    AlertDialog({}, { TextButton({ busy = true; scope.launch { problem = sync.addGuest(); busy = false; if (problem == null) close() } }, enabled = !busy) { Text("Add to My Account", style = F.subhead.semi, color = if (busy) c.muted else c.amber) } },
+        dismissButton = { TextButton({ sync.keepSeparate(); close() }, enabled = !busy) { Text("Keep Separate", style = F.subhead.semi, color = c.muted) } }, containerColor = c.card,
+        title = { Text("Add the data on this phone?", style = F.title3) }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (payments == 0) "You used Trekk on this phone before signing in. That data can be copied to your account and backed up online, or stay on this phone, separate from your account."
+                    else "You recorded ${plural(payments, "payment")} before signing in. They can be copied to your account and backed up online, or stay on this phone, separate from your account.", style = F.subhead, color = c.muted)
+                problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = c.error) }
+            }
+        })
 }
 
-fun unsavedWarning(count: Int) = if (count == 0) "" else " $count change${if (count == 1) " hasn't" else "s haven't"} been uploaded and would be lost."
+@Composable
+private fun PrivacyPage() = Page("Privacy & Data", gap = 20.dp) {
+    for ((title, text) in listOf(
+        "On this phone" to "Everything you record. Each account's data is kept apart, and so is what you record without an account.",
+        "In your account" to "When you're signed in, a copy of your records, categories, budgets, plans, username and picture. Only your login can open it.",
+        "Bank alerts" to "Read on this phone. The text of an alert is uploaded only while it waits in Review or after you dismiss it, so your other phone can match it. Payments from before December 2026 can still have it. Verification codes are never saved.",
+        "Never" to "No ads, no tracking, and nothing is sent to an AI service.")) item { Section(title) { FormText(text, c.text) } }
+}
 
-/** In Profile and Backup & Sync. MainActivity shows the login page afterwards. */
+/** In Account & Security. MainActivity shows the login page afterwards. */
 @Composable
 fun SignOutRow() {
     val sync = Sync.get(LocalContext.current)
@@ -159,20 +170,9 @@ fun SignOutRow() {
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    /** Changes that couldn't be backed up. */
-    var left by remember { mutableIntStateOf(0) }
-    fun signOut(anyway: Boolean = false) { leaving = true; scope.launch { left = sync.signOut(anyway); leaving = false } }
     ActionRow(if (leaving) "Backing up…" else "Sign Out", c.error, enabled = !leaving) { asking = true }
-    if (asking) Ask("Sign out of Trekk?", "Trekk backs up everything to your account first. You get it all back when you sign in again. Payments from your bank alerts are still logged." +
-        if (state.email?.isEmpty() == true) "\n\nMake sure you know your password. There's no email to reset it with." else "", "Sign Out", close = { asking = false }) { signOut() }
-    if (left > 0) AlertDialog({ left = 0 }, {
-        Column(horizontalAlignment = Alignment.End) {
-            TextButton({ left = 0; signOut() }) { Text("Try Again", style = F.subhead.semi, color = c.amber) }
-            TextButton({ left = 0; signOut(anyway = true) }) { Text("Sign Out Anyway", style = F.subhead.semi, color = c.error) }
-            TextButton({ left = 0 }) { Text("Cancel", style = F.subhead.semi, color = c.muted) }
-        }
-    }, containerColor = c.card, title = { Text("Not everything is backed up", style = F.title3) },
-        text = { Text("${plural(left, "change")} couldn't reach your account. If you sign out now, they stay locked on this phone and are backed up when you sign in here again.", style = F.subhead, color = c.muted) })
+    if (asking) Ask("Sign out of Trekk?", "Your data stays in your account and opens again when you sign in." +
+        if (state.email?.isEmpty() == true) "\n\nMake sure you know your password. There's no email to reset it with." else "", "Sign Out", close = { asking = false }) { leaving = true; scope.launch { sync.signOut(); leaving = false } }
 }
 
 // MARK: Files
@@ -522,7 +522,7 @@ fun AutomationPage() {
             }
         }
         item {
-            Step(1, if (allowed) "Notification access is on" else "Allow notification access", "Trekk only logs alerts from the apps you link below. It tells you when a bank app you have an account for isn't linked. Verification codes are thrown away. Nothing leaves this phone unless you log in under Backup & Sync.", allowed) {
+            Step(1, if (allowed) "Notification access is on" else "Allow notification access", "Trekk only logs alerts from the apps you link below. It tells you when a bank app you have an account for isn't linked. Verification codes are thrown away. Nothing leaves this phone unless you sign in.", allowed) {
                 BigButton(if (allowed) "Open Settings" else "Allow", fill = if (allowed) c.raised else c.actionFill, color = if (allowed) c.text else c.onAction) {
                     if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))

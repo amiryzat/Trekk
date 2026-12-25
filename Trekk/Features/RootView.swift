@@ -6,11 +6,53 @@ private enum AppTab: Hashable {
     case home, transactions, add, goals, more
 }
 
+/// Decides between the sign-in pages and Trekk itself, from who is using it (`SyncEngine.person`).
+struct AppView: View {
+    @State private var engine = SyncEngine.shared
+    @AppStorage("trekk.appearance") private var appearance: AppAppearance = .dark
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Also stays open while the first data is fetched and questions are answered. Only `finish` closes it.
+    @State private var isSigningIn = false
+    /// Counts the times signed out: whoever signs in next starts at Home, not where someone left.
+    @State private var visit = 0
+
+    private var mustSignIn: Bool { [.nobody, .withoutUsername].contains(engine.person) || engine.wantsLogin != nil || engine.resetLink != nil }
+
+    var body: some View {
+        ZStack {
+            if isSigningIn || mustSignIn {
+                WelcomeView(engine: engine, onDone: finish).transition(.opacity)
+            } else {
+                let repository = engine.repository
+                RootView(repository: repository, appearance: $appearance)
+                    .modelContainer(repository.context.container)
+                    .defaultAppStorage(repository.defaults)
+                    .id([visit, ObjectIdentifier(repository).hashValue])  // nothing of the previous person's screens stays
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth, value: isSigningIn || mustSignIn)
+        .onChange(of: mustSignIn, initial: true) { _, must in if must { isSigningIn = true } }
+        .onChange(of: engine.person) { _, person in if person == .nobody { visit += 1 } }
+        .onOpenURL { if $0.scheme == CloudConfig.scheme { engine.resetLink = $0 } }
+        .font(Theme.font(.body))
+        .tint(Theme.controlAccent)
+        .preferredColorScheme(appearance.colorScheme)
+    }
+
+    private func finish() {
+        engine.wantsLogin = nil
+        guard !mustSignIn else { return }
+        isSigningIn = false
+        TrekkNotification.requestPermission()
+    }
+}
+
 struct RootView: View {
     let repository: Repository
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("trekk.appearance") private var appearance: AppAppearance = .dark
+    @Binding var appearance: AppAppearance
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var selection: AppTab = .home
@@ -21,12 +63,6 @@ struct RootView: View {
     @State private var historyBackdrop: UIView?
     @State private var showingAdd = false
     @State private var errorMessage: String?
-    @State private var welcoming: Bool
-
-    init(repository: Repository) {
-        self.repository = repository
-        _welcoming = State(initialValue: repository.isFirstTime || repository.isSignedOut)
-    }
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
@@ -101,21 +137,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        ZStack {
-            if welcoming {
-                WelcomeView {
-                    repository.defaults.set(true, forKey: Repository.welcomedKey)
-                    SyncEngine.shared.wantsLogin = false
-                    withAnimation(reduceMotion ? nil : .smooth) { welcoming = false }
-                    TrekkNotification.requestPermission()
-                }
-                .transition(.opacity)
-            } else {
-                tabs.modifier(LoggedBar(repository: repository, tabBar: tabBar))
-            }
-        }
-        .font(Theme.font(.body))
-        .tint(Theme.controlAccent)
+        tabs.modifier(LoggedBar(repository: repository, tabBar: tabBar))
         .onChange(of: selection) { old, new in
             if new != .transactions {
                 historySlide = 0
@@ -129,17 +151,7 @@ struct RootView: View {
         .sheet(isPresented: $showingAdd) {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
         }
-        .preferredColorScheme(appearance.colorScheme)
-        .background { if !welcoming { ReminderScheduler() } }
-        .background { if !welcoming { UsernamePromptSheet() } }
-        .onChange(of: SyncEngine.shared.signedOut) { _, signedOut in
-            guard signedOut else { return }
-            selection = .home
-            withAnimation(reduceMotion ? nil : .smooth) { welcoming = true }
-        }
-        .onChange(of: SyncEngine.shared.wantsLogin) { _, wantsLogin in
-            if wantsLogin { withAnimation(reduceMotion ? nil : .smooth) { welcoming = true } }
-        }
+        .background { ReminderScheduler() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in BudgetAlerts.checkSoon(repository) }
         .task {
             do {

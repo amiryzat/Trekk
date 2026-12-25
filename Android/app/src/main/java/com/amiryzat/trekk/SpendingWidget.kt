@@ -16,6 +16,7 @@ import com.amiryzat.trekk.ui.show
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -39,7 +40,7 @@ class SpendingWidget : AppWidgetProvider() {
         const val openAdd = "add"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        fun watch(context: Context, store: Store) { scope.launch { store.books.filterNotNull().conflate().collect { draw(context, it) } } }
+        fun watch(context: Context) { scope.launch { Store.current(context).filterNotNull().collectLatest { store -> store.books.filterNotNull().conflate().collect { draw(context, it) } } } }
         fun update(context: Context) { val app = context.applicationContext; scope.launch { draw(app, Store.get(app).book()) } }
 
         /** What is written on it: the title, the amount and the line below. */

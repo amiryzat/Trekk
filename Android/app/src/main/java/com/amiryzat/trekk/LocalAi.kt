@@ -62,7 +62,7 @@ object LocalAi {
     /** Sorts and reads what is waiting. Safe to call after every change: with nothing waiting it does nothing. */
     suspend fun run(context: Context, store: Store) = turn.withLock {
         if (System.currentTimeMillis() < restUntil) return@withLock
-        val prefs = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+        val prefs = store.settings
         // ponytail: ids the model has answered for. Only rows it couldn't place stay relevant, so this stays small.
         val tried = prefs.getStringSet("trekk.aiTried", null).orEmpty().toMutableSet()
         val book = store.book()

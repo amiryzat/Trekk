@@ -77,11 +77,11 @@ object Notices {
     // MARK: A bank app that isn't linked
 
     /** An app the user has an account for is paying or receiving, and nothing is logged. Saying nothing would leave half a transfer. */
-    fun askToLink(context: Context, app: String, alert: String, posted: Long) {
+    fun askToLink(context: Context, store: Store, app: String, alert: String, posted: Long) {
         if (NotificationFilter.isOtp(alert) || !NotificationParser.mentionsMoney(alert) || Unlinked.since(context, app) == Unlinked.never) return
         val label = try { context.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)) }.toString() } catch (_: android.content.pm.PackageManager.NameNotFoundException) { return }
         val bank = Provider.fromAppName(label) ?: return
-        val accounts = Store.get(context).book().payable.filter { it.provider == bank }
+        val accounts = store.book().payable.filter { it.provider == bank }
         if (accounts.isEmpty()) return
         val manager = manager(context)
         if (manager.activeNotifications.any { it.id == app.hashCode() }) return // it already covers this one: see Unlinked
@@ -98,7 +98,7 @@ object Notices {
 object Unlinked {
     const val never = -1L
     private const val dayMs = 24 * 60 * 60_000L
-    private fun prefs(context: Context) = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = Store.get(context).settings
     private fun key(app: String) = "trekk.unlinked.$app"
 
     fun since(context: Context, app: String): Long? = prefs(context).getLong(key(app), 0).takeIf { it == never || it > System.currentTimeMillis() - dayMs }

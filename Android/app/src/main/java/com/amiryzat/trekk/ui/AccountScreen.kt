@@ -1,0 +1,256 @@
+package com.amiryzat.trekk.ui
+
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.amiryzat.trekk.*
+import com.amiryzat.trekk.R
+import com.amiryzat.trekk.domain.EmailAddress
+import com.amiryzat.trekk.domain.PasswordRules
+import com.amiryzat.trekk.domain.Username
+import kotlinx.coroutines.launch
+
+/** Everything about the login, opened from Profile and Backup & Sync. What isn't switched on at the server doesn't show. */
+@Composable
+fun AccountPage() {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val context = LocalContext.current
+    val sync = Sync.get(context)
+    val state by sync.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val unlock = rememberUnlock()
+    var info by remember { mutableStateOf<LoginInfo?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    /** Goes up after a change made here. */
+    var turn by remember { mutableIntStateOf(0) }
+    var leaving by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { sync.checkOptions() }
+    LaunchedEffect(state.email, state.connected, turn) {
+        if (state.email == null) return@LaunchedEffect ui.close(screen) // deleted, or the login expired
+        sync.loginInfo().fold({ info = it; problem = null }, { problem = (it as? CloudError)?.message ?: "Couldn't check your login. Please try again." })
+    }
+    val email = state.email.orEmpty()
+    val options = state.options
+    val busy = working || state.busy
+
+    Page("Account & Security", gap = 24.dp) {
+        group("Account") {
+            CardRow(R.drawable.ic_person, "Username", LocalBook.current.profile?.username ?: "None", grouped = true) { ui.push(form = true) { UsernamePage() } }
+            CardRow(R.drawable.ic_mail, "Email", email.ifEmpty { "None" }, amount = if (email.isEmpty()) null else "Verified", amountColor = c.muted, grouped = true,
+                onClick = if (options.emailCodes) ({ ui.push(form = true) { EmailPage(email) } }) else null)
+        }
+        if (state.passwords != false) group("Password") {
+            val has = info?.hasPassword
+            CardRow(R.drawable.ic_lock, if (has == false) "Create Password" else "Change Password", if (has == null && problem == null) "Checking…" else null, grouped = true,
+                onClick = if (has == null) null else ({ ui.push(form = true) { PasswordForm(has) { turn++ } } }))
+        }
+        group("Sign-in methods") {
+            for ((provider, name, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { options.apple })) {
+                val on = info?.has(provider)
+                val action = when { !options.linking || on == null -> null; !on -> "Connect"; info?.canDisconnect(provider, options.emailCodes) == true -> "Disconnect"; else -> null }
+                Method(logo, name, on?.let { if (it) "Connected" else "Not connected" }, if (provider == "google") Color.Unspecified else c.text, action, !busy) {
+                    if (on == true) leaving = provider else unlock("Connect $name") { sync.startConnecting(provider, context::browse) }
+                }
+            }
+            if (options.emailCodes) Method(R.drawable.ic_mail, "Email code", if (email.isEmpty()) "Off" else "On")
+            if (state.passwords != false) Method(R.drawable.ic_lock, "Password", info?.hasPassword?.let { if (it) "On" else "Off" })
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                (problem ?: state.error)?.let { Problem(it) }
+                Section {
+                    SignOutRow()
+                    ActionRow("Delete Account", c.error, enabled = !busy) { deleting = true }
+                }
+            }
+        }
+    }
+    leaving?.let { provider ->
+        val name = if (provider == "google") "Google" else "Apple"
+        Ask("Disconnect $name?", "If that $name account uses the same email address, continuing with $name signs in to this account again.", "Disconnect", close = { leaving = null }) {
+            unlock("Disconnect $name") { working = true; scope.launch { val failed = sync.disconnect(provider); working = false; if (failed == null) turn++ else problem = failed } }
+        }
+    }
+    if (deleting) Ask("Delete your account and cloud data?", "This removes everything Trekk stored online and can't be undone. Your phones stop syncing but keep the data they have.", "Delete", close = { deleting = false }) {
+        unlock("Delete Account") { sync.deleteAccount() }
+    }
+}
+
+/** Whoever holds an unlocked phone must not be able to take the account. Without a lock on the phone there is nothing to ask. */
+@Composable
+private fun rememberUnlock(): (String, () -> Unit) -> Unit {
+    val context = LocalContext.current
+    var next by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val page = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) next?.invoke(); next = null }
+    return { title, then ->
+        val check = AppLock.check(context, title)
+        if (check == null) then() else { next = then; page.launch(check) }
+    }
+}
+
+/** One way to sign in. A company's [logo] has its own colour and never lies on orange. */
+@Composable
+private fun Method(icon: Int, name: String, status: String?, logo: Color? = null, action: String? = null, enabled: Boolean = true, onClick: () -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (logo == null) IconBadge(icon) else Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.raised), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(20.dp), logo) }
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
+            Text(name, style = F.headline, color = c.text)
+            Text(status ?: "Checking…", style = F.caption, color = c.muted)
+        }
+        if (action != null) TextButton(onClick, Modifier.semantics { contentDescription = "$action $name" }, enabled) { Text(action, style = F.subhead.semi, color = if (enabled) c.amber else c.muted) }
+    }
+
+@Composable
+private fun Problem(text: String) = Note(text, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.error)
+
+/** A field of a form about the login. Nothing here is corrected or starts with a capital. */
+@Composable
+private fun Plain(value: String, hint: String, fill: ContentType, keyboard: KeyboardType = KeyboardType.Email, next: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) =
+    Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), keyboard, caps = KeyboardCapitalization.None, fill = fill, next = next, onDone = onDone, onChange = onChange)
+
+// MARK: Username
+
+@Composable
+fun UsernamePage() {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val sync = Sync.get(LocalContext.current)
+    val scope = rememberCoroutineScope()
+    val own = LocalBook.current.profile?.username
+    val loggedIn = sync.state.collectAsState().value.email != null
+    var name by remember { mutableStateOf(own.orEmpty()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun save() {
+        if (busy) return
+        busy = true
+        scope.launch { problem = sync.saveUsername(name); busy = false; if (problem == null) ui.close(screen) }
+    }
+    FormPage("Username", onSave = ::save, enabled = (name.isNotEmpty() || !loggedIn) && !busy) {
+        Column {
+            Section(footer = if (loggedIn) "Nobody else can have the same one. With a password, you can log in with it." else "Shown on this phone.") { Plain(name, "Username", ContentType.Username, onDone = { save() }) { name = it } }
+            if (loggedIn) NameCheck(name, own)
+        }
+        problem?.let { Problem(it) }
+    }
+}
+
+// MARK: Password
+
+@Composable
+private fun PasswordForm(change: Boolean, done: () -> Unit) {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val sync = Sync.get(LocalContext.current)
+    val scope = rememberCoroutineScope()
+    val unlock = rememberUnlock()
+    val username = LocalBook.current.profile?.username.orEmpty()
+    // Never remembered beyond this page, and never written down.
+    var password by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val title = if (change) "Change Password" else "Create Password"
+    FormPage(title, enabled = !busy, onSave = {
+        val problem = PasswordRules.problem(password, again, username, sync.state.value.email.orEmpty())
+        if (problem != null) ui.problem = "Couldn't save" to problem else unlock(title) {
+            busy = true
+            scope.launch {
+                val failed = sync.setPassword(password)
+                busy = false
+                if (failed != null) ui.problem = "Couldn't save" to failed else { done(); ui.close(screen) }
+            }
+        }
+    }) {
+        Section(footer = "Your other phones will ask you to sign in again.") {
+            Plain(password, "New password", ContentType.NewPassword, KeyboardType.Password, next = true) { password = it }
+            Plain(again, "Repeat password", ContentType.NewPassword, KeyboardType.Password) { again = it }
+        }
+        LengthNote(password, Modifier.padding(horizontal = 16.dp))
+        if (busy) Note("Saving…", Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+// MARK: Email
+
+/** [old] is empty for an account made with a username. Otherwise both addresses get a code, and both are needed. */
+@Composable
+private fun EmailPage(old: String) {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val sync = Sync.get(LocalContext.current)
+    val scope = rememberCoroutineScope()
+    val unlock = rememberUnlock()
+    var typed by remember { mutableStateOf("") }
+    /** Where the codes went, and which of those were right already. */
+    var new by remember { mutableStateOf<String?>(null) }
+    var sentAt by remember { mutableLongStateOf(0) }
+    var confirmed by remember { mutableStateOf(setOf<String>()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val title = if (old.isEmpty()) "Add Email" else "Change Email"
+    fun send(address: String) {
+        busy = true
+        scope.launch {
+            problem = sync.changeEmail(address)
+            busy = false
+            if (problem == null) { new = address; sentAt = System.currentTimeMillis(); confirmed = emptySet() }
+        }
+    }
+    fun check(code: String, address: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val answer = if (old.isEmpty()) sync.addEmail(address, code).let { failed -> problem = failed; failed == null }
+                else sync.confirmEmailChange(code, address).fold({ problem = null; if (!it) confirmed = confirmed + address; it }, { problem = (it as? CloudError)?.message ?: "Something went wrong. Please try again."; false })
+            busy = false
+            if (answer) ui.close(screen)
+        }
+    }
+    val sent = new
+    FormPage(title, save = if (sent == null) "Send Code" else null, enabled = typed.isNotBlank() && !busy, onSave = {
+        val address = EmailAddress.clean(typed)
+        problem = if (!EmailAddress.isValid(address)) CloudError.explain("email_address_invalid") else if (EmailAddress.key(address) == EmailAddress.key(old)) "That's already your email address." else null
+        if (problem == null) unlock(title) { send(address) }
+    }) {
+        if (sent == null) Column {
+            Section(footer = if (old.isEmpty()) "We send a code to it." else "We send a code to it, and one to $old.") {
+                Plain(typed, "New email", ContentType.EmailAddress) { typed = it }
+            }
+            MeantAddress(typed) { typed = it }
+        } else {
+            for (address in listOf(old, sent)) if (address.isNotEmpty()) Section("Code sent to $address") {
+                if (address in confirmed) FormText("Confirmed", c.income, F.body) else {
+                    var code by remember(sentAt) { mutableStateOf("") }
+                    Plain(code, "6-digit code", ContentType.SmsOtpCode, KeyboardType.Number) { val digits = codeDigits(it); if (digits != code) { code = digits; if (digits.length == codeLength) check(digits, address) } }
+                }
+            }
+            SendAgain(sentAt, !busy) { send(sent) }
+        }
+        problem?.let { Problem(it) }
+        if (busy) Note(if (sent == null) "Sending…" else "Checking…", Modifier.padding(horizontal = 16.dp))
+    }
+}

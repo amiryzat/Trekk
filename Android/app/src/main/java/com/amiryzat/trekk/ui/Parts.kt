@@ -1,5 +1,6 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.autofill.ContentType
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -420,20 +422,27 @@ fun LabelRow(label: String, content: @Composable () -> Unit) = FormRow {
 }
 
 @Composable
-private fun Clear(label: String, onClick: () -> Unit) = Box(Modifier.focusProperties { canFocus = false }.size(28.dp).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
-    Icon(painterResource(R.drawable.ic_cancel_fill), label, Modifier.size(20.dp), c.muted)
+private fun Clear(label: String, icon: Int = R.drawable.ic_cancel_fill, size: Dp = 28.dp, onClick: () -> Unit) = Box(Modifier.focusProperties { canFocus = false }.size(size).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Icon(painterResource(icon), label, Modifier.size(20.dp), c.muted)
 }
 
-/** Text with a one-tap clear button. */
+/** Text with a one-tap clear button. Every password field is this one, with an eye instead. */
 @Composable
 fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, lines: Int = 1, caps: KeyboardCapitalization = KeyboardCapitalization.Sentences,
-    style: TextStyle = F.body, label: String = hint, fill: ContentType? = null, next: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    BasicTextField(value, onChange, Modifier.weight(1f).semantics { contentDescription = label; if (fill != null) contentType = fill }, textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber),
-        visualTransformation = if (keyboard == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(caps, keyboardType = keyboard, imeAction = if (next) ImeAction.Next else if (onDone != null) ImeAction.Done else ImeAction.Default),
-        keyboardActions = KeyboardActions(onDone = onDone?.let { done -> { done(); defaultKeyboardAction(ImeAction.Done) } }), singleLine = lines == 1, maxLines = lines, decorationBox = { field ->
+    style: TextStyle = F.body, label: String = hint, fill: ContentType? = null, next: Boolean = false, /** The keyboard stays: it may not have worked. */ onDone: (() -> Unit)? = null, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val secret = keyboard == KeyboardType.Password
+    var seen by remember { mutableStateOf(false) }
+    // What is filled in already gets the cursor at its end, where typing and backspace go on. Given only the text, it would be at the start.
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (typed.text == value) typed else if (typed.text.isEmpty()) TextFieldValue(value, TextRange(value.length)) else typed.copy(value)
+    BasicTextField(shown, { typed = it; if (it.text != value) onChange(it.text) }, Modifier.weight(1f).semantics { contentDescription = label; if (fill != null) contentType = fill }, textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber),
+        visualTransformation = if (secret && !seen) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(caps, keyboardType = keyboard, imeAction = if (next) ImeAction.Next else if (onDone != null) ImeAction.Done else ImeAction.Default),
+        keyboardActions = KeyboardActions(onDone = onDone?.let { done -> { done() } }), singleLine = lines == 1, maxLines = lines, decorationBox = { field ->
             Box(contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() }
         })
-    if (value.isNotEmpty()) Clear("Clear $label") { onChange("") }
+    // A password's eye takes no focus, so the cursor and the keyboard stay. No clear button beside it: one slip would empty it.
+    if (secret) Clear(if (seen) "Hide password" else "Show password", if (seen) R.drawable.ic_visibility_off else R.drawable.ic_visibility, 48.dp) { seen = !seen }
+    else if (value.isNotEmpty()) Clear("Clear $label") { onChange("") }
 }
 @Composable fun InputRow(value: String, hint: String, lines: Int = 1, onChange: (String) -> Unit) = Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), lines = lines, onChange = onChange)
 

@@ -18,7 +18,7 @@ struct LogTransactionIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let repo = Repository(context: Store.shared.mainContext)
+        let repo = Spaces.shared.current
         let result = try LogTransactionHandler.handle(
             appName: appName,
             notificationText: notificationText,
@@ -203,7 +203,7 @@ struct LogApplePayIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let repo = Repository(context: Store.shared.mainContext)
+        let repo = Spaces.shared.current
         let result = try Self.handle(amount: amount, merchant: merchant, card: card, repository: repo)
         BudgetAlerts.check(repo)
         await AICategorizer.run(repo, limit: 3)

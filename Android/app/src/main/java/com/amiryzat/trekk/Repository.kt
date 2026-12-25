@@ -404,14 +404,6 @@ fun Edit.saveProfile(username: String?, picture: String?) {
     put(Kinds.profiles, Profile(name, picture, book.profile?.createdAt ?: now, now))
 }
 
-/** Null when it can be used. The server counts bytes, not letters. */
-fun passwordProblem(password: String, again: String): String? = when {
-    password.length < 8 -> "Use at least 8 characters."
-    password.toByteArray().size > 72 -> "That password is too long."
-    password != again -> "The two passwords aren't the same."
-    else -> null
-}
-
 // MARK: CSV
 
 /** [matchedAccounts]: accounts in the file that go into one with another name, as "Ryt Bank → RYT". */
