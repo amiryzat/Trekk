@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 89); Android 0.9.13
+- **Version:** 1.0 (build 90); Android 0.9.14
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 90) and Android 0.9.14, calmer edges and a tidier More page
+
+- **iPhone: the date filter moves properly.** The ring and the period under "Spending by Category" jumped ahead of their card, and the dates slid across the page title. Now the card slides in one piece and uncovers the dates.
+- **More is grouped.** Related settings share one card under a small title: Preferences, Money, Logging, Planning, People, Insights, Backup & Import. Every page is still there. The CSV row has an icon again on the iPhone.
+- **A soft edge under the status bar.** What scrolls away there blurs and fades instead of being cut off. On the iPhone the line under the title bars is gone too.
+- No stored data changed. Tests: on the iPhone the UI tests for the date filter, for every page in More and for both appearances; on Android every row of More was opened on the emulator, and scrolling took almost the same work per frame as without the blur (1.6 ms against 1.4). Not tried: the feel on the real phones.
 
 ### 1.0 (build 89) and Android 0.9.13, a cleaner Review and news of what was logged
 

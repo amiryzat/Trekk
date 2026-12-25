@@ -250,11 +250,11 @@ fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIc
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(if (highlighted) c.amberWash else c.badge), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.52f), color) }
 
 /** Badge, title and subtitle, with an optional amount on the right. [small] is for rows inside another card.
- *  [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. */
+ *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, onClick: (() -> Unit)? = null) =
-    Row((if (card) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, onClick: (() -> Unit)? = null) =
+    Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
         IconBadge(icon, highlighted, iconColor)

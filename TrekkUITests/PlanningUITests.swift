@@ -74,7 +74,7 @@ final class PlanningUITests: XCTestCase {
         shoot(app, "\(appearance) Home")
         for tab in ["Transactions", "Goals"] { app.tabBars.buttons[tab].tap(); shoot(app, "\(appearance) \(tab)") }
         app.tabBars.buttons["More"].tap()
-        for page in ["Templates", "Statement Import", "Item Prices", "Money Plan", "Trips", "Reminders", "Who Owes Who", "Bill Split", "Reports", "Monthly Report", "Net Worth", "App Lock"] {
+        for page in ["App Lock", "Templates", "Money Plan", "Trips", "Reminders", "Who Owes Who", "Bill Split", "Reports", "Monthly Report", "Net Worth", "Item Prices", "Statement Import"] {
             guard open(page, in: app) else { continue }
             shoot(app, "\(appearance) \(page)")
             app.navigationBars.buttons.firstMatch.tap()

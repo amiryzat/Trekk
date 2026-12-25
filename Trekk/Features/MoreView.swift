@@ -7,143 +7,97 @@ struct MoreView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            // Not a List: several links in one List row can open the wrong page.
+            ScrollView {
+                VStack(spacing: 24) {
                     NavigationLink { ProfileView(repository: repository) } label: { ProfileRow() }
                         .buttonStyle(.press)
-                        .cardListRow()
 
-                    Button {
-                        var transaction = SwiftUI.Transaction(animation: nil)
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            appearance = appearance == .dark ? .light : .dark
+                    group("Preferences") {
+                        Button {
+                            var transaction = SwiftUI.Transaction(animation: nil)
+                            transaction.disablesAnimations = true
+                            withTransaction(transaction) {
+                                appearance = appearance == .dark ? .light : .dark
+                            }
+                        } label: {
+                            CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title, drawsCard: false)
+                                .contentTransition(.identity)
                         }
-                    } label: {
-                        CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title)
-                            .contentTransition(.identity)
+                        .buttonStyle(.press)
+                        .accessibilityIdentifier("appearance-setting")
+                        .accessibilityLabel("Appearance")
+                        .accessibilityValue(appearance.title)
+                        .accessibilityHint(appearance == .dark ? "Switch to Light" : "Switch to Dark")
+                        row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-                    .accessibilityIdentifier("appearance-setting")
-                    .accessibilityLabel("Appearance")
-                    .accessibilityValue(appearance.title)
-                    .accessibilityHint(appearance == .dark ? "Switch to Light" : "Switch to Dark")
-
-                    NavigationLink { CloudSyncView() } label: {
-                        CardRow(symbol: "arrow.triangle.2.circlepath.icloud", title: "Backup & Sync",
-                                subtitle: SyncEngine.shared.email ?? "Optional Google login")
+                    group("Money") {
+                        row("Accounts", "Manage your accounts", "building.columns") { AccountsView(repository: repository) }
+                        row("Categories", "Manage icons and colours", "tag") { CategoriesView(repository: repository) }
+                        row("Bills & Debt", "Monthly checklist, PayLater and instalments", "calendar.badge.clock") { BillsAndDebtView(repository: repository) }
+                        row("Recurring", "Salary, subscriptions and bills", "calendar.badge.clock") { RecurringTransactionsView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink { CSVTransferView(repository: repository) } label: {
-                        CardRow(symbol: "arrow.up.arrow.down.document", title: "CSV Import & Export", subtitle: "Wallet-compatible transactions")
+                    group("Logging") {
+                        row("Smart Automation", "Apple Pay and bank notifications", "bolt.fill", highlighted: true) { SmartAutomationView() }
+                        row("Review Inbox", "Unrecognised notifications", "exclamationmark.triangle", highlighted: true) { ReviewInboxView(repository: repository) }
+                        row("Scan Receipt", "Camera or receipt image", "doc.viewfinder") { ReceiptScanView(repository: repository) }
+                        row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink { ReceiptScanView(repository: repository) } label: {
-                        CardRow(symbol: "doc.viewfinder", title: "Scan Receipt", subtitle: "Camera or receipt image")
+                    group("Planning") {
+                        row("Money Plan", "Needs, wants and savings", "chart.pie") { MoneyPlanView(repository: repository) }
+                        row("Trips", "One trip's spending in one place", "airplane") { TripsView(repository: repository) }
+                        row("Reminders", "Dates you don't want to miss", "bell") { RemindersView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink {
-                        ReviewInboxView(repository: repository)
-                    } label: {
-                        CardRow(symbol: "exclamationmark.triangle", highlighted: true,
-                                title: "Review Inbox",
-                                subtitle: "Unrecognised notifications")
+                    group("People") {
+                        row("Who Owes Who", "Money lent and borrowed", "person.2") { PeopleView(repository: repository) }
+                        row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink {
-                        AccountsView(repository: repository)
-                    } label: {
-                        CardRow(symbol: "building.columns", highlighted: false,
-                                title: "Accounts",
-                                subtitle: "Manage your accounts")
+                    group("Insights") {
+                        row("Reports", "Any week, month or year", "chart.bar.xaxis") { ReportsView(repository: repository) }
+                        row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
+                        row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
+                        row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink {
-                        CategoriesView(repository: repository)
-                    } label: {
-                        CardRow(symbol: "tag", title: "Categories", subtitle: "Manage icons and colours")
+                    group("Backup & Import") {
+                        row("Backup & Sync", SyncEngine.shared.email ?? "Optional Google login", "arrow.triangle.2.circlepath.icloud") { CloudSyncView() }
+                        row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }
+                        row("CSV Import & Export", "Wallet-compatible transactions", "arrow.up.arrow.down") { CSVTransferView(repository: repository) }
                     }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink {
-                        BillsAndDebtView(repository: repository)
-                    } label: {
-                        CardRow(symbol: "calendar.badge.clock", title: "Bills & Debt",
-                                subtitle: "Monthly checklist, PayLater and instalments")
-                    }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink {
-                        RecurringTransactionsView(repository: repository)
-                    } label: {
-                        CardRow(symbol: "calendar.badge.clock", title: "Recurring", subtitle: "Salary, subscriptions and bills")
-                    }
-                    .buttonStyle(.press)
-                    .cardListRow()
-
-                    NavigationLink {
-                        SmartAutomationView()
-                    } label: {
-                        CardRow(symbol: "bolt.fill", highlighted: true,
-                                title: "Smart Automation",
-                                subtitle: "Apple Pay and bank notifications")
-                    }
-                    .buttonStyle(.press)
-                    .cardListRow()
                 }
-                .navigationLinkIndicatorVisibility(.hidden)
-
-                group("Everyday") {
-                    row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
-                    row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }
-                    row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
-                }
-                group("Planning") {
-                    row("Money Plan", "Needs, wants and savings", "chart.pie") { MoneyPlanView(repository: repository) }
-                    row("Trips", "One trip's spending in one place", "airplane") { TripsView(repository: repository) }
-                    row("Reminders", "Dates you don't want to miss", "bell") { RemindersView(repository: repository) }
-                }
-                group("People") {
-                    row("Who Owes Who", "Money lent and borrowed", "person.2") { PeopleView(repository: repository) }
-                    row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }
-                }
-                group("Insights") {
-                    row("Reports", "Any week, month or year", "chart.bar.xaxis") { ReportsView(repository: repository) }
-                    row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
-                    row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
-                }
-                group("Security") {
-                    row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
-                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .listStyle(.plain)
             .navigationTitle("More")
             .mainTabBackground()
         }
     }
 
+    /// Related settings in one card, with a line between them that starts at the text.
     private func group(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
-        Section { rows() } header: { Text(title).cardAlignedHeader() }
-            .navigationLinkIndicatorVisibility(.hidden)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(Theme.font(.subheadline, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+                .padding(.leading, 14)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                Group(subviews: rows()) { rows in
+                    ForEach(rows) { row in
+                        row
+                        if row.id != rows.last?.id {
+                            Theme.divider.frame(height: 1).padding(.leading, 66)  // where the titles start
+                        }
+                    }
+                }
+            }
+            .card(radius: 22)
+        }
     }
 
-    private func row(_ title: String, _ subtitle: String, _ symbol: String, @ViewBuilder page: @escaping () -> some View) -> some View {
-        NavigationLink(destination: page) { CardRow(symbol: symbol, title: title, subtitle: subtitle) }
+    private func row(_ title: String, _ subtitle: String, _ symbol: String, highlighted: Bool = false, @ViewBuilder page: @escaping () -> some View) -> some View {
+        NavigationLink(destination: page) { CardRow(symbol: symbol, highlighted: highlighted, title: title, subtitle: subtitle, drawsCard: false) }
             .buttonStyle(.press)
-            .cardListRow()
     }
 }
 

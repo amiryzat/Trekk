@@ -116,8 +116,11 @@ fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, O
 
 /** The scrolling list of a main tab. */
 @Composable
-fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, content: LazyListScope.() -> Unit) = LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state,
-    PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, content: LazyListScope.() -> Unit) {
+    val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    LazyColumn(Modifier.fillMaxSize().softTop(state, bar), state,
+        PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+}
 
 @Composable
 fun TabTitle(title: String, actions: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {

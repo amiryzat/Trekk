@@ -125,8 +125,9 @@ The brief above is the original direction. What shipped differs in these ways; `
 - While the merchant or note is being typed, earlier ones appear as chips.
 - Transaction rows are always two lines. Transfers are titled with the accounts (`Touch N Go → Aeon Bank`), not a person's name. The amount sits in its own column, at least 80 pt wide, so rows line up.
 - Secondary screens, sheets, and add/edit forms use solid theme backgrounds.
-- Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the custom Date Range while active.
-- More menu cards use the full row width and show the icon badge, title and subtitle.
+- Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the custom Date Range while active. Opening the filter slides this card down in one piece and uncovers the dates behind it.
+- The More page groups related settings into shared cards with a small grey title above each. Rows show the icon badge, title and subtitle, and the lines between them start at the text.
+- Content that scrolls under the status bar blurs and fades. There is no hard edge, and the clock stays readable in Dark and Light.
 - The Appearance card in More shows the active mode and has no trailing chevron. The choice persists on the device, with Dark as the default.
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
 - In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
