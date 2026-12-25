@@ -1,9 +1,42 @@
 #!/bin/zsh
 # Builds Trekk and installs it on the iPhone, over Wi-Fi or by cable. Nothing on the phone is erased.
 # The phone must be unlocked, on the same Wi-Fi, and have been paired with this Mac by cable once.
+#   ./install-iphone.sh            build and install
+#   ./install-iphone.sh schedule   once per Mac: from then on the Mac renews Trekk by itself
+#   ./install-iphone.sh auto       what the Mac runs every hour. It does nothing until 3 days are left.
+# TREKK_RENEW_DAYS=8 in front of it asks Apple for 7 new days now.
+# Apple signs for 7 days with a free account. The log is ~/Library/Logs/trekk-renew.log.
 set -eu
 cd "$(dirname "$0")"
 phone=00008150-00021CC836F3C01C
+soon=$(( $(date +%s) + ${TREKK_RENEW_DAYS:-3} * 86400 ))
+# When the signing in a profile ends, in seconds since 1970.
+ends() { date -juf %Y-%m-%dT%H:%M:%SZ "$(security cms -D -i "$1" 2>/dev/null | plutil -extract ExpirationDate raw -)" +%s; }
+
+if [ "${1:-}" = schedule ]; then
+    job=~/Library/LaunchAgents/com.amiryzat.trekk.renew.plist
+    rm -f "$job"
+    plutil -create xml1 "$job"
+    plutil -insert Label -string com.amiryzat.trekk.renew "$job"
+    plutil -insert ProgramArguments -json '[]' "$job"
+    for word in /bin/zsh "$PWD/install-iphone.sh" auto; do plutil -insert ProgramArguments -string "$word" -append "$job"; done
+    # A time of the hour, not an interval: a Mac that slept through it runs it on waking up.
+    plutil -insert StartCalendarInterval -json '{"Minute": 17}' "$job"
+    plutil -insert RunAtLoad -bool true "$job"
+    for out in StandardOutPath StandardErrorPath; do plutil -insert $out -string ~/Library/Logs/trekk-renew.log "$job"; done
+    launchctl bootout "gui/$UID/com.amiryzat.trekk.renew" 2>/dev/null || true
+    launchctl bootstrap "gui/$UID" "$job"
+    echo "This Mac now renews Trekk by itself."
+    exit
+fi
+
+if [ "${1:-}" = auto ]; then
+    [ "$(cat .iphone-ends 2>/dev/null || echo 0)" -gt $soon ] && exit
+    date
+    # Only what was shipped goes on the phone, never work in progress.
+    [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] || { echo "Not on a clean main. Trying again in an hour."; exit; }
+fi
+
 ready() { xcrun devicectl list devices 2>/dev/null | grep "$phone" | grep -qE "available \(|connected"; }
 
 if ! ready; then
@@ -26,6 +59,19 @@ if ! ready; then
 fi
 
 out="${TMPDIR:-/tmp}/trekk-iphone"
+# Xcode keeps using its saved signing until that ends, so one that ends soon is put aside and Apple is asked for 7 new days.
+aside=$(mktemp -d)
+for profile in ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovision(N); do
+    security cms -D -i "$profile" 2>/dev/null | grep -q '\.com\.amiryzat\.trekk</string>' || continue
+    [ "$(ends "$profile")" -gt $soon ] || mv "$profile" "$aside/"
+done
 # Release: a Debug build runs Swift code without optimisation, which shows in everything that follows a finger.
-xcodebuild build -quiet -configuration Release -project Trekk.xcodeproj -scheme Trekk -destination 'generic/platform=iOS' -derivedDataPath "$out"
-xcrun devicectl device install app --device "$phone" "$out/Build/Products/Release-iphoneos/Trekk.app"
+if ! xcodebuild build -quiet -allowProvisioningUpdates -configuration Release -project Trekk.xcodeproj -scheme Trekk -destination 'generic/platform=iOS' -derivedDataPath "$out"; then
+    for profile in "$aside"/*(N); do mv "$profile" ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/; done
+    echo "The build failed. If it is about signing, log in again in Xcode → Settings → Apple Accounts."
+    exit 1
+fi
+app="$out/Build/Products/Release-iphoneos/Trekk.app"
+xcrun devicectl device install app --device "$phone" "$app"
+ends "$app/embedded.mobileprovision" > .iphone-ends
+echo "Trekk on the iPhone works until $(date -r "$(cat .iphone-ends)")."
