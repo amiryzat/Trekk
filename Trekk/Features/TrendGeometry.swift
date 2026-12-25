@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Screen-space geometry for the Spending Trend scrub readout: where the plotted curve runs, and where a
 /// text box can sit without touching it. Plain CoreGraphics, no SwiftUI.
@@ -115,5 +116,36 @@ enum TrendGeometry {
             }
         }
         return best.map { ($0.rect, $0.clearance) }
+    }
+}
+
+/// A line that follows a finger evenly, although the touches tremble and arrive at uneven moments. The line follows a
+/// point that follows the finger. So it starts and stops softly, never goes past where the finger has been, and its place
+/// depends only on the time, not on how often the screen is drawn.
+struct TrendFollow {
+    /// How far each of the two is behind at a steady speed, in seconds.
+    static let lag = 0.012
+    /// Seconds after the last touch until the line is exactly there.
+    static let duration = 0.2
+    private(set) var target: Double
+    private(set) var start: TimeInterval = 0
+    /// How far the point and the line were from the target at `start`.
+    private var point = 0.0, line = 0.0
+
+    init(at target: Double) { self.target = target }
+
+    mutating func move(to next: Double, at time: TimeInterval) {
+        let left = distances(at: time)
+        (point, line) = (left.point + target - next, left.line + target - next)
+        (target, start) = (next, time)
+    }
+
+    func position(at time: TimeInterval) -> Double { target + distances(at: time).line }
+
+    private func distances(at time: TimeInterval) -> (point: Double, line: Double) {
+        let passed = max(0, time - start)
+        guard passed < Self.duration else { return (0, 0) }
+        let fade = exp(-passed / Self.lag)
+        return (point * fade, (line + point * passed / Self.lag) * fade)
     }
 }
