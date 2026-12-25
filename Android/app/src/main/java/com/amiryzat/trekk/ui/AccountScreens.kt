@@ -445,7 +445,7 @@ fun AccountForm(id: String? = null) {
                 Text("Name", style = F.body, color = c.text)
                 Input(name, accountNameHint, Modifier.weight(1f), style = F.body.copy(textAlign = TextAlign.End), label = "Name", caps = KeyboardCapitalization.Words) { name = it }
             }
-            Picker("Type", Provider.entries, provider, { it.label }) { provider = it; typed = true }
+            Picker("Provider", Provider.entries, provider, { it.label }) { provider = it; typed = true }
         }
         Looks(provider, extra, style) { new ->
             // On an account that exists, the type also decides which bank alerts belong to it, so a logo never changes it.
@@ -498,7 +498,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
         }
     }
     Section {
-        row("Bank or e-wallet", style.logo?.name ?: "None") {
+        row("Logo", style.logo?.name ?: "None") {
             var search by remember { mutableStateOf("") }
             val found = remember(search) { BankLogo.all.filter { it.name.contains(search.trim(), ignoreCase = true) } }
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(c.raised).heightIn(min = 44.dp).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -524,7 +524,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 items(CardIcon.all) { icon -> Choice(icon.name, style.icon == icon, { onChange(extra.copy(icon = icon.id)) }) { CardLogo(style.copy(logo = null, icon = icon), 52.dp, c.badge, c.accentIcon) } }
             }
-            if (style.logo != null) Note("Shows while Bank or e-wallet is None.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            if (style.logo != null) Note("Shows while Logo is None.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
     }
 }
