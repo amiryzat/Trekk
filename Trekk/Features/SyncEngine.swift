@@ -141,6 +141,8 @@ import UIKit
         // The account was deleted and made again by the same person: everything goes up afresh.
         let samePerson = !session.email.isEmpty && repository.linkedEmail?.lowercased() == session.email.lowercased()
         if repository.linkedUserID != nil, !sameUser, !samePerson {
+            // Everything is in the other account already, so there is nothing to ask.
+            if try repository.queuedChanges().isEmpty { return await confirmSwitch(to: session) }
             switching = session
             status = .idle
             return
@@ -150,9 +152,10 @@ import UIKit
         await sync()
     }
 
-    /// The question for `switching`.
+    /// The question for `switching`, asked only when changes would be lost.
     func switchMessage(_ session: CloudSession) -> String {
-        "This phone holds another account's data. Continuing as \(session.email.isEmpty ? "another username" : session.email) removes it from this phone. Its cloud copy stays." + unsavedWarning
+        let count = unsavedChanges
+        return "\(count) change\(count == 1 ? " on this phone hasn't" : "s on this phone haven't") been uploaded to the account they belong to. Continuing as \(session.email.isEmpty ? "another username" : session.email) removes them for good. To keep them, sign in to that account first."
     }
 
     var unsavedWarning: String {

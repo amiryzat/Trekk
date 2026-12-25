@@ -49,11 +49,34 @@ class SyncStore(private val store: Store) {
 
     private fun Edit.forget() {
         db.delete("outbox", null, null)
-        db.delete("meta", "key<>'device'", null)
+        db.delete("meta", "key<>'device' AND key NOT LIKE 'apps.%'", null)
     }
 
-    /** Removes one person's data before another person's account is loaded. The user confirms this first. */
-    fun eraseForSwitch() = store.change { eraseEverything(); forget() }
+    /** Removes one person's data before another person's account is loaded. With [onlyIfBackedUp] nothing happens, and it
+     *  returns false, while a change still waits: that would be lost. Which bank app belongs to which account isn't in the
+     *  cloud, so that is set aside for when this person comes back ([restoreApps]). */
+    fun eraseForSwitch(onlyIfBackedUp: Boolean = false): Boolean = store.change {
+        if (onlyIfBackedUp && db.all("SELECT 1 AS x FROM outbox LIMIT 1") { true }.isNotEmpty()) return@change false
+        val user = db.meta("user")
+        if (user != null && book.apps.isNotEmpty()) db.setMeta("apps.$user", JSONArray(book.apps.map {
+            JSONObject().put("package", it.packageName).put("label", it.label).put("account", it.accountId) }).toString())
+        eraseEverything(); forget()
+        true
+    }
+
+    /** After a download, when the accounts are back. Alerts from before now are left alone, like for any new link. */
+    fun restoreApps() {
+        val user = userId ?: return
+        val kept = meta("apps.$user") ?: return
+        store.change {
+            val apps = JSONArray(kept)
+            for (i in 0 until apps.length()) apps.getJSONObject(i).let { app ->
+                val linked = book.apps.any { it.packageName == app.getString("package") }
+                if (!linked && book.account(app.getString("account")) != null) linkApp(app.getString("package"), app.getString("label"), app.getString("account"))
+            }
+            db.delete("meta", "key=?", arrayOf("apps.$user"))
+        }
+    }
 
     fun restoreStarterCategories() = store.change {
         if (book.categories.isEmpty()) for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now))

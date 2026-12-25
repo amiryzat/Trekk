@@ -89,10 +89,24 @@ class UsernameLiveTest {
         assertEquals("", state.email); assertEquals(a, shown)
         assertEquals(listOf("Synthetic"), store.book().accounts.map { it.name })
 
-        // Someone else's login on this phone still has to be confirmed.
-        assertEquals(0, signOut(anyway = false))
-        assertNotNull(logIn(b).switching); assertEquals(a, shown)
+        // Someone else's login is held back while a change would be lost.
+        offline(true)
+        val account = store.write { linkApp("com.synthetic.bank", "Synthetic", book.accounts.single().id); book.accounts.single().id }
+        spend(5)
+        assertEquals(0, signOut(anyway = true))
+        offline(false)
+        assertNotNull(logIn(b).switching); assertEquals(a, shown); assertEquals(listOf(5L), amounts)
         sync.cancelSwitch()
+
+        // With everything backed up it just opens, with nothing of the first person's. Their bank app link comes back with them.
+        assertEquals("", logIn(a).email); assertEquals(0, signOut(anyway = false))
+        state = logIn(b)
+        assertNull(state.switching); assertEquals("", state.email); assertEquals(b, shown)
+        assertTrue(store.book().accounts.isEmpty() && store.book().apps.isEmpty() && amounts.isEmpty())
+        assertEquals(0, signOut(anyway = false))
+        assertNull(logIn(a).switching); assertEquals(a, shown); assertEquals(listOf(5L), amounts)
+        assertEquals(listOf(account), store.book().apps.map { it.accountId })
+        assertEquals(0, signOut(anyway = false))
 
         // A deleted account gives its name back.
         assertEquals("", logIn(a).email)

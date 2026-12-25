@@ -81,6 +81,8 @@ class SyncLiveTest {
 
     @Test fun d_anotherLoginIsHeldBack() {
         onWorker { sync.accept(logIn()) }
+        store.change { saveGoal(null, "Synthetic waiting", 100, 0) }
+        assertTrue(SyncStore(store).waiting > 0) // with nothing waiting it would just switch
         val count = store.book().transactions.size
         val other = Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")
         onWorker { sync.accept(other) }

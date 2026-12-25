@@ -143,14 +143,14 @@ private fun CloudPage() = Page("Backup & Sync") {
     }
 }
 
-/** Asked when someone else logs in on a phone that holds data, also from the welcome page. */
+/** Asked when another account logs in while this phone still holds changes that were never uploaded. Otherwise it just switches. */
 @Composable
 fun ReplaceDataQuestion() {
     val sync = Sync.get(LocalContext.current)
     val state by sync.state.collectAsState()
     val other = state.switching ?: return
-    Ask("Replace the data on this phone?", "This phone holds another account's data. Continuing as ${other.email.ifEmpty { "another username" }} removes it from this phone. Its cloud copy stays." + unsavedWarning(state.unsaved),
-        "Replace", close = sync::cancelSwitch) { sync.confirmSwitch(other) }
+    Ask("Not everything is backed up", "${state.unsaved} change${if (state.unsaved == 1) " on this phone hasn't" else "s on this phone haven't"} been uploaded to the account they belong to. Continuing as ${other.email.ifEmpty { "another username" }} removes them for good. To keep them, sign in to that account first.",
+        "Continue Anyway", close = sync::cancelSwitch) { sync.confirmSwitch(other) }
 }
 
 fun unsavedWarning(count: Int) = if (count == 0) "" else " $count change${if (count == 1) " hasn't" else "s haven't"} been uploaded and would be lost."

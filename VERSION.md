@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 94); Android 0.9.18
+- **Version:** 1.0 (build 95); Android 0.9.19
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 95) and Android 0.9.19, switching accounts without a question
+
+- **Signing in with another account just opens it.** Trekk no longer asks to replace the data on the phone, because Sign Out has already backed it up. The first account's data leaves the phone and comes back when that person signs in again.
+- **It asks only when something would be lost:** when changes on the phone never reached the account they belong to. It says how many, and Cancel keeps them.
+- **Android keeps which bank app belongs to which account.** That is only stored on the phone, and switching accounts used to forget it, so bank alerts stopped being logged after switching back. Each person's links now wait for them.
+- Tests: accounts, sync and profile on the iPhone; on the Android emulator the storage tests and the whole flow against the live server, also with the connection cut.
 
 ### 1.0 (build 94) and Android 0.9.18, Sign Out
 
