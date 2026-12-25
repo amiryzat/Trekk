@@ -3,10 +3,10 @@ import SwiftUI
 
 /// Signing in, signing up and a forgotten password. Nobody gets to Home without an account.
 /// One thing at a time. The pages slide, and the main button stays where the thumb is and rides up with the keyboard.
-/// Signing up is an email and a password, then a username. In between comes a code, once `login_options` says that codes
-/// can be sent.
+/// Signing up is an email, a password and a username, each on its own page. After the email comes a code, once
+/// `login_options` says that codes can be sent.
 struct WelcomeView: View {
-    private enum Step { case start, logIn, email, create, code, details, newPassword, username }
+    private enum Step { case start, logIn, email, create, code, password, details, newPassword, username }
     private enum Field { case email, name, password, repeated, code }
 
     let engine: SyncEngine
@@ -22,8 +22,6 @@ struct WelcomeView: View {
     @State private var isRecovering = false
     /// Signed in by a code, but not kept until a username or a new password is chosen.
     @State private var fresh: CloudSession?
-    /// Trekk was closed while the code was on its way, so the password typed before it is gone.
-    @State private var asksPassword = false
     @State private var isFree: Bool?
     @State private var isWorking = false
     @State private var problem: String?
@@ -48,19 +46,27 @@ struct WelcomeView: View {
     private var isReady: Bool {
         switch step {
         case .start: true
-        case .email: !email.isEmpty
+        case .email, .create: !email.isEmpty
         case .code: needsCode ? code.count == WaitingCode.length : secondsLeft == 0
-        case .username: !name.isEmpty
+        case .username, .details: !name.isEmpty
         case .logIn: !name.isEmpty && !password.isEmpty
-        case .create: !email.isEmpty && !password.isEmpty && !repeated.isEmpty
-        case .details: !name.isEmpty && (!asksPassword || !password.isEmpty && !repeated.isEmpty)
-        case .newPassword: !password.isEmpty && !repeated.isEmpty
+        case .password, .newPassword: !password.isEmpty && !repeated.isEmpty
         }
     }
 
     /// A reset email always has a link. The code is in it once the email texts are set up, as for new accounts.
     private var needsCode: Bool { !isRecovering || engine.options.emailCodes }
     private var canGoBack: Bool { step != .start && step != .username }
+    /// Which of the three parts of signing up this is. The code belongs to the email.
+    private var signUpPart: Int? {
+        switch step {
+        case .create: 1
+        case .code: isRecovering ? nil : 1
+        case .password: 2
+        case .details: 3
+        default: nil
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,13 +80,15 @@ struct WelcomeView: View {
             .disabled(!canGoBack || isBusy)
             .accessibilityHidden(!canGoBack)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay { if let signUpPart { SignUpProgress(part: signUpPart).padding(.horizontal, 56).transition(.opacity) } }
             ZStack {
                 switch step {
                 case .start: start.transition(slide)
                 case .logIn: page("Sign in") { logInFields }.transition(slide)
                 case .email: page("Forgot your password?") { resetFields }.transition(slide)
-                case .create: page("Sign up") { signUpFields }.transition(slide)
+                case .create: page("What's your email?") { signUpFields }.transition(slide)
                 case .code: page(isRecovering ? "Check your email" : "Enter the code") { codeField }.transition(slide)
+                case .password: page("Create a password") { newPasswordFields }.transition(slide)
                 case .details: page("Choose a username") { detailFields }.transition(slide)
                 case .newPassword: page("New password") { newPasswordFields }.transition(slide)
                 case .username: page("Choose a username") { usernameField }.transition(slide)
@@ -281,9 +289,8 @@ struct WelcomeView: View {
     }
 
     @ViewBuilder private var signUpFields: some View {
-        emailField(.next) { focus = .password }
+        emailField(.continue, then: submit)
         suggestedEmail
-        newPasswordFields
         smallLink("Sign in instead") { go(.logIn, back: true) }
     }
 
@@ -309,11 +316,10 @@ struct WelcomeView: View {
             ClearableTextField(title: "Username", text: $name)
                 .usernameKeyboard()
                 .focused($focus, equals: .name)
-                .submitLabel(asksPassword ? .next : .continue)
-                .onSubmit { if asksPassword { focus = .password } else { submit() } }
+                .submitLabel(.continue)
+                .onSubmit(submit)
         }
         UsernameAnswer(name: name, isFree: $isFree) { await engine.isFree($0, for: fresh) }
-        if asksPassword { newPasswordFields }
     }
 
     @ViewBuilder private var newPasswordFields: some View {
@@ -419,7 +425,7 @@ struct WelcomeView: View {
         case .start where engine.isLoggedIn: "Try Again"
         case .email: "Send Reset Email"
         case .code where !needsCode: secondsLeft > 0 ? "Send Again in \(clock)" : "Send Again"
-        case .start, .create, .code, .username: "Continue"
+        case .start, .create, .code, .password, .username: "Continue"
         case .logIn: "Sign In"
         case .details: "Sign Up"
         case .newPassword: "Save Password"
@@ -471,8 +477,8 @@ struct WelcomeView: View {
     }
 
     private func move(to next: Step) {
-        // Signing up takes several pages, and the password is typed on the first.
-        let signingUp: [Step] = [.create, .code, .details]
+        // Going back and forth while signing up keeps the password.
+        let signingUp: [Step] = [.create, .code, .password, .details]
         let staysInSignUp = !isRecovering && signingUp.contains(step) && signingUp.contains(next)
         // Together, so the page, the button and the keyboard move as one.
         withAnimation(movement) {
@@ -487,9 +493,8 @@ struct WelcomeView: View {
         case .start: nil
         case .email, .create: .email
         case .code: needsCode ? .code : nil
-        case .newPassword: .password
-        case .username: .name
-        case .details: .name
+        case .password, .newPassword: .password
+        case .username, .details: .name
         case .logIn: name.isEmpty ? .name : .password
         }
     }
@@ -498,7 +503,8 @@ struct WelcomeView: View {
         if engine.isLoggedIn { return onDone() }  // a reset link, opened while signed in
         switch step {
         case .code: WaitingCode.stored = nil; go(isRecovering ? .email : .create, back: true)
-        case .details: go(.create, back: true)
+        case .password: go(.create, back: true)
+        case .details: go(.password, back: true)
         case .email, .newPassword: go(.logIn, back: true)
         default: go(.start, back: true)
         }
@@ -566,14 +572,10 @@ struct WelcomeView: View {
             }
         case .email, .create:
             guard EmailAddress.isValid(email) else { return withAnimation(movement) { problem = PasswordProblem.emailInvalid.message } }
-            if step == .create {
-                guard checkPassword(username: "") else { return }
-                asksPassword = false
-                guard engine.options.emailCodes else {
-                    return run {
-                        try await engine.checkIsFree(email: email)
-                        chooseUsername()
-                    }
+            if step == .create, !engine.options.emailCodes {
+                return run {
+                    try await engine.checkIsFree(email: email)
+                    go(.password)
                 }
             }
             // Back and forth with the same address: the code that is on its way still works.
@@ -588,10 +590,12 @@ struct WelcomeView: View {
                 WaitingCode.stored = nil
                 waiting = nil
                 fresh = login
-                if isRecovering { return go(.newPassword) }
-                asksPassword = password.isEmpty
-                chooseUsername()
+                go(isRecovering ? .newPassword : .password)
             }
+        case .password:
+            guard checkPassword(username: "") else { return }
+            if name.isEmpty || name.contains("@") { self.name = Username.suggestion(email: email) }
+            go(.details)
         case .logIn:
             isNewAccount = false
             Task { await engine.logIn(name: name, password: password) }
@@ -622,11 +626,6 @@ struct WelcomeView: View {
                 ?? PasswordRules.problem(password, repeated: repeated, username: username, email: fresh?.email ?? EmailAddress.clean(email))
         }
         return problem == nil
-    }
-
-    private func chooseUsername() {
-        if name.isEmpty || name.contains("@") { name = Username.suggestion(email: email) }
-        go(.details)
     }
 
     private func sendCode() {
@@ -761,5 +760,23 @@ struct TrekkMark: Shape {
                       control1: CGPoint(x: left * k, y: top),
                       control2: CGPoint(x: left, y: top * k))
         return path.offsetBy(dx: rect.minX, dy: rect.minY)
+    }
+}
+
+/// Three parts, filled up to the page that is open.
+private struct SignUpProgress: View {
+    let part: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(1...3, id: \.self) { number in
+                Capsule().fill(Theme.raised)
+                    .overlay { Capsule().fill(Theme.actionFill).scaleEffect(x: number <= part ? 1 : 0, anchor: .leading) }
+                    .clipShape(.capsule)
+            }
+        }
+        .frame(height: 4)
+        .accessibilityElement()
+        .accessibilityLabel("Step \(part) of 3")
     }
 }

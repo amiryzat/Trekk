@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 99); Android 0.10.2
+- **Version:** 1.0 (build 100); Android 0.10.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 100) and Android 0.10.3, sign up in three steps
+
+- Sign up asks for one thing per page: email, password, username. A three-part bar at the top shows how far along it is.
+- An email that already has an account is noticed on the first page. Going back keeps what was typed.
+- Built only, not tested, at the user's request.
 
 ### 1.0 (build 99) and Android 0.10.2, less text on the sign-in pages
 
