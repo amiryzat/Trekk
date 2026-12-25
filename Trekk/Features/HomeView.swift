@@ -779,9 +779,7 @@ private struct AccountCardDeck: View {
             .frame(height: AccountCard.height)
 
             if count > 1 {
-                PagerIndicator(count: count, current: page) { target in
-                    if abs(target - page) == 1 { move(to: target) } else { jump(to: target) }
-                }
+                PagerIndicator(count: count, current: page) { move(to: $0) }
             } else {
                 Spacer().frame(height: 20)
             }
@@ -874,9 +872,9 @@ private struct AccountCardStack: View {
         // At the edge the stack keeps its shape and moves as a whole.
         let front = atEdge ? CGFloat(page) : position
         let shift = atEdge ? (CGFloat(page) - position) * travel : 0
-        let first = Int(front.rounded(.down))
         ZStack(alignment: .leading) {
-            ForEach((first...(first + depth + 1)).filter { (0..<count).contains($0) }, id: \.self) { slot in
+            // All of them, also those that don't show: building one while the deck moves takes longer than a frame may.
+            ForEach(0..<count, id: \.self) { slot in
                 let distance = CGFloat(slot) - front
                 let layer = min(max(distance, 0), CGFloat(depth + 1))
                 card(at: slot)
@@ -885,7 +883,7 @@ private struct AccountCardStack: View {
                     .scaleEffect(x: 1, y: 1 - layer * Self.peek / AccountCard.height)
                     .rotationEffect(.degrees(tilts ? Double(min(distance, 0)) * 2.5 : 0))
                     .offset(x: Self.inset + (distance < 0 ? distance * travel : layer * Self.peek) + shift)
-                    .opacity(min(1, max(0, CGFloat(depth + 1) - distance)))
+                    .opacity(distance <= -1 ? 0 : min(1, max(0, CGFloat(depth + 1) - distance)))
                     .zIndex(-Double(slot))
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)

@@ -328,39 +328,47 @@ private struct AccountRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // Large text has no room for both beside each other, and an amount must never be cut off.
+        let layout = textSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
             AccountLogo(style: account.style)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(account.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(account.style.kind).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            }
-            .lineLimit(1)
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(hidden ? "RM ••••" : Money.format(figures.balanceSen))
-                    .font(Theme.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(figures.balanceSen < 0 && !hidden ? Theme.error : Theme.text)
-                if !hidden, figures.incomeSen != 0 || figures.spendingSen != 0 {
-                    HStack(spacing: 6) {
-                        if figures.incomeSen != 0 { Text("+" + Money.format(figures.incomeSen)).foregroundStyle(Theme.income) }
-                        // More refunded than spent.
-                        if figures.spendingSen != 0 {
-                            Text((figures.spendingSen > 0 ? "-" : "+") + Money.format(abs(figures.spendingSen)))
-                                .foregroundStyle(figures.spendingSen > 0 ? Theme.error : Theme.income)
-                        }
-                    }
-                    .font(Theme.font(.caption2))
+            layout {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(account.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(account.style.kind).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: textSize >= .xxLarge ? .leading : .trailing, spacing: 3) {
+                    Text(hidden ? "RM ••••" : Money.format(figures.balanceSen))
+                        .font(Theme.font(.headline, weight: .semibold))
+                        .foregroundStyle(figures.balanceSen < 0 && !hidden ? Theme.error : Theme.text)
+                    if !hidden, figures.incomeSen != 0 || figures.spendingSen != 0 {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) { inAndOut }
+                            VStack(alignment: .leading, spacing: 3) { inAndOut }
+                        }
+                        .font(Theme.font(.caption))
+                    }
+                }
+                // The name gives way. Don't add minimumScaleFactor: with this priority iOS shrinks the balance even when there is room.
+                .layoutPriority(1)
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .layoutPriority(textSize.isAccessibilitySize ? 0 : 1)  // large text leaves both some room
         }
         .contentTransition(.opacity)
         .animation(.easeOut(duration: 0.2), value: hidden)
         .padding(.vertical, 9)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var inAndOut: some View {
+        if figures.incomeSen != 0 { Text("+" + Money.format(figures.incomeSen)).foregroundStyle(Theme.income) }
+        // More refunded than spent.
+        if figures.spendingSen != 0 {
+            Text((figures.spendingSen > 0 ? "-" : "+") + Money.format(abs(figures.spendingSen)))
+                .foregroundStyle(figures.spendingSen > 0 ? Theme.error : Theme.income)
+        }
     }
 }
 
