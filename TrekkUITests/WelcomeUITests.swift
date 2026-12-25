@@ -23,10 +23,8 @@ final class WelcomeUITests: XCTestCase {
         shoot(app, "sign-in")
         // The address comes along, and each page leads to the other while the keyboard is up.
         app.buttons[signUp].tap()
-        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["What's your email?"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Email"].value as? String, "zz.synthetic@example.com")
-        XCTAssertFalse(app.buttons["Continue"].isEnabled)
-        try checkPasswordField(app)
         app.buttons["Sign in instead"].tap()
         XCTAssertTrue(app.buttons["Forgot password?"].waitForExistence(timeout: 5))
         app.buttons["Forgot password?"].tap()
@@ -39,22 +37,35 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
 
-        // Email and password first, then the username. Going back keeps what was typed.
+        // Email, password, username. Going back keeps what was typed.
         app.buttons[signUp].tap()
-        fill(app, email: "zz.synthetic@example.com", password: "seven77")
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+        app.textFields["Email"].typeText("zz.synthetic@example.com")
+        XCTAssertTrue(part(1, of: app).exists)
+        shoot(app, "email")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 20))
+        XCTAssertTrue(part(2, of: app).exists)
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+        try checkPasswordField(app)
+        shoot(app, "password")
         app.buttons["Continue"].tap()
         XCTAssertTrue(app.staticTexts["Use at least 8 characters."].waitForExistence(timeout: 5))
         app.buttons["Back"].tap()
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons[byName].waitForExistence(timeout: 5))
         app.buttons[signUp].tap()
         fill(app, email: nil, password: "zz-pass8")
-        shoot(app, "sign-up")
         app.buttons["Continue"].tap()
         XCTAssertTrue(app.textFields["Username"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["Sign Up"].exists)
+        XCTAssertTrue(app.buttons["Sign Up"].exists && part(3, of: app).exists)
         shoot(app, "username")
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Continue"].isEnabled)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons[byName].waitForExistence(timeout: 5))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
@@ -119,6 +130,8 @@ final class WelcomeUITests: XCTestCase {
     @MainActor private func fill(_ app: XCUIApplication, email: String?, password: String) {
         XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
         if let email { app.textFields["Email"].typeText(email) }
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 20))
         for field in ["Password", "Repeat password"] {
             app.secureTextFields[field].tap()
             closePasswordOffer(app)
@@ -131,6 +144,10 @@ final class WelcomeUITests: XCTestCase {
         let close = app.buttons["Close"].firstMatch
         if close.waitForExistence(timeout: 2) { close.tap() }
         XCTAssertTrue(app.keys["delete"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor private func part(_ number: Int, of app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Step \(number) of 3")).firstMatch
     }
 
     @MainActor private func shoot(_ app: XCUIApplication, _ name: String) {

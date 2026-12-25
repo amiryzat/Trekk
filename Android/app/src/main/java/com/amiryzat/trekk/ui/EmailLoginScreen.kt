@@ -1,16 +1,24 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -43,11 +51,21 @@ fun StepPage(title: String, line: String? = null, content: @Composable ColumnSco
 private fun rememberFirstField() = remember { FocusRequester() }.also { LaunchedEffect(Unit) { it.requestFocus() } }
 
 @Composable
-fun SignUpStep(address: String, setAddress: (String) -> Unit, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit, enabled: Boolean, signIn: () -> Unit) = StepPage("Sign up") {
-    Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), next = true, onChange = setAddress)
+fun SignUpStep(address: String, setAddress: (String) -> Unit, send: () -> Unit, enabled: Boolean, signIn: () -> Unit) = StepPage("What's your email?") {
+    Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setAddress)
     MeantAddress(address, setAddress)
-    NewPassword(password, setPassword, again, setAgain, send)
     Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Sign in instead", enabled, 44.dp, signIn) }
+}
+
+/** Three parts, filled up to the page that is open. */
+@Composable
+fun SignUpProgress(part: Int) = Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Step $part of 3" }, Arrangement.spacedBy(6.dp)) {
+    for (number in 1..3) {
+        val filled by animateFloatAsState(if (number <= part) 1f else 0f, tween(420), label = "part")
+        val track = c.raised
+        val fill = c.actionFill
+        Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).drawBehind { drawRect(track); drawRect(fill, size = Size(size.width * filled, size.height)) })
+    }
 }
 
 @Composable
@@ -112,14 +130,7 @@ fun CheckEmailStep(address: String, codes: Boolean, code: String, setCode: (Stri
 private fun CodeField(code: String, setCode: (String) -> Unit, send: () -> Unit) =
     Field(R.drawable.ic_lock, code, "6-digit code", KeyboardType.Number, ContentType.SmsOtpCode, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setCode)
 
-/** The last step of signing up. [asksPassword] when Trekk was closed since it was typed. */
-@Composable
-fun NameStep(name: String, setName: (String) -> Unit, asksPassword: Boolean, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit) = StepPage("Choose a username") {
-    NewName(name, setName, send.takeIf { !asksPassword })
-    if (asksPassword) NewPassword(password, setPassword, again, setAgain, send)
-}
-
-/** After a login that has no username. [later] only when choosing one didn't work, so nobody is locked out of their data. */
+/** The last part of signing up, and after a login that has no username. [later] only when choosing one didn't work, so nobody is locked out of their data. */
 @Composable
 fun UsernameStep(name: String, setName: (String) -> Unit, send: () -> Unit, enabled: Boolean, later: (() -> Unit)?) = StepPage("Choose a username") {
     NewName(name, setName, send)
@@ -127,20 +138,14 @@ fun UsernameStep(name: String, setName: (String) -> Unit, send: () -> Unit, enab
 }
 
 @Composable
-private fun NewName(name: String, setName: (String) -> Unit, send: (() -> Unit)? = null) {
-    Field(R.drawable.ic_person, name, "Username", KeyboardType.Email, ContentType.NewUsername, Modifier.focusRequester(rememberFirstField()), next = send == null, onDone = send, onChange = setName)
+private fun NewName(name: String, setName: (String) -> Unit, send: () -> Unit) {
+    Field(R.drawable.ic_person, name, "Username", KeyboardType.Email, ContentType.NewUsername, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setName)
     NameCheck(name)
 }
 
 @Composable
-fun ResetStep(password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit) = StepPage("New password") {
-    NewPassword(password, setPassword, again, setAgain, send, rememberFirstField())
-}
-
-/** Both fields of a new password on the sign-in page. */
-@Composable
-fun NewPassword(password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit, first: FocusRequester = remember { FocusRequester() }) {
-    Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.NewPassword, Modifier.focusRequester(first), next = true, onChange = setPassword)
+fun PasswordStep(title: String, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit) = StepPage(title) {
+    Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.NewPassword, Modifier.focusRequester(rememberFirstField()), next = true, onChange = setPassword)
     Field(R.drawable.ic_lock, again, "Repeat password", KeyboardType.Password, ContentType.NewPassword, onDone = send, onChange = setAgain)
 }
 
