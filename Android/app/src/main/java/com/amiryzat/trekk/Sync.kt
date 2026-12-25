@@ -27,7 +27,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class Session(val access: String, val refresh: String, val expiresAt: Long, val userId: String, val email: String)
+data class Session(val access: String, val refresh: String, val expiresAt: Long, val userId: String, val email: String,
+    /** The name on the Google account. Null in a login kept by 0.9.15 or older, until its next refresh. */
+    val name: String? = null)
 
 sealed class CloudError(message: String) : Exception(message) {
     class Offline : CloudError("Can't reach the server. Trekk keeps working and syncs when you're back online.")
@@ -80,7 +82,8 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
         val reply = JSONObject(send("POST", "auth/v1/token?grant_type=$grant", body.toString()))
         val user = reply.getJSONObject("user")
         return Session(reply.getString("access_token"), reply.getString("refresh_token"),
-            System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), user.optString("email"))
+            System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), user.optString("email"),
+            user.optJSONObject("user_metadata")?.run { optString("full_name").ifEmpty { optString("name") } }?.ifEmpty { null })
     }
 
     fun logOut() {
@@ -184,8 +187,8 @@ class SessionVault(context: Context) {
     } catch (_: java.security.GeneralSecurityException) { null } // key lost: log in again
 
     fun saveSession(s: Session?) = save("login", s?.let {
-        JSONObject().put("a", it.access).put("r", it.refresh).put("e", it.expiresAt).put("u", it.userId).put("m", it.email).toString() })
-    fun loadSession(): Session? = load("login")?.let(::JSONObject)?.let { Session(it.getString("a"), it.getString("r"), it.getLong("e"), it.getString("u"), it.getString("m")) }
+        JSONObject().put("a", it.access).put("r", it.refresh).put("e", it.expiresAt).put("u", it.userId).put("m", it.email).putOpt("n", it.name).toString() })
+    fun loadSession(): Session? = load("login")?.let(::JSONObject)?.let { Session(it.getString("a"), it.getString("r"), it.getLong("e"), it.getString("u"), it.getString("m"), it.optString("n").ifEmpty { null }) }
 }
 
 /** Fetch, apply, tidy, upload. The phone's own database stays the one the app reads, so a failure only means "later". */
@@ -195,7 +198,7 @@ class Sync private constructor(private val app: Context) {
         fun get(context: Context): Sync = instance ?: synchronized(this) { instance ?: Sync(context.applicationContext).also { instance = it } }
     }
 
-    data class State(val email: String? = null, val busy: Boolean = false, val error: String? = null, val lastSynced: Long? = null,
+    data class State(val email: String? = null, val name: String? = null, val busy: Boolean = false, val error: String? = null, val lastSynced: Long? = null,
         /** Records the server refused. They stay on this phone. */
         val refused: Int = 0,
         /** Someone else's login on a phone that holds data, waiting for the user's choice. */
@@ -214,7 +217,7 @@ class Sync private constructor(private val app: Context) {
     init {
         worker.execute {
             cloud.session = vault.loadSession()?.takeIf { it.userId == data.userId }
-            state.update { it.copy(email = cloud.session?.email, lastSynced = data.lastSynced) }
+            state.update { it.copy(email = cloud.session?.email, name = cloud.session?.name, lastSynced = data.lastSynced) }
         }
         store.onQueued = ::schedule
     }
@@ -277,7 +280,7 @@ class Sync private constructor(private val app: Context) {
     private fun begin(session: Session) {
         cloud.use(session)
         stuck = emptySet()
-        state.update { it.copy(email = session.email, refused = 0, switching = null) }
+        state.update { it.copy(email = session.email, name = session.name, refused = 0, switching = null) }
     }
 
     fun cancelSwitch() = state.update { it.copy(switching = null) }
@@ -294,12 +297,12 @@ class Sync private constructor(private val app: Context) {
         }
     }
 
-    fun logOut() = task { state.update { it.copy(email = null, error = null) }; cloud.logOut() }
+    fun logOut() = task { state.update { it.copy(email = null, name = null, error = null) }; cloud.logOut() }
 
     fun deleteAccount() = task {
         cloud.deleteAccount()
         data.unlink()
-        state.update { it.copy(email = null, lastSynced = null) }
+        state.update { it.copy(email = null, name = null, lastSynced = null) }
     }
 
     private fun task(block: () -> Unit) = worker.execute {
@@ -318,7 +321,7 @@ class Sync private constructor(private val app: Context) {
     private fun fail(e: Exception) {
         if (e !is CloudError) android.util.Log.e("Trekk", "Sync failed: ${e.javaClass.simpleName}") // never the data
         state.update { it.copy(error = (e as? CloudError)?.message ?: "Couldn't sync. Trekk will try again.",
-            email = if (e is CloudError.SignedOut) null else it.email) }
+            email = if (e is CloudError.SignedOut) null else it.email, name = if (e is CloudError.SignedOut) null else it.name) }
     }
 
     /** Only called on [worker], and nothing else changes the login, so one run never mixes two accounts. */
@@ -338,7 +341,7 @@ class Sync private constructor(private val app: Context) {
         for (batch in data.outgoing(stuck)) for (part in batch.split(200)) upload(part)
         val now = System.currentTimeMillis()
         data.finished(now)
-        state.update { it.copy(lastSynced = now, error = null, refused = stuck.size) }
+        state.update { it.copy(name = cloud.session?.name, lastSynced = now, error = null, refused = stuck.size) }
     }
 
     /** One bad record must not hold up the rest, so a refused batch is retried one by one. */

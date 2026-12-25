@@ -33,17 +33,20 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.amiryzat.trekk.R
+import com.amiryzat.trekk.Sync
 import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
@@ -147,7 +150,8 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(when (kl(System.currentTimeMillis()).hour) { in 5..11 -> "GOOD MORNING"; in 12..17 -> "GOOD AFTERNOON"; else -> "GOOD EVENING" }, style = F.caption.spaced, color = c.muted)
-                    Text("Home", Modifier.semantics { heading() }, style = F.largeTitle.semi, color = c.text)
+                    val cloud by Sync.get(LocalContext.current).state.collectAsState()
+                    Text(DisplayName.of(cloud.name, book.profile?.username, cloud.email) ?: "Home", Modifier.semantics { heading() }, style = F.title2.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(Modifier.size(46.dp).clip(CircleShape).background(c.card).border(1.dp, c.hairline, CircleShape).clickable(role = Role.Button) { ui.push { ReviewPage() } }, Alignment.Center) {
                     val waiting = book.review.isNotEmpty()

@@ -44,7 +44,7 @@ Each card includes the issuer logo, chip illustration, cardholder name, masked n
 
 ### Header
 
-Show a greeting such as “Good morning”, a notification icon, and the user’s profile avatar on the right. Keep the layout minimal, with comfortable spacing.
+Show a greeting such as “Good morning” with the user’s name under it, a notification icon, and the user’s profile avatar on the right. Keep the layout minimal, with comfortable spacing.
 
 ### Total Balance
 
