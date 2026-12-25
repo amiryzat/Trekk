@@ -12,7 +12,7 @@ final class WelcomeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10), "Delete the app first: this phone is signed in")
-        XCTAssertTrue(app.buttons[byName].exists && app.buttons[signUp].isHittable)
+        XCTAssertTrue(app.buttons[signUp].wait(for: \.isHittable, toEqual: true, timeout: 5))  // the app is still opening
         XCTAssertEqual(app.buttons.allElementsBoundByIndex.filter(\.isHittable).count, 3)
         shoot(app, "start")
         app.buttons[byName].tap()
@@ -25,7 +25,8 @@ final class WelcomeUITests: XCTestCase {
         app.buttons[signUp].tap()
         XCTAssertTrue(app.staticTexts["What's your email?"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Email"].value as? String, "zz.synthetic@example.com")
-        app.buttons["Sign in instead"].tap()
+        XCTAssertTrue(app.buttons["Sign in"].isHittable)
+        app.buttons["Sign in"].tap()
         XCTAssertTrue(app.buttons["Forgot password?"].waitForExistence(timeout: 5))
         app.buttons["Forgot password?"].tap()
         XCTAssertTrue(app.buttons["Send Reset Email"].waitForExistence(timeout: 5))

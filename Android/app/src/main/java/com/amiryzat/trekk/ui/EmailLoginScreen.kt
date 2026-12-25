@@ -51,10 +51,9 @@ fun StepPage(title: String, line: String? = null, content: @Composable ColumnSco
 private fun rememberFirstField() = remember { FocusRequester() }.also { LaunchedEffect(Unit) { it.requestFocus() } }
 
 @Composable
-fun SignUpStep(address: String, setAddress: (String) -> Unit, send: () -> Unit, enabled: Boolean, signIn: () -> Unit) = StepPage("What's your email?") {
+fun SignUpStep(address: String, setAddress: (String) -> Unit, send: () -> Unit) = StepPage("What's your email?") {
     Field(R.drawable.ic_mail, address, "Email", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setAddress)
     MeantAddress(address, setAddress)
-    Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Sign in instead", enabled, 44.dp, signIn) }
 }
 
 /** Three parts, filled up to the page that is open. */

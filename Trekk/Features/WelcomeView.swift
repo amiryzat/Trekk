@@ -271,27 +271,17 @@ struct WelcomeView: View {
             PasswordField(title: "Password", text: $password, returnKey: .go, onSubmit: submit).focused($focus, equals: .password)
         }
         if let note { line(note) }
-        // In the form and not at the bottom, where the keyboard would hide them.
-        ViewThatFits(in: .horizontal) {
-            HStack { logInLinks(spacer: true) }
-            VStack(alignment: .leading, spacing: 4) { logInLinks(spacer: false) }
-        }
-    }
-
-    @ViewBuilder private func logInLinks(spacer: Bool) -> some View {
-        smallLink("Sign up", action: startSigningUp)
-        if spacer { Spacer(minLength: 12) }
         smallLink("Forgot password?") {
             if name.contains("@") { email = name }
             isRecovering = true
             go(.email)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder private var signUpFields: some View {
         emailField(.continue, then: submit)
         suggestedEmail
-        smallLink("Sign in instead") { go(.logIn, back: true) }
     }
 
     @ViewBuilder private var usernameField: some View {
@@ -384,16 +374,21 @@ struct WelcomeView: View {
                         .buttonStyle(.press)
                         .disabled(isBusy)
                 }
-                if step == .start { bottomLink }
+                if [.start, .logIn, .create].contains(step) { bottomLink.transition(.opacity) }
             }
             Color.clear.frame(height: max(0, keyboard - bottomInset - 12))
         }
         .padding(.top, step == .start ? 24 : 16)
     }
 
-    /// Under the buttons of the first page. Leaving without a login is only for those who have an account.
+    /// The one line under the button: the way to the other page, above the keyboard too. Leaving without a login is only for
+    /// those who have an account.
     @ViewBuilder private var bottomLink: some View {
-        if engine.isLoggedIn || engine.wantsLogin {
+        if step == .create {
+            link("Already have an account? \(Text("Sign in").foregroundStyle(Theme.apricot).fontWeight(.semibold))") { go(.logIn, back: true) }
+                .foregroundStyle(Theme.muted)
+                .accessibilityLabel("Sign in")
+        } else if step == .start, engine.isLoggedIn || engine.wantsLogin {
             link(engine.isLoggedIn ? "Continue, sync later" : "Not now", action: onDone)
         } else if engine.passwordLoginIsOn != false {
             link("Don't have an account? \(Text("Sign up").foregroundStyle(Theme.apricot).fontWeight(.semibold))", action: startSigningUp)

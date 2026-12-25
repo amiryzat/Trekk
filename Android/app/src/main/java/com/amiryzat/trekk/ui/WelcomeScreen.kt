@@ -265,12 +265,12 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                 (slideInHorizontally(tween(moveMs)) { side * it } + fadeIn(tween(moveMs)) togetherWith slideOutHorizontally(tween(moveMs)) { -side * it } + fadeOut(tween(moveMs))).using(null)
             }, label = "page") { shown ->
                 when (shown) {
-                    Step.SIGN_UP -> SignUpStep(address, { typed(); address = it }, ::send, !busy) { go(Step.LOG_IN) }
+                    Step.SIGN_UP -> SignUpStep(address, { typed(); address = it }, ::send)
                     Step.USERNAME -> UsernameStep(name, { typed(); name = it }, ::send, !busy, if (refused) sync::askNoMore else null)
                     Step.FORGOT -> ForgotStep(address, { typed(); address = it }, ::send)
                     Step.CODE -> CodeStep("We sent it to ${EmailAddress.clean(address)}.", code, ::enter, ::send, sentAt, !busy, { sendCode(false) }) { back() }
                     Step.CHECK -> CheckEmailStep(EmailAddress.clean(address), codes, code, ::enter, ::send, sentAt, !busy, { sendCode(true) }) { sync.forgetCode(); back() }
-                    Step.LOG_IN -> LogIn(name, { typed(); name = it }, password, { typed(); password = it }, ::send, !busy, ::signUp) { if ('@' in name) address = name; go(Step.FORGOT) }
+                    Step.LOG_IN -> LogIn(name, { typed(); name = it }, password, { typed(); password = it }, ::send, !busy) { if ('@' in name) address = name; go(Step.FORGOT) }
                     Step.RESET -> PasswordStep("New password", password, { typed(); password = it }, again, { typed(); again = it }, ::send)
                     Step.PASSWORD -> PasswordStep("Create a password", password, { typed(); password = it }, again, { typed(); again = it }, ::send)
                     Step.NAME -> UsernameStep(name, { typed(); name = it }, ::send, !busy, null)
@@ -319,25 +319,36 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                                 { Text(it, style = F.headline, color = ink, textAlign = TextAlign.Center) }
                         }
                     }
-                    // The links keep their room and the keyboard slides over it, so the button only moves with the keyboard.
+                    // One line under the button leads to the other page, and there it stays above the keyboard. On the other pages it
+                    // keeps its room and the keyboard slides over it, so the button only moves with the keyboard.
+                    val turns = (step == Step.LOG_IN || step == Step.SIGN_UP) && !tight
+                    val above by animateFloatAsState(if (turns) 1f else 0f, tween(moveMs), label = "link")
+                    val linked = remember { arrayOf(step) } // while the line fades, it says what it said
+                    if (turns || !form) linked[0] = step
                     val covered = WindowInsets.ime
                     val bars = WindowInsets.navigationBars
                     Column(Modifier.fillMaxWidth().padding(top = 12.dp).layout { links, room ->
                         val it = links.measure(room)
-                        layout(it.width, maxOf(it.height, covered.getBottom(this) - bars.getBottom(this) - 12.dp.roundToPx())) { it.place(0, 0) }
-                    }.shown(!form), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val keys = maxOf(0, covered.getBottom(this) - bars.getBottom(this) - 12.dp.roundToPx())
+                        layout(it.width, maxOf(it.height, keys + (it.height * above).toInt())) { it.place(0, 0) }
+                    }.shown(!form || turns), horizontalAlignment = Alignment.CenterHorizontally) {
                         // Leaving without a login is only for those who have an account.
-                        if (signedIn || opened) Link(if (signedIn) "Continue, sync later" else "Not now", !form && !busy, 44.dp) { if (signedIn) done() else leave() }
-                        else if (passwords != false) Link(buildAnnotatedString {
-                            withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal)) { append("Don't have an account? ") }
-                            withStyle(SpanStyle(c.amber)) { append("Sign up") }
-                        }, !form && !busy, 44.dp, ::signUp)
+                        val usable = (!form || turns) && !busy
+                        if (linked[0] == Step.SIGN_UP) Turn("Already have an account? ", "Sign in", usable) { go(Step.LOG_IN) }
+                        else if ((signedIn || opened) && linked[0] == Step.START) Link(if (signedIn) "Continue, sync later" else "Not now", !form && !busy, 44.dp) { if (signedIn) done() else leave() }
+                        else if (passwords != false) Turn("Don't have an account? ", "Sign up", usable, ::signUp)
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun Turn(question: String, answer: String, enabled: Boolean, onClick: () -> Unit) = Link(buildAnnotatedString {
+    withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal)) { append(question) }
+    withStyle(SpanStyle(c.amber)) { append(answer) }
+}, enabled, 44.dp, onClick)
 
 @Composable
 private fun Start(title: String, waiting: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -352,17 +363,14 @@ private fun Start(title: String, waiting: Boolean) = BoxWithConstraints(Modifier
 }
 
 @Composable
-private fun LogIn(name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, send: () -> Unit, enabled: Boolean, signUp: () -> Unit, forgot: () -> Unit) = StepPage("Sign in") {
+private fun LogIn(name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, send: () -> Unit, enabled: Boolean, forgot: () -> Unit) = StepPage("Sign in") {
     val first = remember { FocusRequester() }
     val second = remember { FocusRequester() }
     LaunchedEffect(Unit) { (if (name.isEmpty()) first else second).requestFocus() }
     // The email keyboard is the one that doesn't correct words.
     Field(R.drawable.ic_person, name, "Email or username", KeyboardType.Email, ContentType.Username, Modifier.focusRequester(first), next = true, onChange = setName)
     Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.Password, Modifier.focusRequester(second), onDone = send, onChange = setPassword)
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Link("Sign up", enabled, 44.dp, signUp)
-        Link("Forgot password?", enabled, 44.dp, forgot)
-    }
+    Box(Modifier.align(Alignment.End)) { Link("Forgot password?", enabled, 44.dp, forgot) }
 }
 
 @Composable
