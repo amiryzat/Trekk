@@ -229,7 +229,7 @@ struct NewPasswordView: View {
         NavigationStack {
             Form {
                 Section {
-                    PasswordField(title: "New password (8+ characters)", text: $password, isNew: true) { focus = 1 }.focused($focus, equals: 0)
+                    PasswordField(title: "New password", text: $password, isNew: true) { focus = 1 }.focused($focus, equals: 0)
                     PasswordField(title: "Repeat new password", text: $repeated, isNew: true, returnKey: .done) { Task { await save() } }
                         .focused($focus, equals: 1)
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }

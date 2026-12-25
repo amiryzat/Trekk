@@ -218,7 +218,7 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                 else chooseName()
             }
             Step.LOG_IN -> { tried = true; sync.logIn(name, password) }
-            Step.RESET -> work({ sync.resetPassword(password) }) { name = EmailAddress.clean(address); if (leaveReset()) return@work; go(Step.LOG_IN); news = "Password changed. Sign in with the new one." }
+            Step.RESET -> work({ sync.resetPassword(password) }) { name = EmailAddress.clean(address); if (leaveReset()) return@work; go(Step.LOG_IN); news = "Password changed." }
             Step.NAME -> if (sync.unfinished == null) { tried = true; sync.signUp(username, password, address) } else work({ sync.finish(username, password) }) { tried = true }
             Step.USERNAME -> work({ sync.saveUsername(username).also { refused = it != null } }) {}
         }
@@ -269,11 +269,7 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                     Step.LOG_IN -> LogIn(name, { typed(); name = it }, password, { typed(); password = it }, ::send, !busy, ::signUp) { if ('@' in name) address = name; go(Step.FORGOT) }
                     Step.RESET -> ResetStep(password, { typed(); password = it }, again, { typed(); again = it }, ::send)
                     Step.NAME -> NameStep(name, { typed(); name = it }, asksPassword, password, { typed(); password = it }, again, { typed(); again = it }, ::send)
-                    Step.START -> Start(when { signedIn -> if (!waiting) "Almost there" else if (state.registered) "Setting up your account…" else "Getting your data…"; state.linked -> "Welcome back"; else -> "Trekk" }, when {
-                    signedIn -> if (waiting) "This takes a moment." else "You're signed in, but your data isn't here yet."
-                    state.linked && state.signedOut && state.unsaved > 0 -> "${plural(state.unsaved, "change")} will upload when you sign in."
-                    else -> "Know where your money goes."
-                    }, waiting)
+                    Step.START -> Start(when { signedIn -> if (!waiting) "Almost there" else if (state.registered) "Setting up your account…" else "Getting your data…"; state.linked -> "Welcome back"; else -> "Trekk" }, waiting)
                 }
             }
             // Offline, Trekk's usual words say that it keeps working. Here it can't.
@@ -339,14 +335,13 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
 }
 
 @Composable
-private fun Start(title: String, line: String, waiting: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Start(title: String, waiting: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val room = maxHeight
-    val words = with(LocalDensity.current) { 110.sp.toDp() } // the title and its line
+    val words = with(LocalDensity.current) { 70.sp.toDp() } // the title
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
         MovingLogo(Modifier.fillMaxWidth().height((room - words).coerceIn(100.dp, 320.dp)))
         Column(Modifier.padding(top = 8.dp).then(if (waiting) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             Text(title, Modifier.semantics { heading() }, style = F.largeTitle, color = c.text, textAlign = TextAlign.Center)
-            Text(line, style = F.body, color = c.muted, textAlign = TextAlign.Center)
         }
     }
 }

@@ -35,7 +35,7 @@ struct WelcomeView: View {
     /// How much of the page the keyboard covers, and how much is under the home indicator anyway.
     @State private var keyboard: CGFloat = 0
     /// Room for the title and its line below the logo.
-    @ScaledMetric private var wordsHeight: CGFloat = 110
+    @ScaledMetric private var wordsHeight: CGFloat = 70
     @State private var bottomInset: CGFloat = 0
     /// Ticks while an email can't be sent again yet.
     @State private var time = Date.now
@@ -157,9 +157,6 @@ struct WelcomeView: View {
                         .font(Theme.font(.largeTitle, weight: .bold))
                         .foregroundStyle(Theme.text)
                         .accessibilityAddTraits(.isHeader)
-                    Text(subtitle)
-                        .font(Theme.font(.body))
-                        .foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: page.size.height)
@@ -172,12 +169,6 @@ struct WelcomeView: View {
     private var title: String {
         if engine.isLoggedIn { return !isBusy ? "Almost there" : isNewAccount ? "Setting up your account…" : "Getting your data…" }
         return engine.repository.linkedUserID == nil ? "Trekk" : "Welcome back"
-    }
-
-    private var subtitle: String {
-        if engine.isLoggedIn { return isBusy ? "This takes a moment." : "You're signed in, but your data isn't here yet." }
-        let count = engine.signedOut && engine.repository.linkedUserID != nil ? engine.unsavedChanges : 0
-        return count == 0 ? "Know where your money goes." : "\(count) change\(count == 1 ? "" : "s") will upload when you sign in."
     }
 
     private func page(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -221,11 +212,10 @@ struct WelcomeView: View {
     @ViewBuilder private var resetFields: some View {
         emailField(.continue, then: submit)
         suggestedEmail
-        line("Only works for a confirmed email.")
     }
 
     @ViewBuilder private var codeField: some View {
-        line(!isRecovering ? "We sent it to \(email)." : "If \(email) has an account, an email is on its way. Open the link in it on this phone\(needsCode ? ", or enter the code" : "").")
+        line(!isRecovering ? "We sent it to \(email)." : "If \(email) can be reset by email, a link is on its way.")
         if needsCode { codeBox }
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) { codeLinks(spacer: true) }
@@ -328,7 +318,7 @@ struct WelcomeView: View {
 
     @ViewBuilder private var newPasswordFields: some View {
         field("lock") {
-            PasswordField(title: "Password (8+ characters)", text: $password, isNew: true) { focus = .repeated }
+            PasswordField(title: "Password", text: $password, isNew: true) { focus = .repeated }
                 .focused($focus, equals: .password)
         }
         field("lock") {
@@ -618,7 +608,7 @@ struct WelcomeView: View {
                 self.name = fresh.email
                 focus = nil
                 go(.logIn, back: true)
-                DispatchQueue.main.async { note = "Password changed. Sign in with the new one." }
+                DispatchQueue.main.async { note = "Password changed." }
                 // The page that leaves also has a password field, and would take the keyboard with it.
                 try? await Task.sleep(for: .milliseconds(500))
                 if step == .logIn, focus == nil { focus = .password }

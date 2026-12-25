@@ -187,7 +187,7 @@ private fun PasswordForm(change: Boolean, done: () -> Unit) {
         }
     }) {
         Section(footer = "Your other phones will ask you to sign in again.") {
-            Plain(password, "New password (8+ characters)", ContentType.NewPassword, KeyboardType.Password, next = true) { password = it }
+            Plain(password, "New password", ContentType.NewPassword, KeyboardType.Password, next = true) { password = it }
             Plain(again, "Repeat password", ContentType.NewPassword, KeyboardType.Password) { again = it }
         }
         if (busy) Note("Saving…", Modifier.padding(horizontal = 16.dp))
