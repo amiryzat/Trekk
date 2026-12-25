@@ -1,7 +1,8 @@
 import Foundation
 import SwiftData
 
-/// One store and its settings for each person who uses this phone, and one for what is recorded without an account.
+/// One store and its settings for each person who uses this phone, and one for what was recorded without an account,
+/// which was possible until build 97.
 /// Signing in, signing out and switching only choose which one is open. Nothing is moved, mixed or erased.
 ///
 /// The first space has the id "": the store and settings Trekk has always used, so an update changes nothing.
@@ -80,7 +81,6 @@ import SwiftData
     }
 
     /// What was recorded without an account.
-    var guest: Repository? { ids.first { settings($0).string(forKey: Repository.userKey) == nil }.map(repository) }
     var guestWithData: Repository? {
         ids.lazy.filter { self.settings($0).string(forKey: Repository.userKey) == nil }.map(repository).first { $0.hasRecords }
     }

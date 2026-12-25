@@ -33,13 +33,13 @@ import Testing
         func problem(_ text: String, _ again: String? = nil) -> String? {
             PasswordRules.problem(text, repeated: again ?? text, username: "zz_synthetic_long", email: "zz.synthetic.person@example.com")
         }
-        #expect(problem("fourteen signs")?.contains("15") == true && problem("fifteen signs !") == nil)
+        #expect(problem("seven77")?.contains("8") == true && problem("eight-88") == nil && problem("") != nil)
         #expect(problem("purple kettle under rain") == nil && problem(" purple kettle ünder räin ") == nil && problem("👩‍🚀 purple kettle") == nil)
         #expect(problem("purple kettle under rain", "purple kettle under rains") == "The passwords aren't the same.")
         #expect(problem("purple kettle " + String(repeating: "under rain ", count: 5)) == nil)
         #expect(problem("purple kettle " + String(repeating: "under rain ", count: 6))?.contains("72") == true)
         for easy in ["aaaaaaaaaaaaaaaa", "passwordpassword", "PasswordPassword", "abc123abc123abc1", "123456789012345", "098765432109876",
-                     "abcdefghijklmno", "qwertyuiopasdfg", "1q2w3e4r5t6y7u8i", "zz_synthetic_long", "zz.synthetic.person", "ZZ.synthetic.person@example.com"] {
+                     "abcdefghijklmno", "qwertyuiopasdfg", "1q2w3e4r5t6y7u8i", "password", "Password1", "12345678", "87654321", "qwertyui", "abcabcab", "aaaaaaaa", "zz_synthetic_long", "zz.synthetic.person", "ZZ.synthetic.person@example.com"] {
             #expect(problem(easy)?.contains("easy") == true, "\(easy)")
         }
     }
@@ -222,7 +222,7 @@ extension ProfileTests {  // one after the other with the rest: they share the p
     /// person, and this phone's payments would go to them.
     @Test func anOldAddressIsNobodysKey() async throws {
         try await withEngine { engine, repo in
-            StubServer.replies["POST auth/v1/token"] = (200, session("USER-A", "zz-old@example.com"))
+            StubServer.replies["POST functions/v1/username"] = (200, session("USER-A", "zz-old@example.com"))
             await engine.logIn(name: "zz-old@example.com", password: "synthetic-1")
             _ = try repo.createAccount(name: "Synthetic", provider: .ryt)
             await engine.sync()
@@ -239,7 +239,7 @@ extension ProfileTests {  // one after the other with the rest: they share the p
 
             await engine.logOut()
             server.tables = [:]
-            StubServer.replies["POST auth/v1/token"] = (200, session("USER-B", "zz-old@example.com"))
+            StubServer.replies["POST functions/v1/username"] = (200, session("USER-B", "zz-old@example.com"))
             await engine.logIn(name: "zz-old@example.com", password: "synthetic-1")
             #expect(engine.repository !== repo && engine.repository.linkedUserID == "user-b" && server.live(.accounts).isEmpty)
             #expect(try engine.repository.accounts().isEmpty)
@@ -249,7 +249,7 @@ extension ProfileTests {  // one after the other with the rest: they share the p
     /// Changed on another phone: this one learns it when it renews its login.
     @Test func theAddressFollowsARenewal() async throws {
         try await withEngine { engine, repo in
-            StubServer.replies["POST auth/v1/token"] = (200, session("USER-A", "zz-old@example.com").replacingOccurrences(of: "3600", with: "1"))
+            StubServer.replies["POST functions/v1/username"] = (200, session("USER-A", "zz-old@example.com").replacingOccurrences(of: "3600", with: "1"))
             await engine.logIn(name: "zz-old@example.com", password: "synthetic-1")
             StubServer.replies["POST auth/v1/token"] = (200, session("USER-A", "zz-new@example.com", token: "tok2"))
             StubServer.replies["GET auth/v1/user"] = (200, "{}")

@@ -7,7 +7,7 @@ final class BillsUITests: XCTestCase {
 
     func testHomeBillsCanRecordAndUndoAnExpense() {
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         let suffix = String(UUID().uuidString.prefix(6))
         let account = "Bills test \(suffix)"

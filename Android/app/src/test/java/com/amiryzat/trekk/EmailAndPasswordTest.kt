@@ -22,14 +22,14 @@ class EmailAndPasswordTest {
         for (none in listOf("", "gmial.com", "@gmial.com")) assertNull(none, EmailAddress.suggestion(none))
     }
 
-    @Test fun newPasswordsAreLongAndNotObvious() {
+    @Test fun newPasswordsHaveEightCharactersAndAreNotObvious() {
         fun problem(password: String, again: String = password) = PasswordRules.problem(password, again, "Synthetic.Person", "synthetic.shopper@example.com")
-        for (good in listOf("four random words", " spaces stay put ", "correct horse battery", "é".repeat(7) + "synthetic", "😀🍎🚗🌧📎🎲🧦🪁🐙🌵🎷🧊🛶🪴🔑")) assertNull(good, problem(good))
-        val short = "Use at least 15 characters. A few random words work well."
-        for (bad in listOf("", "synthetic", "fourteen chars", "😀".repeat(14))) assertEquals(bad, short, problem(bad))
+        for (good in listOf("zz-pass8", "four random words", " spaces stay put ", "correct horse battery", "é".repeat(7) + "synthetic", "😀🍎🚗🌧📎🎲🧦🪁🐙🌵🎷🧊🛶🪴🔑")) assertNull(good, problem(good))
+        val short = "Use at least 8 characters."
+        for (bad in listOf("", "a", "seven77", "😀".repeat(7))) assertEquals(bad, short, problem(bad))
         assertEquals("That password is too long. Use at most 72 characters.", problem("é".repeat(18) + "synthetic words that go on".repeat(2)))
-        for (easy in listOf("aaaaaaaaaaaaaaa", "123456789012345", "098765432109876", "abcdefghijklmno", "onmlkjihgfedcba", "qwertyuiopasdfg", "passwordpassword", "Synthetic.Person", "synthetic.personsynthetic.person",
-            "synthetic.shopper", "Synthetic.Shopper@example.com")) assertEquals(easy, "That password is too easy to guess. Try a few random words.", problem(easy))
+        for (easy in listOf("password", "Password1", "12345678", "87654321", "qwertyui", "abcabcab", "aaaaaaaa", "aaaaaaaaaaaaaaa", "123456789012345", "098765432109876", "abcdefghijklmno", "onmlkjihgfedcba", "qwertyuiopasdfg", "passwordpassword", "Synthetic.Person", "synthetic.personsynthetic.person",
+            "synthetic.shopper", "Synthetic.Shopper@example.com")) assertEquals(easy, "That password is too easy to guess.", problem(easy))
         assertEquals("The passwords aren't the same.", problem("four random words", "four random word"))
         assertEquals(15, PasswordRules.length("é".repeat(7) + "12345678"))
     }

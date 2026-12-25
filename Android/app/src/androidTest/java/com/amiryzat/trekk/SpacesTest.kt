@@ -106,8 +106,7 @@ class SpacesTest : PretendPhone() {
         assertEquals(CategoryRules.defaultCategories.size, store.book().categories.size)
         assertNull(state.guest); assertTrue(guest.book().run { transactions.isEmpty() && accounts.isEmpty() && apps.isEmpty() }); assertNull("nothing left to add", run { sync.addGuest() }); assertEquals(2, amounts.size)
 
-        // Without an account again: the same space, now empty, and none of the account's data.
-        signOut(); asGuest(); assertSame(guest, store); assertTrue(amounts.isEmpty()); assertFalse(state.needsSignIn)
+        signOut(); assertTrue("nobody uses Trekk without an account", state.needsSignIn)
     }
 
     /** "Continue, sync later": what is added before the account's data came must not get lost. */
@@ -157,10 +156,10 @@ class SpacesTest : PretendPhone() {
         logIn("a@example.com"); assertEquals(listOf("com.old" to account), store.book().apps.map { it.packageName to it.accountId })
     }
 
-    @Test fun deletingTheAccountLeavesTheDataAsAGuests() {
+    @Test fun deletingTheAccountClosesTrekkAndKeepsTheData() {
         both(); logIn("a@example.com"); spend(1); sync.now(); settle()
         sync.deleteAccount(); settle()
-        assertNull(state.email); assertFalse(state.linked || state.needsSignIn); assertTrue(state.asGuest); assertEquals(listOf(1L), amounts)
+        assertNull(state.email); assertFalse(state.linked); assertTrue(state.needsSignIn && state.signedOut); assertEquals(listOf(1L), amounts)
         logIn("b@example.com"); assertTrue(state.offering); assertEquals(1, state.guest?.payments); assertTrue(sent(b).isEmpty())
     }
 }

@@ -18,7 +18,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
 
-**Optional backup and sync (FR11).** Trekk works fully without an account. Signed in, everything is copied to the user's account and kept the same on all their phones. The first page of a new phone offers Google, Create Account, Log In, or going on without an account; a guest can also start from Profile or Backup & Sync. See [database setup](supabase/README.md).
+**Backup and sync (FR11).** Trekk needs an account. Everything is on the phone first, copied to the user's account and kept the same on all their phones. Without a connection, or when a login expires, a phone that was signed in keeps working. The first page offers Sign in with Google, Sign in with email or username, and Sign up. See [database setup](supabase/README.md).
 
 **Planning, people and reports (FR13 to FR16)** were added in build 76.
 
@@ -239,17 +239,17 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR12: Profile
 
-- More → Profile: a username and a picture, both optional, and the verified email. A guest sees that Trekk runs without an account, with Create Account and Log In.
+- More → Profile: a username and a picture, and the email. When the login has expired, Sign In is there.
 - A username belongs to one login only, whatever the capitals: 3 to 20 letters A to Z, numbers, dots or underscores. Trekk asks for one once after a Google login. Logged in, it can be changed but not removed.
-- Create Account is a flow of its own on the sign-in page: email (with a suggestion for a likely typo), a code sent to it, then a username and a password typed twice. Home opens only after that. Until a mail service is set up, an account is made with a username and a password only.
-- Account & Security (in Profile) changes the username, email and password and shows the ways to sign in, after unlocking the phone again. New passwords have at least 15 characters and no other rules, except that very easy ones are refused.
-- Forgot password sends an email. Its link (or code) leads to choosing a new password, and then back to Log In; nobody is signed in by it. The page never tells whether an address has an account. An account without an email can't be reset.
+- Sign up is two pages: an email (with a suggestion for a likely typo) and a password typed twice, then a username. Home opens only after that. Both the email and the username sign in. Until a mail service is set up the email isn't confirmed; once it is, a code sent to it comes between the two pages.
+- Account & Security (in Profile) changes the username, email and password and shows the ways to sign in, after unlocking the phone again. New passwords have at least 8 characters and no other rules, except that very easy ones are refused.
+- Forgot password sends an email. Its link (or code) leads to choosing a new password, and then back to Sign in; nobody is signed in by it. The page never tells whether an address has an account. An account whose email isn't confirmed can't be reset.
 - Password fields: one backspace deletes one character, the cursor can be placed anywhere, and an eye shows the text.
 
-- Each account has its own data and settings on the phone, and so does a guest. Signing in, signing out and switching never erase or mix them. Sign Out asks once and uploads what is waiting; what can't go up stays for the same person's next sign-in. A guest who signs in is asked whether to copy their data to the account or keep it separate.
+- Each account has its own data and settings on the phone. Signing in, signing out and switching never erase or mix them. Sign Out asks once and uploads what is waiting; what can't go up stays for the same person's next sign-in. Data recorded without an account (possible until build 97) is offered once after signing in, to copy or to keep separate.
 - More → Privacy & Data says what stays on the phone and what is uploaded.
 
-**Accept when:** signing out and in again loses no record, also without a connection, nobody on a phone sees or uploads another person's data, Home is reached only by signing in or by going on without an account, no two logins have the same username, and a password is never stored or logged by the app.
+**Accept when:** signing out and in again loses no record, also without a connection, nobody on a phone sees or uploads another person's data, Home is reached only with an account, no two logins have the same username, and a password is never stored or logged by the app.
 
 ### FR13: Planning
 - Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%.

@@ -35,9 +35,8 @@ class UsernameLiveTest {
         signOut(); settle()
         val field = Sync::class.java.getDeclaredField("worker").apply { isAccessible = true }
         (field.get(sync) as java.util.concurrent.ExecutorService).submit { context.getSharedPreferences("trekk", 0).edit().remove("trekk.spaces").commit(); Store.open(context, Store.create(context)) }.get()
-        sync.startWithoutAccount {}; settle()
     }
-    private fun signUp(name: String): Sync.State { sync.signUp(name, password); return settle().also { if (it.email != null) made += name } }
+    private fun signUp(name: String): Sync.State { sync.signUp(name, password, "${name.lowercase()}@example.com"); return settle().also { if (it.email != null) made += name } }
     private fun logIn(name: String, with: String = password): Sync.State { sync.logIn(name, with); return settle() }
 
     private fun offline(on: Boolean) {
@@ -67,7 +66,7 @@ class UsernameLiveTest {
         assertNull(save("typed_before"))
         var state = signUp(a)
         assertEquals(null, state.error)
-        assertEquals("", state.email); assertEquals("Signed in with your username", state.account)
+        assertEquals("", state.email); assertEquals("$a@example.com", state.account)
         assertNull(state.asking); assertEquals(a, shown)
         store.write { createAccount("Synthetic", Provider.RYT, 10_000) }
 
@@ -91,7 +90,7 @@ class UsernameLiveTest {
         freshPhone()
         assertNull(logIn(a, "wrong-$stamp").email)
         assertEquals("Wrong username, email or password. No password yet? Use Google.", sync.state.value.error)
-        state = logIn(" ${a.uppercase()} ")
+        state = logIn(" ${a.uppercase()}@example.com ")
         assertEquals("", state.email); assertEquals(a, shown)
         assertEquals(listOf("Synthetic"), store.book().accounts.map { it.name })
 
@@ -146,11 +145,8 @@ class UsernameLiveTest {
         offline(false)
         assertEquals("", logIn(name).email); assertEquals(0, data.waiting)
 
-        // Going on without an account shows none of it, and it is all back afterwards.
         signOut()
-        sync.startWithoutAccount {}; settle()
-        assertTrue(!Sync.isSignedOut(context) && store.book().transactions.isEmpty() && data.userId == null)
-        logIn(name)
+        logIn("$name@example.com")
         assertEquals((1L..22L).toList(), amounts); assertEquals(name, shown)
     }
 }

@@ -148,17 +148,17 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         await engine.checkLoginOptions()
         #expect(engine.passwordLoginIsOn == true)
 
-        StubServer.replies["POST auth/v1/token"] = (400, #"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#)
+        StubServer.replies["POST functions/v1/username"] = (400, #"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#)
         await engine.logIn(name: "a@example.com", password: "synthetic-1")
         #expect(engine.status == .failed(PasswordProblem.wrong.message))
         #expect(!engine.isLoggedIn && repo.linkedUserID == nil)
 
-        StubServer.replies["POST auth/v1/token"] = (200, #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"a@example.com"}}"#)
+        StubServer.replies["POST functions/v1/username"] = (200, #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"a@example.com","user_metadata":{"typed_email":"zz@example.com"}}}"#)
         await engine.logIn(name: " a@example.com ", password: "synthetic-1")
         #expect(engine.isLoggedIn && engine.status == .idle && repo.linkedUserID == "user-a")
         let login = try #require(StubServer.seen.last)
-        #expect(login.request.url?.query() == "grant_type=password")
-        #expect(try JSONDecoder().decode([String: String].self, from: Data(login.body.utf8)) == ["email": "a@example.com", "password": "synthetic-1"])
+        #expect(engine.email == "a@example.com" && engine.typedEmail == nil)  // a proven one is the only one
+        #expect(try JSONDecoder().decode([String: String].self, from: Data(login.body.utf8)) == ["action": "login", "username": "a@example.com", "password": "synthetic-1"])
 
         StubServer.replies["GET auth/v1/user"] = (200, #"{"id":"user-a","identities":[{"provider":"google"}]}"#)
         #expect(try await !engine.loginInfo().hasPassword)
@@ -195,19 +195,25 @@ extension ProfileTests {
         let repo = Repository(context: container.mainContext, defaults: UserDefaults(suiteName: "trekk.tests.\(UUID().uuidString)")!)
         let engine = SyncEngine(repository: repo, server: server, config: StubServer.config)
 
-        for (code, problem) in [("username_taken", PasswordProblem.nameTaken), ("username_invalid", .nameInvalid), ("too_many_tries", .tooManyTries)] {
+        for (code, problem) in [("username_taken", PasswordProblem.nameTaken), ("email_exists", .emailTaken), ("username_invalid", .nameInvalid), ("too_many_tries", .tooManyTries)] {
             StubServer.replies["POST functions/v1/username"] = (400, #"{"error_code":"\#(code)"}"#)
-            await engine.signUp(username: "synthetic", password: "synthetic-1")
+            await engine.signUp(username: "synthetic", password: "synthetic-1", email: " zz@example.com ")
             #expect(engine.status == .failed(problem.message) && !engine.isLoggedIn && repo.linkedUserID == nil)
         }
+        #expect(try JSONDecoder().decode([String: String].self, from: Data(#require(StubServer.seen.last).body.utf8))
+                == ["action": "signup", "username": "synthetic", "password": "synthetic-1", "email": "zz@example.com"])
+        StubServer.replies["POST functions/v1/username"] = (200, #"{"free":true}"#)
+        try await engine.checkIsFree(email: "zz@example.com")
+        StubServer.replies["POST functions/v1/username"] = (200, #"{"free":false}"#)
+        await #expect(throws: CloudError.password(.emailTaken)) { try await engine.checkIsFree(email: "zz@example.com") }
         StubServer.replies["POST functions/v1/username"] = (503, "{}")
         await engine.logIn(name: "synthetic", password: "synthetic-1")
         #expect(engine.status == .failed(CloudError.offline.message))
 
-        StubServer.replies["POST functions/v1/username"] = (200, #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"0000@username.trekk.invalid"}}"#)
+        StubServer.replies["POST functions/v1/username"] = (200, #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"0000@username.trekk.invalid","user_metadata":{"typed_email":"zz@example.com"}}}"#)
         await engine.logIn(name: " synthetic ", password: "synthetic-1")
-        // The made-up address never shows, and an empty one still means logged in.
-        #expect(engine.isLoggedIn && engine.email == "" && repo.linkedUserID == "user-a")
+        // The made-up address never shows, and an empty one still means logged in. The typed one shows, but isn't proven.
+        #expect(engine.isLoggedIn && engine.email == "" && engine.typedEmail == "zz@example.com" && engine.account == "zz@example.com" && repo.linkedUserID == "user-a")
         let login = try #require(StubServer.seen.last)
         #expect(try JSONDecoder().decode([String: String].self, from: Data(login.body.utf8)) == ["action": "login", "username": "synthetic", "password": "synthetic-1"])
 
@@ -225,6 +231,32 @@ extension ProfileTests {
         #expect(claim.body == #"{"username":"synthetic.2"}"#)
         StubServer.replies["POST rest/v1/usernames"] = (409, #"{"code":"23505"}"#)
         await #expect(throws: CloudError.password(.nameTaken)) { try await client.claim("synthetic.2") }
+    }
+}
+
+extension ProfileTests {
+    /// The account goes, the data on the phone doesn't: the sign-in page comes, and the next account is asked about it.
+    @Test func deletingTheAccountClosesTrekkAndKeepsTheData() async throws {
+        let container = try Store.container(inMemory: true)
+        defer { StubServer.replies = [:]; StubServer.seen = []; withExtendedLifetime(container) {} }
+        let repo = Repository(context: container.mainContext, defaults: UserDefaults(suiteName: "trekk.tests.\(UUID().uuidString)")!)
+        let engine = SyncEngine(repository: repo, server: server, config: StubServer.config)
+        func session(_ user: String) -> CloudSession { CloudSession(accessToken: "tok", refreshToken: "ref", expiresAt: .distantFuture, userID: user, email: "\(user)@example.com") }
+        try await engine.accept(session("user-a"))
+        try repo.createAccount(name: "Synthetic", provider: .cash)
+
+        StubServer.replies["POST rest/v1/rpc/delete_my_account"] = (503, "{}")
+        await engine.deleteAccount()
+        #expect(engine.isLoggedIn && engine.person != .nobody)
+        StubServer.replies["POST rest/v1/rpc/delete_my_account"] = (204, "")
+        await engine.deleteAccount()
+        #expect(!engine.isLoggedIn && engine.person == .nobody && engine.repository === repo)
+        #expect(try repo.accounts().map(\.name) == ["Synthetic"])
+
+        try await engine.accept(session("user-b"))
+        #expect(engine.isLoggedIn && engine.offersGuestData && engine.repository !== repo)
+        #expect(engine.addGuestData() == nil)
+        #expect(try engine.repository.accounts().map(\.name) == ["Synthetic"])
     }
 }
 

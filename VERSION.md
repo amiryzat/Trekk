@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 97); Android 0.10.0
+- **Version:** 1.0 (build 98); Android 0.10.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 98) and Android 0.10.1, a normal sign in and sign up
+
+- **The first page has two buttons:** Sign in with Google, and Sign in with email or username. Sign up is a link below them.
+- **Sign up is two short pages:** email and password, then the username. The email or the username signs in afterwards.
+- **An account is needed.** "Continue without an account" is gone. What was recorded without one stays on the phone and is offered to whoever signs in next. After Delete Account the sign-in page opens and the phone's data waits there too.
+- **Passwords need 8 characters.** The most common ones (password, 12345678) are refused.
+- **Less text.** Hints, notes and reassurances on these pages are gone; only mistakes are explained.
+- The email isn't confirmed yet, because no mail service is set up. Account & Security shows it as "Not confirmed", and it can't be used to reset the password. The person who really owns the address can still sign in with Google, which opens their own account.
+- Tests: 362 unit tests on the iPhone and five UI tests (every sign-in page, a real account from sign-up to deletion, an expired login, Appearance, form drafts). On Android the unit tests, 35 login, space and page tests on the emulator, and two against the live server. The accounts made for this were deleted.
 
 ### 1.0 (build 97) and Android 0.10.0, accounts done properly
 

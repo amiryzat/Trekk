@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 /**
- * One person's data, or what was recorded without an account: a space, with its own file and [settings]. Screens read [books];
+ * One person's data, or what was recorded without an account (possible until 0.10.0): a space, with its own file and [settings]. Screens read [books];
  * every change goes through [write], like Repository on iOS. One space is open at a time. Whoever starts a piece of work asks
  * for it once with [get] and keeps it, so work that is still running never lands in someone else's data.
  */

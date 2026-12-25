@@ -104,8 +104,6 @@ extension Repository {
         get throws { try accountModels().isEmpty && allTransactionModels().isEmpty }
     }
 
-    static let welcomedKey = "trekk.welcomed"
-
     /// Signed out on purpose. The data and what waits to be uploaded stay in their space, behind the login page.
     /// An expired login doesn't set this: Trekk keeps working then.
     var isSignedOut: Bool {
@@ -117,12 +115,6 @@ extension Repository {
     var needsUsername: Bool {
         get { linkedUserID != nil && defaults.bool(forKey: "trekk.username.missing") }
         set { defaults.set(newValue, forKey: "trekk.username.missing") }
-    }
-
-    /// Nothing recorded, no account, and the welcome page not answered yet. The starter categories don't count.
-    /// When the store can't be read this is false: an existing user must never be asked.
-    var isFirstTime: Bool {
-        !device.bool(forKey: Self.welcomedKey) && linkedUserID == nil && Self.syncModels.allSatisfy { $0.table == .categories || count($0) == 0 }
     }
 
     /// More than the starter categories and a name. Also true when the store can't be read.
@@ -165,7 +157,7 @@ extension Repository {
         }
     }
 
-    // MARK: Data recorded without an account
+    // MARK: Data recorded before signing in
 
     /// Copies everything from `guest` into this account, then empties it there. Ids stay, so stopping halfway and doing
     /// it again adds nothing twice. Fails without changing anything.

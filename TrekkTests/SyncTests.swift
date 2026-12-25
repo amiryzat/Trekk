@@ -271,7 +271,6 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
 
         let container = try Store.container(url: url)
         let repo = Repository(context: container.mainContext, now: { clock.tick() }, defaults: defaults)
-        #expect(!repo.isFirstTime)
         let after = try contents(repo)
         #expect(after.0 == before.0)
         #expect(after.1 == before.1)
@@ -678,29 +677,17 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
         #expect(CloudClient.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")  // RFC 7636
     }
 
-    @Test func welcomePageIsOnlyForFirstTimeUsers() async throws {
-        // Kept to the end: a phone that is let go closes its store under the repository.
-        let phones = try (0..<5).map { _ in try Phone(server, clock: Clock()) }  // starter categories only
-        defer { withExtendedLifetime(phones) {} }
-        #expect(phones[0].repo.isFirstTime)
-
-        let answered = phones[1]
-        answered.repo.defaults.set(true, forKey: Repository.welcomedKey)
-        #expect(!answered.repo.isFirstTime)
-
-        let used = phones[2]
+    /// Nobody uses Trekk without an account, whatever is on the phone already.
+    @Test func onlyALoginLeadsToHome() async throws {
+        let fresh = try Phone(server, clock: clock), used = try Phone(server, clock: clock)
         _ = try used.repo.createAccount(name: "Synthetic", provider: .cash)
-        #expect(!used.repo.isFirstTime)
-
-        let planner = phones[3]  // data, but no account or transaction
-        planner.container.mainContext.insert(SavingsGoalModel.blank(UUID()))
-        #expect(!planner.repo.isFirstTime)
-
-        let linked = phones[4]
-        try await linked.logIn()
-        #expect(!linked.repo.isFirstTime)
-        await linked.engine.logOut()
-        #expect(!linked.repo.isFirstTime)
+        #expect(fresh.engine.person == .nobody && used.engine.person == .nobody)
+        try await fresh.logIn()
+        #expect(fresh.engine.person == .withoutUsername)
+        #expect(await fresh.engine.saveUsername("synthetic") == nil)
+        #expect(fresh.engine.person == .signedIn)
+        await fresh.engine.logOut()
+        #expect(fresh.engine.person == .nobody)
     }
 
     /// The Android phone gets an alert it can't read, this one logs the other bank: one transfer on both, whichever arrives last.

@@ -60,7 +60,8 @@ fun AccountPage() {
     Page("Account & Security", gap = 24.dp) {
         group("Account") {
             CardRow(R.drawable.ic_person, "Username", LocalBook.current.profile?.username ?: "None", grouped = true) { ui.push(form = true) { UsernamePage() } }
-            CardRow(R.drawable.ic_mail, "Email", email.ifEmpty { "None" }, amount = if (email.isEmpty()) null else "Verified", amountColor = c.muted, grouped = true,
+            CardRow(R.drawable.ic_mail, if (options.emailCodes && email.isEmpty()) (if (state.typedEmail == null) "Add Email" else "Confirm Email") else "Email", email.ifEmpty { state.typedEmail ?: "None" },
+                amount = if (email.isNotEmpty()) "Verified" else if (state.typedEmail != null) "Not confirmed" else null, amountColor = c.muted, grouped = true,
                 onClick = if (options.emailCodes) ({ ui.push(form = true) { EmailPage(email) } }) else null)
         }
         if (state.passwords != false) group("Password") {
@@ -91,11 +92,11 @@ fun AccountPage() {
     }
     leaving?.let { provider ->
         val name = if (provider == "google") "Google" else "Apple"
-        Ask("Disconnect $name?", "If that $name account uses the same email address, continuing with $name signs in to this account again.", "Disconnect", close = { leaving = null }) {
+        Ask("Disconnect $name?", "If that $name account uses the same email address, signing in with $name opens this account again.", "Disconnect", close = { leaving = null }) {
             unlock("Disconnect $name") { working = true; scope.launch { val failed = sync.disconnect(provider); working = false; if (failed == null) turn++ else problem = failed } }
         }
     }
-    if (deleting) Ask("Delete your account and cloud data?", "This removes everything Trekk stored online and can't be undone. Your phones stop syncing but keep the data they have.", "Delete", close = { deleting = false }) {
+    if (deleting) Ask("Delete your account and cloud data?", "This removes everything Trekk stored online and can't be undone. The data on this phone stays, and your next account can take it over.", "Delete", close = { deleting = false }) {
         unlock("Delete Account") { sync.deleteAccount() }
     }
 }
@@ -152,7 +153,7 @@ fun UsernamePage() {
     }
     FormPage("Username", onSave = ::save, enabled = (name.isNotEmpty() || !loggedIn) && !busy) {
         Column {
-            Section(footer = if (loggedIn) "Nobody else can have the same one. With a password, you can log in with it." else "Shown on this phone.") { Plain(name, "Username", ContentType.Username, onDone = { save() }) { name = it } }
+            Section(footer = if (loggedIn) "Nobody else can have the same one. With a password, you can sign in with it." else null) { Plain(name, "Username", ContentType.Username, onDone = { save() }) { name = it } }
             if (loggedIn) NameCheck(name, own)
         }
         problem?.let { Problem(it) }
@@ -186,10 +187,9 @@ private fun PasswordForm(change: Boolean, done: () -> Unit) {
         }
     }) {
         Section(footer = "Your other phones will ask you to sign in again.") {
-            Plain(password, "New password", ContentType.NewPassword, KeyboardType.Password, next = true) { password = it }
+            Plain(password, "New password (8+ characters)", ContentType.NewPassword, KeyboardType.Password, next = true) { password = it }
             Plain(again, "Repeat password", ContentType.NewPassword, KeyboardType.Password) { again = it }
         }
-        LengthNote(password, Modifier.padding(horizontal = 16.dp))
         if (busy) Note("Saving…", Modifier.padding(horizontal = 16.dp))
     }
 }
@@ -204,7 +204,7 @@ private fun EmailPage(old: String) {
     val sync = Sync.get(LocalContext.current)
     val scope = rememberCoroutineScope()
     val unlock = rememberUnlock()
-    var typed by remember { mutableStateOf("") }
+    var typed by remember { mutableStateOf(sync.state.value.typedEmail.orEmpty()) }
     /** Where the codes went, and which of those were right already. */
     var new by remember { mutableStateOf<String?>(null) }
     var sentAt by remember { mutableLongStateOf(0) }

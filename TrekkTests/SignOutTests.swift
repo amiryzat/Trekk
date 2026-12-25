@@ -130,10 +130,8 @@ import Testing
 
     @Test func aGuestKeepsTheirDataApart() async throws {
         let a = try Phone(server, clock: clock)
-        #expect(a.engine.person == .nobody)
-        a.engine.startWithoutAccount()
-        #expect(a.engine.person == .guest)
-        try spend(a, 5)
+        try spend(a, 5)  // up to build 97 this was possible
+        #expect(a.engine.person == .nobody)  // now it needs a login first
         let guest = a.repo
         try await a.logIn(apart: true)
         #expect(a.repo !== guest && a.engine.offersGuestData && a.engine.guestQuestion.contains("1 payment before"))
@@ -143,11 +141,10 @@ import Testing
         #expect(server.live(.transactions).isEmpty && a.engine.hasGuestData)
 
         await a.engine.signOut()
-        a.engine.startWithoutAccount()
-        #expect(a.repo === guest && a.engine.person == .guest && !a.engine.hasGuestData)
-        #expect(try a.confirmed().compactMap(\.amountSen) == [5])
-        try await a.logIn(apart: true)
-        #expect(a.engine.offersGuestData)
+        #expect(a.engine.person == .nobody && !a.engine.hasGuestData)
+        try await a.logIn()
+        #expect(a.engine.isLoggedIn && a.engine.hasGuestData && !a.engine.offersGuestData)  // asked once
+        #expect(try guest.transactions().compactMap(\.amountSen) == [5])
     }
 
     @Test func guestDataIsCopiedOnce() async throws {
@@ -155,7 +152,6 @@ import Testing
         try await b.logIn()
         try spend(b, 1)  // the account already has the same bank
         await b.engine.sync()
-        a.engine.startWithoutAccount()
         try spend(a, 5)
         try a.repo.setBudget(categoryID: nil, limitSen: 900)
         a.repo.defaults.set(77, forKey: Repository.moneySettings[0])
@@ -180,7 +176,6 @@ import Testing
         try await b.logIn()
         try spend(b, 1)
         await b.engine.sync()
-        a.engine.startWithoutAccount()
         let food = try #require(try a.repo.categories().first { $0.name == "Food" })
         let account = try a.repo.createAccount(name: "Other bank", provider: .gxbank)
         try a.repo.addTransaction(TransactionDraft(type: .expense, amountSen: 5, occurredAt: clock.time, accountID: account.id, categoryID: food.id))
@@ -245,7 +240,7 @@ import Testing
         second.defaults.set("user-b", forKey: Repository.userKey)
         spaces = start()
         #expect(try spaces.current.accounts().map(\.name) == ["Second"] && spaces.current.linkedUserID == "user-b")
-        #expect(try spaces.guest?.accounts().map(\.name) == ["First"])
+        #expect(try spaces.guestWithData?.accounts().map(\.name) == ["First"])
         #expect(try spaces.repository("").accounts().map(\.name) == ["First"] && spaces.repository("").linkedUserID == nil)
     }
 
@@ -291,7 +286,11 @@ import Testing
         #expect(try b.repo.transactions().map(\.id).sorted { $0.uuidString < $1.uuidString } == a.repo.transactions().map(\.id).sorted { $0.uuidString < $1.uuidString })
         #expect(try b.repo.accounts().map(\.id) == a.repo.accounts().map(\.id) && b.repo.budgets().map(\.limitSen) == [100])
         // And on the same phone after someone else used it.
-        a.engine.startWithoutAccount()
+        let theirs = server.tables
+        server.tables = [:]
+        try await a.logIn("user-b", email: "b@example.com")
+        await a.engine.signOut()
+        server.tables = theirs
         try await a.logIn()
         #expect(try a.confirmed().compactMap(\.amountSen).reduce(0, +) == 465)
     }

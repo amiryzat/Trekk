@@ -16,7 +16,7 @@ struct AppView: View {
     /// Counts the times signed out: whoever signs in next starts at Home, not where someone left.
     @State private var visit = 0
 
-    private var mustSignIn: Bool { [.nobody, .withoutUsername].contains(engine.person) || engine.wantsLogin != nil || engine.resetLink != nil }
+    private var mustSignIn: Bool { [.nobody, .withoutUsername].contains(engine.person) || engine.wantsLogin || engine.resetLink != nil }
 
     var body: some View {
         ZStack {
@@ -41,7 +41,7 @@ struct AppView: View {
     }
 
     private func finish() {
-        engine.wantsLogin = nil
+        engine.wantsLogin = false
         guard !mustSignIn else { return }
         isSigningIn = false
         TrekkNotification.requestPermission()

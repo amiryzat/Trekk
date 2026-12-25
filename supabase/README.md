@@ -1,6 +1,6 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All six migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All seven migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 
@@ -17,30 +17,32 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email
 
 ## Email: codes and password resets
 
-Supabase's own mail only reaches the project's team, two an hour, and without a code in it. So email sign-up stays hidden, and a reset email only arrives for the project owner, until this is done once:
+Supabase's own mail only reaches the project's team, two an hour, and without a code in it. So the code step of sign-up stays hidden, new emails stay unconfirmed, and a reset email only arrives for the project owner, until this is done once:
 
 1. Make a Gmail address only for Trekk, switch on 2-Step Verification, and create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 2. Create an access token at [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens).
 3. In the Terminal app, in the Trekk folder: `./supabase/setup-login.py`. It asks for the three, checks Gmail first, sets the mail service, the texts, 6-digit codes that work for 10 minutes and manual linking, and then switches on `login_options`. Nothing is stored on the Mac. Delete the token afterwards.
 
-`login_options` has one row that both apps read: `email_codes` (offer sign-up and changes by email) and `linking` (connect or disconnect Google). Setting them back to false hides those steps again, without an app update. Never set them before the mail service works.
+`login_options` has one row that both apps read: `email_codes` (ask for a code at sign-up, and offer changing the email) and `linking` (connect or disconnect Google). Setting them back to false hides those steps again, without an app update. Never set them before the mail service works.
 
-- The function `account` does what Supabase's own calls can't: `adopt_email` gives a username account a real address (a login to that address is the proof, and only an unused one is accepted), `adopt_google` the same with a connected Google account, and `keep_password` lets someone disconnect Google. It checks the caller's token itself, so `verify_jwt` is off.
+- The function `account` does what Supabase's own calls can't: `adopt_email` gives a username account a real address (a login to that address is the proof, and only an unused one is accepted; the typed address in `usernames` is cleared then), `adopt_google` the same with a connected Google account, and `keep_password` lets someone disconnect Google. It checks the caller's token itself, so `verify_jwt` is off.
 - After a change, run [tests/login_options.sql](tests/login_options.sql) as postgres. It rolls back and must end in PASS.
 
 ## Passwords
 
-- New passwords have at least 15 characters, checked by the apps and by the function `username`. Older, shorter ones keep working. Supabase's own minimum stays at 8.
+- New passwords have at least 8 characters, checked by the apps and by the function `username`. Older, shorter ones keep working. Supabase's own minimum stays at 8.
 - Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
-- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account made with a username has no email, so its password can only be changed on a phone that is still logged in, until an email is added.
+- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account whose email isn't confirmed can't be reset this way: its password can only be changed on a phone that is still logged in, until the email is confirmed.
 
 - Signing out ends only that phone's login (`scope=local`). Changing the password ends the others.
 
 ## Usernames
 
 - `usernames` holds one name per login, unique whatever the capitals. A login sees and changes only its own. Saving a taken name fails with 409. Deleting the account frees the name. `profiles.username` is the copy the phones show; this table decides.
-- Supabase can't log in with a username, so the Edge Function `username` does (`{"action": "login" or "signup", "username", "password"}`). It answers with the same session as Supabase's own login. It never tells anyone the email behind a name, and an unknown name looks like a wrong password.
+- Supabase can't log in with a username, so the Edge Function `username` does (`{"action": "login", "username" (or an email), "password"}`, `{"action": "signup", "username", "password", "email"}` and `{"action": "email", "email"}`, which says whether an address is free). It answers with the same session as Supabase's own login. It never tells anyone the email behind a name, and an unknown name looks like a wrong password.
 - It gives a new account the address `<random>@username.trekk.invalid`, which can't exist. The apps never show it. Don't switch on automatic email confirmation instead: anyone could then claim someone else's address.
+- The email typed at sign-up is only in `usernames.email` (one account each, whatever the capitals) and in the login's `typed_email`. It signs in with that account's password and does nothing else. If its owner later comes with Google, they get their own account, and at a login with the address the confirmed one is tried first. Never copy it to the login's real address without a code.
+- `email` tells anyone whether an address has an account, as most sign-up pages do. It counts towards the limit of tries.
 - It uses the secret key that Supabase puts in the function's own environment. It is deployed with `verify_jwt` off, because people call it before they are logged in. After changing the file, deploy it again.
 - `login_attempts` counts tries for an hour. Only the function can use it, so the security check's note that it has no policies is intended.
 - After a change, run [tests/usernames.sql](tests/usernames.sql) as postgres. It rolls back and must end in PASS.

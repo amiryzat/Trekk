@@ -58,7 +58,7 @@ struct AccountSecurityView: View {
                             Text("This can't be undone. Your other phones stop syncing but keep the data they have.")
                         }
                     }
-                    Text("Removes everything Trekk stored online. The data on this phone stays.")
+                    Text("Removes everything Trekk stored online. The data on this phone stays, and your next account can take it over.")
                         .font(Theme.font(.footnote)).foregroundStyle(Theme.muted).padding(.horizontal, 14)
                 }
             }
@@ -77,7 +77,7 @@ struct AccountSecurityView: View {
         .sheet(isPresented: $settingPassword) {
             NewPasswordView(engine: engine, title: info?.hasPassword == true ? "Change Password" : "Create Password", username: profiles.first?.username ?? "") {
                 info?.hasPassword = true
-                note = "Password saved. Your other phones will ask you to log in again."
+                note = "Password saved. Your other phones will ask you to sign in again."
             }
         }
         .sheet(isPresented: $changingEmail) {
@@ -95,11 +95,12 @@ struct AccountSecurityView: View {
     }
 
     @ViewBuilder private var emailRow: some View {
-        let email = engine.email ?? ""
+        let email = engine.email ?? "", typed = engine.typedEmail
+        let value = email.isEmpty ? typed.map { "\($0) · Not confirmed" } ?? "None" : "\(email) · Verified"
         if engine.options.emailCodes {
-            Button { note = nil; changingEmail = true } label: { row("envelope", email.isEmpty ? "Add Email" : "Email", email.isEmpty ? "None" : "\(email) · Verified") }
+            Button { note = nil; changingEmail = true } label: { row("envelope", !email.isEmpty ? "Email" : typed == nil ? "Add Email" : "Confirm Email", value) }
         } else {
-            row("envelope", "Email", email.isEmpty ? "None" : "\(email) · Verified")
+            row("envelope", "Email", value)
         }
     }
 
@@ -228,13 +229,12 @@ struct NewPasswordView: View {
         NavigationStack {
             Form {
                 Section {
-                    PasswordField(title: "New password", text: $password, isNew: true) { focus = 1 }.focused($focus, equals: 0)
-                    PasswordLength(password: password)
+                    PasswordField(title: "New password (8+ characters)", text: $password, isNew: true) { focus = 1 }.focused($focus, equals: 0)
                     PasswordField(title: "Repeat new password", text: $repeated, isNew: true, returnKey: .done) { Task { await save() } }
                         .focused($focus, equals: 1)
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
                 } footer: {
-                    Text("A few random words work well. Your other phones will ask you to log in again.")
+                    Text("Your other phones will ask you to sign in again.")
                 }
                 .listRowBackground(Theme.card)
             }
@@ -276,7 +276,7 @@ struct NewPasswordView: View {
 private struct ChangeEmailView: View {
     let engine: SyncEngine
     let onSaved: () -> Void
-    @State private var new = ""
+    @State private var new: String
     @State private var old: String
     @State private var isSent = false
     @State private var codes = ["", ""]  // the new address's, the old address's
@@ -289,6 +289,7 @@ private struct ChangeEmailView: View {
         self.engine = engine
         self.onSaved = onSaved
         _old = State(initialValue: engine.email ?? "")
+        _new = State(initialValue: engine.typedEmail ?? "")
     }
 
     var body: some View {

@@ -9,7 +9,7 @@ final class PlanningUITests: XCTestCase {
     func testTheAccountDraggedToTheTopIsTheFirstCardOnHome() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 3) { allow.tap() }
@@ -40,7 +40,7 @@ final class PlanningUITests: XCTestCase {
     func testEveryAddFormOpensAndCancels() {
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES"]
+        app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         app.tabBars.buttons["More"].tap()
         for page in ["Templates", "Money Plan", "Trips", "Reminders", "Who Owes Who", "Bill Split", "Net Worth"] {
@@ -69,7 +69,7 @@ final class PlanningUITests: XCTestCase {
     private func openAll(_ appearance: String) {
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = ["-trekk.welcomed", "YES", "-trekk.appearance", appearance.lowercased()]
+        app.launchArguments = ["-trekk.tests.home", "YES", "-trekk.appearance", appearance.lowercased()]
         app.launch()
         shoot(app, "\(appearance) Home")
         for tab in ["Transactions", "Goals"] { app.tabBars.buttons[tab].tap(); shoot(app, "\(appearance) \(tab)") }

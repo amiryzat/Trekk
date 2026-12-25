@@ -67,17 +67,22 @@ fun Context.browse(page: android.net.Uri) =
     catch (_: ActivityNotFoundException) { throw CloudError.NoBrowser() }
 
 /** The pages, from left to right. */
-private enum class Step { START, PASSWORD, EMAIL, FORGOT, CODE, CHECK, RESET, ALMOST, USERNAME }
+private enum class Step { START, LOG_IN, FORGOT, CHECK, RESET, SIGN_UP, CODE, NAME, USERNAME }
+
+/** Signing up takes these pages. The password is typed on the first and kept until the last. */
+private val signingUp = setOf(Step.SIGN_UP, Step.CODE, Step.NAME)
 
 /** Where the sign-in page opens. */
-enum class SignIn { START, CREATE, LOG_IN }
+enum class SignIn { START, LOG_IN }
 
 private const val moveMs = 420
 
 /**
- * Signing in and signing up: the first page of a new phone, the page after Sign Out, and what the pages inside Trekk open.
+ * Signing in and signing up: the first page of a new phone, the page after Sign Out, and where an expired login signs in again.
+ * Nobody gets to Home without an account. Signing up is an email and a password, then a username. In between comes a code, once
+ * `login_options` says that codes can be sent.
  * One thing at a time. The pages slide, and the main button stays where the thumb is and rides up with the keyboard.
- * [done] opens the app, and is only called when someone is signed in and has a username, or went on without an account.
+ * [done] opens the app, and is only called when someone is signed in and has a username, or whose login expired and who wants to go on.
  * Port of WelcomeView.swift; change both.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -97,11 +102,9 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
         state.asking != null -> Step.USERNAME
         sent != null -> if (sent.recovering) Step.CHECK else Step.CODE
         open == SignIn.START -> Step.START
-        open == SignIn.CREATE && codes -> Step.EMAIL
-        else -> Step.PASSWORD
+        else -> Step.LOG_IN
     }) }
     val form = step != Step.START
-    var creating by rememberSaveable { mutableStateOf(open == SignIn.CREATE) }
     var name by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf(sent?.email.orEmpty()) }
     var sentAt by rememberSaveable { mutableLongStateOf(sent?.at ?: 0) }
@@ -109,6 +112,8 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
+    // Trekk was closed since it was typed.
+    val asksPassword = remember(step) { password.isEmpty() }
     var problem by remember { mutableStateOf<String?>(null) }
     /** Choosing a username didn't work. */
     var refused by remember { mutableStateOf(false) }
@@ -136,13 +141,12 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
     DisposableEffect(Unit) { onDispose { context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0) } }
     if (synced && asking == null && offered) GuestQuestion {}
 
-    fun go(to: Step, create: Boolean = false) {
-        problem = null; news = null; tried = false; again = ""; code = ""
-        if (to != step) password = ""
-        if (to != Step.RESET && to != Step.ALMOST) sync.dropUnfinished()
+    fun go(to: Step) {
+        problem = null; news = null; tried = false; code = ""
+        if (step !in signingUp || to !in signingUp) { password = ""; again = "" }
+        if (to != Step.RESET && to != Step.NAME) sync.dropUnfinished()
         // Only the keyboard goes: a cleared focus jumps to the first field and opens it again.
         if (to == Step.START || to == Step.CHECK && !codes) keyboard?.hide()
-        creating = create
         step = to
     }
     val own = LocalBook.current.profile?.username
@@ -163,17 +167,18 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
         problem = reset.problem
     }
     // Trekk was closed there, and the login wasn't kept.
-    LaunchedEffect(Unit) { if ((step == Step.RESET || step == Step.ALMOST) && sync.unfinished == null && reset == null) go(Step.START) }
+    LaunchedEffect(Unit) { if ((step == Step.RESET || step == Step.NAME && codes) && sync.unfinished == null && reset == null) go(Step.START) }
 
     // Read when it is needed: the keyboard's Done keeps the first `send` it was given.
     val ready by remember { derivedStateOf { when (step) {
         Step.START -> false
-        Step.EMAIL, Step.FORGOT -> address.isNotBlank()
+        Step.FORGOT -> address.isNotBlank()
         Step.USERNAME -> name.isNotBlank()
         Step.CODE, Step.CHECK -> code.length == codeLength
-        Step.PASSWORD -> name.isNotBlank() && password.isNotEmpty() && (!creating || again.isNotEmpty())
+        Step.LOG_IN -> name.isNotBlank() && password.isNotEmpty()
+        Step.SIGN_UP -> address.isNotBlank() && password.isNotEmpty() && again.isNotEmpty()
         Step.RESET -> password.isNotEmpty() && again.isNotEmpty()
-        Step.ALMOST -> name.isNotBlank() && password.isNotEmpty() && again.isNotEmpty()
+        Step.NAME -> name.isNotBlank() && password.isNotEmpty() && again.isNotEmpty()
     } } }
     fun work(ask: suspend () -> String?, then: () -> Unit) {
         working = true
@@ -186,21 +191,22 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
         sync.closeReset()
         return (sync.state.value.email != null).also { if (it) { sync.dropUnfinished(); done() } }
     }
+    fun chooseName() { if (name.isBlank() || '@' in name) name = Username.suggestion(address); go(Step.NAME) }
     fun send() {
         if (!ready || sync.state.value.busy && step != Step.USERNAME || working) return
         val username = name.trim()
         problem = when (step) {
-            Step.EMAIL, Step.FORGOT -> if (EmailAddress.isValid(address)) null else CloudError.explain("email_address_invalid")
-            Step.PASSWORD -> if (creating) Username.problem(username) ?: PasswordRules.problem(password, again, username) else null
+            Step.FORGOT, Step.SIGN_UP -> if (!EmailAddress.isValid(address)) CloudError.explain("email_address_invalid")
+                else if (step == Step.SIGN_UP) PasswordRules.problem(password, again, email = EmailAddress.clean(address)) else null
             Step.RESET -> PasswordRules.problem(password, again, email = EmailAddress.clean(address))
-            Step.ALMOST -> Username.problem(username) ?: PasswordRules.problem(password, again, username, EmailAddress.clean(address))
+            Step.NAME -> Username.problem(username) ?: PasswordRules.problem(password, again, username, EmailAddress.clean(address))
             Step.USERNAME -> Username.problem(username)
             else -> null
         }
         if (problem != null) return
         when (step) {
             Step.START -> {}
-            Step.EMAIL, Step.FORGOT -> {
+            Step.FORGOT, Step.SIGN_UP -> if (step == Step.SIGN_UP && !codes) work({ sync.checkIsFree(address) }, ::chooseName) else {
                 val recover = step == Step.FORGOT
                 // Back here just to look at the address: the code on its way still works, and another can't be sent yet.
                 val last = sync.sentCode?.takeIf { it.recovering == recover && EmailAddress.key(it.email) == EmailAddress.key(address) && System.currentTimeMillis() - it.at < 60_000 }
@@ -209,11 +215,11 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
             Step.CHECK -> work({ sync.verify(code, address, recovering = true) }) { go(Step.RESET) }
             Step.CODE -> work({ sync.verify(code, address, recovering = false) }) {
                 if (sync.unfinished == null) tried = true
-                else { name = Username.suggestion(address); go(Step.ALMOST) }
+                else chooseName()
             }
-            Step.PASSWORD -> { tried = true; if (creating) sync.signUp(username, password) else sync.logIn(name, password) }
-            Step.RESET -> work({ sync.resetPassword(password) }) { name = EmailAddress.clean(address); if (leaveReset()) return@work; go(Step.PASSWORD); news = "Password changed. Log in with the new one." }
-            Step.ALMOST -> work({ sync.finish(username, password) }) { tried = true }
+            Step.LOG_IN -> { tried = true; sync.logIn(name, password) }
+            Step.RESET -> work({ sync.resetPassword(password) }) { name = EmailAddress.clean(address); if (leaveReset()) return@work; go(Step.LOG_IN); news = "Password changed. Sign in with the new one." }
+            Step.NAME -> if (sync.unfinished == null) { tried = true; sync.signUp(username, password, address) } else work({ sync.finish(username, password) }) { tried = true }
             Step.USERNAME -> work({ sync.saveUsername(username).also { refused = it != null } }) {}
         }
     }
@@ -229,17 +235,17 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
     fun back() {
         if (step != Step.CHECK && leaveReset()) return
         go(when (step) {
-            Step.START, Step.EMAIL, Step.PASSWORD, Step.USERNAME -> Step.START
-            Step.FORGOT, Step.RESET -> Step.PASSWORD
-            Step.ALMOST -> Step.EMAIL
-            Step.CODE -> Step.EMAIL
+            Step.START, Step.SIGN_UP, Step.LOG_IN, Step.USERNAME -> Step.START
+            Step.FORGOT, Step.RESET -> Step.LOG_IN
+            Step.CODE, Step.NAME -> Step.SIGN_UP
             Step.CHECK -> Step.FORGOT
         })
     }
-    fun create() = if (codes) go(Step.EMAIL) else go(Step.PASSWORD, true)
-    /** Opened from inside Trekk by someone who is there already. */
+    fun signUp() { if ('@' in name) { address = name; name = "" }; go(Step.SIGN_UP) }
+    /** Opened from inside Trekk by someone whose login expired. */
     val opened = !state.needsSignIn && !signedIn
-    BackHandler(form && !naming || opened) { if (!busy) if (form) back() else sync.startWithoutAccount(done) }
+    fun leave() { if (sync.registering) sync.forgetCode(); done() }
+    BackHandler(form && !naming || opened) { if (!busy) if (form) back() else leave() }
 
     Box(Modifier.fillMaxSize().background(c.canvas).glow().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
@@ -255,23 +261,23 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                 (slideInHorizontally(tween(moveMs)) { side * it } + fadeIn(tween(moveMs)) togetherWith slideOutHorizontally(tween(moveMs)) { -side * it } + fadeOut(tween(moveMs))).using(null)
             }, label = "page") { shown ->
                 when (shown) {
-                    Step.EMAIL -> EmailStep("What's your email?", address, { typed(); address = it }, ::send, !busy) { go(Step.PASSWORD) }
+                    Step.SIGN_UP -> SignUpStep(address, { typed(); address = it }, password, { typed(); password = it }, again, { typed(); again = it }, ::send, !busy) { go(Step.LOG_IN) }
                     Step.USERNAME -> UsernameStep(name, { typed(); name = it }, ::send, !busy, if (refused) sync::askNoMore else null)
-                    Step.FORGOT -> EmailStep("Forgot your password?", address, { typed(); address = it }, ::send, !busy, "An account without an email can't be reset this way.")
+                    Step.FORGOT -> ForgotStep(address, { typed(); address = it }, ::send)
                     Step.CODE -> CodeStep("We sent it to ${EmailAddress.clean(address)}.", code, ::enter, ::send, sentAt, !busy, { sendCode(false) }) { back() }
                     Step.CHECK -> CheckEmailStep(EmailAddress.clean(address), codes, code, ::enter, ::send, sentAt, !busy, { sendCode(true) }) { sync.forgetCode(); back() }
-                    Step.PASSWORD -> Form(creating, name, { typed(); name = it }, password, { typed(); password = it }, again, { typed(); again = it }, ::send, !busy, { if (creating) go(Step.PASSWORD) else { if ('@' in name) address = name; create() } }) { if ('@' in name) address = name; go(Step.FORGOT) }
+                    Step.LOG_IN -> LogIn(name, { typed(); name = it }, password, { typed(); password = it }, ::send, !busy, ::signUp) { if ('@' in name) address = name; go(Step.FORGOT) }
                     Step.RESET -> ResetStep(password, { typed(); password = it }, again, { typed(); again = it }, ::send)
-                    Step.ALMOST -> AlmostDoneStep(name, { typed(); name = it }, password, { typed(); password = it }, again, { typed(); again = it }, ::send)
-                    Step.START -> Start(when { signedIn -> if (!waiting) "Almost there" else if (state.registered) "Setting up your account…" else "Getting your data…"; state.signedOut -> "Welcome back"; else -> "Trekk" }, when {
+                    Step.NAME -> NameStep(name, { typed(); name = it }, asksPassword, password, { typed(); password = it }, again, { typed(); again = it }, ::send)
+                    Step.START -> Start(when { signedIn -> if (!waiting) "Almost there" else if (state.registered) "Setting up your account…" else "Getting your data…"; state.linked -> "Welcome back"; else -> "Trekk" }, when {
                     signedIn -> if (waiting) "This takes a moment." else "You're signed in, but your data isn't here yet."
-                    !state.signedOut -> "Know where your money goes."
-                    state.unsaved == 0 -> "Your data is safe. Sign in to open it."
-                    else -> "Your data is safe. ${plural(state.unsaved, "change")} will upload when you sign in."
+                    state.linked && state.signedOut && state.unsaved > 0 -> "${plural(state.unsaved, "change")} will upload when you sign in."
+                    else -> "Know where your money goes."
                     }, waiting)
                 }
             }
-            val wrong = problem ?: state.error.takeIf { !naming && (tried || signedIn) }
+            // Offline, Trekk's usual words say that it keeps working. Here it can't.
+            val wrong = (problem ?: state.error.takeIf { !naming && (tried || signedIn) })?.let { if (!signedIn && it == CloudError.Offline().message) "Can't reach the server. Check your connection." else it }
             val message = wrong ?: news
             if (message != null && !busy) Text(message, Modifier.fillMaxWidth().padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = if (wrong != null) c.error else c.muted, textAlign = TextAlign.Center)
             AnimatedVisibility(!waiting, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(120)) + shrinkVertically(tween(moveMs))) {
@@ -284,9 +290,8 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                             for ((provider, name, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { state.options.apple }))
                                 Pill(c.text, enabled = !busy && !form, onClick = { problem = null; tried = true; sync.startLogin(provider, context::browse) }) {
                                     if (state.busy) Spinner(c.canvas) else Icon(painterResource(logo), null, Modifier.size(20.dp), if (provider == "google") Color.Unspecified else c.canvas)
-                                    Text("Continue with $name", style = F.headline, color = c.canvas, textAlign = TextAlign.Center)
+                                    Text("Sign in with $name", style = F.headline, color = c.canvas, textAlign = TextAlign.Center)
                                 }
-                            if (passwords != false) Pill(c.raised, enabled = !busy && !form, onClick = ::create) { Text("Create Account", style = F.headline, color = c.text, textAlign = TextAlign.Center) }
                         }
                     }
                     // The button that never leaves. On the first page it opens the form, on the form it sends it.
@@ -297,16 +302,16 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                     if ((sends || passwords != false) && !tight) {
                         val fill by animateColorAsState(if (sends) c.actionFill else c.raised, tween(moveMs), label = "fill")
                         val ink by animateColorAsState(if (sends) c.onAction else c.text, tween(moveMs), label = "ink")
-                        Pill(fill, enabled = !busy && (!form || ready || resends && wait == 0L), onClick = { if (resends) sendCode(true) else if (form) send() else if (signedIn) sync.now() else go(Step.PASSWORD) }) {
+                        Pill(fill, enabled = !busy && (!form || ready || resends && wait == 0L), onClick = { if (resends) sendCode(true) else if (form) send() else if (signedIn) sync.now() else go(Step.LOG_IN) }) {
                             if (sends && busy) Spinner(ink)
                             AnimatedContent(when (step) {
-                                Step.START -> if (signedIn) "Try Again" else "Log In"
-                                Step.EMAIL, Step.CODE, Step.USERNAME -> "Continue"
+                                Step.START -> if (signedIn) "Try Again" else "Sign in with email or username"
+                                Step.SIGN_UP, Step.CODE, Step.USERNAME -> "Continue"
                                 Step.CHECK -> if (!resends) "Continue" else if (wait > 0) "Send Again in ${countdown(wait)}" else "Send Again"
                                 Step.FORGOT -> "Send Reset Email"
-                                Step.PASSWORD -> if (creating) "Create Account" else "Log In"
+                                Step.LOG_IN -> "Sign In"
                                 Step.RESET -> "Save Password"
-                                Step.ALMOST -> "Create Account"
+                                Step.NAME -> "Sign Up"
                             }, transitionSpec = {
                                 (fadeIn(tween(moveMs / 2, moveMs / 4)) togetherWith fadeOut(tween(moveMs / 4))).using(SizeTransform(clip = false))
                             }, contentAlignment = Alignment.Center, label = "label", contentKey = { it.substringBefore(" in ") }) // not a new label every second
@@ -320,8 +325,12 @@ fun Welcome(open: SignIn = SignIn.START, done: () -> Unit) {
                         val it = links.measure(room)
                         layout(it.width, maxOf(it.height, covered.getBottom(this) - bars.getBottom(this) - 12.dp.roundToPx())) { it.place(0, 0) }
                     }.shown(!form), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Link(if (signedIn) "Continue, sync later" else if (opened) "Not now" else "Continue without an account", !form && !busy, 44.dp) { if (signedIn) done() else sync.startWithoutAccount(done) }
-                        if (!signedIn) Text("Signing in keeps a copy of your data in your account.", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = F.footnote, color = c.muted, textAlign = TextAlign.Center)
+                        // Leaving without a login is only for those who have an account.
+                        if (signedIn || opened) Link(if (signedIn) "Continue, sync later" else "Not now", !form && !busy, 44.dp) { if (signedIn) done() else leave() }
+                        else if (passwords != false) Link(buildAnnotatedString {
+                            withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal)) { append("Don't have an account? ") }
+                            withStyle(SpanStyle(c.amber)) { append("Sign up") }
+                        }, !form && !busy, 44.dp, ::signUp)
                     }
                 }
             }
@@ -343,25 +352,18 @@ private fun Start(title: String, line: String, waiting: Boolean) = BoxWithConstr
 }
 
 @Composable
-private fun Form(creating: Boolean, name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, again: String, setAgain: (String) -> Unit, send: () -> Unit, enabled: Boolean, other: () -> Unit, forgot: () -> Unit) =
-    StepPage(if (creating) "Create account" else "Welcome back") {
-        val first = remember { FocusRequester() }
-        val second = remember { FocusRequester() }
-        LaunchedEffect(creating) { (if (name.isEmpty()) first else second).requestFocus() }
-        // The email keyboard is the one that doesn't correct words.
-        Field(R.drawable.ic_person, name, if (creating) "Username" else "Username or email", KeyboardType.Email, ContentType.Username, Modifier.focusRequester(first), next = true, onChange = setName)
-        if (creating) {
-            NewPassword(password, setPassword, again, setAgain, send, second)
-            Text("Keep it safe. There's no email to reset it with.", Modifier.padding(horizontal = 18.dp), style = F.footnote, color = c.muted)
-            Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Log in instead", enabled, 44.dp, other) }
-        } else {
-            Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.Password, Modifier.focusRequester(second), onDone = send, onChange = setPassword)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Link("Create account", enabled, 44.dp, other)
-                Link("Forgot password?", enabled, 44.dp, forgot)
-            }
-        }
+private fun LogIn(name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, send: () -> Unit, enabled: Boolean, signUp: () -> Unit, forgot: () -> Unit) = StepPage("Sign in") {
+    val first = remember { FocusRequester() }
+    val second = remember { FocusRequester() }
+    LaunchedEffect(Unit) { (if (name.isEmpty()) first else second).requestFocus() }
+    // The email keyboard is the one that doesn't correct words.
+    Field(R.drawable.ic_person, name, "Email or username", KeyboardType.Email, ContentType.Username, Modifier.focusRequester(first), next = true, onChange = setName)
+    Field(R.drawable.ic_lock, password, "Password", KeyboardType.Password, ContentType.Password, Modifier.focusRequester(second), onDone = send, onChange = setPassword)
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Link("Sign up", enabled, 44.dp, signUp)
+        Link("Forgot password?", enabled, 44.dp, forgot)
     }
+}
 
 @Composable
 fun Field(icon: Int, value: String, hint: String, keyboard: KeyboardType, fill: ContentType, modifier: Modifier = Modifier, next: Boolean = false, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) =

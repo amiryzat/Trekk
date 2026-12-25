@@ -48,6 +48,8 @@ async function setEmail(user: User, email: string) {
   const answer = await ask("PUT", `auth/v1/admin/users/${user.id}`, { email, email_confirm: true });
   if (answer.status === 422 || answer.status === 400) { await answer.body?.cancel(); return no("email_exists"); }
   await json(answer);
+  // The one typed at sign-up has done its work. If this fails it only stays a second way to write the same login.
+  await ask("PATCH", `rest/v1/usernames?user_id=eq.${user.id}`, { email: null }).then((one) => one.body?.cancel(), () => {});
   return reply(200, { email });
 }
 
