@@ -229,7 +229,7 @@ private fun Metric(title: String, sen: Long, icon: Int, color: Color, fill: Colo
 
 /** The page after the last account: what can be spent, and the way to the accounts screen. */
 @Composable
-private fun ManageCard(available: Long, modifier: Modifier) = CardFace(CardDesign.all[0], modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
+private fun ManageCard(available: Long) = CardFace(CardDesign.all[0], Modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Available funds", style = F.subhead, color = soft)
@@ -265,12 +265,9 @@ internal object DeckMath {
         return if (projected * direction > 0.26f) direction else 0
     }
 
-    /** The first card to draw at this place. After quick taps the one still leaving is more than a card behind. */
-    fun first(page: Int, drag: Float) = minOf(page - 1, page + floor(drag).toInt())
-
-    /** The pages to draw: the cards from [first] to one behind the [depth] that peek out, and nothing before the first page or
-     *  behind the last. */
-    fun slots(page: Int, first: Int, depth: Int, count: Int) = maxOf(first, 0)..minOf(page + depth + 1, count - 1)
+    /** How much of a card shows at a [distance] from the front: nothing once it has left on the left, or further back than the
+     *  [depth] that peek out. The one behind those fades in while the deck moves. */
+    fun shows(distance: Float, depth: Int) = if (distance <= -1) 0f else (depth + 1 - distance).coerceIn(0f, 1f)
 }
 
 /** A stack that peeks out on the right, with the Manage page as its last. The front card follows the finger and the next one grows into its place. */
@@ -290,17 +287,22 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
     val peek = with(density) { 14.dp.toPx() }
     val exposed = minOf(count - 1 - page, depth) // cards that peek out now
     fun canSwipe(direction: Int) = page + direction in 0..<count
-    /** Without a [velocity], cards that still move keep their speed. */
+    /** Goes through all the cards in between. Without a [velocity], cards that still move keep their speed. */
     fun move(to: Int, velocity: Float? = null) {
         if (to in 0..<count) scope.launch {
             if (to != page) edge = false
             val speed = velocity ?: drag.velocity
             drag.snapTo(drag.value - (to - page)) // same picture, counted from the new page
             page = to
-            drag.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 280f), speed)
+            // Without the last value the spring ends at 1% of the way, and the card jumps those last 10 pixels.
+            drag.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 280f, visibilityThreshold = 0.0005f), speed)
             edge = false
         }
     }
+    // Every card is built before it is needed, one in each frame after Home opens: building one takes longer than a frame may
+    // while the deck moves.
+    var built by remember(count) { mutableIntStateOf(0) }
+    LaunchedEffect(count) { while (built < count) { withFrameNanos {}; built++ } }
     LaunchedEffect(page) { if (page != 0) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -317,19 +319,20 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                 val shown = if (edge) DeckMath.give(pulled) else DeckMath.held(pulled, grabbed)
                 scope.launch { drag.snapTo(shown) }
             }
-            val first by remember(drag) { derivedStateOf { DeckMath.first(page, drag.value) } }
             Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, onDragStarted = {
-                drag.stop()
+                // Before stopping, which waits: the finger's first movement may come in between.
                 pulled = if (edge) DeckMath.pull(drag.value) else drag.value
                 grabbed = pulled
+                drag.stop()
             }, onDragStopped = { velocity ->
                 val speed = -velocity / travel
                 val step = DeckMath.step(grabbed, pulled, pulled + speed * 0.2f)
                 move(if (canSwipe(step)) page + step else page, speed.coerceIn(-4f, 4f))
             })) {
-                for (slot in DeckMath.slots(page, first, depth, count)) {
+                for (slot in 0..<count) if (slot < built || slot - page in -1..depth + 1) {
                     val card = cards.getOrNull(slot)
                     key(slot, card?.id) {
+                        // Reads the position while drawing only, so a moving deck rebuilds nothing.
                         Box(Modifier.zIndex(-slot.toFloat()).size(width, height).graphicsLayer {
                             val pull = drag.value
                             val distance = slot - page - if (edge) 0f else pull
@@ -337,10 +340,12 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                             translationX = inset + (if (distance < 0) distance * travel else layer * peek) + if (edge && slot >= page) -pull * travel else 0f
                             scaleY = 1 - layer * peek / size.height
                             rotationZ = if (distance < 0) distance.coerceAtLeast(-1f) * 2.5f else 0f
-                            alpha = (depth + 1 - distance).coerceIn(0f, 1f)
+                            alpha = DeckMath.shows(distance, depth)
                         }.then(if (slot == page) Modifier else Modifier.clearAndSetSemantics {})) {
-                            val press = Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { AccountsPage(card?.id) } }
-                            if (card == null) ManageCard(available, press) else AccountCard(card, press)
+                            Box(Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { AccountsPage(card?.id) } }) {
+                                // Without anything that changes with the page, so these are left alone when it does.
+                                if (card == null) ManageCard(available) else AccountCard(card)
+                            }
                         }
                     }
                 }
@@ -348,7 +353,7 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
             if (exposed > 0) Box(Modifier.align(Alignment.CenterEnd).padding(end = 20.dp + 14.dp * (depth - exposed)).size(14.dp * exposed, height - 14.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
                 onClickLabel = "Next account card", role = Role.Button) { move(page + 1) }.semantics { contentDescription = "Next account card" })
         }
-        Pager(count, page) { to -> if (abs(to - page) == 1) move(to) else { page = to; scope.launch { edge = false; drag.snapTo(0f) } } }
+        Pager(count, page) { to -> move(to) }
     }
 }
 

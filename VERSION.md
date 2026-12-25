@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 88); Android 0.9.11
+- **Version:** 1.0 (build 88); Android 0.9.12
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.9.12, light card swipes
+
+- **The account cards no longer lag.** The phone now gets the optimised app, and no card is built or rebuilt while the deck moves. The slowest frame of a swipe or dot tap took 18 to 33 ms of work on the emulator, and now 1 to 3.5 ms.
+- **A dot further away moves through all the cards.** Before, only the dot beside the current one was animated.
+- **Cards glide to their place.** They used to stop about 10 pixels early and jump the rest.
+- The cards' look, size and spring are the same. No stored data changed. The iPhone didn't change.
+- Tests: 73 unit tests and 47 on the emulator passed. On the optimised app, swipes, dots, taps, screen reader labels and a made-up bank alert were checked. Not tried: the feel on the real phone.
 
 ### 1.0 (build 88), Trekk renews itself
 

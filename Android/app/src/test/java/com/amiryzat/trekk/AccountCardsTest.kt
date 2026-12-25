@@ -37,24 +37,34 @@ class AccountCardsTest {
         assertEquals(1, DeckMath.step(-0.6f, -0.05f, 1.1f))
     }
 
+    /** The pages one can see with the deck at a place, in cards. */
+    private fun drawn(at: Float, count: Int = 7) = (0..<count).filter { DeckMath.shows(it - at, minOf(count - 1, 2)) > 0 }
+
     @Test fun theCardStillLeavingIsDrawn() {
-        assertEquals(1, DeckMath.first(2, 0f))
-        assertEquals(1, DeckMath.first(2, -0.4f))
-        assertEquals(0, DeckMath.first(2, -1.6f))
+        assertEquals(listOf(2, 3, 4), drawn(2f))
+        assertEquals(listOf(1, 2, 3, 4), drawn(1.6f))
+        assertEquals(listOf(0, 1, 2, 3), drawn(0.4f))
     }
 
     @Test fun nothingIsDrawnBehindTheLastPageOrBeforeTheFirst() {
         // Six accounts and the Manage page, at rest.
-        fun drawn(page: Int, count: Int = 7, drag: Float = 0f) = DeckMath.slots(page, DeckMath.first(page, drag), minOf(count - 1, 2), count)
-        assertEquals(0..3, drawn(0))
-        assertEquals(2..6, drawn(3))
-        assertEquals(4..6, drawn(5)) // the last account: only the Manage page behind it
-        assertEquals(5..6, drawn(6))
-        // Pulled past either end, and one account only.
-        assertEquals(0..3, drawn(0, drag = -0.3f))
-        assertEquals(5..6, drawn(6, drag = 0.3f))
-        assertEquals(0..1, drawn(0, count = 2))
-        assertEquals(0..1, drawn(1, count = 2))
+        assertEquals(listOf(0, 1, 2), drawn(0f))
+        assertEquals(listOf(3, 4, 5), drawn(3f))
+        assertEquals(listOf(5, 6), drawn(5f)) // the last account: only the Manage page behind it
+        assertEquals(listOf(6), drawn(6f))
+        // One account only.
+        assertEquals(listOf(0, 1), drawn(0f, count = 2))
+        assertEquals(listOf(1), drawn(1f, count = 2))
+    }
+
+    @Test fun aFarDotPassesEveryCard() {
+        // On the way from the first to the last page and back, each card is in front once and the next ones show behind it.
+        for (step in 0..60) {
+            val at = step / 10f
+            val front = kotlin.math.floor(at).toInt()
+            assertTrue("at $at", drawn(at).containsAll((front..minOf(front + 2, 6)).toList()))
+        }
+        assertEquals("a card fades in at the back", 0.5f, DeckMath.shows(2.5f, 2), 0.0001f)
     }
 
     @Test fun theMiddleOfEveryDotIsItsOwnPage() {

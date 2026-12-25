@@ -52,8 +52,11 @@ if [ -z "$phone" ]; then
     exit 1
 fi
 
-./gradlew -q :app:assembleDebug
-"$adb" -s "$phone" install -r app/build/outputs/apk/debug/app-debug.apk
+# Release: Android runs a debug build without its optimisations, which shows in everything that follows a finger.
+./gradlew -q :app:assembleRelease
+"$adb" -s "$phone" install -r app/build/outputs/apk/release/app-release.apk
+# Otherwise Android optimises the app only after days of use, and each update starts over.
+"$adb" -s "$phone" shell cmd package compile -m speed -f com.amiryzat.trekk || true
 
 if [[ "$phone" == *:* ]]; then
     echo "$phone" > .phone
