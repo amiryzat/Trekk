@@ -428,7 +428,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 ## Open items (handoff)
 
 - Build 90, Android 0.9.14: the date filter's movement, the grouped More page and the blur under the status bar were tested on simulators on 25 December 2026. Waiting for the user's opinion on both phones.
-- Build 89, Android 0.9.13: the bar, the alert filter, the iPhone's dots and the list's amounts were tested on simulators on 25 December 2026. Waiting for the user: how the dots feel on the iPhone at 120 Hz, whether the bar is useful, and whether a real payment ever lands in Filtered alerts. VoiceOver wasn't tried.
+- Build 89, Android 0.9.13: the bar, the alert filter, the iPhone's dots and the list's amounts were tested on simulators on 25 December 2026. Waiting for the user: how the dots feel on the iPhone at 120 Hz, whether the bar is useful, and whether a real payment ever lands in Filtered alerts. On the iPhone's bar, VoiceOver, Reduce Motion and a payment that arrives by sync weren't tried.
 - Android 0.9.12: the deck was measured and recorded on the emulator at 60 Hz on 25 December 2026. Waiting for the user: how it feels on the Xiaomi.
 - Builds 87 and 88: waiting for the user: whether the logo shows in notifications after restarting the iPhone, and whether the renew reminder arrives. The Mac's automatic renewal should first run by itself around 29 December 2026: check the log.
 - Build 86: the trend line's movement was measured on the simulator at 60 Hz on 25 December 2026. Waiting for the user: whether it now feels like Android's on the iPhone at 120 Hz, and the vibration.
