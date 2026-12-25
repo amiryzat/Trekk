@@ -50,6 +50,9 @@ class SyncLiveTest {
             savePurchase(Purchase(accountId = provider, item = "Synthetic phone", purchasedAt = now, originalPriceSen = 90_000, schedule = PayLaterMath.schedule(94_050, 3, Ledger.today().plusMonths(1)), paidFromAccountId = account.id, tracksInBills = true, createdAt = now, updatedAt = now))
         }
         onWorker { sync.accept(session) }
+        assertTrue("kept apart until the user says so", store.book().transactions.isEmpty())
+        assertNull(kotlinx.coroutines.runBlocking { sync.addGuest() })
+        onWorker { sync.sync() }
         assertEquals(0, data.waiting)
 
         // A fresh phone gets the same back, including the same categories.
@@ -81,9 +84,10 @@ class SyncLiveTest {
     }
 
     @Test fun d_anotherLoginGetsItsOwnSpace() {
+        arg("email")  // here, because a skip on the worker counts as a failure
         onWorker { sync.accept(logIn()) }
         val mine = store
-        store.change { saveGoal(null, "Synthetic waiting", 100, 0) }
+        store.change { saveGoal(null, "Synthetic ${newId().take(8)}", 100, 0) }
         val waiting = SyncStore(mine).waiting
         runCatching { onWorker { sync.accept(Session("x", "x", Long.MAX_VALUE, newId(), "someone-else@example.com")) } } // the server refuses it
         assertNotSame(mine, store); assertTrue(store.book().transactions.isEmpty())

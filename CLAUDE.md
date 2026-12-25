@@ -75,15 +75,14 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | Date Range card and Spending by Category card; top 4 categories + Other (builds 17–18). Build 90 repairs the movement the user filmed | Tested on the simulator, not yet confirmed by the user. |
 | UI | The user's name instead of "Home" as the heading | Build 92, Android 0.9.16. Not tested, at the user's request; not yet confirmed. |
 | UI | New sign-in page: logo made of moving dashes, Google's logo, little text, one button that follows the keyboard | Build 96, Android 0.9.20. Tested on simulators, not yet confirmed by the user. |
-| Sync | Another login opens at once when everything is backed up | Build 95, Android 0.9.19. Tested on simulators and against the live server, not yet confirmed by the user. |
-| Sync | Sign Out: backs up first, then the login page; the data stays locked on the phone | Build 94, Android 0.9.18. Tested on simulators against the live server, not yet confirmed by the user. |
+| Sync | Create Account flow, password reset, Account & Security, separate data for each account and the guest | Build 97, Android 0.10.0. Tested on simulators and against the live server with accounts deleted afterwards, not yet confirmed by the user. Email codes and resets for other people wait for the user's mail service. |
 | Sync | Unique usernames: sign up and log in with one, asked for once after Google | Build 93, Android 0.9.17. Tested on simulators against the live server, not yet confirmed by the user. |
 | UI | Transactions filters: types, accounts, categories, amount, dates with presets, four orders; chips for what is on; the ring and totals follow | Build 91, Android 0.9.15. Tested on simulators, not yet confirmed by the user. |
 | UI | More page in grouped cards, and a soft blur under the status bar | Build 90, Android 0.9.14. Tested on simulators, not yet confirmed by the user. |
 
 ### Android (`Android/`)
 
-Version 0.9.20 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.10.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -93,7 +92,7 @@ Version 0.9.20 has the iPhone app's screens and features, sized for the user's X
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the optional login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 93 unit tests, and 56 on an emulator (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
+- **Tests.** 96 unit tests, and emulator tests (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `SpacesTest`, `LoginTest` and `LoginPagesTest` (accounts and the sign-in pages, with `PretendServer`), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
 - **Emulator tests never touch the phone.** `connectedDebugAndroidTest` runs on every connected device and uninstalls Trekk afterwards. Run `adb disconnect` first and set `ANDROID_SERIAL=emulator-5554`.
 - **The phone gets a release build (since 0.9.12).** `install.sh` installs `assembleRelease` and has Android compile it at once, because a debug build made the cards lag. It is signed with the same key as the debug build, so either updates the other and keeps the data; never change that key. No code shrinking, because logos are found by name. The emulator tests still use the debug build.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
@@ -106,12 +105,16 @@ cd Android && export ANDROID_HOME=~/Library/Android/sdk
 $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Welcome page, Profile and transfers across phones (build 70, Android 0.4)
+### Signing in, Profile and transfers across phones
 
-- **Welcome page.** Shown once, only when the phone has no data, no login and `trekk.welcomed` isn't set. If the store can't be read it is not shown. "Continue without an account" is always there. After Sign Out the same page returns, and Backup & Sync opens it too (`wantsLogin`; on Android an ordinary page, `Welcome(opened = true)`), so there is one place to sign in.
-- **Sign-in page (build 96, Android 0.9.20).** The user found the old one ugly and full of text: keep it to one title, one line and at most three choices, and put explanations behind a link. `LogoDots` (Domain, ported to Kotlin) works out every dash from the time alone; `LogoDotsView` only draws. The main button is one view on every step, so it never leaves. On iPhone the page follows the keyboard itself (`keyboard`), because with the automatic avoidance the button overshot, and it dipped when iOS swapped in the password keyboard. Google's logo is never recoloured and never sits on orange.
-- **Profile** is a synced record like the others (`profiles`, id `UUID(stable: "profile")`), so a name or picture change needs no login. Pictures are 320 px JPEG. Changing the password asks for the phone's own unlock first. Passwords are never stored or logged.
-- **Password login** is offered only while Supabase's Email provider is on. New accounts are made with Google, or with a username through the Edge Function `username` (see `supabase/README.md`).
+- **Who is using Trekk (build 97, Android 0.10.0).** `SyncEngine.person` is the only source: `nobody`, `withoutUsername`, `signedIn`, `expired`, `guest`. `AppView` (RootView.swift) shows the sign-in page for the first two and Home for the rest, so only a login or "Continue without an account" leads to Home. After Sign Out the same page returns. Guests open it from Profile and Backup & Sync (`wantsLogin`: `.create` or `.logIn`), where the last link says "Not now". Never build a second place to sign in.
+- **Sign-in page.** Keep it to one title, one line and few choices; the user found the old one ugly and full of text. Links stand directly under the fields: at the bottom the keyboard hid "Create account", which is why people ended up as guests before build 97. `LogoDots` (Domain, ported to Kotlin) works out every dash from the time alone; `LogoDotsView` only draws. The main button is one view on every step, so it never leaves. On iPhone the page follows the keyboard itself (`keyboard`), because with the automatic avoidance the button overshot. Don't disable the fields while busy: that closes the keyboard. Google's logo is never recoloured and never sits on orange.
+- **Email steps** (sign-up with a code, changing the email, connecting Google) are built and hidden until `login_options` on the server says that codes can be sent. The user has to run `supabase/setup-login.py` first; never switch it on before. `-trekk.login.emailCodes YES` shows them in a simulator. The step that waits for an email survives a restart (`WaitingCode`).
+- **Forgot password.** A link (PKCE, `onOpenURL`) or a code gives a login that is only used to set the password and then ended. A link nobody asked for on this phone is ignored; one that fails doesn't remove the stored verifier, because the newest email must still work.
+- **Password field.** `PasswordField` is the only one, over UIKit: SwiftUI's SecureField empties itself at the first key after it gets the keyboard back. A strong password filled in by iOS is black until the text is set again. New passwords have 15 characters or more and no other rule (`PasswordRules`).
+- **Apple login** is prepared and hidden. It needs the paid Apple programme, so a signing change: ask first.
+- **Profile** is a synced record like the others (`profiles`, id `UUID(stable: "profile")`), so a name or picture change needs no login. On an account's first download its own profile wins over a guest's. Pictures are 320 px JPEG. Account & Security asks for the phone's own unlock first. Passwords are never stored or logged.
+- **Password login** is offered only while Supabase's Email provider is on. New accounts are made with Google, an email, or a username through the Edge Function `username` (see `supabase/README.md`).
 - **Usernames (build 93, Android 0.9.17).** The server's table `usernames` decides who has a name; `profiles.username` is the copy every page shows. Logged in, `saveUsername` reserves a name before it is written to the profile. `checkUsername` runs once per start and login, after a good sync: the reserved name wins, a name typed before logging in is reserved, a taken one is removed and asked again, and without any Trekk asks once. Older free-form names stay until the user picks another. A field with "@" is an email, anything else a username. An account made with a username has the email "" in both apps; only `nil` means logged out.
 - **`OwnTransfers`** (Domain, ported to Kotlin) pairs an alert Trekk can't read with the other bank's alert. The second bank is the proof, so nobody confirms it. It never touches shop payments, and two alerts Trekk can read stay with `TransferMatcher` and `CrossPhone`. It runs after every alert, sync and opening. The leftover alert is discarded, not deleted, so its text stays for the parsers.
 - **QR to yourself.** A QR payment is one half of a transfer only when it goes to the user's own name (`OwnTransfers.isMove`); any other QR payment is a shop. The names come from past transfers (`ownNames`), so the first QR payment to yourself, before any transfer was ever paired, is still logged as an expense and an income.
@@ -141,7 +144,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 
 ### Backup & Sync (iPhone build 69, Android 0.2 and later)
 
-Optional Google login in More, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login is switched on (23 December 2026). Amvx and the Xiaomi 15T are logged in to the same account, and what is added on one arrives on the other.** Google's app is in Testing, so only listed test users can log in.
+Optional login, backed by Supabase. Setup and database rules: `supabase/README.md`. **Google login is switched on (23 December 2026). Amvx and the Xiaomi 15T are logged in to the same account, and what is added on one arrives on the other.** Google's app is in Testing, so only listed test users can log in.
 
 - **Local first.** SwiftData and SQLite stay the full stores and the UI reads only them. Saving never waits for the network. Nothing is queued or sent until someone logs in.
 - **Queue.** `Repository.commit()` writes one `SyncChangeModel` per changed record in the same save (Android: `outbox`). Any new write must go through `commit()`, or it won't sync.
@@ -150,9 +153,11 @@ Optional Google login in More, backed by Supabase. Setup and database rules: `su
 - **Merging.** Duplicate categories and same-name accounts of the same provider become one (the older stays); same name, other provider gets a number. Every rule must pick the same survivor on every phone.
 - **One payment, two phones** (`CrossPhone`, ported to Kotlin): automatic logs only, same account and amount within 5 minutes, different `loggedBy`. Same shop counts once; different shops go to Review. Two halves of a transfer seen by different phones are paired.
 - **Generated payments** use `UUID(stable:)`, so two phones that record the same bill make one row.
-- **Accounts.** Signing out keeps the data and the link (see "Sign Out"). Another person's login replaces the phone's data and never uploads it. It asks first only while the upload queue isn't empty (build 95): the user found the question pointless when everything is backed up. Deleting the account clears the cloud and keeps the phone's data.
-- **Sign Out (build 94, Android 0.9.18).** `signOut` uploads what waits and returns how many changes couldn't go up; with any left nobody is signed out, unless `anyway`. The user asked for that: nothing may be lost. `trekk.signedOut` (per phone) keeps the login page in front, also after a restart, and is set before the session is dropped. The data and the upload queue stay. The same person's login clears the flag; another person's replaces the data (see "Accounts"); "Continue without an account" erases after a question. Which bank app belongs to which account isn't in the cloud, so Android sets it aside per person (`apps.<user>` in `meta`) and `restoreApps` brings it back after their next sync. Reminders, budget warnings and the widget's amounts stay quiet meanwhile, and bank alerts are still logged, as with App Lock. An expired login never sets the flag.
-- **A question that is closing has already cleared its state** on iPhone, so its button must carry what it needs (`confirmSwitch(to:)`). Before build 93 Replace did nothing because of this.
+- **One space per person (build 97, Android 0.10.0).** `Spaces` keeps a store and settings per account and for the guest. The store from before is space "" and was never moved; others are in `Application Support/Spaces`. Switching changes one stored value (`trekk.space`), and nothing is erased by signing in, signing out or switching. A space is found by user id; the same email counts only for the space that is open and not signed out. Settings that belong to a person go through `repository.defaults`, those of the phone (appearance, App Lock, hide balances) through `repository.device` or `.standard`. Work that waits must check that its repository is still the open one. Known limit: if an account is deleted elsewhere and made again while this phone is signed out, its old space can't be opened.
+- **Guest data** stays apart. After a login Trekk asks whether to copy it (`takeOver`), and Backup & Sync offers it later. Deleting the account clears the cloud and turns the phone's data into guest data.
+- **Alert text.** The words of a bank alert are uploaded only while it is in Review or dismissed. Confirmed rows send null, and a null from the cloud never clears the phone's text. Rows confirmed before build 97 still have theirs in the cloud.
+- **Sign Out.** Asks once, uploads what waits, and signs out in any case: the queue stays in that person's space and goes up at their next login. `trekk.signedOut` keeps the login page in front, also after a restart, and is set before the session is dropped. Which bank app belongs to which account isn't in the cloud, so Android keeps it in the space. Reminders, budget warnings and the widget's amounts stay quiet meanwhile, and bank alerts are still logged, as with App Lock. An expired login never sets the flag.
+- **A question that is closing has already cleared its state** on iPhone, so its button must carry what it needs.
 - **Edit times matter.** A new row's `edited_at` equals its `created_at`, because `loggedExpensesNeedingCategory` uses that to find unedited rows.
 - **No packages for login or sync.** Login (PKCE in the browser) and table access are plain HTTPS in `CloudClient.swift` and `Sync.kt`. Sessions live in the Keychain and the Android Keystore.
 
@@ -238,7 +243,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Category icons:** always draw a category through `Category.displaySymbol`, never `symbolName` directly. `CategoryRules` maps known subscription merchants (OpenAI/ChatGPT etc.) and common Malaysian chains to the default categories by whole-word match when a notification or Apple Pay expense is logged or a merchant is typed in the form. Keywords are written normalised ("7 eleven", "mcdonald s"); the longest matching keyword wins ("uber eats" → Food beats "uber" → Transport). Travel and Education rules only apply when the user has such a category, else Other.
 - **Date Range filter and Spending by Category card (Transactions):** Without any filter the donut shows the full current calendar month in Kuala Lumpur time and the list shows everything. With any filter or search both show the same payments. Closing the Date Range card keeps the dates (build 91); its Clear removes them. The Date Range card is an `if showDateFilter` toggled inside `withAnimation(.snappy)`. It only fades, behind the spending card that slides off it (build 90): moving it as well carried it across the title. The spending card has `.geometryGroup()`; without it the ring and the new period jumped to the end of the slide while the card was still on its way. Keep both. The spending card lists the top 4 categories by spend plus "Other" (`Ledger.visibleCategoryCount`; ranking follows spend in the selected period), with no expand/collapse row and no In/Out/Net footer. The donut chart has `.transaction { $0.animation = nil }` so it never re-animates. Do not add height-reveal frames, `onGeometryChange` feedback, `.compositingGroup()`, or an extracted `Equatable` donut: Codex's builds 12 to 16 did, and the screen felt heavy and janky. Do not add an In/Out/Net footer or "X more" dropdown unless the user asks. The line under the period (count, income, transfers) appears only with a filter on and stays inside the card: by itself it slid over the fading dates.
 - **Transactions filters (build 91, Android 0.9.15).** One `TransactionFilter` (Domain, ported to Kotlin) holds the search, filters, dates and order, and its `apply` feeds the list, ring, line and calendar, so they can't disagree. Never filter in a view. Several choices of one kind mean "or", different kinds mean "and". A transfer is one row. "No category" leaves out transfers and balance corrections. The JSON keys are the same in both apps, old filters with `type`, `categoryID` and `accountID` are still read, and a value this version doesn't know is skipped. Tapping a legend row filters by it; from the unfiltered page that also sets This month, since that is what the ring showed. Payment method, Need or Want and source were left out on purpose, to keep the page short.
-- **More menu (build 90, Android 0.9.14).** Related settings share one card with a small grey title and lines that start at the text, as the user asked: Preferences, Money, Logging, Planning, People, Insights, Backup & Import. Add a new page to one of these groups. No navigation chevrons. On iPhone it is a `ScrollView`, not a `List`, because several links in one List row can open the wrong page.
+- **More menu (build 90, Android 0.9.14).** Related settings share one card with a small grey title and lines that start at the text, as the user asked: Preferences, Money, Logging, Planning, People, Insights, Backup & Import (with Privacy & Data). Add a new page to one of these groups. No navigation chevrons. On iPhone it is a `ScrollView`, not a `List`, because several links in one List row can open the wrong page.
 - **Under the status bar (build 90, Android 0.9.14).** What scrolls away there blurs and fades. iPhone: `.scrollEdgeEffectStyle(.soft, for: .top)` in the three page backgrounds of Theme.swift. Android: `Modifier.softTop` on the lists of the main tabs, which run under the status bar; Transactions fades below its title. The blur lies whole under the fading list, or the page shines through as a pale band. It is weaker in Light, because the account cards are black there and so is the clock. Android 11 and older only fade.
 - **Transactions header date:** a transparent, non-sticky date label sits beside the header menu and changes at date-group boundaries (no per-frame geometry dictionaries). Day headers inside the list are plain text with no black bar.
 - **Section headers** use `cardAlignedHeader()` so they line up with the 20pt card inset.
@@ -311,6 +316,7 @@ Trekk/
   App/TrekkApp.swift              — entry point, requests notification permission
   Data/
     Persistence.swift             — SwiftData models for accounts, categories, transactions, budgets, goals, recurring items and subscriptions
+    Spaces.swift                  — one store and settings per person on the phone, and which one is open
     Repository.swift              — single write layer: CRUD, budgets, goals, recurring generation, bill ticks, review items, balance, validation
     SyncModels.swift              — the cloud field list of every stored record, the upload queue model, JSON and time formats
     SyncRepository.swift          — queueing, linking an account, applying cloud rows, merging duplicates (Repository extension)
@@ -331,6 +337,7 @@ Trekk/
     LogoDots.swift                — the moving dashes of the sign-in page and the logo they gather into
     DisplayName.swift             — what Home calls the user
     Username.swift                — which usernames are allowed, and a first suggestion
+    EmailAddress.swift            — valid addresses and likely typos
     LoggedNews.swift              — which automatic payments the user hasn't been told about
     CrossPhone.swift              — one payment or transfer logged by two phones; ids that match on every phone
     DeclinedPayment.swift         — Wallet's "Declined" notification cancels the Apple Pay log of that tap
@@ -349,7 +356,7 @@ Trekk/
     CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
-    RootView.swift                — tab bar: Home, Transactions, +, Goals, More
+    RootView.swift                — `AppView` (sign-in page or Home) and the tab bar: Home, Transactions, +, Goals, More
     HomeView.swift                — account cards with small dots, spending trend and the line that follows the finger (W/M/Y), Recent Activity card
     TransactionsView.swift        — one glass card per day, search, date filter, spending-by-category chart
     TransactionFormView.swift     — add/edit transaction form
@@ -368,8 +375,11 @@ Trekk/
     LoggedBar.swift               — the bar that says what was logged, and the page behind Review
     LoansView.swift               — the Loans & BNPL card in Debt, provider screen, Settle in full, repayment budget
     SyncEngine.swift              — when and in which order to sync, account switching, errors
-    WelcomeView.swift             — the sign-in page, its form and moving logo, and `TrekkMark` (the logo's shape)
-    ProfileView.swift             — username, picture and password
+    WelcomeView.swift             — the sign-in page with sign-up and password reset, its moving logo, and `TrekkMark` (the logo's shape)
+    PasswordField.swift           — the one password field, with the eye
+    AccountSecurityView.swift     — username, email, password, ways to sign in, Sign Out, Delete Account
+    PrivacyView.swift             — More → Privacy & Data
+    ProfileView.swift             — picture, username, email, and Create Account or Log In for guests
     CloudSyncView.swift           — More → Backup & Sync
     MoreView.swift                — Appearance, Backup & Sync, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
@@ -404,7 +414,8 @@ TrekkTests/
   SmokeTests.swift                — basic sanity checks
   SyncTests.swift                 — two phones and an in-memory server: restore, merge, conflicts, deletions, double logging, account switching. Three more run only against the live project (TEST_RUNNER_TREKK_LIVE_*)
   OwnTransfersTests.swift         — transfers where one bank's alert can't be read, also across two phones
-  SignOutTests.swift              — backed up first, offline, someone else, without an account, and nothing lost
+  SignOutTests.swift              — two people and a guest on one phone, unsynced changes, a sync still running, copying guest data, alert text
+  LoginTests.swift                — codes, reset, connecting accounts, email and password rules, tokens of the right person
   AlertNoiseTests.swift           — promotions, notices and payments told apart, and learning (made-up alerts)
   LogoDotsTests.swift             — the dashes form the logo, stay on the page and never jump
   LoggedNewsTests.swift           — which payments the bar counts
@@ -426,14 +437,14 @@ TrekkUITests/
   PayLaterUITests.swift           — Loans & BNPL flow (plan, Compare rates, running balance, payment, Bills) with screenshots in both appearances
   PlanningUITests.swift           — opens every page and add form of build 76, and drags an account to the top
   AccountCardsUITests.swift       — an account from its logo to its deletion, through the deck, the stack, the list and hidden balances
-  WelcomeUITests.swift            — the welcome page shows once and can be skipped
+  WelcomeUITests.swift            — every sign-in page, the password field key by key, and the guest link that shows once
   TransactionFilterUITests.swift  — filters chosen together, taken off one by one, saved, dates, the ring's legend and the search
   TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
-  CloudSyncUITests.swift          — opens Backup & Sync and its sign-in page without logging in
+  CloudSyncUITests.swift          — a guest opens sign-up and log-in from Backup & Sync and Profile, without logging in
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
-The iPhone tests contain 338 `@Test` functions. On build 89 all passed (3 only run with a throwaway login on the live project), and so did all twelve UI test classes, each on a fresh install and in the Release configuration (`build-for-testing -configuration Release ENABLE_TESTABILITY=YES`). They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The iPhone tests contain 361 tests. On build 97 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of sign-in, Backup & Sync, Appearance and form drafts, each on a fresh install. The other UI test classes last ran on build 89. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -446,9 +457,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
-- Build 96, Android 0.9.20: the new sign-in page. Waiting for the user: how it looks and moves on both phones, and a real Google login from it.
-- Build 95, Android 0.9.19: switching accounts without the question. Waiting for the user. `SyncLiveTest` was adapted and compiled, but not run: it needs a throwaway email login.
-- Build 94, Android 0.9.18: Sign Out. Waiting for the user: signing out and in again with Google on both phones.
+- Build 97, Android 0.10.0: waiting for the user: Create Account, a real Google login, switching accounts on both phones, and running `supabase/setup-login.py`. Then try a real code and a real reset email. Connecting and disconnecting Google was never tried for real. `SyncLiveTest` passed against the live server on 26 December 2026.
 - Build 93, Android 0.9.17: usernames. Waiting for the user: the page that asks for a name after a real Google login (their own name was reserved already), and logging in with the username.
 - Build 92, Android 0.9.16: the name on Home was only built and installed. Waiting for the user: whether the right name shows, and its size.
 - Build 91, Android 0.9.15: the Transactions filters were tested on simulators on 25 December 2026. Waiting for the user: whether the filter page and chips feel right, and whether a filter is missing. VoiceOver and TalkBack weren't tried.

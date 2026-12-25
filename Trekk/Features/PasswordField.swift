@@ -76,7 +76,11 @@ private struct PasswordInput: UIViewRepresentable {
 
         @objc func changed(_ field: KeepingTextField) {
             guard !field.isKeeping else { return }
-            parent.text = field.text ?? ""
+            let typed = field.text ?? ""
+            let isFilled = typed.count > parent.text.count + 1
+            parent.text = typed
+            // A password filled in by iOS comes in black, for a yellow field, until the text is set again.
+            if isFilled { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if field.text == typed { field.setAgain() } } }
         }
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
@@ -106,6 +110,15 @@ private final class KeepingTextField: UITextField {
         guard let from, let to, let start = position(from: beginningOfDocument, offset: from),
               let end = position(from: beginningOfDocument, offset: to) else { return }
         selectedTextRange = textRange(from: start, to: end)
+    }
+
+    func setAgain() {
+        let selection = selectedTextRange
+        let text = text
+        self.text = nil
+        self.text = text
+        selectedTextRange = selection
+        if isFirstResponder { keepText() }
     }
 
     private func keepText() {

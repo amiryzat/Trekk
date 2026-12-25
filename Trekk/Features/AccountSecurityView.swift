@@ -50,6 +50,13 @@ struct AccountSecurityView: View {
                             Text("Delete Account").foregroundStyle(Theme.error).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                                 .padding(.horizontal, 14).contentShape(.rect)
                         }
+                        .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                            Button("Delete", role: .destructive) {
+                                Task { if await ownerConfirmed("delete your Trekk account") { await engine.deleteAccount() } }
+                            }
+                        } message: {
+                            Text("This can't be undone. Your other phones stop syncing but keep the data they have.")
+                        }
                     }
                     Text("Removes everything Trekk stored online. The data on this phone stays.")
                         .font(Theme.font(.footnote)).foregroundStyle(Theme.muted).padding(.horizontal, 14)
@@ -84,13 +91,6 @@ struct AccountSecurityView: View {
             Button("Disconnect", role: .destructive) { change("disconnect it") { if let info { try await engine.disconnect(provider, from: info) } } }
         } message: { provider in
             Text("If it uses the same email address as this account, signing in with it connects it again.")
-        }
-        .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                Task { if await ownerConfirmed("delete your Trekk account") { await engine.deleteAccount() } }
-            }
-        } message: {
-            Text("This can't be undone. Your other phones stop syncing but keep the data they have.")
         }
     }
 
