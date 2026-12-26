@@ -32,7 +32,7 @@ struct GoalsView: View {
                 }
                 if !budgets.isEmpty {
                     BudgetCards(title: budgets.allSatisfy { $0.extra.period == .monthly } ? "Monthly Budgets" : "Budgets",
-                                budgets: budgets, categories: categories, transactions: transactions) { editingBudget = $0 }
+                                budgets: budgets, categories: categories, transactions: transactions, add: { showingAddBudget = true }) { editingBudget = $0 }
                         .cardListRow()
                 }
                 if !goals.isEmpty {
@@ -90,41 +90,57 @@ struct GoalsView: View {
     }
 }
 
-/// All budgets as tiles: the overall one as wide as the page, the others two in a row. They are one list row, so the
-/// title is part of it: a section's title would stay on top of them while they scroll. No context menu, because a list
-/// makes one menu for the whole row. Delete is in the form.
+/// One card as wide as the page with every budget in a row that is swiped sideways, the overall one first. The row runs to
+/// the edge of the card, so the next budget peeks in. No context menu, because a list makes one menu for the whole row.
+/// Delete is in the form.
 private struct BudgetCards: View {
     let title: String
     let budgets: [Budget]
     let categories: [Category]
     let transactions: [Transaction]
+    let add: () -> Void
     let edit: (Budget) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .headline) private var width = 150.0
 
     var body: some View {
-        let rows = budgets.filter { $0.categoryID != nil }
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(Theme.font(.body)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
-                .padding(.leading, -4)  // in line with the titles of the other sections
-            ForEach(budgets.filter { $0.categoryID == nil }) { tile($0, isWide: true) }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                ForEach(rows) { tile($0, isWide: false) }
+        let all = (budgets.filter { $0.categoryID == nil } + budgets.filter { $0.categoryID != nil })
+            .map { ($0, BudgetPlan.status(of: $0, on: .now, transactions: transactions)) }
+        let hasPace = all.contains { $1.pace != nil }
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                AddPill(action: add).accessibilityLabel("Add Budget")
             }
+            .padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(all, id: \.0.id) { budget, status in
+                        Button { edit(budget) } label: {
+                            BudgetCard(category: categories.first { $0.id == budget.categoryID }, status: status, hasPace: hasPace)
+                                .frame(width: min(width, 260))
+                        }
+                        .buttonStyle(.press)
+                    }
+                }
+                .scrollTargetLayout()
+                .fixedSize(horizontal: false, vertical: true)  // as tall as the tallest, which the others then fill
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
         }
-    }
-
-    private func tile(_ budget: Budget, isWide: Bool) -> some View {
-        Button { edit(budget) } label: {
-            BudgetCard(category: categories.first { $0.id == budget.categoryID }, status: BudgetPlan.status(of: budget, on: .now, transactions: transactions), isWide: isWide)
-        }
-        .buttonStyle(.press)
+        .padding(.vertical, 16)
+        .clipShape(.rect(cornerRadius: 22))
+        .card(radius: 22)
     }
 }
 
 private struct BudgetCard: View {
     let category: Category?
     let status: BudgetStatus
-    let isWide: Bool
+    /// Whether any of them has this line, so that all are as tall as each other.
+    let hasPace: Bool
 
     var body: some View {
         let isOver = status.remainingSen < 0
@@ -139,30 +155,18 @@ private struct BudgetCard: View {
         let figures = VStack(alignment: .leading, spacing: 2) {
             Text(Money.format(status.spentSen)).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
             Text(status.left).font(Theme.font(.caption)).foregroundStyle(isOver ? Theme.warning : Theme.muted)
-            // Always there, so that two cards in a row are as tall as each other.
-            if !isWide || status.pace != nil { Text(status.pace ?? " ").font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
+            if hasPace { Text(status.pace ?? " ").font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
         }
-        let title = Text(name).font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
-        Group {
-            if isWide {
-                HStack(alignment: .top, spacing: 14) {
-                    ring
-                    VStack(alignment: .leading, spacing: 6) { title; figures }
-                    Spacer(minLength: 0)
-                    corner
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top) { ring; Spacer(minLength: 4); corner }
-                    title.padding(.top, 12)
-                    figures.padding(.top, 14)
-                }
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) { ring; Spacer(minLength: 4); corner }
+            Text(name).font(Theme.font(.subheadline)).foregroundStyle(Theme.text).padding(.top, 12)
+            figures.padding(.top, 14)
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .card(radius: 22)
+        .padding(14)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.raised, in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(percent)%")
         .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.note)")
@@ -174,7 +178,6 @@ private struct BudgetRing: View {
     let symbol: String
     let color: Color
     let progress: Double
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -191,9 +194,6 @@ private struct BudgetRing: View {
                     .stroke(ink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: progress)
-            }
-            .background {
-                if scheme == .dark { RadialGradient(colors: [color.opacity(0.3), .clear], center: .center, startRadius: 24, endRadius: 46).frame(width: 92, height: 92) }
             }
             .accessibilityHidden(true)
     }

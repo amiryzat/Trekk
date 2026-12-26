@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 129); Android 0.12.9
+- **Version:** 1.0 (build 130); Android 0.12.10
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 130) and Android 0.12.10, all budgets in one card
+
+- Goals shows one Budgets card as wide as the page, with the budgets in a row inside it. Swipe sideways to see more; the overall budget comes first. Add in the card's corner makes another one.
+- The glow around the rings is gone.
 
 ### Android 0.12.9, lists and cards that move like the iPhone's
 
