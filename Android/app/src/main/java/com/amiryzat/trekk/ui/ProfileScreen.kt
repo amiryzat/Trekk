@@ -42,6 +42,5 @@ fun ProfilePage() = Page("Profile", gap = 22.dp) {
 fun SignInRows() {
     val ui = LocalUi.current
     val cloud by Sync.get(LocalContext.current).state.collectAsState()
-    if (cloud.passwords == false) return ActionRow("Sign in with Google") { ui.signIn(SignIn.START) }
-    ActionRow("Sign In") { ui.signIn(SignIn.LOG_IN) }
+    ActionRow(if (cloud.passwords == false) "Sign in with Google" else "Sign In") { ui.signIn() }
 }

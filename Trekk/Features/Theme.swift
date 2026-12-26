@@ -376,6 +376,7 @@ struct ClearableTextField: View {
             TextField(title, text: $text,
                       prompt: colorScheme == .light ? Text(prompt ?? title).foregroundStyle(Theme.muted) : prompt.map { Text($0) },
                       axis: axis)
+                .accessibilityLabel(title)  // with a prompt, iOS reads only that
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)

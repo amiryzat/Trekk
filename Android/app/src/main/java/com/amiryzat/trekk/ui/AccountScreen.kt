@@ -207,23 +207,29 @@ private fun VerifyEmailPage(address: String) {
     val screen = LocalScreen.current
     val sync = Sync.get(LocalContext.current)
     val scope = rememberCoroutineScope()
-    var code by remember { mutableStateOf("") }
+    val boxes = rememberCodeBoxes()
     var sentAt by remember { mutableLongStateOf(sync.verifyCodeSentAt) }
     var problem by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    fun run(work: suspend () -> String?, then: () -> Unit) {
-        if (busy) return
-        busy = true; problem = null
-        scope.launch { problem = work(); busy = false; if (problem == null) then() else code = "" }
+    fun check() {
+        if (boxes.code.length < codeLength || busy) return
+        busy = true; problem = null; boxes.checking()
+        scope.launch {
+            problem = sync.verifyEmail(boxes.code)
+            if (problem == null) { boxes.right(); ui.close(screen) } else boxes.wrong()
+            busy = false
+        }
     }
-    fun check() { if (code.length == codeLength) run({ sync.verifyEmail(code) }) { ui.close(screen) } }
+    fun again() {
+        busy = true; problem = null
+        scope.launch { problem = sync.sendVerifyCode(); sentAt = sync.verifyCodeSentAt; busy = false }
+    }
     Page("Verify Email") {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CodeFields("Enter the code", "We sent it to $address.", code, { val digits = codeDigits(it); if (digits != code) { problem = null; code = digits; check() } }, ::check)
-                problem?.let { Problem(it) }
-                Box(Modifier.align(Alignment.End)) { SendAgain(sentAt, !busy) { run(sync::sendVerifyCode) { sentAt = sync.verifyCodeSentAt } } }
-                BigButton(if (busy) "Checking…" else "Verify", enabled = code.length == codeLength && !busy) { check() }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CodePage(address, boxes, problem) { problem = null; check() }
+                BigButton("Verify Email", Modifier.padding(top = 20.dp, bottom = 8.dp), enabled = boxes.code.length == codeLength && !busy) { check() }
+                ResendLine(sentAt, !busy, ::again)
             }
         }
     }

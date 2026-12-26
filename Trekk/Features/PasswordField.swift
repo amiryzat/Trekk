@@ -5,6 +5,8 @@ import UIKit
 /// first key after it gets the keyboard back, and showing the text means swapping it for another field.
 struct PasswordField: View {
     let title: String
+    /// Shown while empty, when that isn't the title.
+    var prompt: String?
     @Binding var text: String
     var isNew = false
     var returnKey = UIReturnKeyType.next
@@ -13,7 +15,7 @@ struct PasswordField: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            PasswordInput(title: title, text: $text, isVisible: isVisible, isNew: isNew, returnKey: returnKey, onSubmit: onSubmit)
+            PasswordInput(title: title, prompt: prompt ?? title, text: $text, isVisible: isVisible, isNew: isNew, returnKey: returnKey, onSubmit: onSubmit)
             Button { isVisible.toggle() } label: {
                 Image(systemName: isVisible ? "eye.slash" : "eye").foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(.rect)
             }
@@ -27,6 +29,7 @@ struct PasswordField: View {
 
 private struct PasswordInput: UIViewRepresentable {
     let title: String
+    let prompt: String
     @Binding var text: String
     let isVisible: Bool
     let isNew: Bool
@@ -48,7 +51,10 @@ private struct PasswordInput: UIViewRepresentable {
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = UIColor(Theme.text)
-        field.placeholder = title
+        // As pale as the other fields' in Light, where iOS's own grey is hard to read.
+        field.attributedPlaceholder = NSAttributedString(string: prompt, attributes: [.foregroundColor: UIColor { traits in
+            traits.userInterfaceStyle == .light ? UIColor(Theme.muted).resolvedColor(with: traits) : .placeholderText
+        }])
         field.accessibilityLabel = title
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
