@@ -287,9 +287,9 @@ private struct StatisticsDetail: View {
                 figure("Spent", report.totals.spendingSen, report.before.map { report.change(report.soFar.spendingSen, $0.spendingSen) })
                 if report.categories.isEmpty { nothing("No spending in this period") } else {
                     if report.bars.count > 1 { ReportBars(report: report).id(report.period) }
-                    lines("By Category", report.categories, figures) { category($0, figures) }
-                    lines("Accounts", report.accounts.filter { $0.spendingSen != 0 }, figures) { account($0, figures) }
-                    lines("Top Shops", report.shops, figures) { _ in ("bag", Theme.accentIcon) }
+                    lines("By Category", report.categories, figures)
+                    lines("Accounts", report.accounts.filter { $0.spendingSen != 0 }, figures)
+                    lines("Top Shops", report.shops, figures)
                     payments("Biggest Payments", report.biggest, figures, edit)
                 }
             case .income:
@@ -343,8 +343,16 @@ private struct StatisticsDetail: View {
         return (category?.displaySymbol ?? "tag", category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon)
     }
 
-    private func account(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {
-        (figures.accounts.first { .account($0.id) == line.id }?.provider.symbolName ?? "building.columns", Theme.accentIcon)
+    private func badge(_ line: ReportLine, _ figures: Statistics) -> (String, Color, CardStyle?) {
+        switch line.id {
+        case .category:
+            let (symbol, color) = category(line, figures)
+            return (symbol, color, nil)
+        case .account(let id):
+            return ("building.columns", Theme.accentIcon, figures.accounts.first { $0.id == id }?.style)
+        case .shop:
+            return ("bag", Theme.accentIcon, nil)
+        }
     }
 
     private func subtitle(_ sen: Int, of total: Int, _ count: Int) -> String {
@@ -352,15 +360,15 @@ private struct StatisticsDetail: View {
         return sen > 0 && total > 0 ? "\(sen * 100 / total)% · \(entries)" : entries
     }
 
-    @ViewBuilder private func lines(_ title: String, _ lines: [ReportLine], _ figures: Statistics, icon: @escaping (ReportLine) -> (String, Color)) -> some View {
+    @ViewBuilder private func lines(_ title: String, _ lines: [ReportLine], _ figures: Statistics) -> some View {
         if !lines.isEmpty {
             ReportCard(title: title) {
                 VStack(spacing: 0) {
                     ForEach(lines) { line in
                         if line.id != lines.first?.id { ReportDivider() }
                         NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: {
-                            let (symbol, color) = icon(line)
-                            CardRow(symbol: symbol, iconColor: color, title: line.name,
+                            let (symbol, color, style) = badge(line, figures)
+                            CardRow(symbol: symbol, accountStyle: style, iconColor: color, title: line.name,
                                     subtitle: subtitle(line.spendingSen, of: figures.report.totals.spendingSen, line.count),
                                     amount: Money.format(line.spendingSen), drawsCard: false, compact: true, smallText: true)
                         }
@@ -392,7 +400,7 @@ private struct StatisticsDetail: View {
                     ForEach(accounts) { account in
                         if account.id != accounts.first?.id { ReportDivider() }
                         let sen = BalanceHistory(accounts: [account], transactions: figures.transactions, days: figures.report.bars.map(\.day), end: figures.report.period.end).sen
-                        CardRow(symbol: account.provider.symbolName, title: account.name, amount: hidden ? "RM ••••" : sen.map(Money.format) ?? "—",
+                        CardRow(symbol: "building.columns", accountStyle: account.style, title: account.name, amount: hidden ? "RM ••••" : sen.map(Money.format) ?? "—",
                                 drawsCard: false, compact: true, smallText: true)
                     }
                 }
@@ -475,8 +483,7 @@ private struct FlowBars: View {
                 }
                 .chartYScale(domain: low...high)
                 .chartXSelection(value: $touched)
-                .chartYAxis(.hidden)
-                .chartXAxis(.hidden)
+                .reportGrid(report.cashOut, months: report.barsAreMonths)
                 .environment(\.calendar, Ledger.calendar)
                 .environment(\.timeZone, Ledger.timeZone)
             }

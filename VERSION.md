@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 122); Android 0.12.2
+- **Version:** 1.0 (build 123); Android 0.12.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 123) and Android 0.12.3, account logos and chart grids
+
+- Balance, Spending and Net Worth use the account card logo or chosen icon. Spending, Income and Cash Flow bar charts have horizontal guides and dashed date guides. UI verification left to the user.
 
 ### 1.0 (build 122) and Android 0.12.2, custom date labels
 

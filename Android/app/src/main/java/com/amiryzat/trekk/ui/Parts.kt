@@ -287,7 +287,7 @@ fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIc
  *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, onClick: (() -> Unit)? = null) =
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, onClick: (() -> Unit)? = null) =
     Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
@@ -300,7 +300,8 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
                 if (caption != null) Text(caption, if (stacked) Modifier else Modifier.widthIn(max = if (aligned) room else 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        IconBadge(icon, highlighted, iconColor)
+        if (accountStyle != null) CardLogo(accountStyle, tile = c.badge, ink = c.accentIcon)
+        else IconBadge(icon, highlighted, iconColor)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             val style = if (small) F.subhead.semi else F.headline
             if (shrink && !stacked) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)

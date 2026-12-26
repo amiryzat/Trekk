@@ -71,6 +71,25 @@ struct DrawnIn<Content: View>: View {
     }
 }
 
+extension View {
+    func reportGrid(_ bars: [DailySpend], months: Bool) -> some View {
+        let step = max(1, (bars.count + 30) / 31)
+        let dates = stride(from: 0, to: bars.count, by: step).map {
+            bars[$0].day.addingTimeInterval(months ? 15 * 86_400 : 43_200)
+        }
+        return chartXAxis {
+            AxisMarks(values: dates) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Theme.gridline)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75)).foregroundStyle(Theme.gridline)
+            }
+        }
+    }
+}
+
 /// Net spending per day or month. Touching a bar shows its amount.
 struct ReportBars: View {
     let report: Report
@@ -106,8 +125,7 @@ struct ReportBars: View {
                 }
                 .chartYScale(domain: min(bars.map(\.amountSen).min() ?? 0, 0)...max(bars.map(\.amountSen).max() ?? 0, 1))
                 .chartXSelection(value: $touched)
-                .chartYAxis(.hidden)
-                .chartXAxis(.hidden)
+                .reportGrid(bars, months: report.barsAreMonths)
                 // Placed by hand, like Home's trend: an axis label starts at its date instead of being centred on it.
                 .chartOverlay { proxy in
                     GeometryReader { geometry in

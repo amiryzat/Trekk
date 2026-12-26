@@ -235,6 +235,7 @@ struct IconBadge: View {
 /// Badge, title and subtitle, with optional right-aligned amount and caption.
 struct CardRow: View {
     let symbol: String
+    var accountStyle: CardStyle?
     var highlighted = false
     var iconColor = Theme.accentIcon
     var logo: ImageResource?
@@ -258,7 +259,11 @@ struct CardRow: View {
         // With very large text the amount goes under the title: beside it, only two letters of a shop would be left.
         let stacked = textSize.isAccessibilitySize
         HStack(spacing: smallText ? 10 : 12) {
-            IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor, logo: logo)
+            if let accountStyle {
+                AccountLogo(style: accountStyle)
+            } else {
+                IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor, logo: logo)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
                     .minimumScaleFactor(titleScale)
