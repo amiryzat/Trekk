@@ -9,7 +9,7 @@ Goal — scan or enter a bill, split every sen, save once, settle and share it o
 - [x] Test four methods, charges, quantities, multiple payers, overpayments, reconciliation and exact KFC example on both platforms.
 - [x] Sync new records in items with per-account local drafts, protect links, match bank rows, preserve history and reversible settlements.
 - [x] Verify personal expenses, cash movements, budgets, reports, obligations and net worth for both payer scenarios.
-- [x] Connect Home, transaction details, More, debts, history, editor, participant reuse, favourites, items, settlement and sharing previews.
+- [x] Connect More → People, transaction details, debts, history, editor, participant reuse, favourites, items, settlement and sharing previews.
 - [x] Run targeted iOS and Android tests, inspect screens, benchmark and distinguish synthetic from camera checks.
 - [x] Review changes independently against Fable, address findings, update docs, version and check release builds.
 - [x] Pushed to main and verified build 120 installed on Amvx. Android lint passed with 94 warnings, including three KTX suggestions in new code. Xcode reported existing concurrency warnings on account screens.

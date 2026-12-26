@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 120); Android 0.12.0
+- **Version:** 1.0 (build 121); Android 0.12.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 121) and Android 0.12.1, Bill Splits in More
+
+- Open Bill Splits from More → People. Removed the shortcuts from Home and Bills & Debt. Existing transaction actions and balances in Who Owes Who still open their splits.
 
 ### 1.0 (build 120) and Android 0.12.0, Bill Splits
 

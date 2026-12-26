@@ -107,7 +107,6 @@ fun DebtHalf(switch: @Composable () -> Unit) {
         }
         item { Heading("Loans & BNPL") }
         item { LoansCard() }
-        if (book.confirmed.any { it.extra.groupId != null }) item { BillLink() }
         item {
             Column(Modifier.card(18.dp).padding(16.dp), Arrangement.spacedBy(10.dp)) {
                 Text("Monthly commitments", Modifier.semantics { heading() }, style = F.headline, color = c.text)

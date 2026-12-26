@@ -10,10 +10,17 @@ class SplitScreenTest : PretendScreen() {
         settle()
         open()
         sees("Spending Trend")
-        if (find("Bill Splits") == null) {
-            phone.uiAutomation.executeShellCommand("input swipe 450 1500 450 800 400").close()
-            Thread.sleep(1100)
+        fun reveal(label: String) {
+            repeat(8) {
+                if (find(label) != null) return
+                phone.uiAutomation.executeShellCommand("input swipe 450 1450 450 750 400").close()
+                Thread.sleep(950)
+            }
+            sees(label)
         }
+        org.junit.Assert.assertNull(find("Bill Splits"))
+        tap("More")
+        reveal("Bill Splits")
         tap("Bill Splits")
         tap("Scan receipt")
         sees("Import Receipt Image")
@@ -24,14 +31,6 @@ class SplitScreenTest : PretendScreen() {
         type("Name", "Sam")
         tap("Save")
         sees("Awaiting RM4.25")
-        fun reveal(label: String) {
-            repeat(4) {
-                if (find(label) != null) return
-                phone.uiAutomation.executeShellCommand("input swipe 450 1450 450 750 400").close()
-                Thread.sleep(950)
-            }
-            sees(label)
-        }
         reveal("Share breakdown")
         tap("Share breakdown")
         sees("WhatsApp")
@@ -43,6 +42,8 @@ class SplitScreenTest : PretendScreen() {
         settle()
         open()
         sees("Spending Trend")
+        org.junit.Assert.assertNull(find("Bill Splits"))
+        tap("More")
         reveal("Bill Splits")
         tap("Bill Splits")
         sees("Everyone settled")

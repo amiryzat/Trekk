@@ -24,11 +24,6 @@ struct BillsAndDebtView: View {
             .padding(.bottom, 8)
         }
         .navigationTitle("Bills & Debt")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink { BillSplitView(repository: repository) } label: { Label("Bill Splits", systemImage: "divide.circle") }
-            }
-        }
         .navigationBarTitleDisplayMode(.inline)
     }
 }
