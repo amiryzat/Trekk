@@ -8,13 +8,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.autofill.ContentType
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.util.Base64
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,10 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -108,14 +100,14 @@ fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable 
     }
 }
 
-/** A form section: small title, a card of rows, a note below. */
+/** A form section: small title, a card of rows, a note below. [lines] between the rows; without them only the space holds them together. */
 @Composable
-fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) = Column {
+fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, lines: Boolean = true, content: @Composable () -> Unit) = Column {
     if (title != null || trailing != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = F.subhead.semi, color = c.muted)
         trailing?.invoke()
     }
-    Rows(Modifier.fillMaxWidth().card(), content = content)
+    if (lines) Rows(Modifier.fillMaxWidth().card(), content = content) else Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) { content() }
     if (footer != null) Note(footer, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
@@ -392,16 +384,17 @@ fun KindTag(kind: AmountKind) {
 
 // MARK: Images
 
-/** Logos are kept and synced as Base64 PNG of at most 256 px. */
+/** Logos are kept and synced as Base64 PNG of at most 256 px, see [CropPicture]. */
 @Composable
 fun picture(base64: String?) = remember(base64) {
     base64?.let { try { Base64.decode(it, Base64.DEFAULT).let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.asImageBitmap() } catch (_: IllegalArgumentException) { null } }
 }
 
+/** One that isn't square, as before there was a crop page, fills its tile. */
 @Composable
-fun Logo(logo: String?, size: Dp = 40.dp) {
-    val image = picture(logo) ?: return IconBadge(R.drawable.ic_autorenew, size = size)
-    Image(image, null, Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.badge), contentScale = ContentScale.Fit)
+fun Logo(logo: String?, size: Dp = 40.dp, empty: Int = R.drawable.ic_autorenew) {
+    val image = picture(logo) ?: return IconBadge(empty, size = size)
+    Image(image, null, Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.badge), contentScale = ContentScale.Crop)
 }
 
 /** The user's picture, else the first letter of their name, else a person. */
@@ -424,34 +417,6 @@ fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 
     Box(shape.background(if (selected) Color.Black.copy(alpha = 0.12f) else c.badge), Alignment.Center) {
         Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onAction else c.accentIcon)
     }
-}
-
-/** Opens Android's photo picker, which needs no permission. [square]: a cropped photo of 320 px, saved again as JPEG, so nothing like its location stays in it. */
-@Composable
-fun rememberLogoPicker(square: Boolean = false, onPicked: (String) -> Unit): () -> Unit {
-    val ui = LocalUi.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val latest by rememberUpdatedState(onPicked)
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val logo = withContext(Dispatchers.IO) {
-                try {
-                    val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-                        val scale = if (square) 320f / minOf(info.size.width, info.size.height) else minOf(256f / maxOf(info.size.width, info.size.height), 1f)
-                        val width = maxOf(Math.round(info.size.width * scale), 1)
-                        val height = maxOf(Math.round(info.size.height * scale), 1)
-                        decoder.setTargetSize(width, height)
-                        if (square) decoder.crop = android.graphics.Rect((width - 320) / 2, (height - 320) / 2, (width - 320) / 2 + 320, (height - 320) / 2 + 320)
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    }
-                    Base64.encodeToString(ByteArrayOutputStream().also { image.compress(if (square) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 80, it) }.toByteArray(), Base64.NO_WRAP)
-                } catch (_: java.io.IOException) { null }
-            }
-            if (logo != null) latest(logo) else ui.problem = "Couldn't load image" to "Try another photo."
-        }
-    }
-    return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
 // MARK: Form rows
@@ -591,7 +556,7 @@ fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, icon: Int? =
     }
 
 @Composable
-fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), detail: (T) -> String? = { null }, icon: (T) -> Int? = { null }, onSelect: (T) -> Unit) {
+fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), detail: (T) -> String? = { null }, /** An account's, for its logo. */ style: (T) -> CardStyle? = { null }, onSelect: (T) -> Unit) {
     val scroll = rememberScrollState()
     // Where the chosen one is: chosen elsewhere, it may lie past the edge.
     var place by remember { mutableStateOf<IntRange?>(null) }
@@ -605,8 +570,8 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
             val on = item == selected
             Row((if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); place = x - it.size.height / 2..x + it.size.width + it.size.height } else Modifier)
                 .clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
-                .heightIn(min = 42.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                icon(item)?.let { Icon(painterResource(it), null, Modifier.size(16.dp), if (on) c.onAction else c.text) }
+                .heightIn(min = 42.dp).padding(start = if (style(item) == null) 14.dp else 9.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                style(item)?.let { CardLogo(it, 24.dp, if (on) Color.Black.copy(alpha = 0.12f) else c.badge, if (on) c.onAction else c.text) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(title(item), style = F.subhead.semi, color = if (on) c.onAction else c.text)
                     detail(item)?.let { Text(it, style = F.caption2.semi, color = if (on) c.onAction else c.income) }
@@ -616,12 +581,10 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
     }
 }
 
-/** "Paid from" chips: the accounts money can leave from, and "Not set". */
+/** The accounts, each with its bank's logo, and none. */
 @Composable
-fun PayerChips(selected: String?, onSelect: (String?) -> Unit) {
-    val payable = LocalBook.current.payable
-    Chips(payable.map { it.id } + null, selected, { id -> payable.find { it.id == id }?.name ?: "Not set" }, icon = { if (it == null) R.drawable.ic_do_not_disturb_on else R.drawable.ic_credit_card }, onSelect = onSelect)
-}
+fun AccountChips(accounts: List<Account>, selected: String?, onSelect: (String?) -> Unit) =
+    Chips(accounts.map { it.id } + null, selected, { id -> accounts.find { it.id == id }?.name ?: "None" }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
 
 @Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.apricot)
 

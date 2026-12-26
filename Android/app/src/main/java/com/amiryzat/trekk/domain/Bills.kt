@@ -13,7 +13,17 @@ enum class BillingCycle(val title: String, val chargesPerYear: Int) {
         if (this == WEEKLY) date.plusDays(7) else YearMonth.from(date).plusMonths(12L / chargesPerYear).on(billingDay)
 }
 
-enum class BillPayment(val title: String) { AUTOMATIC("Automatically"), ON_CHECK("When I tick it"), REMINDER("Reminder only") }
+enum class BillPayment(val title: String) {
+    AUTOMATIC("Automatically"), ON_CHECK("When I tick it"), REMINDER("Reminder only");
+
+    /** The one line under the choice. */
+    fun note(hasAccount: Boolean) = when {
+        this == REMINDER -> "No expense is recorded. Good when your bank alert logs it."
+        !hasAccount -> "Choose an account to record the expense."
+        this == AUTOMATIC -> "Recorded on its due date, once Trekk is open."
+        else -> "Recorded when you tick it in Bills."
+    }
+}
 
 data class Subscription(
     override val id: String,
