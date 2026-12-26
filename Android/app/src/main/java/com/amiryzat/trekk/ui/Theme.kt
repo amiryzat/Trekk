@@ -61,8 +61,6 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val onAction = of(Brand.ON_LIGHT, Brand.ON_DARK)
     val amberWash = of(Brand.LIGHT, Brand.DARK, 0.06f, 0.14f)
     val badge = of(0xFFF3EC, 0x303030)
-    val incomeMetric = of(0xFFF3EC, Brand.DARK_SOFT, 1f, 0.14f)
-    val expenseMetric = of(0xFFF3EC, Brand.DARK_DEEP, 1f, 0.14f)
 
     // Status. Never by colour alone: a sign, a word or an icon says the same.
     val income = of(0x146638, 0x4ADE80)

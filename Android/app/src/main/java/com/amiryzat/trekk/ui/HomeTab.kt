@@ -29,6 +29,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -145,7 +150,6 @@ private fun HomeTab(onProfile: () -> Unit) {
     val book = LocalBook.current
     val today = Ledger.today()
     val month = YearMonth.from(today)
-    val totals = remember(book, month) { Ledger.totals(book.confirmed, month) }
     TabList {
         item("header") {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -171,13 +175,10 @@ private fun HomeTab(onProfile: () -> Unit) {
                 CardDeck(remember(book, month) { accountCards(book, month) }, book.availableSen)
             }
         }
-        item("overview") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
-                    Metric("Total Income", totals.incomeSen, R.drawable.ic_arrow_downward, c.accentIcon, c.incomeMetric, Modifier.weight(1f).fillMaxHeight())
-                    Metric("Expenses", totals.spendingSen, R.drawable.ic_arrow_upward, c.expenseIcon, c.expenseMetric, Modifier.weight(1f).fillMaxHeight())
-                }
-                book.budgets.find { it.categoryId == null }?.let { BudgetPlan.status(it, today, book.confirmed) }?.takeIf { !it.isRestDay }?.let { Metric(if (it.period == RepeatCycle.MONTHLY) "Budget Remaining" else "Budget Left " + it.`when`.split(" ").joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) }, it.remainingSen, R.drawable.ic_speed, c.income, c.income.copy(alpha = 0.14f), Modifier.fillMaxWidth()) }
+        book.budgets.find { it.categoryId == null }?.let { BudgetPlan.status(it, today, book.confirmed) }?.takeIf { !it.isRestDay }?.let {
+            item("budget") {
+                Metric(if (it.period == RepeatCycle.MONTHLY) "Budget Remaining" else "Budget Left " + it.`when`.split(" ").joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) },
+                    it.remainingSen, R.drawable.ic_speed, c.income, c.income.copy(alpha = 0.14f), Modifier.fillMaxWidth())
             }
         }
         item("bills") {
@@ -411,7 +412,6 @@ internal fun pageAt(x: Float, current: Int, count: Int): Int {
 /** What the chart shows for one range. */
 private class Span(val range: TrendRange, val points: List<DailySpend>, val start: LocalDate, val end: LocalDate) {
     val year = range == TrendRange.YEAR
-    val empty = points.all { it.amountSen == 0L }
     /** Every day of the week, every 7th of the month, every 2nd month of the year. */
     val ticks = generateSequence(start) { if (year) it.plusMonths(1) else it.plusDays(1) }.takeWhile { it < end }.toList()
         .let { all -> val every = when (range) { TrendRange.WEEK -> 1; TrendRange.MONTH -> 7; TrendRange.YEAR -> 2 }; all.filterIndexed { i, _ -> i % every == 0 } }
@@ -432,27 +432,37 @@ private fun Trend() {
     val today = Ledger.today()
     var range by rememberSaveable { mutableStateOf(TrendRange.WEEK) }
     val spans = remember(book, today) { TrendRange.entries.map { r -> Ledger.period(r, today).let { (start, end) -> Span(r, Ledger.spendingTrend(book.confirmed, r, today), start, end) } } }
-    Column(Modifier.card(24.dp).padding(20.dp), Arrangement.spacedBy(18.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text("Spending Trend", Modifier.semantics { heading() }, style = F.title3, color = c.text)
-                Crossfade(spans[range.ordinal], label = "period") { Note(when (it.range) { TrendRange.WEEK -> "${it.start.dayText} – ${it.end.minusDays(1).short}"; TrendRange.MONTH -> it.start.show("MMMM yyyy"); TrendRange.YEAR -> "${it.start.year}" }) }
-            }
-            Row(Modifier.clip(CircleShape).border(1.dp, c.hairline, CircleShape).padding(3.dp).semantics { selectableGroup() }) {
-                for (r in TrendRange.entries) {
-                    val fill by animateColorAsState(if (r == range) c.actionFill else c.actionFill.copy(alpha = 0f), label = "range")
-                    val letter by animateColorAsState(if (r == range) c.onAction else c.muted, label = "range letter")
-                    Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).clickable(role = Role.RadioButton) { range = r }
-                        .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = letter) }
+    val noun = when (range) { TrendRange.WEEK -> "week"; TrendRange.MONTH -> "month"; TrendRange.YEAR -> "year" }
+    // Against the same days of the period before, as in Statistics.
+    val (now, before) = remember(book, today, range) {
+        val kind = when (range) { TrendRange.WEEK -> ReportPeriod.Kind.WEEK; TrendRange.MONTH -> ReportPeriod.Kind.MONTH; TrendRange.YEAR -> ReportPeriod.Kind.YEAR }
+        ReportPeriod.of(kind, today).comparison(today).toList().map { period -> book.confirmed.filter { it.occurredAt in period }.sumOf(Ledger::spendingSen) }
+    }
+    // The chart draws itself and the amount rolls up once, when the card is first seen. Kept when the list scrolls it away.
+    var drawn by rememberSaveable { mutableStateOf(false) }
+    val clock = remember { Animatable(if (drawn) 1f else 0f) }
+    LaunchedEffect(drawn) { if (drawn) clock.animateTo(1f, tween(ChartDrawing.time, easing = LinearEasing)) }
+    Column(Modifier.card(24.dp).padding(vertical = 20.dp), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Spent this $noun", Modifier.weight(1f).semantics { heading() }, style = F.subhead, color = c.muted)
+                Row(Modifier.clip(CircleShape).border(1.dp, c.hairline, CircleShape).padding(3.dp).semantics { selectableGroup() }) {
+                    for (r in TrendRange.entries) {
+                        val fill by animateColorAsState(if (r == range) c.actionFill else c.actionFill.copy(alpha = 0f), label = "range")
+                        val letter by animateColorAsState(if (r == range) c.onAction else c.muted, label = "range letter")
+                        Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).clickable(role = Role.RadioButton) { range = r }
+                            .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = letter) }
+                    }
                 }
             }
+            RollingText(Money.format(if (drawn) spans[range.ordinal].points.sumOf { it.amountSen } else 0), F.largeTitle, c.text, least = 0.5f)
+            val percent = Report.percent(now, before)
+            // Keeps its room when there is nothing to compare with.
+            Box(Modifier.graphicsLayer { alpha = if (percent == null) 0f else clock.value }.then(if (percent == null) Modifier.clearAndSetSemantics {} else Modifier)) {
+                Tag("${percent ?: "0%"} vs last $noun", if (percent == "0%") c.muted else if (now < before) c.income else c.warning)
+            }
         }
-        // The one that fades out keeps its own range, so it never says something about the new one.
-        AnimatedContent(spans[range.ordinal], transitionSpec = { fadeIn() togetherWith fadeOut() }, contentKey = { it.empty }, label = "trend") {
-            val noun = when (it.range) { TrendRange.WEEK -> "week"; TrendRange.MONTH -> "month"; TrendRange.YEAR -> "year" }
-            if (it.empty) Empty("No spending this $noun", R.drawable.ic_show_chart)
-            else Chart(spans, it.range)
-        }
+        Box(Modifier.onGloballyPositioned { if (!drawn && it.boundsInWindow().height > it.size.height * 0.4f) drawn = true }) { Chart(spans, range) { clock.value } }
     }
 }
 
@@ -487,7 +497,7 @@ private class Scrub(private val scope: CoroutineScope) {
 
 /** Changing the range moves the line, gridlines and labels from where they were to where they belong, as Swift Charts does on the iPhone. */
 @Composable
-private fun Chart(spans: List<Span>, range: TrendRange) {
+private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
     val scope = rememberCoroutineScope()
     val scrub = remember(range, spans) { Scrub(scope) }
     val haptics = LocalHapticFeedback.current
@@ -508,7 +518,8 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
     val change = updateTransition(range, label = "trend range")
     val shares = spans.map { span -> change.animateFloat({ spring(dampingRatio = 0.85f, stiffness = 158f, visibilityThreshold = 0.0005f) }, label = span.range.name) { if (it == span.range) 1f else 0f } }
     val spoken = shown.points.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (shown.year) "MMMM" else "d MMMM")} ${Money.format(it.amountSen)}" }
-    Spacer(Modifier.fillMaxWidth().height(190.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(scrub) {
+    // The chart is a picture of its own, so its blurred glow isn't worked out again for every step of the finger.
+    Box(Modifier.fillMaxWidth().height(200.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(scrub) {
         val plot = Size(size.width.toFloat(), size.height - 20.dp.toPx())
         fun move(change: PointerInputChange) { change.consume(); if (scrub.move(change.position.x, plot, density)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
         awaitEachGesture {
@@ -519,14 +530,15 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
                 if (drag != null) horizontalDrag(drag.id, ::move)
             } finally { scrub.release() }
         }
-    }.drawWithCache {
+    }) {
+    Spacer(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
         // Everything here is worked out once and only again while the range changes. A moving finger only draws.
         val plotHeight = size.height - 20.dp.toPx()
-        val inner = 8.dp.toPx()
+        val inner = 14.dp.toPx() // room for the glow
         // Where each range puts everything once it is the only one on screen.
         val across = spans.map {
             val week = it.range == TrendRange.WEEK
-            val pad = (if (week) 16.dp else 8.dp).toPx()
+            val pad = (if (week) 34.dp else 22.dp).toPx()
             val half = if (week) 43_200 else 0
             scale(it.start.epochSecond.toDouble() + half, it.end.epochSecond.toDouble() - half, pad, size.width - pad)
         }
@@ -536,7 +548,8 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
         // Week and month both count days, so they share a height on the way. A month's total is far taller than a day's: the year keeps its own.
         val days = spans.mapIndexed { i, span -> if (span.year) 0.0 else shares[i].value.coerceAtLeast(0f).toDouble() }
         val heights = spans.mapIndexed { i, span -> if (span.year || days.sum() < 0.001) down[i] else mix(down, days.map { it / days.sum() }) }
-        val chart = mutableListOf<DrawScope.() -> Unit>()
+        val names = mutableListOf<DrawScope.() -> Unit>()
+        val lines = mutableListOf<DrawScope.() -> Unit>()
 
         for ((i, span) in spans.withIndex()) {
             val alpha = shares[i].value.coerceIn(0f, 1f)
@@ -545,15 +558,11 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
             for (day in span.ticks) {
                 val middle = span.middle(day)
                 val at = x.at(middle)
-                val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
                 val text = measurer.measure(day.show(when (span.range) { TrendRange.WEEK -> "EEE"; TrendRange.MONTH -> "d"; TrendRange.YEAR -> "MMM" }), labels)
                 // Kept inside the card where it comes to rest, not on the way there.
                 val rest = across[i].at(middle)
                 val left = (rest - text.size.width / 2).coerceIn(0f, size.width - text.size.width) - rest
-                chart += {
-                    drawLine(colors.gridline, Offset(at, 0f), Offset(at, plotHeight), 1.dp.toPx(), pathEffect = dash, alpha = alpha)
-                    drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
-                }
+                names += { drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha) }
             }
             val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(it.amountSen.toDouble())) }, 3.dp.toPx())
                 .map { Pt(x.at(across[i].value(it.x)), y.at(down[i].value(it.y))) }
@@ -562,18 +571,37 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
             val area = Path().apply { addPath(line); lineTo(points.last().x, y.at(0.0)); lineTo(points.first().x, y.at(0.0)); close() }
             val fill = Brush.verticalGradient(colors.trendFill, 0f, plotHeight)
             val stroke = Brush.horizontalGradient(colors.trendStroke)
-            chart += {
+            // The same soft glow as the iPhone's shadow.
+            val glow = if (!colors.dark) null else Paint().apply {
+                color = colors.amber.copy(alpha = 0.45f * alpha)
+                style = PaintingStyle.Stroke
+                strokeWidth = 4.dp.toPx()
+                strokeCap = StrokeCap.Round
+                strokeJoin = StrokeJoin.Round
+                asFrameworkPaint().maskFilter = BlurMaskFilter(9.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+            }
+            lines += {
                 drawPath(area, fill, alpha)
-                if (colors.dark) drawPath(line, colors.amber.copy(alpha = 0.16f), alpha, Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) // the soft glow
+                glow?.let { paint -> drawIntoCanvas { it.drawPath(line, paint) } }
                 drawPath(line, stroke, alpha, Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawCircle(colors.trendStroke.last(), 5.dp.toPx(), Offset(points.last().x, points.last().y), alpha)
+                val last = Offset(points.last().x, points.last().y)
+                val dot = ChartDrawing.dot(drawn())
+                drawCircle(colors.card, 7.5.dp.toPx() * dot, last, alpha)
+                drawCircle(colors.trendStroke.last(), 5.dp.toPx() * dot, last, alpha)
             }
         }
 
         onDrawBehind {
-            chart.forEach { it() }
+            names.forEach { it() }
+            // From left to right, up to the last point.
+            val at = ChartDrawing.line(drawn())
+            if (at < 1) clipRect(right = size.width * at) { lines.forEach { it() } } else lines.forEach { it() }
+        }
+    })
+    Spacer(Modifier.fillMaxSize().drawBehind {
+            val plotHeight = size.height - 20.dp.toPx()
             val alpha = scrub.alpha.value
-            if (alpha == 0f) return@onDrawBehind
+            if (alpha == 0f) return@drawBehind
             val at = Offset(scrub.x, TrendGeometry.height(scrub.curve, scrub.x))
             drawLine(colors.chartGuide, Offset(at.x, 0f), Offset(at.x, plotHeight), 1.dp.toPx(), alpha = alpha)
             drawCircle(colors.text, 5.5.dp.toPx(), at, alpha)
@@ -587,6 +615,6 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
                 drawText(text, topLeft = Offset(at.x + place.x + (scrub.box.width - text.size.width) * end, top), alpha = alpha)
                 top += text.size.height
             }
-        }
     })
+    }
 }

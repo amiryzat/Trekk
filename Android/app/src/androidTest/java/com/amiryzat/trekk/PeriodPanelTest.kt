@@ -30,7 +30,7 @@ class PeriodPanelTest : PretendScreen() {
         tap("Income"); sees("1 transaction"); back(); sees("CASH FLOW"); sees("+RM700.00"); assertNull(find("1 transaction"))
         tap("Clear filters"); sees("+RM690.00")
         tap("SPENDING"); sees("Spent"); assertNull("no tab bar", find("Goals")); drag(-500, 0); sees("This month"); back(); sees("-RM10.00") // the same filter
-        back(); sees("Spending Trend")
+        back(); sees("Spent this week")
 
         tap("More"); tap("Transactions"); sees("Synthetic 1000"); assertNull(find("Synthetic pay")); assertNull(find("Goals"))
         drag(500, 0); tap("Last 12 months"); sees("Synthetic pay")

@@ -137,7 +137,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 **Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.
 
 ### FR1A: Basic MVP management
-- The dashboard shows the accounts as cards in the order the user chooses, current-month income and expenses, and remaining overall budget when configured.
+- The dashboard shows the accounts as cards in the order the user chooses, spending this week, month or year with its change against the period before, and remaining overall budget when configured.
 - Accounts cover banks, cash, e-wallets and credit cards.
 - Categories can be created with a user-selected icon and colour. Until one is chosen, both follow the name.
 - A category is chosen from a grid of coloured icons, with a search that also finds subcategories.

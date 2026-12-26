@@ -9,7 +9,7 @@ class SplitScreenTest : PretendScreen() {
         spend(850)
         settle()
         open()
-        sees("Spending Trend")
+        sees("Spent this week")
         fun reveal(label: String) {
             repeat(8) {
                 if (find(label) != null) return
@@ -41,7 +41,7 @@ class SplitScreenTest : PretendScreen() {
         tap("Save")
         settle()
         open()
-        sees("Spending Trend")
+        sees("Spent this week")
         org.junit.Assert.assertNull(find("Bill Splits"))
         tap("More")
         reveal("Bill Splits")
