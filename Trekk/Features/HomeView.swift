@@ -444,7 +444,7 @@ struct HomeView: View {
 
             VStack(spacing: 0.5) { // Match the space occupied by dividers in Transactions.
                 ForEach(recentTransactions) { transaction in
-                    Button { editing = transaction } label: {
+                    HoldRow { editing = transaction } label: {
                         TransactionRow(
                             transaction: transaction,
                             accounts: accounts,
@@ -454,10 +454,7 @@ struct HomeView: View {
                             compact: true,
                             smallText: true
                         )
-                    }
-                    .buttonStyle(.press)
-                    // The card is one list row, so swipe-to-delete is gone; keep delete one long-press away.
-                    .contextMenu {
+                    } menu: {  // the card is one list row, so there is no swipe to delete
                         Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
                     }
                 }
@@ -905,6 +902,7 @@ struct DeckSettle {
     /// Cards per second at the start.
     let speed: CGFloat
     let start: Date
+    var spring = DeckSettle.spring
 
     /// The speed relative to the distance, as `Spring` wants it.
     var velocity: CGFloat { abs(to - from) > 0.001 ? speed / (to - from) : 0 }
@@ -912,13 +910,13 @@ struct DeckSettle {
     func position(at date: Date) -> CGFloat {
         let time = max(0, date.timeIntervalSince(start))
         guard time < Self.duration else { return to }
-        return from + (to - from) * Self.spring.value(target: 1, initialVelocity: velocity, time: time)
+        return from + (to - from) * spring.value(target: 1, initialVelocity: velocity, time: time)
     }
 
     func speed(at date: Date) -> CGFloat {
         let time = max(0, date.timeIntervalSince(start))
         guard time < Self.duration else { return 0 }
-        return (to - from) * Self.spring.velocity(target: 1, initialVelocity: velocity, time: time)
+        return (to - from) * spring.velocity(target: 1, initialVelocity: velocity, time: time)
     }
 
     /// How far the stack gives when it is pulled where there is no card, and the pull that belongs to such a give.

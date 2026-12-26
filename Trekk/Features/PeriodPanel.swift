@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 extension View {
@@ -69,24 +70,138 @@ extension EnvironmentValues {
 }
 
 /// Moved by a finger or by a spring, and caught where it is on screen.
-private struct Slide: Equatable {
+private struct Slide {
     private(set) var rest: CGFloat
     private var held: CGFloat?
     private var settle: DeckSettle?
 
     init(_ rest: CGFloat) { self.rest = rest }
-    static func == (a: Slide, b: Slide) -> Bool { a.rest == b.rest && a.held == b.held && a.settle?.start == b.settle?.start }
-
-    var isMoving: Bool { settle != nil }
     func at(_ date: Date) -> CGFloat { held ?? settle?.position(at: date) ?? rest }
     mutating func hold(_ value: CGFloat) { held = value; settle = nil }
-    mutating func go(to end: CGFloat, speed: CGFloat = 0, still: Bool) {
+    mutating func go(to end: CGFloat, speed: CGFloat = 0, still: Bool, spring: Spring = DeckSettle.spring) {
         let from = at(.now)
-        settle = still || from == end ? nil : DeckSettle(from: from, to: end, speed: speed, start: .now)
+        settle = still || from == end ? nil : DeckSettle(from: from, to: end, speed: speed, start: .now, spring: spring)
         held = nil
         rest = end
     }
     mutating func stop() { settle = nil }
+}
+
+/// Where the panel is. Only the modifiers below read `frame`, so nothing in the panel is built again while it moves.
+/// Drawn once for every frame of the screen, like Home's trend line: a `TimelineView`'s date jumps by half a frame when
+/// something else changes too, and it can't ask for 120 Hz.
+@Observable @MainActor private final class PanelMotion: NSObject {
+    /// Comes to rest without going too far: on a panel this tall the way back was seen as trembling.
+    private static let stiffness: CGFloat = 380
+    private static let spring = Spring(mass: 1, stiffness: stiffness, damping: 2 * stiffness.squareRoot())
+
+    /// 0 is closed, 1 is open.
+    @ObservationIgnored private var open: Slide
+    /// 0 is in its place, 1 is out of sight below.
+    @ObservationIgnored private var away: Slide
+    @ObservationIgnored private var page: Slide
+    private(set) var isOpen: Bool
+    private(set) var current: PeriodPage
+    /// When the frame that is being drawn will be on the screen.
+    private var frame = Date.now
+    @ObservationIgnored private var restsAt = Date.distantPast
+    @ObservationIgnored private var link: CADisplayLink?
+    /// From the clock of the screen to that of `Date`.
+    @ObservationIgnored private var clock: TimeInterval = 0
+
+    init(isOpen: Bool, isAway: Bool, page: PeriodPage) {
+        open = Slide(isOpen ? 1 : 0)
+        away = Slide(isAway ? 1 : 0)
+        self.page = Slide(CGFloat(page.rawValue))
+        self.isOpen = isOpen
+        current = page
+    }
+
+    var up: CGFloat { open.at(frame) }
+    var gone: CGFloat { away.at(frame) }
+    var pageAt: CGFloat { page.at(frame) }
+    /// Where a finger catches it.
+    var caught: (up: CGFloat, page: CGFloat) { (open.at(.now), page.at(.now)) }
+
+    func hold(up: CGFloat) { open.hold(up); frame = .now }
+    func hold(page at: CGFloat) { page.hold(at); frame = .now }
+
+    func move(toOpen: Bool, speed: CGFloat = 0, still: Bool) {
+        let end: CGFloat = toOpen ? 1 : 0, way = end - open.at(.now)
+        // Faster than this it would go too far.
+        let most = abs(way) * Self.stiffness.squareRoot()
+        open.go(to: end, speed: min(max(speed, -most), most), still: still, spring: Self.spring)
+        if isOpen != toOpen { isOpen = toOpen }
+        draw()
+    }
+
+    func turn(to next: PeriodPage, speed: CGFloat = 0, still: Bool) {
+        page.go(to: CGFloat(next.rawValue), speed: speed, still: still)
+        if current != next { current = next }
+        draw()
+    }
+
+    func leave(_ isAway: Bool, still: Bool) {
+        away.go(to: isAway ? 1 : 0, still: still)
+        draw()
+    }
+
+    /// Closed and out of sight at once.
+    func hide() {
+        away = Slide(1)
+        open = Slide(0)
+        if isOpen { isOpen = false }
+        frame = .now
+    }
+
+    private func draw() {
+        frame = .now
+        restsAt = frame + DeckSettle.duration
+        guard link == nil else { return }
+        clock = frame.timeIntervalSinceReferenceDate - CACurrentMediaTime()
+        link = CADisplayLink(target: self, selector: #selector(next))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func next(_ link: CADisplayLink) {
+        frame = Date(timeIntervalSinceReferenceDate: link.targetTimestamp + clock)
+        guard frame >= restsAt else { return }
+        open.stop()
+        away.stop()
+        page.stop()
+        link.invalidate()
+        self.link = nil
+    }
+}
+
+/// Moves the panel as one picture. With `offset` every text and icon in it moves to whole pixels by itself, which trembles.
+private struct PanelPlace: ViewModifier {
+    let motion: PanelMotion
+    let room: CGFloat
+    let bottom: CGFloat
+
+    func body(content: Content) -> some View {
+        let up = motion.up
+        content.transformEffect(CGAffineTransform(translationX: 0, y: room * (1 - up) + motion.gone * (PeriodPanel.height + room * up + bottom + 16)))
+    }
+}
+
+private struct PagePlace: ViewModifier {
+    let motion: PanelMotion
+    let step: CGFloat
+    func body(content: Content) -> some View { content.transformEffect(CGAffineTransform(translationX: -step * motion.pageAt, y: 0)) }
+}
+
+/// The filters come in with the first quarter of the way.
+private struct PanelFade: ViewModifier {
+    let motion: PanelMotion
+    func body(content: Content) -> some View { content.opacity(min(1, motion.up * 4)) }
+}
+
+private struct PanelDim: View {
+    let motion: PanelMotion
+    var body: some View { Color.black.opacity(0.5 * min(max(motion.up, 0), 1) * min(max(1 - motion.gone, 0), 1)) }
 }
 
 struct PeriodPanel: View {
@@ -101,14 +216,13 @@ struct PeriodPanel: View {
     let onOpen: (Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// 0 is closed, 1 is open.
-    @State private var open: Slide
-    /// 0 is in its place, 1 is out of sight below.
-    @State private var away: Slide
-    @State private var page: Slide
+    @State private var motion: PanelMotion
     /// What each page shows. Swiping to it shows that again.
     @State private var kept: [PeriodPage: TransactionFilter]
-    @State private var drag: (isUp: Bool, from: CGFloat)?
+    /// `start`: how far the finger was when the gesture began, or the panel would jump by that.
+    @State private var drag: (isUp: Bool, from: CGFloat, start: CGSize)?
+    /// Applies the dates of the page once it has arrived.
+    @State private var showing: Task<Void, Never>?
     @GestureState private var isHeld = false
     /// The filters are built once the page has arrived, so the first pull doesn't have to.
     @State private var isBuilt: Bool
@@ -122,45 +236,41 @@ struct PeriodPanel: View {
         self.isDown = isDown
         self.onOpen = onOpen
         isCopy = look != nil
-        _open = State(initialValue: Slide(look?.isOpen == true ? 1 : 0))
         _isBuilt = State(initialValue: look?.isOpen == true)
-        _away = State(initialValue: Slide(isDown && look == nil ? 1 : 0))
         let now = filter.wrappedValue, page = now.page()
-        _page = State(initialValue: Slide(CGFloat(page.rawValue)))
+        _motion = State(initialValue: PanelMotion(isOpen: look?.isOpen == true, isAway: isDown && look == nil, page: page))
         var kept: [PeriodPage: TransactionFilter] = [.rolling: .dates(.last30Days), .calendar: .dates(.thisMonth),
                                                      .custom: TransactionFilter(from: Ledger.startOfMonth(containing: .now), to: Ledger.calendar.startOfDay(for: .now))]
         kept[page] = TransactionFilter().withDates(of: now)
         _kept = State(initialValue: kept)
     }
 
-    private var current: PeriodPage { PeriodPage(rawValue: Int(page.rest)) ?? .calendar }
-    private var isOpen: Bool { open.rest == 1 }
+    private var current: PeriodPage { motion.current }
+    private var isOpen: Bool { motion.isOpen }
     private var isNarrowed: Bool { filter.removing(.dates).isOn }
 
     var body: some View {
         GeometryReader { geometry in
-            let room = max(120, min(geometry.size.height * 0.62, geometry.size.height - Self.height - 8))
-            TimelineView(.animation(paused: !open.isMoving && !page.isMoving && !away.isMoving)) { time in
-                let up = open.at(time.date), gone = away.at(time.date)
-                ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.5 * min(max(up, 0), 1) * min(max(1 - gone, 0), 1))
-                        .ignoresSafeArea()
-                        .allowsHitTesting(isOpen)
-                        .onTapGesture { move(toOpen: false) }
-                        .accessibilityHidden(true)
-                    VStack(spacing: 0) {
-                        header(page: page.at(time.date), room: room)
-                        Group {
-                            if isBuilt { options.equatable().environment(\.panelCloser, closer) } else { Color.clear }
-                        }
-                        .frame(height: room)
-                        .opacity(min(1, up * 4))
-                        .allowsHitTesting(isOpen)
-                        .accessibilityHidden(!isOpen)
+            // In whole points, so that it is sharp where it rests.
+            let room = max(120, min(geometry.size.height * 0.62, geometry.size.height - Self.height - 8)).rounded()
+            ZStack(alignment: .bottom) {
+                PanelDim(motion: motion)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(isOpen)
+                    .onTapGesture { move(toOpen: false) }
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    header(room: room)
+                    Group {
+                        if isBuilt { options.equatable().environment(\.panelCloser, closer) } else { Color.clear }
                     }
-                    .background { surface.padding(.bottom, -400) }  // reaches under the tab bar, also when it is pulled too far
-                    .offset(y: room * (1 - up) + gone * (Self.height + room * up + geometry.safeAreaInsets.bottom + 16))
+                    .frame(height: room)
+                    .modifier(PanelFade(motion: motion))
+                    .allowsHitTesting(isOpen)
+                    .accessibilityHidden(!isOpen)
                 }
+                .background { surface.padding(.bottom, -400) }  // reaches under the tab bar, also when it is pulled too far
+                .modifier(PanelPlace(motion: motion, room: room, bottom: geometry.safeAreaInsets.bottom))
             }
         }
         // The keyboard of the page's search may cover it. Its own may not.
@@ -170,28 +280,15 @@ struct PeriodPanel: View {
             guard !isCopy, (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
             isBuilt = true
         }
-        .task(id: page) {
-            guard page.isMoving, (try? await Task.sleep(for: .milliseconds(320))) != nil else { return }
-            show(current)  // the list isn't built while the page still moves
-            guard (try? await Task.sleep(for: .milliseconds(480))) != nil else { return }
-            page.stop()
-        }
-        .task(id: open) {
-            guard open.isMoving, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
-            open.stop()
-        }
-        .task(id: away) {
-            guard away.isMoving, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
-            away.stop()
-        }
         .onChange(of: isDown) {
             // Its tab is gone already: what slides down is the copy in the other tab.
-            if isDown, !isCopy { away = Slide(1); open = Slide(0) } else { away.go(to: isDown ? 1 : 0, still: reduceMotion) }
+            if isDown, !isCopy { motion.hide() } else { motion.leave(isDown, still: reduceMotion) }
         }
-        .onChange(of: isOpen) { onOpen(isOpen) }
         .task(id: isOpen) {
-            guard !isOpen, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
-            closer.closed()  // out of sight, so nothing is built while the panel moves
+            // Both build something, so they wait until the panel has stopped.
+            guard (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
+            onOpen(isOpen)
+            if !isOpen { closer.closed() }
         }
         .onChange(of: isHeld) {
             // The system took the finger away: back to where it was.
@@ -204,27 +301,31 @@ struct PeriodPanel: View {
             guard kept[current].map(new.hasDates) != true else { return }
             let page = new.page()
             kept[page] = TransactionFilter().withDates(of: new)
-            self.page.go(to: CGFloat(page.rawValue), still: reduceMotion)
+            motion.turn(to: page, still: reduceMotion)
         }
         .accessibilityAction(.escape) { move(toOpen: false) }
     }
 
     private var surface: some View {
         UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
-            .fill(Theme.card)
+            .fill(Theme.card.shadow(.drop(color: .black.opacity(0.18), radius: 12, y: -2)))
             .overlay { UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26).strokeBorder(Theme.hairline, lineWidth: 1) }
-            .shadow(color: .black.opacity(0.18), radius: 12, y: -2)
     }
 
     private func move(toOpen: Bool, speed: CGFloat = 0) {
         if !toOpen { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-        isBuilt = true
-        open.go(to: toOpen ? 1 : 0, speed: speed, still: reduceMotion)
+        if !isBuilt { isBuilt = true }
+        motion.move(toOpen: toOpen, speed: speed, still: reduceMotion)
     }
 
     private func turn(to page: PeriodPage, speed: CGFloat = 0) {
-        self.page.go(to: CGFloat(page.rawValue), speed: speed, still: reduceMotion)
-        if reduceMotion { show(page) }
+        motion.turn(to: page, speed: speed, still: reduceMotion)
+        showing?.cancel()
+        if reduceMotion { return show(page) }
+        showing = Task {
+            guard (try? await Task.sleep(for: .milliseconds(320))) != nil else { return }
+            show(page)  // the list isn't built while the page still moves
+        }
     }
 
     private func show(_ page: PeriodPage) {
@@ -239,7 +340,7 @@ struct PeriodPanel: View {
 
     // MARK: Closed
 
-    private func header(page at: CGFloat, room: CGFloat) -> some View {
+    private func header(room: CGFloat) -> some View {
         VStack(spacing: 0) {
             Capsule().fill(Theme.inactive).frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity).frame(height: 21)
@@ -258,7 +359,7 @@ struct PeriodPanel: View {
                     calendar.frame(width: geometry.size.width).accessibilityHidden(current != .calendar)
                     custom.frame(width: geometry.size.width).accessibilityHidden(current != .custom)
                 }
-                .offset(x: -step * at)
+                .modifier(PagePlace(motion: motion, step: step))
                 .contentShape(.rect)
                 .highPriorityGesture(pull(step: step, room: room))
             }
@@ -296,23 +397,27 @@ struct PeriodPanel: View {
             .updating($isHeld) { _, held, _ in held = true }
             .onChanged { value in
                 let by = value.translation
-                let isUp = drag?.isUp ?? (step == nil || abs(by.height) > abs(by.width))
-                let from = drag?.from ?? (isUp ? open.at(.now) : page.at(.now))
-                if drag == nil { drag = (isUp, from); isBuilt = true }
-                if isUp { open.hold(eased(from - by.height / room, in: 0...1)) }
-                else if let step { page.hold(eased(from - by.width / step, in: 0...2)) }
+                guard let drag else {
+                    let isUp = step == nil || abs(by.height) > abs(by.width)
+                    drag = (isUp, isUp ? motion.caught.up : motion.caught.page, by)
+                    if !isBuilt { isBuilt = true }
+                    if !isUp { showing?.cancel() }
+                    return
+                }
+                if drag.isUp { motion.hold(up: eased(drag.from - (by.height - drag.start.height) / room, in: 0...1)) }
+                else if let step { motion.hold(page: eased(drag.from - (by.width - drag.start.width) / step, in: 0...2)) }
             }
             .onEnded { value in
                 guard let drag else { return }
                 self.drag = nil
                 if drag.isUp {
                     let speed = -value.velocity.height / room
-                    let heading = drag.from - value.predictedEndTranslation.height / room
+                    let heading = drag.from - (value.predictedEndTranslation.height - drag.start.height) / room
                     move(toOpen: heading > 0.5, speed: speed)
                 } else if let step {
                     let from = drag.from.rounded()
-                    let turned = DeckSettle.step(from: 0, to: drag.from - value.translation.width / step - from,
-                                                 projected: drag.from - value.predictedEndTranslation.width / step - from)
+                    let turned = DeckSettle.step(from: 0, to: drag.from - (value.translation.width - drag.start.width) / step - from,
+                                                 projected: drag.from - (value.predictedEndTranslation.width - drag.start.width) / step - from)
                     turn(to: PeriodPage(rawValue: min(2, max(0, Int(from) + turned))) ?? .calendar, speed: -value.velocity.width / step)
                 }
             }

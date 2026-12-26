@@ -165,11 +165,9 @@ private struct TripView: View {
         VStack(spacing: 0) {
             ForEach(group.transactions) { row in
                 if row.id != group.transactions.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
-                Button { openRow = row } label: {
+                HoldRow { openRow = row } label: {
                     TransactionRow(transaction: row, accounts: accountModels.map(\.value), categories: categoryModels.map(\.value), grouped: true, compact: true, smallText: true)
-                }
-                .buttonStyle(.press)
-                .contextMenu { Button("Leave out of trip", systemImage: "minus.circle") { set(row, false) } }
+                } menu: { Button("Leave out of trip", systemImage: "minus.circle") { set(row, false) } }
             }
         }
         .padding(.horizontal, 18)

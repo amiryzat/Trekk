@@ -225,18 +225,16 @@ private struct PersonView: View {
                 if entry.id != history.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
                 let incoming = (entry.debt.direction == .borrowed) != entry.isPayment
                 let account = entry.transaction.map { row in accountModels.first { $0.id == row.accountID }?.name ?? "Unknown account" }
-                Button {
-                    if let row = entry.transaction { sheet = .row(row) } else if !entry.isPayment { sheet = .edit(entry.debt) }
-                } label: {
-                    CardRow(symbol: incoming ? "arrow.down.left" : "arrow.up.right", highlighted: incoming,
+                let open = { if let row = entry.transaction { sheet = .row(row) } else if !entry.isPayment { sheet = .edit(entry.debt) } }
+                let row = CardRow(symbol: incoming ? "arrow.down.left" : "arrow.up.right", highlighted: incoming,
                             title: !entry.isPayment ? entry.debt.direction.title : entry.debt.direction == .lent ? "They paid back" : "You paid back",
                             subtitle: PayLaterFormat.dayYear(entry.date), amount: Money.format(entry.amountSen),
                             amountColor: incoming ? Theme.income : Theme.text, caption: account ?? "No account",
                             drawsCard: false, compact: true, smallText: true)
-                }
-                .buttonStyle(.press)
-                .contextMenu {
-                    if entry.isPayment { Button("Delete payment", systemImage: "trash", role: .destructive) { remove(entry) } }
+                if entry.isPayment {
+                    HoldRow(action: open) { row } menu: { Button("Delete payment", systemImage: "trash", role: .destructive) { remove(entry) } }
+                } else {
+                    Button(action: open) { row }.buttonStyle(.press)
                 }
             }
         }

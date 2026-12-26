@@ -556,12 +556,10 @@ struct PayLaterBillDetailView: View {
                 VStack(spacing: 0) {
                     ForEach(payments) { payment in
                         if payment.id != payments.first?.id { Divider() }
-                        Button { editingPayment = payment } label: {
+                        HoldRow { editingPayment = payment } label: {
                             TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
                                            showDate: true, grouped: true, compact: true, smallText: true)
-                        }
-                        .buttonStyle(.press)
-                        .contextMenu {
+                        } menu: {
                             Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
                                 do { try repository.reversePayLaterPayment(id: payment.id) }
                                 catch { errorMessage = userMessage(for: error) }
@@ -903,12 +901,10 @@ struct PayLaterPurchaseDetailView: View {
                 }
                 ForEach(payments) { payment in
                     if payment.id != payments.first?.id { Divider() }
-                    Button { editingPayment = payment } label: {
+                    HoldRow { editingPayment = payment } label: {
                         TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
                                        showDate: true, grouped: true, compact: true, smallText: true)
-                    }
-                    .buttonStyle(.press)
-                    .contextMenu {
+                    } menu: {
                         Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
                             do { try repository.reversePayLaterPayment(id: payment.id) }
                             catch { errorMessage = userMessage(for: error) }
