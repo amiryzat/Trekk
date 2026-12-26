@@ -107,11 +107,10 @@ fun ProfilePage() {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 (problem ?: state.error.takeIf { changed == null })?.let { Problem(it) }
-                // Side by side, but hard to mix up: signing out is the large one in colour. Deleting is smaller, grey and a gap
-                // away, and asks twice more.
+                // The same size, as the user asked. Colour tells them apart: deleting is grey, and asks twice more.
                 Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
-                    SignOutButton(Modifier.weight(1.3f).fillMaxHeight())
-                    BigButton("Delete Account", Modifier.weight(1f).fillMaxHeight(), enabled = !busy, fill = c.card, color = c.muted, style = F.subhead) { deleting = true }
+                    BigButton("Delete Account", Modifier.weight(1f).fillMaxHeight(), enabled = !busy, fill = c.card, color = c.muted) { deleting = true }
+                    SignOutButton(Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }

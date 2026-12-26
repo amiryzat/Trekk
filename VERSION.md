@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 110); Android 0.10.10
+- **Version:** 1.0 (build 111); Android 0.10.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 111) and Android 0.10.11, equal buttons in Profile
+
+- Delete Account is on the left and Sign Out on the right, both the same size. The colours stay.
+- Only built, not tested, at the user's request.
 
 ### 1.0 (build 110) and Android 0.10.10, one Profile page
 

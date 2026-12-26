@@ -19,7 +19,7 @@ The code page is centred: an envelope in a 72 pt tile, "Check your inbox", where
 
 Pages slide sideways in 0.42 s while the button glides to its new place; a mistake keeps the keyboard open. No paragraphs, hints or reassurances on these pages: only a mistake gets a sentence. Password fields end with an eye in a 44 pt touch area. After Sign Out the same page returns as "Welcome back". Profile is the first card in More: the picture, or the first letter of the username, or a person icon. Profile uses the grouped cards of More, with Verify in apricot at the end of an email that isn't verified (it opens the code page). Home's avatar shows the same picture.
 
-**Sign Out and Delete Account** stand side by side at the end of Profile, 16 pt apart. Sign Out is the wide one, orange on a faint orange; Delete Account is smaller and grey. Only the question that follows shows Delete in red.
+**Delete Account and Sign Out** stand side by side at the end of Profile, the same size and 16 pt apart. Delete Account is on the left in grey, Sign Out on the right in orange on a faint orange. Only the question that follows shows Delete in red.
 
 ## 1. Visual Identity and Colour Palette
 

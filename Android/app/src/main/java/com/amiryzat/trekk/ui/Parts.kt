@@ -172,12 +172,12 @@ private fun Modifier.drawTop(color: Color) = drawBehind { drawLine(color, Offset
 // MARK: Buttons
 
 @Composable
-fun BigButton(title: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, fill: Color = c.actionFill, color: Color = c.onAction, style: TextStyle = F.headline, onClick: () -> Unit) =
+fun BigButton(title: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, fill: Color = c.actionFill, color: Color = c.onAction, onClick: () -> Unit) =
     Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(16.dp)).background(if (enabled) fill else c.raised).clickable(enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         val ink = if (enabled) color else c.muted
         if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), ink)
-        Text(title, style = style, color = ink, textAlign = TextAlign.Center)
+        Text(title, style = F.headline, color = ink, textAlign = TextAlign.Center)
     }
 
 @Composable
