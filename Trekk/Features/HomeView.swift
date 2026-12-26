@@ -22,7 +22,7 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var showingBills = false
-    @State private var showingTransactions = false
+    @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var accountsPage: AccountsTarget?
     @State private var trendRange: TrendRange = .week
     @State private var trendScrub = TrendScrub()
@@ -101,7 +101,6 @@ struct HomeView: View {
             .listSectionSpacing(20)
             .themedScroll()
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showingTransactions) { TransactionsView(repository: repository) }
             .navigationDestination(item: $accountsPage) { AccountsView(repository: repository, opened: $0.card) }
             .sheet(isPresented: $showingReviewInbox) {
                 NavigationStack {
@@ -434,7 +433,7 @@ struct HomeView: View {
                     .font(Theme.font(.title3, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Spacer()
-                Button { showingTransactions = true } label: {
+                Button { page?.transactions = .dates(.thisMonth) } label: {
                     HStack(spacing: 4) {
                         Text("View")
                         Image(systemName: "chevron.right")

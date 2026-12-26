@@ -64,7 +64,7 @@ fun TransactionsPage() {
     val above = if (breakdown == null && found.isEmpty()) 1 else 2 // the search row and the card
     val onTop by remember(days, above) { derivedStateOf { days.getOrNull(state.firstVisibleItemIndex - above)?.first } }
 
-    FilterPanel(filter, found.size, sorts = true, { all = it }) {
+    FilterPanel(filter, found.size, sorts = true, rises = true, { all = it }) {
         Page("Transactions", actions = {
             Text(onTop?.dayText.orEmpty(), Modifier.semantics { onTop?.let { contentDescription = it.show("EEEE d MMMM yyyy") } }, style = F.caption.semi, color = c.muted)
             MenuButton(R.drawable.ic_swap_vert, "Sort and calendar", listOf(MenuItem("Calendar", R.drawable.ic_calendar_today) { val start = all; ui.push { TransactionCalendarPage(start) } }) +

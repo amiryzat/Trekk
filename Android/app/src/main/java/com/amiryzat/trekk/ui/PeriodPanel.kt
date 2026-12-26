@@ -114,9 +114,10 @@ private suspend fun PointerInputScope.follow(start: (sideways: Boolean) -> Unit,
 /**
  * A page with its filters at the bottom: which days, with a swipe, and everything else when it is pulled up.
  * [count]: how many transactions are found now. [sorts]: whether the page has an order; Statistics adds everything up.
+ * [rises]: the panel comes up once the page is nearly there.
  */
 @Composable
-fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, onChange: (TransactionFilter) -> Unit, content: @Composable () -> Unit) {
+fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, rises: Boolean = false, onChange: (TransactionFilter) -> Unit, content: @Composable () -> Unit) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val today = Ledger.today()
@@ -126,6 +127,9 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
     var page by remember { mutableStateOf(filter.page(today)) }
     var open by remember { mutableStateOf(false) }
     val motion = remember { PanelMotion(page) }
+    /** 1 is out of sight below. */
+    val rise = remember { Animatable(if (rises) 1f else 0f) }
+    LaunchedEffect(Unit) { if (rise.value > 0f) { delay(250); rise.animateTo(0f, settle) } }
     val scroll = rememberScrollState()
     /** The kind of filter whose choices show. */
     val unfolded = remember { mutableStateOf<String?>(null) }
@@ -188,7 +192,7 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
             val room = minOf((limits.maxHeight * 0.6f).roundToInt(), limits.maxHeight - keyboard - head - status.getTop(this) - 8.dp.roundToPx()).coerceAtLeast(0)
             motion.lift = maxOf(room + keyboard, 1).toFloat()
             val placed = child.measure(Constraints.fixed(limits.maxWidth, head + room))
-            layout(limits.maxWidth, limits.maxHeight) { placed.placeWithLayer(0, limits.maxHeight - head) { translationY = -motion.open.value * (room + keyboard) } }
+            layout(limits.maxWidth, limits.maxHeight) { placed.placeWithLayer(0, limits.maxHeight - head) { translationY = -motion.open.value * (room + keyboard) + rise.value * (head + 4.dp.toPx()) } }
         }.drawBehind {
             // Reaches further down, for when it is pulled too far.
             val size = Size(size.width + 2.dp.toPx(), size.height + 600.dp.toPx())

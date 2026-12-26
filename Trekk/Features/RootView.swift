@@ -42,6 +42,68 @@ private struct PanelSwapping: ViewModifier {
     }
 }
 
+/// The page over the tabs. Transactions slides over the tab bar too, so the bar never has to leave or come back.
+/// A page inside a tab that hides the bar only gets it back once the swipe has ended, and then it jumps in.
+@MainActor @Observable final class PageOverTabs {
+    /// What Transactions opens with.
+    var transactions: TransactionFilter?
+    /// How much room it needs at the bottom, for the bar that says what was logged.
+    fileprivate var room: CGFloat = 0
+}
+
+/// A navigation of its own over the tabs, see-through while nothing is open. The tabs can't stand inside it:
+/// their own navigation bars would be gone.
+private struct OverTabs<Tabs: View>: View {
+    let repository: Repository
+    @Bindable var page: PageOverTabs
+    let tabs: Tabs
+
+    private var isOpen: Bool { page.transactions != nil }
+
+    var body: some View {
+        tabs
+            .onChange(of: isOpen) { Self.hideTabs(isOpen) }
+            .overlay {
+                NavigationStack {
+                    Color.clear
+                        .containerBackground(.clear, for: .navigation)
+                        .toolbarVisibility(.hidden, for: .navigationBar)
+                        .navigationDestination(isPresented: Binding { isOpen } set: { if !$0 { page.transactions = nil } }) {
+                            TransactionsView(repository: repository, filter: page.transactions ?? .dates(.thisMonth))
+                        }
+                }
+                .tint(Theme.amber)
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { page.room = $0 + PeriodPanel.height }
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
+            }
+            .environment(page)
+    }
+
+    /// Screen readers would still read the tabs behind the page: `.accessibilityHidden` doesn't reach into a `TabView`.
+    private static func hideTabs(_ hidden: Bool) {
+        func tabs(in controller: UIViewController?) -> UITabBarController? {
+            (controller as? UITabBarController) ?? controller?.children.lazy.compactMap { tabs(in: $0) }.first
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                tabs(in: window.rootViewController)?.view.subviews.forEach { $0.accessibilityElementsHidden = hidden }  // on the view itself it does nothing
+            }
+        }
+    }
+}
+
+/// `LoggedBar` in its place: above the tab bar and its panel, or above the panel of the page over them.
+private struct LoggedBarPlace: ViewModifier {
+    let repository: Repository
+    let page: PageOverTabs
+    let tabBar: CGFloat
+
+    func body(content: Content) -> some View {
+        content.modifier(LoggedBar(repository: repository, tabBar: page.transactions == nil ? tabBar : page.room))
+    }
+}
+
 /// Decides between the sign-in pages and Trekk itself, from who is using it (`SyncEngine.person`).
 struct AppView: View {
     @State private var engine = SyncEngine.shared
@@ -101,9 +163,10 @@ struct RootView: View {
     @State private var selection: AppTab = .home
     /// How far up the tab bar reaches, as the pages see it.
     @State private var tabBar: CGFloat = 0
-    /// The period panel above it, where a tab shows one. Tabs in the background keep theirs.
-    @State private var panel: [AppTab: CGFloat] = [:]
+    /// The period panel above it, on the Statistics tab.
+    @State private var panel: CGFloat = 0
     @State private var swap = PanelSwap()
+    @State private var page = PageOverTabs()
     @State private var showingAdd = false
     @State private var errorMessage: String?
 
@@ -123,7 +186,6 @@ struct RootView: View {
                     onProfile: { go(to: .more) }
                 )
                 .tint(Theme.amber)
-                .onPreferenceChange(PanelRoom.self) { panel[.home] = $0 }
                 .modifier(PanelSwapping(swap: swap, tab: .home, isSelected: selection == .home))
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBar = $0 }
             } label: {
@@ -132,7 +194,7 @@ struct RootView: View {
             Tab(value: AppTab.statistics) {
                 StatisticsView(repository: repository)
                     .tint(Theme.amber)
-                    .onPreferenceChange(PanelRoom.self) { panel[.statistics] = $0 }
+                    .onPreferenceChange(PanelRoom.self) { panel = $0 }
                     .modifier(PanelSwapping(swap: swap, tab: .statistics, isSelected: selection == .statistics))
             } label: {
                 Label("Statistics", systemImage: "chart.bar.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
@@ -153,7 +215,6 @@ struct RootView: View {
             Tab(value: AppTab.more) {
                 MoreView(repository: repository, appearance: $appearance)
                     .tint(Theme.amber)
-                    .onPreferenceChange(PanelRoom.self) { panel[.more] = $0 }
                     .modifier(PanelSwapping(swap: swap, tab: .more, isSelected: selection == .more))
             } label: {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
@@ -162,7 +223,8 @@ struct RootView: View {
     }
 
     var body: some View {
-        tabs.modifier(LoggedBar(repository: repository, tabBar: tabBar + (panel[selection] ?? 0)))
+        OverTabs(repository: repository, page: page, tabs: tabs)
+            .modifier(LoggedBarPlace(repository: repository, page: page, tabBar: tabBar + (selection == .statistics ? panel : 0)))
         .onChange(of: selection) { old, new in
             guard new == .add else { return }
             selection = old

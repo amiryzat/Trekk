@@ -4,6 +4,7 @@ import SwiftUI
 struct MoreView: View {
     let repository: Repository
     @Binding var appearance: AppAppearance
+    @Environment(PageOverTabs.self) private var page: PageOverTabs?
 
     var body: some View {
         NavigationStack {
@@ -35,7 +36,10 @@ struct MoreView: View {
                         row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
                     }
                     SettingsGroup("Money") {
-                        row("Transactions", "Everything you've logged", "list.bullet.rectangle") { TransactionsView(repository: repository) }
+                        Button { page?.transactions = .dates(.thisMonth) } label: {
+                            CardRow(symbol: "list.bullet.rectangle", title: "Transactions", subtitle: "Everything you've logged", drawsCard: false)
+                        }
+                        .buttonStyle(.press)
                         row("Accounts", "Manage your accounts", "building.columns") { AccountsView(repository: repository) }
                         row("Categories", "Manage icons and colours", "tag") { CategoriesView(repository: repository) }
                         row("Bills & Debt", "Monthly checklist, PayLater and instalments", "calendar.badge.clock") { BillsAndDebtView(repository: repository) }

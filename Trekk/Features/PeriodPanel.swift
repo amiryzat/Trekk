@@ -89,7 +89,7 @@ private struct Slide: Equatable {
     mutating func stop() { settle = nil }
 }
 
-private struct PeriodPanel: View {
+struct PeriodPanel: View {
     /// Closed, without what lies under the home indicator or the tab bar.
     static let height: CGFloat = 92
 
