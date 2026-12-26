@@ -24,14 +24,11 @@ struct MonthlyReportView: View {
                               forward: month == months.last ? nil : { chosen = month.moved(by: 1) })
                     .cardListRow()
                 content(report(month, transactions))
-            } else {
-                ContentUnavailableView("No finished month yet", systemImage: "calendar",
-                                       description: Text("Your first report appears when a month with entries has ended."))
-                    .cardListRow()
             }
         }
         .listStyle(.plain)
         .themedScroll()
+        .emptyPage(months.isEmpty, "No finished month yet", systemImage: "calendar", "Your first report appears when a month with entries has ended.")
         .navigationTitle("Monthly Report")
     }
 

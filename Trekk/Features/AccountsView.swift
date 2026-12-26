@@ -50,11 +50,6 @@ struct AccountsView: View {
             .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { act(.add) } label: { Label("Add account", systemImage: "plus") }
-                }
-            }
             .navigationDestination(item: $history) { TransactionsView(repository: repository, accountID: $0) }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
@@ -169,7 +164,7 @@ private struct AccountsPage: View {
 
                     if accounts.isEmpty {
                         ContentUnavailableView("No accounts", systemImage: "building.columns", description: Text("Add your first account to begin."))
-                            .frame(height: 260)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else if showsList {
                         list
                     } else {
@@ -188,7 +183,7 @@ private struct AccountsPage: View {
                     .modifier(fades)
                 }
                 .padding(.horizontal, 20)
-                .frame(minHeight: geometry.size.height, alignment: .top)
+                .frame(minHeight: geometry.size.height, alignment: accounts.isEmpty ? .center : .top)
             }
             .coordinateSpace(.named("accounts"))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // a card's details have to fit beside it

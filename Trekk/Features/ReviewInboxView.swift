@@ -19,13 +19,6 @@ struct ReviewInboxView: View {
 
     var body: some View {
         List {
-            if reviewModels.isEmpty {
-                ContentUnavailableView("No items to review",
-                    systemImage: "checkmark.circle",
-                    description: Text("Unrecognised notifications will appear here."))
-                .cardListRow()
-            }
-
             ForEach(reviewModels, id: \.id) { model in
                 let tx = model.value
                 Button {
@@ -48,6 +41,7 @@ struct ReviewInboxView: View {
         }
         .listStyle(.plain)
         .themedForm()
+        .emptyPage(reviewModels.isEmpty, "No items to review", systemImage: "checkmark.circle", "Unrecognised notifications will appear here.")
         .navigationTitle("Review Inbox")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

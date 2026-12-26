@@ -209,7 +209,7 @@ fun AccountsPage(open: String? = null) {
     }
 
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides()) {
-        Bar("Accounts", false, null) { IconButton({ ui.push(form = true) { AccountForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add account", tint = c.amber) } }
+        Bar("Accounts", false, null) {}
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val height = cardHeight
             val gap = 16.dp
@@ -238,7 +238,8 @@ fun AccountsPage(open: String? = null) {
             val showsCard by remember(stack) { derivedStateOf { stack.opened != null || stack.open.value > 0.01f } }
             Box(Modifier.fillMaxSize().verticalScroll(scroll, enabled = stack.opened == null)) {
                 val behind = Modifier.fillMaxWidth().then(if (stack.opened != null) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer { alpha = 1 - 2 * stack.open.value }
-                Column(Modifier.padding(horizontal = 20.dp)) {
+                // Without an account, what the page says stands in its middle.
+                Column(if (order.isEmpty()) Modifier.padding(horizontal = 20.dp).heightIn(min = room) else Modifier.padding(horizontal = 20.dp), if (order.isEmpty()) Arrangement.Center else Arrangement.Top) {
                     Column(behind.onSizeChanged { stack.top = it.height }) {
                         if (order.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

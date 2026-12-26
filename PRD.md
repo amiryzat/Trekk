@@ -245,6 +245,8 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Sign up is three pages with a progress bar: an email (with a suggestion for a likely typo), a password typed twice, and a username. Home opens only after that. Both the email and the username sign in. A 6-digit code sent to the email comes after the first page (switched on 26 December 2026).
 - Account & Security (in Profile) changes the username, email and password and shows the ways to sign in, after unlocking the phone again. New passwords have at least 8 characters and no other rules, except that very easy ones are refused.
 - Forgot password sends an email. Its link (or code) leads to choosing a new password, and then back to Sign in; nobody is signed in by it. When no account has the address, or it was never confirmed, the page says so under the field and sends nothing. An account whose email isn't confirmed can't be reset.
+- After signing in, the logo waits in the middle of the screen until the data is here, then comes closer and gives way to Home. When the data can't be fetched, the page offers Try Again and going on without it.
+- A Google account can be connected to one Trekk account only, and not when its address already belongs to another.
 - Password fields: one backspace deletes one character, the cursor can be placed anywhere, and an eye shows the text.
 
 - Each account has its own data and settings on the phone. Signing in, signing out and switching never erase or mix them. Sign Out asks once and uploads what is waiting; what can't go up stays for the same person's next sign-in. Data recorded without an account (possible until build 97) is offered once after signing in, to copy or to keep separate.

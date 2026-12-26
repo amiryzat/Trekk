@@ -10,6 +10,7 @@ final class WelcomeUITests: XCTestCase {
     @MainActor func testEveryPageAndNoWayAround() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-trekk.login.emailCodes", "NO"]  // or the server sends a real one
         app.launch()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10), "Delete the app first: this phone is signed in")
         XCTAssertTrue(app.buttons[signUp].wait(for: \.isHittable, toEqual: true, timeout: 5))  // the app is still opening

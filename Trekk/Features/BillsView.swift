@@ -83,6 +83,7 @@ struct BillsView: View {
                 if summary.bills.isEmpty && plans.isEmpty {
                     ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark",
                                            description: Text("Add a bill or enable Show in Bills for a subscription."))
+                        .belowCards()
                 } else if !summary.bills.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(summary.bills) { bill in
@@ -117,7 +118,7 @@ struct BillsView: View {
         .themedScroll()
         .sensoryFeedback(.success, trigger: paidCount)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { Button("Add", action: addBill) }
+            ToolbarItem(placement: .primaryAction) { Button("Add", systemImage: "plus", action: addBill) }
         }
         .sheet(item: $form) { presentation in
             SubscriptionForm(repository: repository, accounts: accounts.map(\.value),

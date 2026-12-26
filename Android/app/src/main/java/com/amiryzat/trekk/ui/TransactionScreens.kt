@@ -122,7 +122,7 @@ fun TransactionsTab() {
             items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows) }
             itemsIndexed(ranked, { i, _ -> "ranked $i" }) { i, rows -> DayCard(if (rows.size == 1) "${i * 20 + 1}" else "${i * 20 + 1} – ${i * 20 + rows.size}", rows, showDate = true) }
             if (found.isEmpty()) item("none") {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().heightIn(min = 330.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                     Empty("No transactions found", R.drawable.ic_search, if (filter.isOn) "Nothing matches all of your filters." else "No confirmed transactions yet.")
                     if (filter.isOn) TextButton(::clear) { Text("Clear All", style = F.subhead.semi, color = c.amber) }
                 }
@@ -172,7 +172,7 @@ fun AccountTransactionsPage(id: String) {
     val days = remember(book, id) { book.of(id).groupBy { Ledger.day(it.occurredAt) }.toList() }
     Page(lastKnown(book.account(id))?.name.orEmpty()) {
         items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows, LocalUi.current.balancesHidden) }
-        if (days.isEmpty()) item { Empty("No transactions yet", R.drawable.ic_inbox, "What you pay or receive with this account shows here.") }
+        if (days.isEmpty()) emptyPage("No transactions yet", R.drawable.ic_inbox, "What you pay or receive with this account shows here.")
     }
 }
 

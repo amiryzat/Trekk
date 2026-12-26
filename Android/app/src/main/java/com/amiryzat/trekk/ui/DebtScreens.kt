@@ -53,13 +53,12 @@ fun DebtHalf(switch: @Composable () -> Unit) {
     val bills = ledger.bills.filter { it.remainingSen > 0 || it.month >= YearMonth.from(today) }.take(12)
     val finished = book.purchases.filter { !it.isCharge && ledger.remainingSen(it.id) == 0L }.sortedByDescending { it.purchasedAt }
     val ready = book.payLater.filter { book.profile(it.id) != null }
-    val addAccount = { ui.push(form = true) { ProviderForm(null) } }
     val cash = { ui.push(form = true) { CashForm() } }
 
     Page("Bills & Debt", actions = {
-        MenuButton(R.drawable.ic_add, "Add", listOfNotNull(MenuItem("Add PayLater Account", R.drawable.ic_calendar_add_on, action = addAccount),
-            ready.firstOrNull()?.let { first -> MenuItem("Record Payment", R.drawable.ic_arrow_circle_right) { ui.push(form = true) { PaymentForm(ledger.nextBill?.id?.accountId ?: first.id, null) } } },
-            MenuItem("Cash Forecast Settings", R.drawable.ic_tune, action = cash)))
+        ready.firstOrNull()?.let { first ->
+            IconButton({ ui.push(form = true) { PaymentForm(ledger.nextBill?.id?.accountId ?: first.id, null) } }) { Icon(painterResource(R.drawable.ic_arrow_circle_right), "Record Payment", tint = c.amber) }
+        }
     }) {
         item { switch() }
         item {
@@ -180,7 +179,7 @@ private fun BillPage(id: BillId) {
     val today = Ledger.today()
     val bill = book.ledger.bills.find { it.id == id }
     Page("${book.nameOf(id.accountId)} · ${id.month.show("MMM yyyy")}") {
-        if (bill == null) item { Empty("Bill not found", R.drawable.ic_calendar_today, "It may have been changed or deleted.") }
+        if (bill == null) emptyPage("Bill not found", R.drawable.ic_calendar_today, "It may have been changed or deleted.")
         else {
             item {
                 val status = bill.status(today)
@@ -421,7 +420,8 @@ fun LoansCard() {
             Box {
                 AddPill("Add loan or PayLater plan") { open = true }
                 Menu(open, { open = false }, listOf(MenuItem("Loan or instalment (BNPL)", R.drawable.ic_shopping_bag) { ui.push(form = true) { LoanForm() } },
-                    MenuItem("Postpaid plan (Grab PayLater, etc.)", R.drawable.ic_calendar_add_on) { ui.push(form = true) { LoanForm(running = true) } }))
+                    MenuItem("Postpaid plan (Grab PayLater, etc.)", R.drawable.ic_calendar_add_on) { ui.push(form = true) { LoanForm(running = true) } },
+                    MenuItem("PayLater account", R.drawable.ic_credit_card) { ui.push(form = true) { ProviderForm(null) } }))
             }
         }
         if (budget > 0) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

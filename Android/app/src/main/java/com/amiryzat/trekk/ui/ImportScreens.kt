@@ -205,8 +205,8 @@ fun ItemPricesPage() {
     val shown = if (query.isEmpty()) items else items.filter { query in it.key }
 
     Page("Item Prices") {
-        if (items.isEmpty()) item {
-            Empty("No item prices yet", R.drawable.ic_shopping_cart, "Scan a receipt in More → Scan Receipt and save the expense with its items. Each item then shows here with what you paid for it.")
+        if (items.isEmpty()) {
+            emptyPage("No item prices yet", R.drawable.ic_shopping_cart, "Scan a receipt in More → Scan Receipt and save the expense with its items. Each item then shows here with what you paid for it.")
         } else {
             item { Box(Modifier.card(24.dp)) { InputRow(search, "Search") { search = it } } }
             for (item in shown) item(item.key) {

@@ -139,7 +139,7 @@ struct TransactionsView: View {
                             if filter.isOn { Button("Clear All", action: clear).buttonStyle(.press).foregroundStyle(Theme.amber) }
                         }
                         .padding(.horizontal, 20)
-                        .padding(.vertical, 5)
+                        .belowCards()
                     }
                 }
             }

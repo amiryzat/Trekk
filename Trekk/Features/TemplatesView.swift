@@ -38,12 +38,8 @@ struct TemplatesView: View {
         }
         .listStyle(.plain)
         .themedScroll()
-        .overlay {
-            if templates.isEmpty {
-                ContentUnavailableView("No templates", systemImage: "square.on.square",
-                                       description: Text("Tap + to add one, or choose Save as Template in a transaction."))
-            }
-        }
+        .emptyPage(templates.isEmpty, "No templates", systemImage: "square.on.square",
+                   "Tap + to add one, or choose Save as Template in a transaction.")
         .navigationTitle("Templates")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

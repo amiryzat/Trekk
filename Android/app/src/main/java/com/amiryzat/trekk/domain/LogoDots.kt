@@ -36,12 +36,14 @@ class LogoDots(cells: Int = 30) {
     /** The finished logo, for people who don't want movement. */
     val still: List<Dash> get() = dots.map { dash(it, 1.0, 0.0) }
 
-    fun dashes(time: Double): List<Dash> {
+    /** [called] from 0 to 1 brings every dash into the logo from wherever it is, and keeps it there. */
+    fun dashes(time: Double, called: Double = 0.0): List<Dash> {
         val t = time % round
         return dots.map { dot ->
             // They leave in a wave from the top left, and come together from the bottom right.
             val wave = 0.5 + 0.36 * (dot.logoX + dot.logoY) / logoSize + 0.2 * (dot.jitter - 0.5)
-            dash(dot, part(t - gatherAt, 1 - wave) - part(t - scatterAt, wave), time)
+            val gathered = part(t - gatherAt, 1 - wave) - part(t - scatterAt, wave)
+            dash(dot, gathered + (1 - gathered) * called, time, 1 - called)
         }
     }
 
@@ -51,7 +53,7 @@ class LogoDots(cells: Int = 30) {
         return p * p * p * (p * (p * 6 - 15) + 10)
     }
 
-    private fun dash(dot: Dot, p: Double, time: Double): Dash {
+    private fun dash(dot: Dot, p: Double, time: Double, light: Double = 1.0): Dash {
         val drift = time * 0.1
         val radius = dot.radius * (1 + 0.025 * sin(time * 1.3 + dot.turn * 2))
         val x = radius * cos(dot.turn + drift); val y = radius * sin(dot.turn + drift)
@@ -59,7 +61,7 @@ class LogoDots(cells: Int = 30) {
         val dx = dot.logoX - x; val dy = dot.logoY - y
         val curl = away * dot.side * (0.1 + 0.25 * dot.jitter)
         // A light runs over the finished logo.
-        val shine = p * max(0.0, 1 - abs(dot.logoX + dot.logoY - (time % round - 3.4) * 1.6) * 2.6)
+        val shine = light * p * max(0.0, 1 - abs(dot.logoX + dot.logoY - (time % round - 3.4) * 1.6) * 2.6)
         return Dash(x + dx * p - dy * curl, y + dy * p + dx * curl,
             dot.turn + PI / 2 + dot.bend * p + drift * (1 - p) + away * dot.side * 0.9,
             0.05 + (0.026 - 0.05) * p, min(1.0, 0.4 + 0.4 * p + 0.2 * shine))
@@ -73,6 +75,24 @@ class LogoDots(cells: Int = 30) {
         const val round = 6.6
         /** How much of the page the logo itself takes. */
         const val logoSize = 0.64
+        // The way into Trekk: the dashes are called together, then the logo comes closer until it is past.
+        const val callTime = 0.45
+        const val zoomTime = 0.95
+
+        /** Whether the logo is complete at this moment, so there is nothing to wait for. */
+        fun isComplete(time: Double) = (time % round).let { it >= gatherAt + move && it < scatterAt }
+
+        fun ease(at: Double): Double { val p = at.coerceIn(0.0, 1.0); return p * p * (3 - 2 * p) }
+
+        /** How large the logo is [s] seconds after it starts to come closer: a small step back, then faster and faster. */
+        fun zoom(s: Double): Double {
+            val near = ((s - 0.2) / (zoomTime - 0.2)).coerceIn(0.0, 1.0)
+            return exp(ln(0.9) * ease(s / 0.3) + ln(18.0) * near * near)
+        }
+
+        /** The dashes are gone before the last of them would stand still in front of Home. */
+        fun zoomAlpha(s: Double) = 1 - ease((s - 0.62) / 0.3)
+
         val shared by lazy { LogoDots() }
 
         /** The logo's shape in a square from 0 to 1, as in ic_trekk: two bars, and two corners filled up to a curve. */

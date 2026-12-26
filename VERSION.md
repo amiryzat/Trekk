@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 106); Android 0.10.8
+- **Version:** 1.0 (build 107); Android 0.10.9
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 107) and Android 0.10.9, the logo leads into Home, Connect Google works, and empty pages are centred
+
+- **After signing in** there is no "Getting your data…" page any more. The logo moves to the middle of the screen and hovers there while the data comes. Then it comes closer, its dashes grow past the edges, and Home is behind it.
+- **Connect Google** on the iPhone did nothing after Face ID: Google's page was opened while Face ID's own was still leaving, iOS refused, and Trekk took that for a cancel. It now waits, and a page that can't open says so.
+- **A Google account that is someone else's** can't be connected, also when that person signs in with the same address but never connected Google. Trekk disconnects it again and says why, under Google.
+- **Empty pages** say so in the middle. Accounts has one Add account button, on the page. In Debt everything is added with the Add button of Loans & BNPL, and the button at the top records a payment.
+- Tests: all iPhone unit tests and the UI tests of these pages, Android's unit tests and 36 login and data tests on the emulator, the database test, and every answer of the live function `account` with test accounts deleted afterwards. The way into Home was recorded in Dark and Light, with and without a connection, and every empty page was looked at on both apps.
 
 ### 1.0 (build 106) and Android 0.10.8, a reset that can't arrive says why
 

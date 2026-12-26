@@ -72,6 +72,11 @@ break'] loop
         raise exception 'Resets can be looked up';
     exception when insufficient_privilege then null;
     end;
+    begin
+        perform public.trekk_email_of_another('zz@example.com', them[1]);
+        raise exception 'Another login''s address can be looked up';
+    exception when insufficient_privilege then null;
+    end;
 
     set local role anon;
     begin
@@ -118,8 +123,11 @@ break'] loop
     update auth.users set email = 'zz.proven@example.com' where id = them[2];
     if not public.trekk_email_taken('ZZ.proven@example.com') then raise exception 'A proven address looks free'; end if;
     if public.trekk_can_reset('ZZ.proven@example.com') <> 'unknown' then raise exception 'A code nobody entered counts'; end if;
+    if public.trekk_email_of_another('ZZ.proven@example.com', them[1]) then raise exception 'An address nobody proved blocks Google'; end if;
     update auth.users set email_confirmed_at = now() where id = them[2];
     if public.trekk_can_reset('ZZ.proven@example.com') <> 'yes' then raise exception 'A proven address can''t be reset'; end if;
+    if not public.trekk_email_of_another('ZZ.proven@example.com', them[1]) then raise exception 'Someone else''s Google can be connected'; end if;
+    if public.trekk_email_of_another('ZZ.proven@example.com', them[2]) then raise exception 'One''s own Google can''t be connected'; end if;
     delete from auth.users where id = them[2];
     select count(*) into n from public.usernames where key = 'zz_synthetic.1';
     if n <> 0 then raise exception 'A deleted account keeps its username'; end if;

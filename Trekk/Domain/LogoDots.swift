@@ -58,15 +58,40 @@ struct LogoDots {
     /// The finished logo, for people who don't want movement.
     var still: [Dash] { dots.map { dash($0, gathered: 1, time: 0) } }
 
-    func dashes(at time: Double) -> [Dash] {
+    /// `called` from 0 to 1 brings every dash into the logo from wherever it is, and keeps it there.
+    func dashes(at time: Double, called: Double = 0) -> [Dash] {
         let t = time.truncatingRemainder(dividingBy: Self.round)
         return dots.map { dot in
             // They leave in a wave from the top left, and come together from the bottom right.
             let wave = 0.5 + 0.36 * (dot.logoX + dot.logoY) / Self.logoSize + 0.2 * (dot.jitter - 0.5)
             let gathered = Self.part(t - Self.gatherAt, delay: 1 - wave) - Self.part(t - Self.scatterAt, delay: wave)
-            return dash(dot, gathered: gathered, time: time)
+            return dash(dot, gathered: gathered + (1 - gathered) * called, time: time, light: 1 - called)
         }
     }
+
+    // MARK: The way into Trekk: the dashes are called together, then the logo comes closer until it is past
+
+    static let callTime = 0.45, zoomTime = 0.95
+
+    /// Whether the logo is complete at this moment, so there is nothing to wait for.
+    static func isComplete(at time: Double) -> Bool {
+        let t = time.truncatingRemainder(dividingBy: round)
+        return t >= gatherAt + move && t < scatterAt
+    }
+
+    static func ease(_ p: Double) -> Double {
+        let p = min(1, max(0, p))
+        return p * p * (3 - 2 * p)
+    }
+
+    /// How large the logo is `s` seconds after it starts to come closer: a small step back, then faster and faster.
+    static func zoom(at s: Double) -> Double {
+        let near = min(1, max(0, (s - 0.2) / (zoomTime - 0.2)))
+        return exp(log(0.9) * ease(s / 0.3) + log(18) * near * near)
+    }
+
+    /// The dashes are gone before the last of them would stand still in front of Home.
+    static func zoomAlpha(at s: Double) -> Double { 1 - ease((s - 0.62) / 0.3) }
 
     /// How far one dash is, 0 to 1, `since` its movement began. The last one leaves when the first is half-way.
     private static func part(_ since: Double, delay: Double) -> Double {
@@ -74,7 +99,7 @@ struct LogoDots {
         return p * p * p * (p * (p * 6 - 15) + 10)
     }
 
-    private func dash(_ dot: Dot, gathered p: Double, time: Double) -> Dash {
+    private func dash(_ dot: Dot, gathered p: Double, time: Double, light: Double = 1) -> Dash {
         let drift = time * 0.1
         let radius = dot.radius * (1 + 0.025 * sin(time * 1.3 + dot.turn * 2))
         let x = radius * cos(dot.turn + drift), y = radius * sin(dot.turn + drift)
@@ -82,7 +107,7 @@ struct LogoDots {
         let dx = dot.logoX - x, dy = dot.logoY - y
         let curl = away * dot.side * (0.1 + 0.25 * dot.jitter)
         // A light runs over the finished logo.
-        let shine = p * max(0, 1 - abs(dot.logoX + dot.logoY - (time.truncatingRemainder(dividingBy: Self.round) - 3.4) * 1.6) * 2.6)
+        let shine = light * p * max(0, 1 - abs(dot.logoX + dot.logoY - (time.truncatingRemainder(dividingBy: Self.round) - 3.4) * 1.6) * 2.6)
         return Dash(x: x + dx * p - dy * curl, y: y + dy * p + dx * curl,
                     angle: dot.turn + .pi / 2 + dot.bend * p + drift * (1 - p) + away * dot.side * 0.9,
                     length: 0.05 + (0.026 - 0.05) * p,

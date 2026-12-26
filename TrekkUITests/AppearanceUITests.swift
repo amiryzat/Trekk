@@ -41,7 +41,7 @@ final class AppearanceUITests: XCTestCase {
                     app.buttons["Cancel"].tap()
                     XCTAssertTrue(move.waitForNonExistence(timeout: 5))
                 } else if title == "Accounts" {
-                    checkForm("New account", openedBy: navigation.buttons["Add account"], mode: mode, in: app)
+                    checkForm("New account", openedBy: app.buttons["Add account"], mode: mode, in: app)
                 } else if title == "Recurring" {
                     checkForm("New recurring", openedBy: navigation.buttons["Add recurring transaction"], mode: mode, in: app)
                 }

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import SwiftData
 import Testing
@@ -346,6 +347,9 @@ extension ProfileTests {  // one after the other with the rest: they share the p
 
             StubServer.replies["GET auth/v1/user/identities/authorize"] = (200, #"{"url":"https://example.com/login"}"#)
             await #expect(throws: CloudError.cancelled) { try await engine.connect("google") { _ in throw CancellationError() } }
+            // iOS refuses to open the page while Face ID is still closing. That has to be said.
+            await #expect(throws: CloudError.browserFailed) { try await engine.connect("google") { _ in throw ASWebAuthenticationSessionError(.presentationContextInvalid) } }
+            await #expect(throws: CloudError.cancelled) { try await engine.connect("google") { _ in throw ASWebAuthenticationSessionError(.canceledLogin) } }
             // Someone else's login must never replace this one.
             StubServer.replies["POST auth/v1/token"] = (200, session("USER-B", "zz@example.com"))
             await #expect(throws: CloudError.browserFailed) { try await engine.connect("google") { _ in URL(string: CloudConfig.redirect + "?code=zz")! } }
@@ -355,6 +359,12 @@ extension ProfileTests {  // one after the other with the rest: they share the p
             StubServer.replies["POST functions/v1/account"] = (200, "{}")
             try await engine.connect("google") { _ in URL(string: CloudConfig.redirect + "?code=zz")! }
             #expect(engine.email == "zz@example.com" && repo.linkedUserID == "user-a")
+            #expect(try bodies("functions/v1/account").last == ["action": "adopt_google".json])
+            // Also asked by someone with an address of their own: the Google account can belong to another Trekk account.
+            StubServer.replies["POST functions/v1/account"] = (400, #"{"error_code":"identity_already_exists"}"#)
+            await #expect(throws: CloudError.password(.connectedElsewhere)) { try await engine.connect("google") { _ in URL(string: CloudConfig.redirect + "?code=zz")! } }
+            #expect(engine.isLoggedIn && engine.email == "zz@example.com")
+            StubServer.replies["POST functions/v1/account"] = (200, "{}")
 
             let google = LoginInfo.Identity(id: "id-g", provider: "google")
             await #expect(throws: CloudError.password(.onlyWay)) { try await engine.disconnect("google", from: LoginInfo(identities: [google])) }

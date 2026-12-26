@@ -12,11 +12,7 @@ struct ItemPricesView: View {
         let shown = query.isEmpty ? items : items.filter { $0.id.contains(query) }
 
         List {
-            if items.isEmpty {
-                ContentUnavailableView("No item prices yet", systemImage: "barcode",
-                    description: Text("Scan a receipt in More → Scan Receipt and save the expense with its items. Each item then shows here with what you paid for it."))
-                    .cardListRow()
-            } else {
+            if !items.isEmpty {
                 SearchField(text: $search).cardListRow()
                 ForEach(shown) { item in
                     NavigationLink { ItemPriceHistoryView(item: item) } label: {
@@ -32,6 +28,8 @@ struct ItemPricesView: View {
         }
         .listStyle(.plain)
         .scrollDismissesKeyboard(.immediately)
+        .emptyPage(items.isEmpty, "No item prices yet", systemImage: "barcode",
+                   "Scan a receipt in More → Scan Receipt and save the expense with its items. Each item then shows here with what you paid for it.")
         .navigationTitle("Item Prices")
         .themedScroll()
     }

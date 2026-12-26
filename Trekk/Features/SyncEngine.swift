@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Observation
 import SwiftData
@@ -96,7 +97,7 @@ import UIKit
             guard try await client.isOn(provider) else { throw CloudError.notSetUp }
             let login = CloudClient.startLogin(provider)
             let callback: URL
-            do { callback = try await browser(login.url) } catch { throw CloudError.cancelled }
+            do { callback = try await browser(login.url) } catch { throw Self.browserError(error) }
             try await accept(try await client.finish(login, callback: callback))
         } catch CloudError.cancelled { status = .idle } catch { fail(error) }
     }
@@ -308,13 +309,19 @@ import UIKit
     func connect(_ provider: String, browser: (URL) async throws -> URL) async throws {
         let login = try await client.startConnecting(provider)
         let callback: URL
-        do { callback = try await browser(login.url) } catch { throw CloudError.cancelled }
+        do { callback = try await browser(login.url) } catch { throw Self.browserError(error) }
         let session = try await client.finish(login, callback: callback)
         guard session.userID == repository.linkedUserID else { throw CloudError.browserFailed }
         use(session)
-        guard provider == "google", session.email.isEmpty else { return }
+        guard provider == "google" else { return }
+        // Refuses, and disconnects again, a Google account whose address is someone else's Trekk account.
         try await client.account("adopt_google")
-        try await renew()
+        if session.email.isEmpty { try await renew() }
+    }
+
+    /// Only closing the page is silent. Anything else has to be said, or it looks as if nothing happened.
+    private static func browserError(_ error: Error) -> CloudError {
+        error is CancellationError || (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin ? .cancelled : .browserFailed
     }
 
     func disconnect(_ provider: String, from info: LoginInfo) async throws {

@@ -113,14 +113,12 @@ enum PayLaterRoute: Hashable {
 }
 
 enum PayLaterSheet: Identifiable {
-    case addAccount
     case editAccount(Account)
     case payment(accountID: UUID, amountSen: Int?)
     case cashSettings
 
     var id: String {
         switch self {
-        case .addAccount: "add-account"
         case .editAccount(let account): "account-\(account.id)"
         case .payment(let id, _): "payment-\(id)"
         case .cashSettings: "cash-settings"
@@ -212,21 +210,15 @@ struct PayLaterView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Add PayLater Account", systemImage: "calendar.badge.plus") { sheet = .addAccount }
-                    if let first = snapshot.payLaterAccounts.first(where: { snapshot.profile($0.id) != nil }) {
-                        Button("Record Payment", systemImage: "arrow.right.circle") {
-                            sheet = .payment(accountID: snapshot.ledger.nextBill()?.accountID ?? first.id, amountSen: nil)
-                        }
+                if let first = snapshot.payLaterAccounts.first(where: { snapshot.profile($0.id) != nil }) {
+                    Button("Record Payment", systemImage: "arrow.right.circle") {
+                        sheet = .payment(accountID: snapshot.ledger.nextBill()?.accountID ?? first.id, amountSen: nil)
                     }
-                    Button("Cash Forecast Settings", systemImage: "slider.horizontal.3") { sheet = .cashSettings }
-                } label: { Label("Add", systemImage: "plus") }
+                }
             }
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .addAccount:
-                PayLaterAccountForm(repository: repository, account: nil, profile: nil)
             case .editAccount(let account):
                 PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(account.id))
             case .payment(let accountID, let amount):
@@ -533,15 +525,13 @@ struct PayLaterBillDetailView: View {
                     .card(radius: 16)
                     .cardListRow()
                 }
-            } else {
-                ContentUnavailableView("Bill not found", systemImage: "calendar")
-                    .cardListRow()
             }
 
-            paymentHistory(snapshot)
+            if bill != nil { paymentHistory(snapshot) }
         }
         .listStyle(.plain)
         .themedScroll()
+        .emptyPage(bill == nil, "Bill not found", systemImage: "calendar")
         .navigationTitle(bill.map { "\(snapshot.name($0.accountID)) · \(PayLaterFormat.month($0.month))" } ?? "Bill")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $paying) {
@@ -777,12 +767,11 @@ struct PayLaterPurchaseDetailView: View {
                 } message: {
                     Text("The plan and its schedule are removed. Payments and any down payment stay in Transactions, because that money really left your account.")
                 }
-            } else {
-                ContentUnavailableView("Purchase not found", systemImage: "bag").cardListRow()
             }
         }
         .listStyle(.plain)
         .themedScroll()
+        .emptyPage(!snapshot.purchases.contains { $0.id == purchaseID }, "Purchase not found", systemImage: "bag")
         .safeAreaInset(edge: .bottom) {
             if snapshot.purchases.contains(where: { $0.id == purchaseID }) {
                 HStack(spacing: 12) {
