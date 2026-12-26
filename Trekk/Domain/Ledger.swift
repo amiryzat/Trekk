@@ -115,26 +115,26 @@ enum Ledger {
 
     /// Current account balance, including incoming transfers and recorded balance adjustments.
     static func balanceSen(for account: Account, transactions: [Transaction]) -> Int {
-        var balance = account.startingBalanceSen
-        for t in transactions where t.status == .confirmed {
-            guard let amount = t.amountSen else { continue }
-            if let baseline = account.balanceBaselineAt {
-                // Recorded before the balance was set (any date, even a future one), or the audit record of
-                // an adjustment written with it: already part of the entered amount.
-                if t.createdAt < baseline { continue }
-                if t.createdAt == baseline, t.type?.isBalanceAdjustment == true { continue }
-            }
-            if t.accountID == account.id {
-                switch t.type {
-                case .expense, .transfer, .balanceDecrease: balance -= amount
-                case .income, .refund, .balanceIncrease: balance += amount
-                case nil: break
-                }
-            } else if t.destinationAccountID == account.id, t.type == .transfer {
-                balance += amount
+        transactions.reduce(account.startingBalanceSen) { $0 + change(in: account, by: $1) }
+    }
+
+    /// What one transaction does to an account's balance.
+    static func change(in account: Account, by t: Transaction) -> Int {
+        guard t.status == .confirmed, let amount = t.amountSen else { return 0 }
+        if let baseline = account.balanceBaselineAt {
+            // Recorded before the balance was set (any date, even a future one), or the audit record of
+            // an adjustment written with it: already part of the entered amount.
+            if t.createdAt < baseline { return 0 }
+            if t.createdAt == baseline, t.type?.isBalanceAdjustment == true { return 0 }
+        }
+        if t.accountID == account.id {
+            return switch t.type {
+            case .expense, .transfer, .balanceDecrease: -amount
+            case .income, .refund, .balanceIncrease: amount
+            case nil: 0
             }
         }
-        return balance
+        return t.destinationAccountID == account.id && t.type == .transfer ? amount : 0
     }
 
     /// Transactions with a date, grouped by KL day, newest day first, newest transaction first within a day.

@@ -3,9 +3,20 @@ import Foundation
 /// A stretch of days that moves along with today. Raw values are stored.
 enum DatePeriod: String, CaseIterable, Codable, Sendable {
     case thisWeek, thisMonth, lastMonth, last90Days, thisYear
+    /// Since build 112. Older versions skip them.
+    case today, last7Days, last30Days, last12Weeks, last6Months, last12Months
+
+    /// The first page of the period bar. They end today.
+    static let rolling: [DatePeriod] = [.last7Days, .last30Days, .last12Weeks, .last6Months, .last12Months]
 
     var title: String {
         switch self {
+        case .today: "Today"
+        case .last7Days: "Last 7 days"
+        case .last30Days: "Last 30 days"
+        case .last12Weeks: "Last 12 weeks"
+        case .last6Months: "Last 6 months"
+        case .last12Months: "Last 12 months"
         case .thisWeek: "This week"
         case .thisMonth: "This month"
         case .lastMonth: "Last month"
@@ -22,7 +33,17 @@ enum DatePeriod: String, CaseIterable, Codable, Sendable {
                   let last = calendar.date(byAdding: .day, value: -1, to: interval.end) else { return today...today }
             return interval.start...last
         }
+        func since(_ unit: Calendar.Component, _ count: Int) -> ClosedRange<Date> {
+            let before = calendar.date(byAdding: unit, value: -count, to: today) ?? today
+            return (calendar.date(byAdding: .day, value: 1, to: before) ?? today)...today
+        }
         return switch self {
+        case .today: today...today
+        case .last7Days: since(.day, 7)
+        case .last30Days: since(.day, 30)
+        case .last12Weeks: since(.day, 84)
+        case .last6Months: since(.month, 6)
+        case .last12Months: since(.year, 1)
         case .thisWeek: whole(.weekOfYear, today)
         case .thisMonth: whole(.month, today)
         case .lastMonth: whole(.month, calendar.date(byAdding: .month, value: -1, to: Ledger.startOfMonth(containing: today)) ?? today)
@@ -49,7 +70,7 @@ enum TransactionSort: String, CaseIterable, Codable, Sendable {
     var isByAmount: Bool { self == .highest || self == .lowest }
 }
 
-/// What the Transactions tab shows. Several choices of one kind add up ("Food or Transport"); different kinds narrow it
+/// What Transactions and Statistics show. Several choices of one kind add up ("Food or Transport"); different kinds narrow it
 /// down ("and paid with this account"). Saved ones have a name.
 struct TransactionFilter: SyncedItem {
     static let kind = "filter"
@@ -100,7 +121,7 @@ struct TransactionFilter: SyncedItem {
         return types.contains(.income) ? .income : nil
     }
 
-    /// Every list and total of the Transactions tab and its calendar comes from here, so they always agree.
+    /// Every list and total of Transactions, its calendar and Statistics comes from here, so they always agree.
     /// A transfer is one row, also when both of its accounts are chosen.
     func apply(to transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now) -> [Transaction] {
         let on = without(missingFrom: accounts, categories)
