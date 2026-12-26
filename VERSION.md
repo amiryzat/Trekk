@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 101); Android 0.10.4
+- **Version:** 1.0 (build 102); Android 0.10.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 102) and Android 0.10.5, Verify for the email
+
+- **Account & Security has Verify** beside an email that isn't verified yet. It sends a 6-digit code and opens a page for it; the right code verifies the email. Leaving to read the email and coming back doesn't send another one.
+- It can't send anything until the mail service is set up (`supabase/setup-login.py`), and says so until then. It works from that moment on, without an update.
+- **Backup & Sync** on Android has the iPhone's layout.
+- **Privacy & Data** is gone from More.
+- Tests: the login tests on both apps, with new ones for this. On the iPhone simulator a throwaway account was verified against the live server with a code put there by hand, and deleted. A real email was not tried.
 
 ### 1.0 (build 101) and Android 0.10.4, sign-in links where people expect them
 

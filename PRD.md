@@ -41,7 +41,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 | Parsing | Swift Regex, one parser per provider |
 | Charts | Swift Charts |
 | Tests | Swift Testing |
-| Sync | Supabase (Postgres, Google login) over plain HTTPS, optional |
+| Sync | Supabase (Postgres, Google login) over plain HTTPS |
 | Dependencies | No third-party packages on iPhone. Android uses ML Kit for receipt text and on-device AI, on the phone only |
 
 Xcode is required to build, sign and run. VS Code is the editor.
@@ -226,7 +226,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR11: Backup and sync
 
-- Optional. Nothing leaves the phone before login, and no feature needs it.
+- Needs an account, as all of Trekk does. Nothing leaves the phone before login.
 - Saving never waits for the network; changes made offline go up later, and the newest edit wins.
 - A new phone gets everything back after login. First login with data on both sides merges without losing transactions.
 - One payment logged by two phones counts once. Unclear cases go to Review.
@@ -247,7 +247,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Password fields: one backspace deletes one character, the cursor can be placed anywhere, and an eye shows the text.
 
 - Each account has its own data and settings on the phone. Signing in, signing out and switching never erase or mix them. Sign Out asks once and uploads what is waiting; what can't go up stays for the same person's next sign-in. Data recorded without an account (possible until build 97) is offered once after signing in, to copy or to keep separate.
-- More → Privacy & Data says what stays on the phone and what is uploaded.
+- An email that isn't verified has Verify beside it in Account & Security: a 6-digit code sent to it verifies it.
 
 **Accept when:** signing out and in again loses no record, also without a connection, nobody on a phone sees or uploads another person's data, Home is reached only with an account, no two logins have the same username, and a password is never stored or logged by the app.
 

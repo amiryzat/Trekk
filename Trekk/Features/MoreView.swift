@@ -60,7 +60,6 @@ struct MoreView: View {
                     }
                     SettingsGroup("Backup & Import") {
                         row("Backup & Sync", SyncEngine.shared.isLoggedIn ? "On" : "Off", "arrow.triangle.2.circlepath.icloud") { CloudSyncView() }
-                        row("Privacy & Data", "What Trekk keeps, and where", "hand.raised") { PrivacyView() }
                         row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }
                         row("CSV Import & Export", "Wallet-compatible transactions", "arrow.up.arrow.down") { CSVTransferView(repository: repository) }
                     }

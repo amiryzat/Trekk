@@ -125,6 +125,14 @@ fun CheckEmailStep(address: String, codes: Boolean, code: String, setCode: (Stri
         }
     }
 
+/** The same on a page that scrolls by itself. */
+@Composable
+fun CodeFields(title: String, line: String, code: String, setCode: (String) -> Unit, send: () -> Unit) {
+    Text(title, Modifier.semantics { heading() }, style = F.largeTitle, color = c.text)
+    Text(line, style = F.body, color = c.muted)
+    CodeField(code, setCode, send)
+}
+
 @Composable
 private fun CodeField(code: String, setCode: (String) -> Unit, send: () -> Unit) =
     Field(R.drawable.ic_lock, code, "6-digit code", KeyboardType.Number, ContentType.SmsOtpCode, Modifier.focusRequester(rememberFirstField()), onDone = send, onChange = setCode)

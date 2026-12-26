@@ -125,6 +125,19 @@ class LoginPagesTest : PretendPhone() {
         type("Username", "free_name"); tap("Continue"); sees("Transactions"); assertEquals("free_name", user.username)
     }
 
+    @Test fun theTypedEmailIsVerifiedInAccountAndSecurity() {
+        server.emailCodes = false; sync.checkOptions(); settle()
+        sync.signUp("typed_one", password, "Typed.One@example.com"); settle(); val mine = data.userId; spend(1); settle()
+        open(); tap("More"); tap("typed_one"); tap("Account & Security"); sees("Typed.One@example.com\nNot verified")
+        tap("Verify Email"); sees("Trekk can't send email to that address yet."); assertFalse("POST auth/v1/otp" in server.asked)
+        // As soon as the owner has set up the mail service, without a restart.
+        server.emailCodes = true; tap("Verify Email"); sees("Enter the code"); sees("We sent it to Typed.One@example.com.")
+        type("6-digit code", "000000"); sees("That code is wrong or has expired."); assertEquals("", state.email)
+        tap("Back"); sees("Typed.One@example.com\nNot verified"); tap("Verify Email"); sees("Enter the code"); assertEquals("the first code still works", 1, server.asked.count { it == "POST auth/v1/otp" })
+        type("6-digit code", PretendServer.code); sees("typed.one@example.com · Verified"); assertNull(find("Verify Email"))
+        assertEquals("typed.one@example.com" to null, state.email to state.typedEmail); assertEquals(mine, data.userId); assertEquals(1, server.users.size); assertEquals(listOf(1L), amounts)
+    }
+
     /** Until 0.10.0 Trekk could be used without an account. */
     @Test fun whatWasRecordedWithoutAnAccountIsOffered() {
         server.add("a@example.com", password, "person_a"); spend(1); open(); sees(byName); assertFalse(atHome())

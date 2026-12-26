@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -60,9 +61,12 @@ fun AccountPage() {
     Page("Account & Security", gap = 24.dp) {
         group("Account") {
             CardRow(R.drawable.ic_person, "Username", LocalBook.current.profile?.username ?: "None", grouped = true) { ui.push(form = true) { UsernamePage() } }
-            CardRow(R.drawable.ic_mail, if (options.emailCodes && email.isEmpty()) (if (state.typedEmail == null) "Add Email" else "Confirm Email") else "Email", email.ifEmpty { state.typedEmail ?: "None" },
-                amount = if (email.isNotEmpty()) "Verified" else if (state.typedEmail != null) "Not confirmed" else null, amountColor = c.muted, grouped = true,
-                onClick = if (options.emailCodes) ({ ui.push(form = true) { EmailPage(email) } }) else null)
+            val change = if (options.emailCodes) ({ ui.push(form = true) { EmailPage(email) } }) else null
+            val typed = state.typedEmail
+            if (email.isEmpty() && typed != null) Method(R.drawable.ic_mail, "Email", "$typed\nNot verified", action = "Verify", enabled = !busy, onRow = change) {
+                working = true; problem = null
+                scope.launch { problem = sync.startVerifying(); working = false; if (problem == null) ui.push { VerifyEmailPage(typed) } }
+            } else CardRow(R.drawable.ic_mail, if (options.emailCodes && email.isEmpty()) "Add Email" else "Email", if (email.isEmpty()) "None" else "$email · Verified", grouped = true, onClick = change)
         }
         if (state.passwords != false) group("Password") {
             val has = info?.hasPassword
@@ -115,8 +119,8 @@ private fun rememberUnlock(): (String, () -> Unit) -> Unit {
 
 /** One way to sign in. A company's [logo] has its own colour and never lies on orange. */
 @Composable
-private fun Method(icon: Int, name: String, status: String?, logo: Color? = null, action: String? = null, enabled: Boolean = true, onClick: () -> Unit = {}) =
-    Row(Modifier.fillMaxWidth().padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+private fun Method(icon: Int, name: String, status: String?, logo: Color? = null, action: String? = null, enabled: Boolean = true, onRow: (() -> Unit)? = null, onClick: () -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().then(if (onRow != null) Modifier.clickable(onClick = onRow) else Modifier).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (logo == null) IconBadge(icon) else Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.raised), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(20.dp), logo) }
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
             Text(name, style = F.headline, color = c.text)
@@ -195,6 +199,35 @@ private fun PasswordForm(change: Boolean, done: () -> Unit) {
 }
 
 // MARK: Email
+
+/** Behind Verify, for the address typed at sign-up. Its code is on the way when this opens. */
+@Composable
+private fun VerifyEmailPage(address: String) {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val sync = Sync.get(LocalContext.current)
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var sentAt by remember { mutableLongStateOf(sync.verifyCodeSentAt) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun run(work: suspend () -> String?, then: () -> Unit) {
+        if (busy) return
+        busy = true; problem = null
+        scope.launch { problem = work(); busy = false; if (problem == null) then() else code = "" }
+    }
+    fun check() { if (code.length == codeLength) run({ sync.verifyEmail(code) }) { ui.close(screen) } }
+    Page("Verify Email") {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CodeFields("Enter the code", "We sent it to $address.", code, { val digits = codeDigits(it); if (digits != code) { problem = null; code = digits; check() } }, ::check)
+                problem?.let { Problem(it) }
+                Box(Modifier.align(Alignment.End)) { SendAgain(sentAt, !busy) { run(sync::sendVerifyCode) { sentAt = sync.verifyCodeSentAt } } }
+                BigButton(if (busy) "Checking…" else "Verify", enabled = code.length == codeLength && !busy) { check() }
+            }
+        }
+    }
+}
 
 /** [old] is empty for an account made with a username. Otherwise both addresses get a code, and both are needed. */
 @Composable

@@ -269,6 +269,34 @@ import UIKit
         try await renew()
     }
 
+    private static let verifyKey = "trekk.verify.sent"
+
+    /// When the address typed at sign-up got its code, while that still works. Never the code. Kept with the login it was for:
+    /// after Delete Account the next one can get the same settings.
+    var verifyCodeSentAt: Date? {
+        let sent = repository.defaults.dictionary(forKey: Self.verifyKey) as? [String: Date]
+        return repository.linkedUserID.flatMap { sent?[$0] }.flatMap { WaitingCode.stillWorks($0) ? $0 : nil }
+    }
+
+    /// Coming back from the mail app only opens the page again: the code that was sent still works.
+    func startVerifying() async throws { if verifyCodeSentAt == nil { try await sendVerifyCode() } }
+
+    func sendVerifyCode() async throws {
+        guard let typedEmail, let user = repository.linkedUserID else { return }
+        let space = repository
+        // Asked now, so it works as soon as the owner has set up the mail service. Without it, a mail wouldn't have a code.
+        guard try await client.options().emailCodes else { throw CloudError.password(.emailNotAllowed) }
+        try await sendCode(to: typedEmail)
+        space.defaults.set([user: Date.now], forKey: Self.verifyKey)
+    }
+
+    func verifyEmail(_ code: String) async throws {
+        guard let typedEmail else { return }
+        let space = repository
+        try await addEmail(typedEmail, code: code)
+        space.defaults.removeObject(forKey: Self.verifyKey)
+    }
+
     /// False while the other of the two codes is still missing.
     func confirmEmailChange(_ code: String, for address: String) async throws -> Bool {
         guard let session = try await client.verifyChange(code, for: EmailAddress.key(address)) else { return false }

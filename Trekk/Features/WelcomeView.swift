@@ -240,8 +240,7 @@ struct WelcomeView: View {
                 .focused($focus, equals: .code)
         }
         .onChange(of: code) { _, typed in
-            // A pasted code can have spaces or a dash in it.
-            let digits = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(WaitingCode.length))
+            let digits = WaitingCode.digits(typed)
             if digits != typed { code = digits } else if digits.count == WaitingCode.length { submit() }
         }
     }
@@ -257,7 +256,7 @@ struct WelcomeView: View {
     }
 
     private var secondsLeft: Int { waiting?.secondsLeft(at: time) ?? 0 }
-    private var clock: String { "0:\(secondsLeft < 10 ? "0" : "")\(secondsLeft)" }
+    private var clock: String { WaitingCode.clock(secondsLeft) }
 
     @ViewBuilder private var logInFields: some View {
         field("person") {
@@ -661,8 +660,16 @@ struct WelcomeView: View {
 }
 
 /// Where a code was sent, so Trekk can be left to read it. Never the code.
-private struct WaitingCode: Codable, Equatable {
+struct WaitingCode: Codable, Equatable {
     static let length = 6
+    /// A pasted code can have spaces or a dash in it.
+    static func digits(_ typed: String) -> String { String(typed.filter { $0.isASCII && $0.isNumber }.prefix(length)) }
+    /// The server sends one a minute.
+    static func secondsLeft(since sent: Date, at now: Date) -> Int { min(60, max(0, 60 - Int(now.timeIntervalSince(sent)))) }
+    static func clock(_ seconds: Int) -> String { "0:\(seconds < 10 ? "0" : "")\(seconds)" }
+    /// Codes work for ten minutes, a reset for as long as the server allows, at most an hour.
+    static func stillWorks(_ sent: Date, isRecovering: Bool = false) -> Bool { abs(sent.timeIntervalSinceNow) < (isRecovering ? 3600 : 600) }
+
     private static let key = "trekk.login.waiting"
 
     var email: String
@@ -671,14 +678,12 @@ private struct WaitingCode: Codable, Equatable {
     /// What the link in a reset email needs. Useless without that email.
     var verifier: String?
 
-    /// The server sends one a minute.
-    func secondsLeft(at now: Date) -> Int { min(60, max(0, 60 - Int(now.timeIntervalSince(sentAt)))) }
+    func secondsLeft(at now: Date) -> Int { Self.secondsLeft(since: sentAt, at: now) }
 
-    /// Codes work for ten minutes, a reset for as long as the server allows, at most an hour.
     static var stored: WaitingCode? {
         get {
             let one = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
-            return one.flatMap { abs($0.sentAt.timeIntervalSinceNow) < ($0.isRecovering ? 3600 : 600) ? $0 : nil }
+            return one.flatMap { stillWorks($0.sentAt, isRecovering: $0.isRecovering) ? $0 : nil }
         }
         set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: key) }
     }

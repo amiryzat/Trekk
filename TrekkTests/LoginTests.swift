@@ -281,6 +281,55 @@ extension ProfileTests {  // one after the other with the rest: they share the p
         }
     }
 
+    /// Verify in Account & Security, for the address typed at sign-up.
+    @Test func theTypedAddressIsVerified() async throws {
+        try await withEngine { engine, repo in
+            let unproven = #"{"access_token":"tok","refresh_token":"ref","expires_in":3600,"user":{"id":"USER-A","email":"0000@username.trekk.invalid","user_metadata":{"typed_email":"ZZ@example.com"}}}"#
+            StubServer.replies["POST functions/v1/username"] = (200, unproven)
+            await engine.logIn(name: "zz", password: "synthetic-1")
+            #expect(engine.email == "" && engine.typedEmail == "ZZ@example.com")
+            func mails() -> Int { StubServer.seen.count { $0.request.url!.path().hasSuffix("otp") } }
+
+            // While no codes can be sent, nothing is, whatever this phone remembers.
+            StubServer.replies["POST auth/v1/otp"] = (200, "{}")
+            StubServer.replies["GET rest/v1/login_options"] = (200, #"[{"email_codes":false,"linking":false}]"#)
+            await #expect(throws: CloudError.password(.emailNotAllowed)) { try await engine.startVerifying() }
+            StubServer.replies["GET rest/v1/login_options"] = (503, "")
+            await #expect(throws: CloudError.offline) { try await engine.startVerifying() }
+            #expect(mails() == 0 && engine.verifyCodeSentAt == nil)
+
+            StubServer.replies["GET rest/v1/login_options"] = (200, #"[{"email_codes":true,"linking":true}]"#)
+            StubServer.replies["POST auth/v1/otp"] = (429, #"{"error_code":"over_email_send_rate_limit"}"#)
+            await #expect(throws: CloudError.password(.codeTooSoon)) { try await engine.startVerifying() }
+            #expect(engine.verifyCodeSentAt == nil)
+            StubServer.replies["POST auth/v1/otp"] = (200, "{}")
+            try await engine.startVerifying()
+            #expect(try bodies("auth/v1/otp").last == ["email": "zz@example.com".json, "create_user": .bool(true)])
+            // Opened again after reading the mail: no second one. An old one doesn't count.
+            let sent = mails()
+            try await engine.startVerifying()
+            #expect(mails() == sent && engine.verifyCodeSentAt != nil)
+            repo.defaults.set(["user-a": Date(timeIntervalSinceNow: -601)], forKey: "trekk.verify.sent")
+            try await engine.startVerifying()
+            #expect(mails() == sent + 1)
+            // Nor does one that went to whoever used these settings before.
+            repo.defaults.set(["user-b": Date.now], forKey: "trekk.verify.sent")
+            try await engine.startVerifying()
+            #expect(mails() == sent + 2)
+
+            StubServer.replies["POST auth/v1/verify"] = (403, #"{"error_code":"otp_expired"}"#)
+            await #expect(throws: CloudError.password(.codeWrong)) { try await engine.verifyEmail("000000") }
+            StubServer.replies["POST auth/v1/verify"] = (200, session("USER-TEMP", "zz@example.com", token: "proof"))
+            StubServer.replies["POST functions/v1/account"] = (400, #"{"error_code":"email_exists"}"#)
+            await #expect(throws: CloudError.password(.emailTaken)) { try await engine.verifyEmail("123456") }
+            #expect(engine.email == "" && engine.typedEmail == "ZZ@example.com" && repo.linkedUserID == "user-a")
+            StubServer.replies["POST functions/v1/account"] = (200, #"{"email":"zz@example.com"}"#)
+            StubServer.replies["POST auth/v1/token"] = (200, session("USER-A", "zz@example.com", token: "tok2"))
+            try await engine.verifyEmail("123456")
+            #expect(engine.email == "zz@example.com" && engine.typedEmail == nil && repo.linkedUserID == "user-a" && engine.verifyCodeSentAt == nil)
+        }
+    }
+
     @Test func connectingAndDisconnectingGoogle() async throws {
         try await withEngine { engine, repo in
             StubServer.replies["POST functions/v1/username"] = (200, session("USER-A", "0000@username.trekk.invalid"))
