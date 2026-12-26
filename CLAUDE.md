@@ -78,7 +78,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | Sync | Create Account flow, password reset, Account & Security, separate data for each account and the guest | Build 97, Android 0.10.0. Tested on simulators and against the live server with accounts deleted afterwards, not yet confirmed by the user. Email codes are on since 26 December 2026; a reset email wasn't tried for real. |
 | Sync | Two buttons on the first page (Google, email or username) with Sign up below; sign up with email and password, then a username; an account is required; passwords from 8 characters | Build 98, Android 0.10.1. Tested on simulators and against the live server with accounts deleted afterwards, not yet confirmed by the user. Since the mail service is on (26 December 2026), sign up asks for a code from the email first. |
 | UI | The logo leads from the login into Home, empty pages centred, no second Add button | Build 107, Android 0.10.9. Recorded and looked at on simulators, not yet confirmed by the user. |
-| Sync | Connect Google opens Google's page after Face ID; someone else's Google account is refused | Build 107, Android 0.10.9. On the user's iPhone the page was still refused (26 December 2026); build 108 keeps asking. Tested on the simulator, not yet confirmed by the user. |
+| Sync | Connect Google opens Google's page after Face ID; someone else's Google account is refused | Build 107, Android 0.10.9. On the user's iPhone the page was still refused (26 December 2026); build 108 keeps asking, and the user's screenshot shows Google connected. |
 | UI | Sign-in form on the first page, mistakes under their field, animated boxes for the code | Build 104, Android 0.10.6. Looked at on simulators, not yet confirmed by the user, who asked for no tests. |
 | Sync | Verify beside an unverified email in Account & Security (6-digit code) | Build 102, Android 0.10.5. Tested on simulators and once against the live server with a code put there by hand. The mail service is on since 26 December 2026; the user hasn't confirmed it on a phone yet. |
 | Sync | Unique usernames: sign up and log in with one, asked for once after Google | Build 93, Android 0.9.17. Tested on simulators against the live server, not yet confirmed by the user. |
@@ -471,7 +471,8 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
-- Build 108: waiting for the user: connecting a real Google account on the iPhone. The refusal was reproduced on the simulator by pulling Notification Center over Trekk. What kept Trekk from the front on the real phone isn't known; the user's Mac had iPhone Mirroring open.
+- Build 109: Google's logo in Account & Security, looked at on the simulator.
+- Build 108: a real Google account is connected on the iPhone (the user's screenshot, 26 December 2026). The refusal was reproduced on the simulator by pulling Notification Center over Trekk. What kept Trekk from the front on the real phone isn't known; the user's Mac had iPhone Mirroring open.
 - Build 107, Android 0.10.9: waiting for the user: how the way from the login into Home feels on both phones. VoiceOver and TalkBack weren't tried.
 - Build 106, Android 0.10.8: waiting for the user: choosing a new password with a real reset email on a phone.
 - Build 105, Android 0.10.7: waiting for the user: Verify without the jump, now with a real code. Checked on the live server on 26 December 2026: a real email with a 6-digit code was sent, a wrong code was refused and the right one signed in; the test account was deleted. Not tried yet: the sign-up code page in the apps with a real email, and changing the email.

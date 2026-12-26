@@ -162,7 +162,7 @@ struct AccountSecurityView: View {
         let canChange = engine.options.linking && (!isConnected || info.canDisconnect(id, emailCodes: engine.options.emailCodes))
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                row(symbol, name, isConnected ? "Connected" : "Not connected")
+                row(symbol, logo: id == "google" ? .googleG : nil, name, isConnected ? "Connected" : "Not connected")
                 if canChange {
                     action(isConnected ? "Disconnect" : "Connect", "\(isConnected ? "Disconnect" : "Connect") \(name)", isWorking: changing == id) {
                         if isConnected { disconnecting = id } else {
@@ -179,8 +179,8 @@ struct AccountSecurityView: View {
         }
     }
 
-    private func row(_ symbol: String, _ title: String, _ value: String) -> some View {
-        CardRow(symbol: symbol, title: title, subtitle: value, subtitleLines: 2, drawsCard: false)
+    private func row(_ symbol: String, logo: ImageResource? = nil, _ title: String, _ value: String) -> some View {
+        CardRow(symbol: symbol, logo: logo, title: title, subtitle: value, subtitleLines: 2, drawsCard: false)
     }
 
     private func message(_ text: String, _ color: Color) -> some View {

@@ -234,14 +234,18 @@ struct IconBadge: View {
     let symbol: String
     var highlighted = false
     var color = Theme.accentIcon
+    /// A company's logo in its own colours, instead of the symbol.
+    var logo: ImageResource?
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: 40, height: 40)
-            .background(highlighted ? Theme.amberWash : Theme.badgeFill, in: .rect(cornerRadius: 12))
-            .accessibilityHidden(true)
+        Group {
+            if let logo { Image(logo).resizable().scaledToFit().frame(width: 20, height: 20) } else { Image(systemName: symbol) }
+        }
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(color)
+        .frame(width: 40, height: 40)
+        .background(highlighted ? Theme.amberWash : Theme.badgeFill, in: .rect(cornerRadius: 12))
+        .accessibilityHidden(true)
     }
 }
 
@@ -250,6 +254,7 @@ struct CardRow: View {
     let symbol: String
     var highlighted = false
     var iconColor = Theme.accentIcon
+    var logo: ImageResource?
     let title: String
     var subtitle: String?
     var subtitleLines = 1
@@ -267,7 +272,7 @@ struct CardRow: View {
 
     var body: some View {
         HStack(spacing: smallText ? 10 : 12) {
-            IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor)
+            IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor, logo: logo)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
                     .minimumScaleFactor(titleScale)

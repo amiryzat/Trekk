@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 108); Android 0.10.9
+- **Version:** 1.0 (build 109); Android 0.10.9
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 109), Google's logo in Account & Security
+
+- The Google row on the iPhone shows Google's own logo instead of a globe, as Android already did.
+- Tests: looked at on the simulator. No suites were run for this small change.
 
 ### 1.0 (build 108), Connect Google keeps asking until the page opens
 
