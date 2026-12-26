@@ -51,13 +51,12 @@ data class BudgetStatus(
     enum class Health { FINE, NEAR, OVER }
     val health get() = if (remainingSen < 0) Health.OVER else if (!isRestDay && BudgetPlan.level(spentSen, limitSen) > 0) Health.NEAR else Health.FINE
 
-    /** What a budget's card says below the limit: an amount, unless today has no limit, and the words after it. */
-    val leftAmount get() = if (isRestDay) null else Money.format(kotlin.math.abs(remainingSen))
-    val leftWords get() = if (isRestDay) "No limit today" else if (remainingSen < 0) "over budget" else "left"
-    val pace: String? get() = when {
-        isRestDay || remainingSen <= 0 || period == RepeatCycle.DAILY -> null
-        daysLeft == 1 -> "Last day"
-        else -> "${Money.format(perDaySen)} a day · $daysLeft days"
+    /** What a budget's card says below the amount spent. The longer one, where there is room, adds the limit or the period. */
+    val line get() = if (isRestDay) "No limit today" else "${Money.format(kotlin.math.abs(remainingSen))} ${if (remainingSen < 0) "over" else "left"}"
+    val longLine get() = when {
+        isRestDay -> line
+        period != RepeatCycle.MONTHLY -> "$line $`when`"
+        else -> "$line${if (remainingSen < 0) "" else " of"} ${Money.format(limitSen).removeSuffix(".00")}"
     }
 
     /** The same in one sentence, for screen readers. */
@@ -80,6 +79,11 @@ object BudgetPlan {
     val levels = listOf(100, 95, 80)
     /** A payment counts as new this long after it was recorded. Older ones came with a sync, and the phone that recorded them warned. */
     const val freshMs = 10 * 60_000L
+    /** More budgets than this fold behind Show more. */
+    const val shownFirst = 4
+
+    /** How many stand beside each other in each row, for this many budgets: three share one row, else two. A last single one is as wide as the card. */
+    fun rows(count: Int, atMost: Int = 3): List<Int> = minOf(if (count == 3) 3 else 2, atMost).let { each -> (0 until count step each).map { minOf(each, count - it) } }
 
     /** First day, and the first day after it. */
     fun window(period: RepeatCycle, day: LocalDate): Pair<LocalDate, LocalDate> = when (period) {

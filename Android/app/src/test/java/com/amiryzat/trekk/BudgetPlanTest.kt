@@ -29,13 +29,21 @@ class BudgetPlanTest {
         val week = BudgetPlan.status(budget(10_000, RepeatCycle.WEEKLY), now, rows)
         assertEquals(listOf(3_500L, 6_500L, 5L, 1_300L), listOf(week.spentSen, week.remainingSen, week.daysLeft.toLong(), week.perDaySen))
         assertEquals("This week · RM13.00 a day for 5 days", week.note)
-        assertEquals(listOf("RM65.00", "left", BudgetStatus.Health.FINE, "RM13.00 a day · 5 days"), week.run { listOf(leftAmount, leftWords, health, pace) })
-        val over = week.copy(spentSen = week.limitSen + 250)
-        assertEquals(listOf("RM2.50", "over budget", BudgetStatus.Health.OVER, null), over.run { listOf(leftAmount, leftWords, health, pace) })
+        assertEquals(listOf("RM65.00 left", "RM65.00 left this week", BudgetStatus.Health.FINE), week.run { listOf(line, longLine, health) })
         assertEquals(BudgetStatus.Health.NEAR, week.copy(spentSen = week.limitSen * 8 / 10).health)
-        assertEquals(BudgetStatus.Health.NEAR to "RM0.00", week.copy(spentSen = week.limitSen).run { health to leftAmount })
-        assertEquals(listOf(null, "No limit today", BudgetStatus.Health.FINE), week.copy(spentSen = week.limitSen, isRestDay = true).run { listOf(leftAmount, leftWords, health) })
+        assertEquals("RM65.00 left of RM100", week.copy(period = RepeatCycle.MONTHLY).longLine)
+        val month = week.copy(period = RepeatCycle.MONTHLY, limitSen = 10_050)
+        assertEquals("RM65.50 left of RM100.50", month.longLine)
+        assertEquals(listOf("RM2.50 over", "RM2.50 over RM100.50", BudgetStatus.Health.OVER), month.copy(spentSen = month.limitSen + 250).run { listOf(line, longLine, health) })
+        val used = month.copy(spentSen = month.limitSen)
+        assertEquals(BudgetStatus.Health.NEAR to "RM0.00 left", used.health to used.line)
+        assertEquals("No limit today" to BudgetStatus.Health.FINE, used.copy(isRestDay = true).run { longLine to health })
         assertEquals(21_500L, BudgetPlan.status(budget(10_000, RepeatCycle.MONTHLY), now, rows).spentSen)
+    }
+
+    @Test fun rowsOfCards() {
+        assertEquals(listOf(listOf(), listOf(1), listOf(2), listOf(3), listOf(2, 2), listOf(2, 2, 1), listOf(2, 2, 2), listOf(2, 2, 2, 1)), (0..7).map { BudgetPlan.rows(it) })
+        assertEquals(listOf(2, 1) to listOf(1, 1), BudgetPlan.rows(3, 2) to BudgetPlan.rows(2, 1))
     }
 
     @Test fun dailyLimitSkipsOtherDays() {
