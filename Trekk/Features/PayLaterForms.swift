@@ -64,7 +64,7 @@ struct PayLaterAccountForm: View {
                 Section {
                     ChoiceChips(items: PayLaterProvider.allCases, selection: $provider, title: \.title)
                     ClearableTextField(title: "Account name", text: $name)
-                } header: { Text("Provider") } footer: { FormFooterNote(text: provider.summary) }
+                } header: { Text("Provider").foregroundStyle(Theme.muted) } footer: { FormFooterNote(text: provider.summary) }
                 .listRowBackground(Theme.card)
 
                 Section {
@@ -77,7 +77,7 @@ struct PayLaterAccountForm: View {
                         DatePicker("Next payment due", selection: $nextDue, displayedComponents: .date)
                             .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                     }
-                } header: { Text("Due date") } footer: {
+                } header: { Text("Due date").foregroundStyle(Theme.muted) } footer: {
                     FormFooterNote(text: provider == .tiktok
                         ? "TikTok PayLater publishes these two cycles. You pick one when you activate it."
                         : "Pick the next due date shown in your PayLater app. Trekk repeats it every month; short months use their last day.")
@@ -87,7 +87,7 @@ struct PayLaterAccountForm: View {
                 Section {
                     LabeledContent("Credit limit") { MoneyField(title: "Optional", text: $limitText) }
                     LabeledContent("Available limit") { MoneyField(title: "Optional", text: $availableText) }
-                } header: { Text("Limits") } footer: {
+                } header: { Text("Limits").foregroundStyle(Theme.muted) } footer: {
                     FormFooterNote(text: "Entered by you, not read from \(provider == .custom ? "the provider" : provider.title)."
                         + (updatedAt.map { " Last updated \(PayLaterFormat.stamp($0))." } ?? "")
                         + " An available limit is not money you can afford to spend.")

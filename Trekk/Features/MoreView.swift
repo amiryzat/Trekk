@@ -69,7 +69,7 @@ struct MoreView: View {
                 .padding(.bottom, 24)
             }
             .navigationTitle("More")
-            .mainTabBackground()
+            .themedScroll()
         }
     }
 

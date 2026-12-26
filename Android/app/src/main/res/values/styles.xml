@@ -1,5 +1,5 @@
 <resources>
-    <color name="background">#080808</color>
+    <color name="background">#181818</color>
     <style name="Trekk" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
     </style>

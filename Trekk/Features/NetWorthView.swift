@@ -139,14 +139,14 @@ private struct AssetForm: View {
                     Picker("Kind", selection: $asset.isDebt) { Text("I own it").tag(false); Text("I owe it").tag(true) }.pickerStyle(.segmented)
                     ClearableTextField(title: "Name", text: $asset.name)
                     ClearableTextField(title: "Note (optional)", text: $note, axis: .vertical)
-                } footer: { Text("For things no account in Trekk holds, such as a car, a house or a car loan.") }
+                } footer: { Text("For things no account in Trekk holds, such as a car, a house or a car loan.").foregroundStyle(Theme.muted) }
                 .listRowBackground(Theme.card)
                 Section {
                     MoneyField(text: $amount)
                     DatePicker("On", selection: $day, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                } header: { Text(asset.values.isEmpty ? "Value" : "New value") } footer: {
-                    Text("A value counts from its date until the next one. Add older values to see them in the line over time.")
+                } header: { Text(asset.values.isEmpty ? "Value" : "New value").foregroundStyle(Theme.muted) } footer: {
+                    Text("A value counts from its date until the next one. Add older values to see them in the line over time.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 if !asset.values.isEmpty {

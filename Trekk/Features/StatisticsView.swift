@@ -50,7 +50,7 @@ struct StatisticsView: View {
                     ReportBars(report: figures.report).id(figures.report.period)
                 }
             } share: { type, figures in share(type, figures) }
-            .mainTabBackground()
+            .themedScroll()
         }
         .sheet(item: $file) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         .alert("Couldn't export", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -145,7 +145,7 @@ private struct StatisticsCard: View {
                         let color = text == "0%" ? Theme.muted : isGood ? Theme.income : Theme.warning
                         Text(text).font(Theme.font(.caption2, weight: .bold)).foregroundStyle(color)
                             .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(color.opacity(0.14), in: .capsule)
+                            .background(Theme.tint(color), in: .capsule)
                             .fixedSize()
                     }
                 }

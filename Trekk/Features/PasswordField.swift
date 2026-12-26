@@ -53,7 +53,7 @@ private struct PasswordInput: UIViewRepresentable {
         field.textColor = UIColor(Theme.text)
         // As pale as the other fields' in Light, where iOS's own grey is hard to read.
         field.attributedPlaceholder = NSAttributedString(string: prompt, attributes: [.foregroundColor: UIColor { traits in
-            traits.userInterfaceStyle == .light ? UIColor(Theme.muted).resolvedColor(with: traits) : .placeholderText
+            UIColor(Theme.muted).resolvedColor(with: traits)
         }])
         field.accessibilityLabel = title
         field.delegate = context.coordinator

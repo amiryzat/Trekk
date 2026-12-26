@@ -184,7 +184,7 @@ private struct PeriodPanel: View {
 
     private func header(page at: CGFloat, room: CGFloat) -> some View {
         VStack(spacing: 0) {
-            Capsule().fill(Theme.muted.opacity(0.45)).frame(width: 36, height: 5)
+            Capsule().fill(Theme.inactive).frame(width: 36, height: 5)
                 .frame(maxWidth: .infinity).frame(height: 21)
                 .contentShape(.rect)
                 .onTapGesture { move(toOpen: !isOpen) }
@@ -218,7 +218,7 @@ private struct PeriodPanel: View {
             .padding(.horizontal, 16)
             HStack(spacing: PagerMath.gap) {
                 ForEach(PeriodPage.allCases, id: \.self) { page in
-                    Capsule().fill(page == current ? Theme.text : Theme.muted.opacity(0.35))
+                    Capsule().fill(page == current ? Theme.text : Theme.inactive)
                         .frame(width: PagerMath.dot + (page == current ? PagerMath.stretch : 0), height: PagerMath.dot)
                 }
             }
@@ -283,7 +283,7 @@ private struct PeriodPanel: View {
                     Text(period.short)
                         .font(Theme.font(.caption, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(chosen == period ? Theme.onRangeSelection : Theme.text)
+                        .foregroundStyle(chosen == period ? Theme.onAction : Theme.text)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background { if chosen == period { Capsule().fill(Theme.actionFill).matchedGeometryEffect(id: "rolling", in: selection) } }
                         .contentShape(.rect)

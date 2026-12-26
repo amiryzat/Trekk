@@ -163,7 +163,6 @@ fun rememberCodeBoxes(): CodeBoxes { val scope = rememberCoroutineScope(); retur
 private val high = 60.dp
 private val inset = 5.dp
 private val gap = 7.dp
-private val green = Color(0xFF168A42)
 
 /**
  * Six boxes for a code. A ring moves along as digits rise into them. When the last one is in, the boxes flow together into
@@ -231,7 +230,7 @@ private fun CodeField(boxes: CodeBoxes, changed: () -> Unit) {
 
             // MARK: The pill
             val isGreen = boxes.isGreen
-            val back by animateColorAsState(if (isGreen) green else c.text.copy(alpha = 0.1f), tween(350), label = "pill")
+            val back by animateColorAsState(if (isGreen) c.success else c.text.copy(alpha = 0.1f), tween(350), label = "pill")
             val front by animateColorAsState(if (isGreen) Color.White else c.text, tween(350), label = "word")
             Row(Modifier.fillMaxSize().clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; if (isGreen) contentDescription = "Verified" }
                 .graphicsLayer { faded(away.value) }.drawBehind { capsule((width.value.coerceAtMost(156 * words * 1.2f).dp - inset * 2).toPx(), size.height - inset.toPx() * 2, back) },

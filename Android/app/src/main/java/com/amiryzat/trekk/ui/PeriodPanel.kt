@@ -192,7 +192,7 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
                     }
                 }) {
                     Box(Modifier.fillMaxWidth().height(21.dp).clickable(null, null) { set(!open) }.clearAndSetSemantics {}, Alignment.Center) {
-                        Spacer(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(c.muted.copy(alpha = 0.45f)))
+                        Spacer(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(c.inactive))
                     }
                     Row(Modifier.height(44.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                         val gap = with(LocalDensity.current) { 10.dp.toPx() }
@@ -219,7 +219,7 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
                     }, Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                         for (kind in PeriodPage.entries) {
                             val width by animateDpAsState(if (kind == page) 18.dp else 6.dp, label = "dot")
-                            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (kind == page) c.text else c.muted.copy(alpha = 0.35f)))
+                            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (kind == page) c.text else c.inactive))
                         }
                     }
                 }
@@ -247,7 +247,7 @@ private fun RollingPeriods(chosen: DatePeriod?, onChoose: (DatePeriod) -> Unit) 
     }.semantics { selectableGroup() }) {
         for (period in DatePeriod.rolling) {
             val on = period == chosen
-            val ink by animateColorAsState(if (on) c.onRange else c.text, label = "period text")
+            val ink by animateColorAsState(if (on) c.onAction else c.text, label = "period text")
             Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(role = Role.RadioButton) { onChoose(period) }
                 .semantics { selected = on; contentDescription = period.title }.padding(horizontal = 3.dp), Alignment.Center) {
                 Fit(when (period) { DatePeriod.LAST_7_DAYS -> "7 days"; DatePeriod.LAST_30_DAYS -> "30 days"; DatePeriod.LAST_12_WEEKS -> "12 weeks"; DatePeriod.LAST_6_MONTHS -> "6 months"; else -> "1 year" },

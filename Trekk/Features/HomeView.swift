@@ -86,7 +86,7 @@ struct HomeView: View {
                             systemImage: accounts.isEmpty ? "building.columns" : "tray",
                             description: Text(accounts.isEmpty
                                 ? "Open More → Accounts and add one, then come back to log a transaction."
-                                : "Tap + to log your first one."))
+                                : "Tap + to log your first one.").foregroundStyle(Theme.muted))
                         .cardListRow()
                     }
 
@@ -99,7 +99,7 @@ struct HomeView: View {
             }
             .listStyle(.plain)
             .listSectionSpacing(20)
-            .mainTabBackground()
+            .themedScroll()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showingTransactions) { TransactionsView(repository: repository) }
             .navigationDestination(item: $accountsPage) { AccountsView(repository: repository, opened: $0.card) }
@@ -197,7 +197,7 @@ struct HomeView: View {
             }
             if let budget = overallBudget.map({ BudgetPlan.status(of: $0, on: .now, transactions: confirmedTransactions) }), !budget.isRestDay {
                 MetricCard(title: budget.period == .monthly ? "Budget Remaining" : "Budget Left \(budget.when.capitalized)", amount: budget.remainingSen,
-                           symbol: "gauge", color: Theme.income, badgeFill: Theme.income.opacity(0.14))
+                           symbol: "gauge", color: Theme.income, badgeFill: Theme.tint(Theme.income))
             }
         }
     }
@@ -278,7 +278,7 @@ struct HomeView: View {
                 ContentUnavailableView(
                     "No spending this \(trendRangeNoun)",
                     systemImage: "chart.xyaxis.line",
-                    description: Text("Your \(trendRangeNoun)ly trend will appear here."))
+                    description: Text("Your \(trendRangeNoun)ly trend will appear here.").foregroundStyle(Theme.muted))
                 .frame(maxWidth: .infinity, minHeight: 160)
             } else {
                 let axisDates = trendAxisDates
@@ -396,6 +396,7 @@ struct HomeView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                             .frame(width: 32)
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)  // larger, "Mon" is cut off in its place
                             .position(x: plot.minX + x, y: plot.maxY + 10)
                     }
                 }
@@ -691,7 +692,7 @@ private struct TrendRangePicker: View {
                 } label: {
                     Text(letter(range))
                         .font(Theme.font(.caption, weight: .bold))
-                        .foregroundStyle(selection == range ? Theme.onRangeSelection : Theme.muted)
+                        .foregroundStyle(selection == range ? Theme.onAction : Theme.muted)
                         .frame(width: 36, height: 30)
                         .background {
                             if selection == range { Capsule().fill(Theme.actionFill) }
@@ -988,14 +989,14 @@ private struct PagerIndicator: View {
         HStack(spacing: PagerMath.gap) {
             ForEach(0..<count - 1, id: \.self) { index in
                 Capsule()
-                    .fill(index == current ? Theme.text : Theme.muted.opacity(0.35))
+                    .fill(index == current ? Theme.text : Theme.inactive)
                     .frame(width: PagerMath.dot + (index == current ? PagerMath.stretch : 0), height: PagerMath.dot)
             }
             Image(systemName: "plus.circle")
                 .resizable()
                 .frame(width: 13, height: 13)
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(current == count - 1 ? Theme.text : Theme.muted, current == count - 1 ? Theme.text : Theme.muted.opacity(0.35))
+                .foregroundStyle(current == count - 1 ? Theme.text : Theme.muted, current == count - 1 ? Theme.text : Theme.inactive)
         }
         .animation(reduceMotion ? nil : .spring(DeckSettle.spring), value: current)
         .padding(.horizontal, hPad)

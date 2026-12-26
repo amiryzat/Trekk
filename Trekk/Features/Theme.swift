@@ -14,66 +14,107 @@ enum Theme {
         .system(style, weight: weight)
     }
 
-    static let canvas = adaptive(light: 0xF5F5F7, dark: 0x000000)
-    static let background = adaptive(light: 0xF2F2F7, dark: 0x080808)
-    static let secondaryBackground = adaptive(light: 0xEBEBF0, dark: 0x111111)
-    static let card = adaptive(light: 0xFFFFFF, dark: 0x191919)
-    static let raised = adaptive(light: 0xEBEBF0, dark: 0x242424)
-    static let text = adaptive(light: 0x17171C, dark: 0xFFFFFF)
-    static let muted = adaptive(light: 0x565662, dark: 0xA1A1A1)
-    private static let lightAccentText: UInt32 = 0xB5471D
-    private static let lightAccentIcon: UInt32 = 0xDA5D25
-    static let amber = adaptive(light: lightAccentText, dark: 0xFF7938)
-    static let apricot = adaptive(light: lightAccentText, dark: 0xFFAA70)
-    static let burntOrange = adaptive(light: lightAccentText, dark: 0xE95D20)
-    static let accentIcon = adaptive(light: lightAccentIcon, dark: 0xFFAA70)
-    static let expenseIcon = adaptive(light: lightAccentIcon, dark: 0xE95D20)
-    static let controlAccent = adaptive(light: lightAccentIcon, dark: 0xFF7938)
+    /// The brand colour, in the shades each appearance needs. A new brand colour only changes these; `ThemeTests` measures
+    /// every pair of colours the app uses. Android has the same values in `ui/Theme.kt`; change both.
+    private enum Brand {
+        static let dark: UInt32 = 0xFF8248, darkSoft: UInt32 = 0xFFAA70, darkDeep: UInt32 = 0xF26A2E
+        static let light: UInt32 = 0xC9501B, lightText: UInt32 = 0xB84412, lightStrong: UInt32 = 0x8F330B
+        /// What stands on a surface filled with it.
+        static let onDark: UInt32 = 0x171717, onLight: UInt32 = 0xFFFFFF
+    }
+
+    // MARK: Surfaces, from the page up
+
+    static let canvas = adaptive(light: 0xF5F5F5, dark: 0x181818)
+    /// The page of a form, and fields inside a card.
+    static let background = canvas
+    static let card = adaptive(light: 0xFFFFFF, dark: 0x242424)
+    /// Chips, badges and tracks on a card.
+    static let raised = adaptive(light: 0xEDEDED, dark: 0x303030)
+    /// Big charcoal cards, the same in both appearances.
+    static let accountSurface = Color(hex: 0x242424)
+
+    // MARK: Text
+
+    static let text = adaptive(light: 0x171717, dark: 0xF5F5F5, strong: (0x000000, 0xFFFFFF))
+    /// Second lines, labels and placeholders.
+    static let muted = adaptive(light: 0x606060, dark: 0xA6A6A6, strong: (0x404040, 0xD0D0D0))
+
+    /// Dots of the pages that aren't shown, and the handle of a panel.
+    static let inactive = muted.opacity(0.75)
+
+    // MARK: Accent
+
+    static let amber = adaptive(light: Brand.lightText, dark: Brand.dark, strong: (Brand.lightStrong, Brand.darkSoft))
+    static let apricot = adaptive(light: Brand.lightText, dark: Brand.darkSoft, strong: (Brand.lightStrong, Brand.darkSoft))
+    static let burntOrange = adaptive(light: Brand.lightText, dark: Brand.darkDeep, strong: (Brand.lightStrong, Brand.darkSoft))
+    static let accentIcon = adaptive(light: Brand.light, dark: Brand.darkSoft)
+    static let expenseIcon = adaptive(light: Brand.light, dark: Brand.darkDeep)
+    /// Switches, rings, progress and chart lines.
+    static let controlAccent = adaptive(light: Brand.light, dark: Brand.dark)
+    /// Main buttons and what is selected, with `onAction` on it.
+    static let actionFill = adaptive(light: Brand.light, dark: Brand.dark)
+    static let onAction = adaptive(light: Brand.onLight, dark: Brand.onDark)
+    static let amberWash = adaptive(light: Brand.light, dark: Brand.dark, lightAlpha: 0.06, darkAlpha: 0.14)
+    static let badgeFill = adaptive(light: 0xFFF3EC, dark: 0x303030)
+    static let incomeMetricFill = adaptive(light: 0xFFF3EC, dark: Brand.darkSoft, darkAlpha: 0.14)
+    static let expenseMetricFill = adaptive(light: 0xFFF3EC, dark: Brand.darkDeep, darkAlpha: 0.14)
+    /// On `accountSurface`.
+    static let accountAccent = Color(hex: Brand.darkSoft)
+
+    // MARK: Status. Never by colour alone: a sign, a word or an icon says the same.
+
     static let income = adaptive(light: 0x146638, dark: 0x4ADE80)
-    static let error = adaptive(light: 0xB42318, dark: 0xFF453A)
-    static let warning = adaptive(light: 0xB42318, dark: 0xFFAA70)
-    static let actionFill = adaptive(light: 0xFB7A3C, dark: 0xFF7938)
-    static let onAction = adaptive(light: 0x17171C, dark: 0xFFFFFF)
-    static let onRangeSelection = adaptive(light: 0x17171C, dark: 0x080808)
-    static let amberWash = adaptive(light: 0xF97316, dark: 0xFF7938, lightAlpha: 0.10, darkAlpha: 0.14)
-    static let badgeFill = adaptive(light: 0xFFF3EC, dark: 0x242424)
-    static let incomeMetricFill = adaptive(light: 0xFFF3EC, dark: 0xFFAA70, darkAlpha: 0.14)
-    static let expenseMetricFill = adaptive(light: 0xFFF3EC, dark: 0xE95D20, darkAlpha: 0.14)
-    static let hairline = adaptive(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.05, darkAlpha: 0.10)
-    static let divider = adaptive(light: 0x000000, dark: 0xFFFFFF).opacity(0.08)
-    static let gridline = adaptive(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.05)
+    static let error = adaptive(light: 0xB42318, dark: 0xFF6B60)
+    static let warning = adaptive(light: 0xB42318, dark: Brand.darkSoft)
+    /// A finished step, with white on it.
+    static let success = Color(hex: 0x15803D)
+
+    /// Behind a word or an icon in the same colour.
+    static func tint(_ color: Color) -> Color { color.opacity(0.12) }
+
+    // MARK: Lines
+
+    static let hairline = adaptive(light: 0xDADADA, dark: 0x3A3A3A, strong: (0x767676, 0x8A8A8A))
+    static let divider = hairline
+    static let gridline = adaptive(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.07)
     static let chartGuide = adaptive(light: 0x000000, dark: 0xFFFFFF).opacity(0.28)
     static let chartReadoutShadow = adaptive(light: 0x000000, dark: 0x000000, lightAlpha: 0.08, darkAlpha: 0.7)
-    static let accountSurface = Color(hex: 0x191919)
-    static let accountAccent = Color(hex: 0xFFAA70)
+
+    // MARK: Charts
+
     static let lightTrendStroke = Color(hex: 0xEA6A2A)
     static let lightTrendFill = Color(hex: 0xF97316)
     static let chartColors = [
-        adaptive(light: 0xEA6A2A, dark: 0xFFAA70),
-        adaptive(light: 0xCC5337, dark: 0xFF7938, darkAlpha: 0.82),
-        adaptive(light: 0xCC7814, dark: 0xE95D20, darkAlpha: 0.78),
+        adaptive(light: 0xEA6A2A, dark: Brand.darkSoft),
+        adaptive(light: 0xCC5337, dark: Brand.dark, darkAlpha: 0.82),
+        adaptive(light: 0xCC7814, dark: 0xE95D20, darkAlpha: 0.82),
         adaptive(light: 0xBC5D76, dark: 0xC58E76),
-        adaptive(light: 0x80688B, dark: 0x92736A),
-        adaptive(light: 0x606A77, dark: 0x625955),
+        adaptive(light: 0x80688B, dark: 0x9A7B71),
+        adaptive(light: 0x606A77, dark: 0x877E7A),
     ]
+
+    // MARK: Categories, in the user's own colours
 
     static func categoryIcon(_ hex: Int) -> Color {
         let rgb = UInt32(truncatingIfNeeded: hex)
-        if rgb == 0xE8742E || rgb == 0xFF7938 {
-            return adaptive(light: lightAccentIcon, dark: rgb)
-        }
+        if rgb == 0xE8742E || rgb == 0xFF7938 { return controlAccent }  // the default colour, stored with the category
         // Keep the hue legible against light badge surfaces, even for pale custom colors.
         let dimmed = ((rgb >> 16 & 255) * 2 / 5) << 16
             | ((rgb >> 8 & 255) * 2 / 5) << 8 | (rgb & 255) * 2 / 5
         return adaptive(light: dimmed, dark: rgb)
     }
 
-    static let onCategorySwatch = adaptive(light: 0x17171C, dark: 0xFFFFFF)
+    /// On a circle filled with one of them.
+    static let onCategorySwatch = Color(hex: 0x171717)
 
-    private static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
+    /// `strong`: with the phone's Increase Contrast on.
+    private static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1,
+                                 strong: (light: UInt32, dark: UInt32)? = nil) -> Color {
         Color(uiColor: UIColor { traits in
             let isDark = traits.userInterfaceStyle == .dark
-            let rgb = isDark ? dark : light
+            var rgb = isDark ? dark : light
+            if let strong, traits.accessibilityContrast == .high { rgb = isDark ? strong.dark : strong.light }
             return UIColor(red: CGFloat(rgb >> 16 & 255) / 255,
                            green: CGFloat(rgb >> 8 & 255) / 255,
                            blue: CGFloat(rgb & 255) / 255,
@@ -82,27 +123,25 @@ enum Theme {
     }
 }
 
-struct AppBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        ZStack {
-            Theme.canvas
-            if colorScheme == .dark {
-                RadialGradient(
-                    colors: [Color(hex: 0xE8742E).opacity(0.55), Color(hex: 0x8A2A0C).opacity(0.28), .clear],
-                    center: .topTrailing, startRadius: 0, endRadius: 340)
-            }
-        }
-        .ignoresSafeArea()
-    }
-}
-
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+/// The system's grey is too pale for a section's title, so this takes the place of its `Section("…")`.
+extension Section where Parent == Text, Content: View, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { Text(title).foregroundStyle(Theme.muted) })
+    }
+}
+
+/// The same for the values beside a label.
+private struct MutedValue: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LabeledContent { configuration.content.foregroundStyle(Theme.muted) } label: { configuration.label }
     }
 }
 
@@ -138,29 +177,24 @@ extension View {
         scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Theme.background)
+            .labeledContentStyle(MutedValue())
     }
 
-    /// Solid canvas for secondary screens.
+    /// The page of every screen but the forms.
     func themedScroll() -> some View {
         scrollContentBackground(.hidden)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: .top)  // blurs and fades under the status bar, without the line of the automatic style
             .background { Theme.canvas.ignoresSafeArea() }
+            .labeledContentStyle(MutedValue())
     }
 
     /// A page with nothing to show says so in its middle.
     func emptyPage(_ isEmpty: Bool, _ title: String, systemImage: String, _ text: String = "") -> some View {
-        overlay { if isEmpty { ContentUnavailableView(title, systemImage: systemImage, description: Text(text)) } }
+        overlay { if isEmpty { ContentUnavailableView(title, systemImage: systemImage, description: Text(text).foregroundStyle(Theme.muted)) } }
     }
 
     /// The same under a card: in the middle of the room an iPhone has left there.
     func belowCards() -> some View { frame(maxWidth: .infinity, minHeight: 330) }
-
-    /// The ambient glow belongs to the four main tab screens.
-    func mainTabBackground() -> some View {
-        scrollContentBackground(.hidden)
-            .scrollEdgeEffectStyle(.soft, for: .top)  // blurs and fades under the status bar, without the line of the automatic style
-            .background { AppBackground() }
-    }
 }
 
 struct AddPill: View {
@@ -269,37 +303,47 @@ struct CardRow: View {
     var titleScale: CGFloat = 1
     /// Every small row keeps this much room for the amount, so titles and amounts line up from row to row.
     @ScaledMetric(relativeTo: .caption2) var amountColumn: CGFloat = 80
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // With very large text the amount goes under the title: beside it, only two letters of a shop would be left.
+        let stacked = textSize.isAccessibilitySize
         HStack(spacing: smallText ? 10 : 12) {
             IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor, logo: logo)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
                     .minimumScaleFactor(titleScale)
                 if let subtitle {
-                    Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted).lineLimit(subtitleLines)
+                    Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted).lineLimit(stacked ? 3 : subtitleLines)
                 }
+                if stacked { amounts(.leading, column: nil) }
             }
-            .lineLimit(1)
+            .lineLimit(stacked ? 2 : 1)
             Spacer(minLength: 8)
-            if let amount {
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(amount)
-                        .font(Theme.font(smallText ? .footnote : .callout, weight: .semibold))
-                        .foregroundStyle(amountColor)
-                    if let caption {
-                        Text(caption).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
-                            .frame(maxWidth: smallText ? amountColumn : nil, alignment: .trailing)
-                    }
-                }
-                .lineLimit(1)
-                .frame(minWidth: smallText ? amountColumn : nil, alignment: .trailing)
-                .layoutPriority(1)
+            if !stacked {
+                amounts(.trailing, column: smallText ? amountColumn : nil)
+                    .lineLimit(1)
+                    .layoutPriority(1)
             }
         }
         .padding(compact ? EdgeInsets(top: smallText ? 6 : 8, leading: 0, bottom: smallText ? 6 : 8, trailing: 0) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
         .card(visible: drawsCard)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func amounts(_ side: HorizontalAlignment, column: CGFloat?) -> some View {
+        if let amount {
+            VStack(alignment: side, spacing: 3) {
+                Text(amount)
+                    .font(Theme.font(smallText ? .footnote : .callout, weight: .semibold))
+                    .foregroundStyle(amountColor)
+                if let caption {
+                    Text(caption).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: column, alignment: .trailing)
+                }
+            }
+            .frame(minWidth: column, alignment: .trailing)
+        }
     }
 }
 
@@ -382,13 +426,13 @@ struct ClearableTextField: View {
     var axis: Axis = .horizontal
     /// Shown while empty, when that isn't the title.
     var prompt: String?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 8) {
             TextField(title, text: $text,
-                      prompt: colorScheme == .light ? Text(prompt ?? title).foregroundStyle(Theme.muted) : prompt.map { Text($0) },
+                      prompt: Text(prompt ?? title).foregroundStyle(Theme.muted),
                       axis: axis)
+                .foregroundStyle(Theme.text)
                 .accessibilityLabel(title)  // with a prompt, iOS reads only that
             if !text.isEmpty {
                 Button { text = "" } label: {
@@ -418,7 +462,6 @@ struct MoneyField: View {
     @Binding var text: String
     var allowsNegative = false
     var large = false
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -426,9 +469,10 @@ struct MoneyField: View {
                 .font(Theme.font(large ? .title2 : .body, weight: .semibold))
                 .foregroundStyle(Theme.amber)
                 .accessibilityHidden(true)
-            TextField(title, text: $text, prompt: colorScheme == .light ? Text(title).foregroundStyle(Theme.muted) : nil)
+            TextField(title, text: $text, prompt: Text(title).foregroundStyle(Theme.muted))
                 .font(large ? Theme.font(.largeTitle, weight: .semibold) : nil)
                 .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
+                .foregroundStyle(Theme.text)
                 .numbersOnly($text)
                 .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
             if !text.isEmpty {

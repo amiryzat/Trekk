@@ -27,7 +27,7 @@ struct PeopleView: View {
             }
             ForEach(open) { row($0, ledger) }
             if !settled.isEmpty {
-                Section { ForEach(settled) { row($0, ledger) } } header: { Text("Settled").cardAlignedHeader() }
+                Section { ForEach(settled) { row($0, ledger) } } header: { Text("Settled").foregroundStyle(Theme.muted).cardAlignedHeader() }
             }
         }
         .listStyle(.plain)
@@ -117,14 +117,14 @@ private struct PersonView: View {
                 ForEach(person.debts.filter { ledger.leftSen($0) > 0 }) { card($0, ledger, history) }
                 let settled = person.debts.filter { ledger.leftSen($0) == 0 }
                 if !settled.isEmpty {
-                    Section { ForEach(settled) { card($0, ledger, history) } } header: { Text("Settled").cardAlignedHeader() }
+                    Section { ForEach(settled) { card($0, ledger, history) } } header: { Text("Settled").foregroundStyle(Theme.muted).cardAlignedHeader() }
                 }
                 Section {
                     historyCard(history)
                     if history.contains(where: \.isPayment) {
                         Text("Hold a payment to delete it.").font(Theme.font(.caption)).foregroundStyle(Theme.muted).cardListRow()
                     }
-                } header: { Text("History").cardAlignedHeader() }
+                } header: { Text("History").foregroundStyle(Theme.muted).cardAlignedHeader() }
             }
         }
         .listStyle(.plain)
@@ -372,7 +372,7 @@ private struct DebtPaymentForm: View {
                         Text(sen < leftSen ? "\(Money.format(leftSen - sen)) will be left." : "This is \(Money.format(sen - leftSen)) more than what's left.")
                             .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                     }
-                } header: { Text(debt.direction == .lent ? "\(debt.person) paid you back" : "You paid \(debt.person) back").textCase(nil) }
+                } header: { Text(debt.direction == .lent ? "\(debt.person) paid you back" : "You paid \(debt.person) back").foregroundStyle(Theme.muted).textCase(nil) }
                 .listRowBackground(Theme.card)
                 Section {
                     DatePicker("Date", selection: $date)

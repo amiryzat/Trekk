@@ -55,14 +55,14 @@ struct StatementImportView: View {
                     ForEach($rows) { row($0) }
                 } header: {
                     HStack {
-                        Text("\(picked.count) of \(rows.count) ticked")
+                        Text("\(picked.count) of \(rows.count) ticked").foregroundStyle(Theme.muted)
                         Spacer()
                         Button(picked.isEmpty ? "Tick all" : "Untick all") { picked = picked.isEmpty ? Set(rows.map(\.id)) : [] }
                             .font(Theme.font(.subheadline)).foregroundStyle(Theme.amber)
                     }
                     .textCase(nil)
                 } footer: {
-                    Text("Tap an amount to switch between money in and money out.")
+                    Text("Tap an amount to switch between money in and money out.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
 

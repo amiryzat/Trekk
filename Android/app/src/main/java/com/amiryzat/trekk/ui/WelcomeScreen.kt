@@ -283,7 +283,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
     SideEffect { if (!flying) { before.settled = signedIn; before.title = title } }
     val visible = animateFloatAsState(if (flying) 0f else 1f, tween(if (flying) 120 else 300), label = "page")
 
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.cover.value }.background(c.canvas).glow())
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.cover.value }.background(c.canvas))
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = visible.value }.then(if (flying) Modifier.clearAndSetSemantics {} else Modifier).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxSize().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
             val start = step == Step.START

@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -128,15 +129,15 @@ class LockScreen(private val activity: ComponentActivity) : DefaultLifecycleObse
 
     // Plain views: Compose doesn't draw while an activity is stopping.
     private fun build(): Dialog {
-        val dark = activity.getSharedPreferences("trekk", Context.MODE_PRIVATE).getString("trekk.appearance", "dark") != "light"
+        val colors = com.amiryzat.trekk.ui.Palette(activity.getSharedPreferences("trekk", Context.MODE_PRIVATE).getString("trekk.appearance", "dark") != "light")
         val dp = activity.resources.displayMetrics.density
         val label = TextView(activity).apply {
             text = "Trekk is locked"; textSize = 20f; gravity = Gravity.CENTER; setPadding(0, (20 * dp).toInt(), 0, (20 * dp).toInt())
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17171C.toInt())
+            setTextColor(colors.text.toArgb())
         }
         val button = Button(activity).apply {
             text = "Unlock"; textSize = 17f; isAllCaps = false
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17171C.toInt())
+            setTextColor(0xFF171717.toInt())
             setBackgroundResource(R.drawable.widget_add); setPadding((36 * dp).toInt(), (12 * dp).toInt(), (36 * dp).toInt(), (12 * dp).toInt())
             setOnClickListener { if (!AppLock.asking) ask() }
         }
@@ -144,11 +145,11 @@ class LockScreen(private val activity: ComponentActivity) : DefaultLifecycleObse
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setBackgroundColor(if (dark) 0xFF080808.toInt() else 0xFFF2F2F7.toInt())
-            addView(ImageView(activity).apply { setImageResource(R.drawable.ic_trekk); setColorFilter(if (dark) 0xFFEDEDED.toInt() else 0xFF080808.toInt()) }, LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
+            setBackgroundColor(colors.canvas.toArgb())
+            addView(ImageView(activity).apply { setImageResource(R.drawable.ic_trekk); setColorFilter(colors.text.toArgb()) }, LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
             addView(label, LinearLayout.LayoutParams(wrap, wrap)); addView(button, LinearLayout.LayoutParams(wrap, wrap))
         }
-        return object : ComponentDialog(activity, if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar) {
+        return object : ComponentDialog(activity, if (colors.dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar) {
             override fun onWindowFocusChanged(hasFocus: Boolean) {
                 super.onWindowFocusChanged(hasFocus)
                 // Something Trekk opened meanwhile, such as an error, went on top: a new lock goes above it.

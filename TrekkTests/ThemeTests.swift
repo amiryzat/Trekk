@@ -1,35 +1,82 @@
 import SwiftUI
 import Testing
+import UIKit
 @testable import Trekk
 
+/// Measures the colours as they end up on screen, against WCAG 2.2 AA: 4.5 for text, 3 for icons, controls and charts.
 struct ThemeTests {
-    @Test func lightPaletteBalancesBrandAndReadableText() {
-        var light = EnvironmentValues()
-        light.colorScheme = .light
-        var dark = EnvironmentValues()
-        dark.colorScheme = .dark
+    private struct Look: CustomTestStringConvertible, Sendable {
+        let style: UIUserInterfaceStyle, contrast: UIAccessibilityContrast
+        var testDescription: String { "\(style == .dark ? "Dark" : "Light")\(contrast == .high ? ", Increase Contrast" : "")" }
+        static let all = [UIUserInterfaceStyle.light, .dark].flatMap { style in [UIAccessibilityContrast.normal, .high].map { Look(style: style, contrast: $0) } }
 
-        func luminance(_ color: Color, in environment: EnvironmentValues) -> Float {
-            let resolved = color.resolve(in: environment)
-            return 0.2126 * resolved.linearRed + 0.7152 * resolved.linearGreen + 0.0722 * resolved.linearBlue
+        typealias RGB = (r: CGFloat, g: CGFloat, b: CGFloat)
+        /// `layers` from the page up; see-through ones are laid over what is below.
+        func rgb(_ layers: [Color]) -> RGB {
+            let traits = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = contrast }
+            return layers.reduce((0, 0, 0)) { below, color in
+                var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+                UIColor(color).resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+                return (r * a + below.r * (1 - a), g * a + below.g * (1 - a), b * a + below.b * (1 - a))
+            }
         }
 
-        #expect(luminance(Theme.card, in: light) > 0.95)
-        #expect(luminance(Theme.card, in: dark) < 0.02)
-        #expect(luminance(Theme.accountSurface, in: light) == luminance(Theme.card, in: dark))
-
-        for (ink, surface) in [(Theme.text, Theme.card), (Theme.muted, Theme.raised),
-                               (Theme.amber, Theme.background), (Theme.apricot, Theme.raised),
-                               (Theme.income, Theme.card), (Theme.error, Theme.background),
-                               (Theme.onAction, Theme.actionFill), (Theme.categoryIcon(0xFFFFFF), Theme.raised)] {
-            let first = luminance(ink, in: light)
-            let second = luminance(surface, in: light)
-            #expect((max(first, second) + 0.05) / (min(first, second) + 0.05) >= 4.5)
+        func ratio(_ ink: Color, on surface: [Color]) -> CGFloat {
+            func light(_ c: RGB) -> CGFloat {
+                func part(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+                return 0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+            }
+            let (a, b) = (light(rgb(surface + [ink])), light(rgb(surface)))
+            return (max(a, b) + 0.05) / (min(a, b) + 0.05)
         }
+    }
 
-        for ink in [Theme.accentIcon, Theme.expenseIcon, Theme.categoryIcon(0xE8742E)] {
-            #expect((luminance(Theme.badgeFill, in: light) + 0.05) / (luminance(ink, in: light) + 0.05) >= 3)
+    private static let pages: [(String, [Color])] = [("canvas", [Theme.canvas]), ("card", [Theme.card]), ("raised", [Theme.raised])]
+
+    @Test(arguments: Look.all) private func textIsReadable(_ look: Look) {
+        for (place, surface) in Self.pages {
+            for (name, ink) in [("text", Theme.text), ("muted", Theme.muted), ("amber", Theme.amber), ("apricot", Theme.apricot),
+                                ("income", Theme.income), ("error", Theme.error), ("warning", Theme.warning)] {
+                let ratio = look.ratio(ink, on: surface)
+                #expect(ratio >= 4.5, "\(name) on \(place): \(ratio)")
+            }
         }
-        #expect((luminance(Theme.card, in: light) + 0.05) / (luminance(Theme.lightTrendStroke, in: light) + 0.05) >= 3)
+        for (name, ink, surface) in [("a button's label", Theme.onAction, [Theme.actionFill]), ("burntOrange on a card", Theme.burntOrange, [Theme.card]),
+                                     ("amber on its wash", Theme.amber, [Theme.card, Theme.amberWash]), ("apricot on its wash", Theme.apricot, [Theme.canvas, Theme.amberWash]),
+                                     ("a provider's initials when chosen", Theme.onAction, [Theme.actionFill, .black.opacity(0.12)]),
+                                     ("a tag", Theme.apricot, [Theme.card, Theme.tint(Theme.apricot)]), ("a rising tag", Theme.warning, [Theme.card, Theme.tint(Theme.warning)]),
+                                     ("a falling tag", Theme.income, [Theme.card, Theme.tint(Theme.income)]), ("an even tag", Theme.muted, [Theme.card, Theme.tint(Theme.muted)]),
+                                     ("text on its wash", Theme.text, [Theme.card, Theme.amberWash]), ("a finished step", .white, [Theme.success]),
+                                     ("a note on a charcoal card", .white.opacity(0.56), [Theme.accountSurface]), ("overdue there", Theme.accountAccent, [Theme.accountSurface])] {
+            let ratio = look.ratio(ink, on: surface)
+            #expect(ratio >= 4.5, "\(name): \(ratio)")
+        }
+    }
+
+    @Test(arguments: Look.all) private func iconsControlsAndChartsStandOut(_ look: Look) {
+        var pairs = Self.pages.flatMap { place, surface in
+            [("accentIcon on \(place)", Theme.accentIcon, surface), ("controlAccent on \(place)", Theme.controlAccent, surface),
+             ("the dot of another page on \(place)", Theme.inactive, surface),
+             ("expenseIcon on \(place)", Theme.expenseIcon, surface), ("a selected chip on \(place)", Theme.actionFill, surface)]
+        }
+        pairs += Theme.chartColors.enumerated().map { ("chart colour \($0)", $1, [Theme.card]) }
+        pairs += [("an icon on its badge", Theme.accentIcon, [Theme.badgeFill]), ("the income icon", Theme.accentIcon, [Theme.card, Theme.incomeMetricFill]),
+                  ("the expense icon", Theme.expenseIcon, [Theme.card, Theme.expenseMetricFill])]
+        // The colours a category can have, and a check mark on each.
+        for hex in [0xFF7938, 0xE8742E, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE, 0xFFFFFF] {
+            pairs += [("category \(String(hex, radix: 16))", Theme.categoryIcon(hex), [Theme.badgeFill]), ("a mark on \(String(hex, radix: 16))", Theme.onCategorySwatch, [Color(hex: UInt32(hex))])]
+        }
+        if look.style == .light { pairs.append(("the trend line", Theme.lightTrendStroke, [Theme.card])) }
+        if look.contrast == .high { pairs.append(("a card's border", Theme.hairline, [Theme.canvas])) }
+        for (name, ink, surface) in pairs {
+            let ratio = look.ratio(ink, on: surface)
+            #expect(ratio >= 3, "\(name): \(ratio)")
+        }
+    }
+
+    @Test(arguments: Look.all) private func surfacesAreToldApart(_ look: Look) {
+        #expect(look.ratio(Theme.card, on: [Theme.canvas]) >= 1.08)
+        #expect(look.ratio(Theme.raised, on: [Theme.card]) >= 1.15)
+        #expect(look.ratio(Theme.hairline, on: [Theme.card]) >= 1.3)
     }
 }

@@ -406,10 +406,10 @@ struct SubscriptionForm: View {
         } label: {
             Text(name)
                 .font(Theme.font(.subheadline))
-                .foregroundStyle(selected ? Theme.apricot : Theme.text)
+                .foregroundStyle(selected ? Theme.onAction : Theme.text)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(selected ? Theme.amberWash : Theme.raised, in: .capsule)
+                .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
         }
         .buttonStyle(.press)
         .accessibilityAddTraits(selected ? .isSelected : [])

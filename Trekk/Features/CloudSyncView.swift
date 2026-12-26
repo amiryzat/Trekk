@@ -26,7 +26,7 @@ struct CloudSyncView: View {
                     .disabled(engine.status == .syncing)
                     problems
                 } footer: {
-                    Text("Trekk syncs after each change and when you open it. It also works offline.")
+                    Text("Trekk syncs after each change and when you open it. It also works offline.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 Section {

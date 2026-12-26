@@ -327,7 +327,7 @@ struct TransactionFormView: View {
                 LabeledContent("Items", value: lines.isEmpty ? "Optional" : "\(lines.count)")
             }
         } footer: {
-            if let hint = itemsHint { Text(hint) }
+            if let hint = itemsHint { Text(hint).foregroundStyle(Theme.muted) }
         }
         .listRowBackground(Theme.card)
     }
@@ -336,7 +336,7 @@ struct TransactionFormView: View {
         Section {
             Toggle("Leave out of spending", isOn: $leftOut)
         } footer: {
-            Text("It still changes the account's balance, but isn't counted in spending, income or budgets.")
+            Text("It still changes the account's balance, but isn't counted in spending, income or budgets.").foregroundStyle(Theme.muted)
         }
         .listRowBackground(Theme.card)
     }

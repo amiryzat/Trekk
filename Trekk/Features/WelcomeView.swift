@@ -107,7 +107,7 @@ struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            AppBackground().opacity(home == .open ? 0 : 1)
+            Theme.canvas.ignoresSafeArea().opacity(home == .open ? 0 : 1)
             pages
                 .animation(reduceMotion ? nil : .easeOut(duration: flight == nil ? 0.3 : 0.12)) { $0.opacity(flight == nil ? 1 : 0) }
                 .allowsHitTesting(flight == nil)
@@ -172,7 +172,7 @@ struct WelcomeView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .ignoresSafeArea(.keyboard)
-        .mainTabBackground()
+        .themedScroll()
         .task {
             if engine.person == .withoutUsername { return proceed() }
             // Trekk was closed while the email was on its way, for example to read it.

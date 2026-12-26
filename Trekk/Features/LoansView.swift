@@ -326,7 +326,7 @@ struct PayLaterProviderView: View {
                     .cardListRow()
                 } header: {
                     HStack {
-                        Text("This bill").font(Theme.font(.headline, weight: .semibold))
+                        Text("This bill").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold))
                         Spacer()
                         Text("\(Money.format(ledger.outstandingSen(for: accountID))) left in total")
                             .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -357,7 +357,7 @@ struct PayLaterProviderView: View {
                     .card(radius: 20)
                     .cardListRow()
                 } header: {
-                    Text("Other plans").font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
+                    Text("Other plans").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
                 }
             }
 

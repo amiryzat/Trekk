@@ -128,6 +128,10 @@ fun Heading(title: String, modifier: Modifier = Modifier, note: String? = null, 
         trailing?.invoke()
     }
 
+/** For words in a place that can't grow: they follow the phone's text size only up to [most] times the normal one. */
+@Composable
+fun TextStyle.capped(most: Float) = copy(fontSize = fontSize * minOf(1f, most / LocalDensity.current.fontScale), lineHeight = lineHeight * minOf(1f, most / LocalDensity.current.fontScale))
+
 /** Shrinks to stay on one line. */
 @Composable
 fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, least: Float = 0.7f) = BasicText(text, modifier, style.copy(color = color),
@@ -148,8 +152,8 @@ fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: 
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().background(c.canvas).then(modifier).displaySides().imePadding()) {
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, content: LazyListScope.() -> Unit) =
+    Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap), content = content)
@@ -238,7 +242,7 @@ fun SwipeDelete(name: String, onDelete: () -> Unit, message: String? = null, con
     SwipeToDismissBox(swipe, {
         // Only while swiping, or its corners show around a rounder card.
         if (swipe.dismissDirection != SwipeToDismissBoxValue.Settled) Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(c.error).padding(end = 22.dp), Arrangement.End, Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_delete), null, tint = Color.White)
+            Icon(painterResource(R.drawable.ic_delete), null, tint = c.onError)
         }
     }, Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Delete $name") { delete(); true }) }, enableDismissFromStartToEnd = false,
         onDismiss = { delete(); scope.launch { swipe.reset() } }) { content() }
@@ -259,17 +263,23 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
     Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
+        // With very large text the amount goes under the title: beside it, only two letters of a shop would be left.
+        val stacked = LocalDensity.current.fontScale >= 1.5f
+        val room = with(LocalDensity.current) { 80.sp.toDp() }
+        val amounts = @Composable {
+            if (amount != null) Column(if (aligned && !stacked) Modifier.widthIn(min = room) else Modifier, horizontalAlignment = if (stacked) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(amount, style = if (small) F.footnote.semi else F.callout, color = amountColor, maxLines = 1)
+                if (caption != null) Text(caption, if (stacked) Modifier else Modifier.widthIn(max = if (aligned) room else 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         IconBadge(icon, highlighted, iconColor)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             val style = if (small) F.subhead.semi else F.headline
-            if (shrink) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = if (aligned) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (shrink && !stacked) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = if (stacked) 3 else if (aligned) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (stacked) amounts()
         }
-        val room = with(LocalDensity.current) { 80.sp.toDp() }
-        if (amount != null) Column(if (aligned) Modifier.widthIn(min = room) else Modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(amount, style = if (small) F.footnote.semi else F.callout, color = amountColor, maxLines = 1)
-            if (caption != null) Text(caption, Modifier.widthIn(max = if (aligned) room else 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        if (!stacked) amounts()
     }
 
 /** One transaction inside a card. Opens the right screen for its kind; hold to delete it. */
@@ -337,7 +347,7 @@ fun KindTag(kind: AmountKind) {
         drawRoundRect(ink, cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx(), pathEffect = if (kind == AmountKind.CONFIRMED) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
     }.padding(7.dp, 3.dp), style = F.caption2.semi, color = ink, maxLines = 1)
 }
-@Composable fun Tag(text: String, color: Color) = Text(text, Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(8.dp, 3.dp), style = F.caption.semi, color = color, maxLines = 1)
+@Composable fun Tag(text: String, color: Color) = Text(text, Modifier.clip(CircleShape).background(c.tint(color)).padding(8.dp, 3.dp), style = F.caption.semi, color = color, maxLines = 1)
 
 // MARK: Images
 
@@ -370,7 +380,7 @@ fun Avatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
 fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 40.dp, selected: Boolean = false) {
     val shape = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
     picture(logo)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
-    Box(shape.background(if (selected) c.onAction.copy(alpha = 0.16f) else c.badge), Alignment.Center) {
+    Box(shape.background(if (selected) Color.Black.copy(alpha = 0.12f) else c.badge), Alignment.Center) {
         Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onAction else c.accentIcon)
     }
 }

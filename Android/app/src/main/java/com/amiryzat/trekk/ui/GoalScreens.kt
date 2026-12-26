@@ -539,9 +539,9 @@ private fun RecurringForm(start: RecurringItem?) {
                 for ((i, label) in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex()) {
                     val on = i + 1 !in skipped
                     // At least one day has to stay.
-                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(if (on) c.amberWash else c.raised)
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(if (on) c.actionFill else c.raised)
                         .clickable(role = Role.Checkbox) { if (!on) skipped -= i + 1 else if (skipped.size < 6) skipped += i + 1 }.semantics { selected = on }, Alignment.Center) {
-                        Fit(label, F.caption.semi, if (on) c.apricot else c.muted)
+                        Fit(label, F.caption.semi, if (on) c.onAction else c.muted)
                     }
                 }
             }

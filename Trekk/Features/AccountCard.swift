@@ -87,7 +87,7 @@ struct AccountCard: View, Identifiable {
 
     private func figure(_ title: String, _ sen: Int, _ ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Theme.font(.caption)).foregroundStyle(ink.opacity(0.7))
+            Text(title).font(Theme.font(.caption)).foregroundStyle(ink.opacity(0.9))
             Text(hidden ? "RM ••••" : Money.format(sen))
                 .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(ink)
                 .contentTransition(.opacity)
