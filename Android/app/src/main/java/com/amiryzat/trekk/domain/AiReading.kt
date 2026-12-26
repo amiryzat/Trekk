@@ -69,7 +69,7 @@ Answer:"""
         val sen = parts.getOrNull(1)?.let(Money::parse) ?: return null
         if (numbers(text).none { Money.parse(it) == sen }) return null
         val who = parts.getOrNull(2)?.takeIf { it.length in 2..60 && text.oneLine.contains(it, ignoreCase = true) }
-        return AiRead(type, sen, who?.let(CategoryRules::shortName))
+        return AiRead(type, sen, who)
     }
 
     fun explainPrompt(facts: List<String>) = """You explain personal finance figures in plain, friendly English for someone in Malaysia.

@@ -25,7 +25,7 @@ fun Book.canShare(row: Transaction) = row.status == Status.CONFIRMED && row.extr
 fun Book.billMatches(type: TransactionType, amount: Long, at: Long, account: String?, merchant: String? = null) =
     confirmed.filter { it.type == type && it.amountSen == amount && abs(it.occurredAt - at) <= 7 * 86_400_000L &&
         canShare(it) }
-        .sortedWith(compareByDescending<Transaction> { it.accountId == account }.thenByDescending { !merchant.isNullOrBlank() && CategoryRules.merchantKey(it.merchant) == CategoryRules.merchantKey(merchant) }
+        .sortedWith(compareByDescending<Transaction> { it.accountId == account }.thenByDescending { !merchant.isNullOrBlank() && CategoryRules.merchantKey(merchant).let { key -> CategoryRules.merchantKey(it.merchant) == key || CategoryRules.merchantKey(it.extra.detected) == key } }
             .thenBy { abs(it.occurredAt - at) })
 
 private fun Edit.match(type: TransactionType, amount: Long, at: Long, account: String?, merchant: String? = null): Transaction? {
@@ -107,10 +107,10 @@ fun Edit.saveSharedBill(input: SharedBill, previous: SharedBill? = null): String
     if (id != null) {
         if (link == null && old == null && id in book[Kinds.transactions]) throw Problem(changed)
         val items = bill.lines.map { ReceiptLine(it.name, it.amountSen, it.quantity) }.ifEmpty { null }
-        val row = link ?: Transaction(id, TransactionType.EXPENSE, if (paid > 0) paid else share, bill.at, account.orEmpty(),
-            categoryId = category, merchant = bill.merchant.clean(), note = bill.title.clean()?.takeIf { it != bill.merchant } ?: "Shared bill".takeIf { bill.merchant.isBlank() },
+        val row = link ?: renamed(Transaction(id, TransactionType.EXPENSE, if (paid > 0) paid else share, bill.at, account.orEmpty(),
+            categoryId = category, merchant = old?.merchant, note = bill.title.clean()?.takeIf { it != bill.merchant } ?: "Shared bill".takeIf { bill.merchant.isBlank() },
             source = if (bill.receipt.isEmpty()) Source.MANUAL else Source.RECEIPT, extra = (old?.extra ?: TransactionExtra()).copy(items = items),
-            createdAt = old?.createdAt ?: now, updatedAt = now)
+            createdAt = old?.createdAt ?: now, updatedAt = now), bill.merchant, learning = false).first
         val saved = row.copy(extra = row.extra.copy(groupId = billId, personalSen = share), updatedAt = now)
         if (account != null) check(saved)
         put(Kinds.transactions, saved)

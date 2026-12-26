@@ -265,6 +265,7 @@ struct RootView: View {
             _ = try? repository.settleFuelHolds()
             try? repository.filterReview()
             _ = try? repository.removeDeclinedPayments()
+            try? repository.tidyNames()
             await AICategorizer.run(repository)
         }
         .task(id: scenePhase) {

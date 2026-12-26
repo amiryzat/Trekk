@@ -106,6 +106,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_bolt, "Smart Automation", "Log payments from bank notifications", highlighted = true, grouped = true) { ui.push { AutomationPage() } }
             CardRow(R.drawable.ic_warning, "Review Inbox", "Unrecognised notifications", highlighted = true, grouped = true) { ui.push { ReviewPage() } }
             CardRow(R.drawable.ic_document_scanner, "Scan Receipt", "Camera or receipt image", grouped = true) { ui.push { ReceiptPage() } }
+            CardRow(R.drawable.ic_edit, "Learned Names", "Shops and people you renamed", grouped = true) { ui.push { LearnedNamesPage() } }
             CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
         }
         group("Planning") {
@@ -354,7 +355,7 @@ private fun FilteredPage() {
 /** What the parsers made of every alert, for writing better ones. The only export that holds alert text. */
 private fun reviewLog(book: Book) = book.transactions.filter { it.rawText != null }.joinToString("\n") { t ->
     JSONObject().put("raw_text", t.rawText).put("status", t.status.wire).put("account_id", t.accountId).put("type", t.type?.wire).put("amount_sen", t.amountSen?.toString())
-        .put("merchant", t.merchant).put("payment_method", t.method?.wire).put("review_reason", t.reviewReason).put("created_at", time(t.createdAt)).toString()
+        .put("merchant", t.detectedName).put("payment_method", t.method?.wire).put("review_reason", t.reviewReason).put("created_at", time(t.createdAt)).toString()
 }
 
 @Composable

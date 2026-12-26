@@ -214,12 +214,23 @@ object CategoryRules {
             "AirAsia", "AirAsia Ride", "MR.DIY", "MR.Toy", "Eco-Shop", "Shopee", "Lazada", "TikTok Shop", "UNIQLO",
             "Padini", "IKEA", "Decathlon", "Daiso", "Miniso", "Sephora", "Senheng", "Watsons", "BIG Pharmacy",
             "Alpro Pharmacy", "Golden Screen Cinemas", "TGV Cinemas", "Netflix", "Spotify", "OpenAI",
+            "Touch 'n Go", "CARiNG Pharmacy", "CelcomDigi", "U Mobile", "Setel", "YouTube",
         ).associateBy { normalized(it) } + mapOf(
             "7 eleven" to "7E", "7eleven" to "7E", "seven eleven" to "7E", "mcdonalds" to "McDonald's", "dominos" to "Domino's",
             "nandos" to "Nando's", "zus" to "ZUS Coffee", "luckin" to "Luckin Coffee", "bakers cottage" to "Baker's Cottage",
             "grab food" to "GrabFood", "shopee food" to "ShopeeFood", "family mart" to "FamilyMart",
             "kk super mart" to "KK Mart", "lotuss" to "Lotus's", "mr d i y" to "MR.DIY", "ecoshop" to "Eco-Shop",
-            "rapid kl" to "RapidKL",
+            "rapid kl" to "RapidKL", "7e" to "7E", "touch n go" to "Touch 'n Go", "touchngo" to "Touch 'n Go", "touch and go" to "Touch 'n Go",
+            // Registered companies behind one brand only, each checked. QSR runs both KFC and Pizza Hut, so it isn't here.
+            "gerbang alaf" to "McDonald's", "99 speed mart" to "99 Speedmart", "phd delivery" to "Pizza Hut", "dommal food" to "Domino's",
+            "berjaya starbucks" to "Starbucks", "berjaya roasters" to "Kenny Rogers", "loob holding" to "Tealive", "bb coffee" to "Bask Bear",
+            "zuspresso" to "ZUS Coffee", "kopitiam asia pacific" to "OldTown", "golden scoop" to "Baskin Robbins", "kk supermart superstore" to "KK Mart", "kk supermart" to "KK Mart",
+            "ql maxincome" to "FamilyMart", "maxincome resources" to "FamilyMart", "tfp retail" to "Village Grocer", "trendcell" to "Jaya Grocer",
+            "gch retail" to "Giant", "watson s personal care" to "Watsons", "watsons personal care" to "Watsons", "caring pharmacy retail management" to "CARiNG Pharmacy",
+            "myteksi" to "Grab", "grabcar" to "Grab", "tng digital" to "Touch 'n Go", "setel ventures" to "Setel", "petronas dagangan" to "PETRONAS",
+            "boustead petroleum" to "BHPetrol", "ikano handel" to "IKEA", "padini dot com" to "Padini", "senheng electric kl" to "Senheng", "senheng electric" to "Senheng",
+            "shopee mobile" to "Shopee", "ecart services" to "Lazada", "delivery hero malaysia" to "foodpanda", "maxis broadband" to "Maxis",
+            "telekom malaysia" to "Unifi", "tm technology services" to "Unifi", "measat broadcast network systems" to "Astro", "measat broadcast" to "Astro", "tenaga nasional" to "TNB", "apple com bill" to "Apple",
         )
 
     private val companySuffix =
@@ -238,10 +249,16 @@ object CategoryRules {
     }
 
     /** The common chain a name starts with. */
-    fun chain(merchant: String): String? {
-        val words = normalized(merchant).split(" ")
-        return (minOf(5, words.size) downTo 1).firstNotNullOfOrNull { brands[words.take(it).joinToString(" ")] }
+    fun chain(merchant: String): String? = brand(merchant)?.first
+
+    /** The same, with what stands behind it as it was written. */
+    fun brand(merchant: String): Pair<String, String>? {
+        val words = word.findAll(merchant).toList()
+        return (minOf(5, words.size) downTo 1).firstNotNullOfOrNull { count ->
+            brands[normalized(words.take(count).joinToString(" ") { it.value })]?.let { it to merchant.substring(words[count - 1].range.last + 1) }
+        }
     }
+    private val word = Regex("""[^\s\p{Z}\p{P}+]+""")
 
     /** Default category for a merchant, or null when no keyword applies. Uses the full name, not the short one. */
     fun categoryName(merchant: String?): String? {
@@ -250,7 +267,9 @@ object CategoryRules {
         for ((category, keywords) in merchantRules) for (keyword in keywords) {
             if (keyword.length > (best?.second ?: 0) && " $keyword " in phrase) best = category to keyword.length
         }
-        return best?.first
+        best?.let { return it.first }
+        // The company behind a chain: "GERBANG ALAF …" is McDonald's.
+        return chain(merchant)?.takeIf { normalized(it) != normalized(merchant) }?.let(::categoryName)
     }
 
     // MARK: Questions for the on-device model

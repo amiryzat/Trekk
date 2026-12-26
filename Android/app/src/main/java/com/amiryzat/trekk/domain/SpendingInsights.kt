@@ -73,11 +73,11 @@ object SpendingInsights {
         // Same merchant in at least 3 of the last 4 months, amounts within 10%.
         if (earliest != null && earliest < ago(90)) {
             val first = today.withDayOfMonth(1).minusMonths(3)
-            expenses.filter { it.occurredAt >= first.startMs }.groupBy { CategoryRules.merchantKey(it.merchant).orEmpty() }.mapNotNull { (key, items) ->
+            expenses.filter { it.occurredAt >= first.startMs }.groupBy { it.shop?.first.orEmpty() }.mapNotNull { (key, items) ->
                 val amounts = items.map { it.amountSen!! }.sorted()
                 val median = amounts[amounts.size / 2]
                 val months = items.map { YearMonth.from(Ledger.day(it.occurredAt)) }.toSet().size
-                Triple(items[0].merchant ?: key, median, months).takeIf { key.isNotEmpty() && months >= 3 && amounts.all { abs(it - median) * 10 <= median } }
+                Triple(items[0].shop?.second ?: key, median, months).takeIf { key.isNotEmpty() && months >= 3 && amounts.all { abs(it - median) * 10 <= median } }
             }.sortedByDescending { it.second }.take(5).forEach { (name, median, months) ->
                 found += Insight(InsightKind.RECURRING_EXPENSE, "$name looks recurring", listOf("About ${f(median)} each time", "Seen in $months of the last 4 months"),
                     range(first, tomorrow), listOf("Same merchant name with amounts within 10% of the typical amount."))

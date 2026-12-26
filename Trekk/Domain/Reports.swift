@@ -151,7 +151,7 @@ struct Report: Sendable {
             return (.account(id), id.flatMap { accountNames[$0] } ?? "Unknown account")
         }
         shops = Array(Self.lines(rows.filter { $0.spendingSen != 0 }) { t in
-            CategoryRules.merchantKey(t.merchant).map { (.shop($0), t.merchant!.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            t.shop.map { (.shop($0.key), $0.name) }
         }.filter { $0.spendingSen > 0 }.prefix(Self.shopCount))
         biggest = Array(rows.filter { $0.spendingSen > 0 }
             .sorted { $0.spendingSen == $1.spendingSen ? $0.occurredAt! > $1.occurredAt! : $0.spendingSen > $1.spendingSen }.prefix(Self.biggestCount))
@@ -203,7 +203,7 @@ struct Report: Sendable {
             case .category(nil): t.spendingSen != 0 && !categories.contains { $0.id == t.categoryID }
             case .account(let id?): (t.spendingSen != 0 || t.incomeSen != 0) && t.accountID == id
             case .account(nil): (t.spendingSen != 0 || t.incomeSen != 0) && !accounts.contains { $0.id == t.accountID }
-            case .shop(let name): t.spendingSen != 0 && CategoryRules.merchantKey(t.merchant) == name
+            case .shop(let name): t.spendingSen != 0 && t.shop?.key == name
             }
         }
     }

@@ -407,6 +407,7 @@ extension Repository {
             try pairOwnTransfers()
             try settleFuelHolds()
         }
+        try tidyNames()
     }
 
     /// The same bank added on two phones is one account. The older one stays, with its opening balance.
@@ -480,7 +481,7 @@ extension Repository {
             keep.destinationAccountID = pair.incoming.accountID
             keep.categoryID = nil
             keep.categoryIsAutomatic = nil
-            keep.merchant = pair.outgoing.merchant
+            try takeName(of: pair.outgoing, for: keep)
             keep.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
             keep.updatedAt = now()
             context.delete(remove)

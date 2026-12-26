@@ -35,7 +35,7 @@ object CrossPhone {
         val here = existing.filter(::isAutomatic)
         val arrived = incoming.filter(::isAutomatic).sortedWith(order)
         val names = OwnTransfers.ownNames(existing + incoming)
-        fun isMove(t: Transaction) = t.extra.groupId == null && OwnTransfers.isMove(t.type, t.method, t.merchant, names)
+        fun isMove(t: Transaction) = t.extra.groupId == null && OwnTransfers.isMove(t.type, t.method, t.detectedName, names)
 
         for (new in arrived) {
             fun other(old: Transaction, window: Long = windowMs) =
@@ -72,13 +72,13 @@ object CrossPhone {
             val opposite = if (new.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
             val legs = here.filter {
                 val (out, into) = if (new.type == TransactionType.EXPENSE) new to it else it to new
-                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && isMove(it) && OwnTransfers.fits(out.method, into.merchant, names) &&
+                it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION && isMove(it) && OwnTransfers.fits(out.method, into.detectedName, names) &&
                     it.type == opposite && it.amountSen == new.amountSen && it.accountId != new.accountId && it.destinationId == null && it.payLaterPurchaseId == null &&
                     other(it, AlertPipeline.transferWindowMs)
             }
             if (legs.isEmpty()) continue
-            val key = CategoryRules.merchantKey(new.merchant)
-            val leg = legs.singleOrNull() ?: legs.filter { key != null && CategoryRules.merchantKey(it.merchant) == key }.singleOrNull()
+            val key = CategoryRules.merchantKey(new.detectedName)
+            val leg = legs.singleOrNull() ?: legs.filter { key != null && CategoryRules.merchantKey(it.detectedName) == key }.singleOrNull()
             if (leg == null) { review += new.id; continue }
             used += leg.id
             val (first, second) = listOf(leg, new).sortedWith(order)
@@ -111,8 +111,8 @@ object CrossPhone {
 
     /** Wallet and a bank spell one shop differently, so the name only decides between two of the same kind. */
     private fun clear(a: Transaction, b: Transaction): Boolean {
-        val x = CategoryRules.merchantKey(a.merchant) ?: return true
-        val y = CategoryRules.merchantKey(b.merchant) ?: return true
+        val x = CategoryRules.merchantKey(a.detectedName) ?: return true
+        val y = CategoryRules.merchantKey(b.detectedName) ?: return true
         return a.source != b.source || x == y
     }
 }

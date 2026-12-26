@@ -27,6 +27,10 @@ data class TransactionExtra(
     /** A shared bill's purchase or settlement. Only the purchase has a personal share. */
     val groupId: String? = null,
     val personalSen: Long? = null,
+    /** The merchant or person as the bank or a file wrote it. `merchant` is what Trekk shows ([SmartName]). Null on rows typed in. */
+    val detected: String? = null,
+    /** The user named this row, or removed its name: it no longer follows [detected]. */
+    val renamed: Boolean? = null,
 )
 
 /** [isNeed]: true a need, false a want, null not decided. For the Money Plan. */

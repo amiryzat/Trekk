@@ -34,7 +34,7 @@ import Testing
 
         let rows = try repo.transactions()
         let payment = try #require(rows.first { $0.status == .confirmed })
-        #expect(rows.count == 2 && payment.amountSen == 710 && payment.accountID == ryt.id && payment.merchant == "SETEL")
+        #expect(rows.count == 2 && payment.amountSen == 710 && payment.accountID == ryt.id && payment.merchant == "Setel" && payment.extra.detected == "SETEL")
         #expect(rows.first { $0.id != payment.id }?.status == .discarded)
         #expect(try repo.balanceSen(for: ryt.id) == -710)
 

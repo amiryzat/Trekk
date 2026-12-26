@@ -82,7 +82,7 @@ object LocalAi {
         // ponytail: ids the model has answered for. Only rows it couldn't place stay relevant, so this stays small.
         val tried = prefs.getStringSet("trekk.aiTried2", null).orEmpty().toMutableSet()
         val book = store.book()
-        val jobs = (book.unsorted().filter { !CategoryRules.looksLikePersonName(it.merchant) } + book.unread())
+        val jobs = (book.unsorted().filter { !CategoryRules.looksLikePersonName(it.detectedName) } + book.unread())
             .filter { it.id !in tried }.sortedByDescending { it.occurredAt }.take(batch)
         if (jobs.isEmpty()) return@withLock
         if (status.value != Status.READY) check()
@@ -94,7 +94,8 @@ object LocalAi {
                     val read = AiReading.alert(ask(AiReading.alertPrompt(t.rawText!!), 48), t.rawText)
                     if (read != null) save(store) { fillReview(t.id, read) }
                 } else {
-                    val name = AiReading.category(ask(AiReading.categoryPrompt(t.merchant!!, choices), 24), t.merchant, choices.map { it.name })
+                    val shop = SmartName.display(t.detectedName!!)
+                    val name = AiReading.category(ask(AiReading.categoryPrompt(shop, choices), 24), shop, choices.map { it.name })
                     choices.find { it.name == name }?.let { found -> save(store) { sortLogged(t.id, found.id) } }
                 }
             } catch (e: GenAiException) {

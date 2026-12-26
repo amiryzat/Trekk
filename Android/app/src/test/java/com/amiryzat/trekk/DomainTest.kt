@@ -104,7 +104,7 @@ class DomainTest {
 
     @Test fun decidesWhatToDo() {
         val logged = decide("RM11.80 paid at 99 SPEEDMART-2027 using your Main Account.", title = "RM99.00 cashback!") as Outcome.Log
-        assertEquals(Outcome.Log(TransactionType.EXPENSE, 1180, "99 Speedmart", PaymentMethod.CARD, "Groceries"), logged)
+        assertEquals(Outcome.Log(TransactionType.EXPENSE, 1180, "99 SPEEDMART-2027", PaymentMethod.CARD, "Groceries"), logged)
         assertEquals("Other", (decide("RM5.00 paid at ACME TEST using your Main Account.") as Outcome.Log).categoryId)
         assertTrue(decide("Paid RM9.90 at Merchant Test", app = "TNG eWallet", account = tng) is Outcome.Review)
         assertEquals("no amount, not a payment", Outcome.Ignore, decide("New rewards are here!"))

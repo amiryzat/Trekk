@@ -631,7 +631,7 @@ extension Repository {
             model.accountID = accountID
             model.categoryID = categoryID
             model.categoryIsAutomatic = categoryID.map { _ in false }
-            model.merchant = clean(merchant)
+            try rename(model, to: merchant, learning: false)
             model.note = clean(note)
             model.statusRaw = TransactionStatus.confirmed.rawValue
             model.updatedAt = now()

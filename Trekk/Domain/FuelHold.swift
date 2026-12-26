@@ -28,7 +28,7 @@ enum FuelHold {
     }
 
     static func isFuel(_ t: Transaction) -> Bool {
-        t.type == .expense && CategoryRules.normalizedName(t.merchant ?? "").hasPrefix("setel")
+        t.type == .expense && CategoryRules.normalizedName(t.detectedName ?? "").hasPrefix("setel")
     }
 
     static func find(_ transactions: [Transaction]) -> [Match] {

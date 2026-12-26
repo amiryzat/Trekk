@@ -15,7 +15,7 @@ extension Transaction {
         let key = CategoryRules.merchantKey(merchant)
         func gap(_ t: Transaction) -> TimeInterval { abs((t.occurredAt ?? .distantPast).timeIntervalSince(date)) }
         func rank(_ t: Transaction) -> Int {
-            (t.accountID == account ? 2 : 0) + (key != nil && CategoryRules.merchantKey(t.merchant) == key ? 1 : 0)
+            (t.accountID == account ? 2 : 0) + (key != nil && [t.merchant, t.extra.detected].contains { CategoryRules.merchantKey($0) == key } ? 1 : 0)
         }
         return rows.filter { $0.type == type && $0.amountSen == sen && $0.availableForSplit && gap($0) <= 7 * 86_400 }
             .sorted { (-rank($0), gap($0)) < (-rank($1), gap($1)) }
@@ -134,10 +134,10 @@ extension Repository {
                 row.categoryID = bill.categoryID
                 row.occurredAt = bill.date
                 row.amountSen = amount
-                row.merchant = clean(bill.merchant)
-                row.note = note ?? (row.merchant == nil ? "Shared bill" : nil)
+                row.note = note ?? (clean(bill.merchant) == nil ? "Shared bill" : nil)
             }
             row.extraData = extra.stored
+            if !bill.linked { try rename(row, to: bill.merchant, learning: false) }
             row.updatedAt = now()
         } else {
             let id = UUID(stable: "group|\(bill.id.uuidString)")

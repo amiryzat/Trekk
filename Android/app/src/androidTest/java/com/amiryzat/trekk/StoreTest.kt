@@ -238,6 +238,34 @@ class StoreTest {
     private fun Store.link() = SyncStore(this).link("user", "test@example.com")
     private fun contents(store: Store) = Kinds.all.associate { kind -> kind.table to store.book()[kind].values.map { kind.table to it }.toSet() }
 
+    @Test fun learnedNamesTravelWithoutNeedlessUploads() {
+        val server = Server()
+        val a = phone(); val b = phone()
+        val shop = "KEDAI SYNTHETIC SDN BHD"
+        val account = a.account("Synthetic Ryt").id
+        a.link(); b.link()
+        fun log(store: Store, sen: Long, at: Long) = store.write { linkApp("com.test.ryt$at", "Ryt Bank", account, at - 1); }.let { store.handle("com.test.ryt$at", "Synthetic", "RM$sen.00 paid at $shop using your Main Account.", at, at)!! }
+        fun sync(vararg phones: Store) = phones.forEach(server::pass)
+        val now = System.currentTimeMillis()
+        val row = log(a, 5, now)
+        sync(a, b)
+        fun name(store: Store) = store.book()[Kinds.transactions].getValue(row.id).merchant
+        assertEquals("Kedai Synthetic", name(b))
+        a.write { tidyNames() }
+        assertEquals("nobody uploads what every phone works out", 0, SyncStore(a).waiting)
+        a.write { saveTransaction(book[Kinds.transactions].getValue(row.id).copy(merchant = "Uncle")) }
+        sync(a, b)
+        assertEquals("Uncle", log(b, 7, now + 3_600_000).merchant)
+        // Forgotten on one, learned again on the other.
+        b.write { forgetLearnedNames(book.learnedNames.map { it.id }) }
+        sync(b, a)
+        assertEquals(emptyList<Any>(), a.book().learnedNames)
+        a.write { saveTransaction(book[Kinds.transactions].getValue(row.id).copy(merchant = "Uncle Two")) }
+        sync(a, b)
+        assertEquals("Uncle Two", b.book().learnedNames.single().name)
+        assertEquals(listOf("Uncle Two", "Uncle Two"), b.book().confirmed.map { it.merchant })
+    }
+
     /** The same text is in the iPhone's ItemsTests: both apps must read and write it alike. */
     @Test fun extrasAndItemsUseTheIPhonesJson() {
         val wire = """{"debtID":"11111111-2222-4333-8444-55555555AAAA","detail":"Fuel","items":[{"amountSen":1250,"name":"Synthetic A","quantity":2},{"amountSen":-100,"name":"Discount"}],"leftOut":true}"""
@@ -390,13 +418,13 @@ class StoreTest {
             assertNull(store.handle("com.test.setel", "RM8 is temporarily on hold", "You'll only be charged for the actual fuel you pump.", at, at))
             val first = if (holdFirst) bank(at) else setel(at)
             val before = store.book()
-            assertEquals(if (holdFirst) "Logged RM 8.00" to "SETEL \u00B7 Synthetic Ryt" else "Needs review" to "Setel charged RM 7.10. Waiting for your bank's alert.", Notices.text(before, first))
+            assertEquals(if (holdFirst) "Logged RM 8.00" to "Setel \u00B7 Synthetic Ryt" else "Needs review" to "Setel charged RM 7.10. Waiting for your bank's alert.", Notices.text(before, first))
             if (!holdFirst) assertEquals(listOf(TransactionType.EXPENSE, 710L, "Setel"), before.review.single().let { listOf(it.type, it.amountSen, it.merchant) })
             val last = if (holdFirst) setel(at + 300_000) else bank(at + 300_000)
             val book = store.book()
             assertEquals(last, book.confirmed.single())
             assertEquals(710L to 9_290L, last.amountSen to book.balances[ryt.id])
-            assertEquals("Logged RM 7.10" to "SETEL \u00B7 Synthetic Ryt", Notices.text(book, last))
+            assertEquals("Logged RM 7.10" to "Setel \u00B7 Synthetic Ryt", Notices.text(book, last))
             val alert = book.transactions.single { it.id != last.id }
             assertEquals(Status.DISCARDED to FuelHold.doneReason, alert.status to alert.reviewReason)
             if (!holdFirst) assertEquals("its notice goes", listOf(alert.id to null), Notices.changed(before, book, setOf(alert.id.hashCode())).map { it.first.id to it.second })

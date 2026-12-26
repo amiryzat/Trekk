@@ -45,7 +45,7 @@ extension Repository {
         let was = old ?? debt
         let rows = try debtRows(debt.id), stamp = now()
         for row in rows where was.person != debt.person || was.direction != debt.direction {
-            if row.merchant == was.person { row.merchant = debt.person }
+            if row.merchant == was.person { try rename(row, to: debt.person, learning: false) }
             if row.typeRaw == was.direction.back.rawValue { row.typeRaw = debt.direction.back.rawValue }
             else if row.typeRaw == was.direction.start.rawValue {
                 row.typeRaw = debt.direction.start.rawValue

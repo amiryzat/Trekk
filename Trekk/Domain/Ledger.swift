@@ -172,6 +172,7 @@ enum Ledger {
             let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name.lowercased()) })
             result = result.filter { t in
                 (t.merchant?.lowercased().contains(q) ?? false) ||
+                (t.extra.detected?.lowercased().contains(q) ?? false) ||
                 (t.note?.lowercased().contains(q) ?? false) ||
                 (t.categoryID.flatMap { categoryNames[$0]?.contains(q) } ?? false) ||
                 (t.accountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||

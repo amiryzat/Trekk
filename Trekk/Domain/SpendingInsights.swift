@@ -117,14 +117,14 @@ enum SpendingInsights {
             let monthStart = Ledger.startOfMonth(containing: today)
             let first = calendar.date(byAdding: .month, value: -3, to: monthStart) ?? monthStart
             let recent = expenses.filter { $0.occurredAt! >= first }
-            let byMerchant = Dictionary(grouping: recent) { CategoryRules.merchantKey($0.merchant) ?? "" }
+            let byMerchant = Dictionary(grouping: recent) { $0.shop?.key ?? "" }
             var found: [(String, Int, Int)] = []
             for (key, items) in byMerchant where !key.isEmpty {
                 let months = Set(items.map { Ledger.startOfMonth(containing: $0.occurredAt!) })
                 let amounts = items.compactMap(\.amountSen).sorted()
                 let median = amounts[amounts.count / 2]
                 guard months.count >= 3, amounts.allSatisfy({ abs($0 - median) * 10 <= median }) else { continue }
-                found.append((items.first?.merchant ?? key, median, months.count))
+                found.append((items.first?.shop?.name ?? key, median, months.count))
             }
             for (name, median, months) in found.sorted(by: { $0.1 > $1.1 }).prefix(5) {
                 insights.append(SpendingInsight(

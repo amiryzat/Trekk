@@ -27,17 +27,17 @@ enum AICategorizer {
         let pending = rows.filter { !tried.contains($0.id.uuidString) }.prefix(limit)
         for row in pending {
             if Task.isCancelled { return }
-            if let id = try? repository.suggestedCategoryID(for: row.merchant, type: .expense),
+            if let id = try? repository.suggestedCategoryID(for: row.detectedName, type: .expense),
                id != row.categoryID, !isOther(id) {
                 try? repository.setAutomaticCategory(id, for: row.id)
                 continue
             }
             let key = row.id.uuidString
-            guard let merchant = row.merchant else { continue }
+            guard let merchant = row.detectedName else { continue }
             if CategoryRules.looksLikePersonName(merchant) { tried.insert(key); continue }
             guard SystemLanguageModel.default.isAvailable else { continue }
             do {
-                if let category = try await choose(for: merchant, from: categories), category.id != row.categoryID {
+                if let category = try await choose(for: SmartName.display(merchant), from: categories), category.id != row.categoryID {
                     try repository.setAutomaticCategory(category.id, for: row.id)
                 }
                 tried.insert(key)
