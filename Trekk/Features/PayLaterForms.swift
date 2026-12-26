@@ -178,7 +178,8 @@ struct ChoiceChips<Item: Hashable>: View {
     @Binding var selection: Item
     let title: (Item) -> String
     var detail: (Item) -> String? = { _ in nil }
-    var symbol: (Item) -> String? = { _ in nil }
+    /// An account's, for its logo.
+    var style: (Item) -> CardStyle? = { _ in nil }
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -188,7 +189,7 @@ struct ChoiceChips<Item: Hashable>: View {
                     let selected = item == selection
                     Button { selection = item } label: {
                         HStack(spacing: 6) {
-                            if let symbol = symbol(item) { Image(systemName: symbol).font(Theme.font(.caption, weight: .semibold)) }
+                            if let style = style(item) { AccountLogo(style: style, ink: selected ? Theme.onAction : Theme.text, size: 24) }
                             VStack(spacing: 1) {
                                 Text(title(item)).font(Theme.font(.subheadline, weight: .semibold))
                                 if let detail = detail(item) {
@@ -198,8 +199,9 @@ struct ChoiceChips<Item: Hashable>: View {
                             }
                         }
                         .foregroundStyle(selected ? Theme.onAction : Theme.text)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
+                        .padding(.leading, style(item) == nil ? 14 : 8)
+                        .padding(.trailing, 14)
+                        .frame(minHeight: 40)
                         .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
                     }
                     .buttonStyle(.press)
@@ -212,6 +214,18 @@ struct ChoiceChips<Item: Hashable>: View {
         .onAppear { scroll.scrollTo(selection) }
         .onChange(of: selection) { withAnimation { scroll.scrollTo(selection) } }
         }
+    }
+}
+
+/// The accounts, each with its bank's logo, and none.
+struct AccountChips: View {
+    let accounts: [Account]
+    @Binding var selection: UUID?
+
+    var body: some View {
+        ChoiceChips(items: accounts.map { Optional($0.id) } + [nil], selection: $selection,
+                    title: { id in accounts.first { $0.id == id }?.name ?? "None" },
+                    style: { id in accounts.first { $0.id == id }?.style })
     }
 }
 

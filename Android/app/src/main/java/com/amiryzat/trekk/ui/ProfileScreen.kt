@@ -16,12 +16,11 @@ fun ProfileTop() {
     val ui = LocalUi.current
     val profile = LocalBook.current.profile
     val cloud by Sync.get(LocalContext.current).state.collectAsState()
-    val pick = rememberLogoPicker(square = true) { picture -> ui.write { saveProfile(book.profile?.username, picture) } }
+    val chooser = rememberPictureChooser(CropUse.PROFILE) { picture -> ui.write { saveProfile(book.profile?.username, picture) } }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Avatar(profile, 96.dp, Modifier.semantics { contentDescription = "Your profile picture" })
         Spacer(Modifier.height(4.dp))
-        Link(if (profile?.picture == null) "Choose Picture" else "Change Picture", true, 48.dp, c.apricot, pick)
-        if (profile?.picture != null) Link("Remove Picture", true, 48.dp, c.error) { ui.write { saveProfile(book.profile?.username, null) } }
+        PictureMenu(chooser, profile?.picture, { ui.write { saveProfile(book.profile?.username, null) } }) { tap -> Link(if (profile?.picture == null) "Choose Picture" else "Edit Picture", !chooser.isLoading, 48.dp, c.apricot, tap) }
         if (cloud.email == null) Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(24.dp)) {
             Section {
                 FormText("Your login expired. Sign in again to keep syncing.")

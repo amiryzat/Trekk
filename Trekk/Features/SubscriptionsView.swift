@@ -1,4 +1,3 @@
-import ImageIO
 import PhotosUI
 import SwiftData
 import SwiftUI
@@ -94,18 +93,21 @@ extension Subscription {
 
 struct SubscriptionLogo: View {
     let data: Data?
+    var empty = "arrow.triangle.2.circlepath"
 
     var body: some View {
-        ZStack {
-            Theme.badgeFill
-            if let data, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFit()
-            } else {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(Theme.accentIcon)
+        // Over the badge, so a picture that isn't square fills it without making it larger.
+        Theme.badgeFill
+            .overlay {
+                if let data, let image = UIImage(data: data) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: empty)
+                        .foregroundStyle(Theme.accentIcon)
+                }
             }
-        }
-        .accessibilityHidden(true)
+            .clipped()
+            .accessibilityHidden(true)
     }
 }
 
@@ -138,8 +140,7 @@ struct SubscriptionForm: View {
     @Environment(\.dismiss) private var dismiss
     @Kept private var subscription: Subscription
     @Kept private var amountText: String
-    @State private var photo: PhotosPickerItem?
-    @State private var loadingPhoto = false
+    @State private var chooser = PictureChooser(.logo)
     @State private var errorMessage: String?
     @State private var confirmingDelete = false
 
@@ -171,113 +172,59 @@ struct SubscriptionForm: View {
         NavigationStack {
             Form {
                 if !editing {
-                    SegmentedSelector("Kind", selection: kind, options: [false, true]) { $0 ? "Bill" : "Subscription" }
-                    .listRowBackground(Theme.card)
+                    Section {} header: {
+                        SegmentedSelector("Kind", selection: kind, options: [false, true], onPage: true) { $0 ? "Bill" : "Subscription" }
+                            .listRowInsets(EdgeInsets())
+                    }
                 }
 
-                Section(isBill ? "Bill name" : "Service name") {
-                    ClearableTextField(title: isBill ? "e.g. Electricity, Water, Rent" : "e.g. Netflix, Spotify, Gym", text: $subscription.name)
-                }
-                .listRowBackground(Theme.card)
-
-                Section(varies ? "Usual amount (optional)" : "Amount") {
-                    Toggle(isOn: Binding(get: { varies }, set: { on in
+                // The rows of a card are held together by its space, without lines.
+                Section {
+                    HStack(spacing: 14) {
+                        LogoButton(chooser: chooser, logo: $subscription.logo)
+                        ClearableTextField(title: isBill ? "e.g. Electricity, Water, Rent" : "e.g. Netflix, Spotify, Gym", text: $subscription.name)
+                            .font(Theme.font(.headline))
+                    }
+                    .padding(.vertical, 4)
+                    MoneyField(title: varies ? "Usual amount (optional)" : "0.00", text: $amountText)
+                    Toggle("Amount changes every time", isOn: Binding(get: { varies }, set: { on in
                         subscription.extra.varies = on ? true : nil
                         if on, subscription.payment == .automatic { subscription.payment = .onCheck }
-                    })) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Amount changes every time")
-                            Text("Trekk asks for it when you tick the bill.")
-                                .font(Theme.font(.caption))
-                                .foregroundStyle(Theme.muted)
-                        }
-                    }
+                    }))
                     .tint(Theme.controlAccent)
-                    HStack {
-                        MoneyField(text: $amountText)
-                        Text("MYR")
-                            .font(Theme.font(.caption, weight: .semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Theme.raised, in: .capsule)
-                    }
+                    CategoryPicker(categories: categories, selection: $subscription.categoryID)
                 }
+                .listRowSeparator(.hidden)
                 .listRowBackground(Theme.card)
 
-                Section("Cover logo (optional)") {
-                    PhotosPicker(selection: $photo, matching: .images) { [logo = subscription.logo, loadingPhoto] in
-                        HStack(spacing: 12) {
-                            SubscriptionLogo(data: logo)
-                                .frame(width: 52, height: 52)
-                                .clipShape(.rect(cornerRadius: 12))
-                            Text(logo == nil ? "Choose logo" : "Change logo")
-                            Spacer()
-                            if loadingPhoto { ProgressView() }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.press)
-                    if subscription.logo != nil {
-                        Button("Remove logo", role: .destructive) {
-                            photo = nil
-                            subscription.logo = nil
-                        }
-                    }
-                }
-                .listRowBackground(Theme.card)
-
-                Section("Billing cycle") {
+                Section("Billing") {
                     SegmentedSelector("Billing cycle", selection: $subscription.cycle, options: BillingCycle.allCases) { $0.title }
                     DatePicker("Next billing date", selection: $subscription.nextBillingDate, displayedComponents: .date)
-                        .environment(\.calendar, Ledger.calendar)
-                        .environment(\.timeZone, Ledger.timeZone)
                     Toggle("Has an end date", isOn: Binding(get: { subscription.extra.endsOn != nil }, set: { on in
                         subscription.extra.endsOn = on ? Ledger.calendar.date(byAdding: .year, value: 1, to: subscription.nextBillingDate) : nil
                     }))
                     .tint(Theme.controlAccent)
                     if let last = subscription.extra.endsOn {
                         DatePicker("Last day", selection: Binding(get: { last }, set: { subscription.extra.endsOn = $0 }), displayedComponents: .date)
-                            .environment(\.calendar, Ledger.calendar)
-                            .environment(\.timeZone, Ledger.timeZone)
                     }
                 }
+                .environment(\.calendar, Ledger.calendar)
+                .environment(\.timeZone, Ledger.timeZone)
+                .listRowSeparator(.hidden)
                 .listRowBackground(Theme.card)
 
-                Section {
-                    if !isBill {
-                        Toggle(isOn: $subscription.showsInBills) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Show in Bills")
-                                Text("Track it in the Bills checklist on Home.")
-                                    .font(Theme.font(.caption))
-                                    .foregroundStyle(Theme.muted)
-                            }
-                        }
-                        .tint(Theme.controlAccent)
-                    }
+                Section("Payment") {
+                    if !isBill { Toggle("Show in Bills", isOn: $subscription.showsInBills).tint(Theme.controlAccent) }
                     if subscription.showsInBills {
-                        SegmentedSelector("How is it paid?", selection: $subscription.payment, options: varies ? [.onCheck, .reminder] : SubscriptionPayment.allCases) { $0.title }
-                        Text(paymentDescription)
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.muted)
-
-                        Text("Account")
-                            .font(Theme.font(.caption, weight: .semibold))
-                            .foregroundStyle(Theme.muted)
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 8) {
-                                ForEach(accounts) { account in
-                                    accountChip(account.name, id: account.id)
-                                }
-                                accountChip("Unassigned", id: nil)
-                            }
-                        }
-                        .scrollIndicators(.hidden)
-                        if subscription.accountID == nil && subscription.payment != .reminder {
-                            Text("Choose an account before this bill can record an expense.")
-                                .font(Theme.font(.caption))
+                        VStack(alignment: .leading, spacing: 10) {
+                            SegmentedSelector("How is it paid?", selection: $subscription.payment, options: varies ? [.onCheck, .reminder] : SubscriptionPayment.allCases) { $0.title }
+                            Text(subscription.payment.note(hasAccount: subscription.accountID != nil))
+                                .font(Theme.font(.footnote))
                                 .foregroundStyle(Theme.muted)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Account")
+                            AccountChips(accounts: accounts, selection: $subscription.accountID)
                         }
                         Picker("Paid with", selection: $subscription.paymentMethod) {
                             Text("None").tag(PaymentMethod?.none)
@@ -287,9 +234,7 @@ struct SubscriptionForm: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.card)
-
-                Section { CategoryPicker(categories: categories, selection: $subscription.categoryID) }
+                .listRowSeparator(.hidden)
                 .listRowBackground(Theme.card)
 
                 if let errorMessage {
@@ -310,7 +255,7 @@ struct SubscriptionForm: View {
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.actionFill)
                         .controlSize(.large)
-                        .disabled(loadingPhoto)
+                        .disabled(chooser.isLoading)
 
                         if editing {
                             Button(role: .destructive) { confirmingDelete = true } label: {
@@ -341,7 +286,7 @@ struct SubscriptionForm: View {
                     }
                 }
             }
-            .task(id: photo) { await loadLogo() }
+            .crops(chooser) { subscription.logo = $0 }
             .confirmationDialog("Delete \(noun)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete \(noun)", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) {}
@@ -365,54 +310,6 @@ struct SubscriptionForm: View {
             subscription.extra.isBill = bill ? true : nil
             if bill, !subscription.showsInBills { subscription.showsInBills = true; subscription.payment = .onCheck }
         })
-    }
-
-    private var paymentDescription: String {
-        switch subscription.payment {
-        case .automatic: "Records an expense on its billing date when Trekk is active."
-        case .onCheck: "Tick it in Bills when you pay to record the expense."
-        case .reminder: "Tick it in Bills to track payment without recording an expense."
-        }
-    }
-
-    private func accountChip(_ name: String, id: UUID?) -> some View {
-        let selected = subscription.accountID == id
-        return Button {
-            subscription.accountID = id
-        } label: {
-            Text(name)
-                .font(Theme.font(.subheadline))
-                .foregroundStyle(selected ? Theme.onAction : Theme.text)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
-        }
-        .buttonStyle(.press)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func loadLogo() async {
-        guard let photo else { loadingPhoto = false; return }
-        loadingPhoto = true
-        errorMessage = nil
-        defer { if !Task.isCancelled { loadingPhoto = false } }
-        do {
-            guard let data = try await photo.loadTransferable(type: Data.self),
-                  !Task.isCancelled,
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceThumbnailMaxPixelSize: 256,
-                  ] as CFDictionary),
-                  let logo = UIImage(cgImage: thumbnail).pngData() else {
-                if !Task.isCancelled { errorMessage = "Couldn't load that logo. Try another photo." }
-                return
-            }
-            subscription.logo = logo
-        } catch {
-            if !Task.isCancelled { errorMessage = "Couldn't load that logo. Try another photo." }
-        }
     }
 
     private func save() {

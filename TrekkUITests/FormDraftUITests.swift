@@ -46,9 +46,10 @@ final class FormDraftUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Yearly"].isSelected)
 
         // Saved once, and the next one starts empty.
-        let save = app.buttons.matching(identifier: "Add Subscription").allElementsBoundByIndex.last!
-        for _ in 0..<5 where !save.isHittable { app.swipeUp() }
-        save.tap()
+        // The form makes its button only once it is near, and the page behind has some of the same name.
+        var save: XCUIElement? { app.buttons.matching(identifier: "Add Subscription").allElementsBoundByIndex.last { $0.isHittable } }
+        for _ in 0..<5 where save == nil { app.swipeUp() }
+        save!.tap()
         XCTAssertTrue(app.textFields[name].waitForNonExistence(timeout: 5))
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Draft check'"))
         XCTAssertEqual(saved.count, 1)

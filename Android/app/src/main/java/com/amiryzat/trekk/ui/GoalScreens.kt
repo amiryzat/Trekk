@@ -464,57 +464,43 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
     var amount by draft.keep("amount") { if (editing) moneyText(start.amountSen) else "" }
     var date by draft.keep("date") { start.nextDate }
     var deleting by remember { mutableStateOf(false) }
-    val pick = rememberLogoPicker { s = s.copy(logo = it) }
+    val chooser = rememberPictureChooser(CropUse.LOGO) { s = s.copy(logo = it) }
     val isBill = s.extra.isBill == true
     val varies = s.extra.varies == true
     val noun = if (isBill) "Bill" else "Subscription"
     FormPage(if (editing) "Edit $noun" else "Add $noun", save = null) {
-        if (!editing) Section {
-            SegmentRow(listOf(false, true), isBill, { if (it) "Bill" else "Subscription" }) { bill ->
-                // The category follows unless the user picked another one.
-                val category = if (s.categoryId == usualCategory(book, isBill)) usualCategory(book, bill) else s.categoryId
-                s = s.copy(categoryId = category, extra = s.extra.copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
-            }
+        if (!editing) Segments(listOf(false, true), isBill, { if (it) "Bill" else "Subscription" }) { bill ->
+            // The category follows unless the user picked another one.
+            val category = if (s.categoryId == usualCategory(book, isBill)) usualCategory(book, bill) else s.categoryId
+            s = s.copy(categoryId = category, extra = s.extra.copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
         }
-        Section(if (isBill) "Bill name" else "Service name") { InputRow(s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) } }
-        Section(if (varies) "Usual amount (optional)" else "Amount") {
-            SwitchRow("Amount changes every time", varies, "Trekk asks for it when you tick the bill.") { on ->
+        Section(lines = false) {
+            NameRow(chooser, s.logo, { s = s.copy(logo = it) }, s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) }
+            MoneyRow(amount, hint = if (varies) "Usual amount (optional)" else "0.00") { amount = it }
+            SwitchRow("Amount changes every time", varies) { on ->
                 s = s.copy(extra = s.extra.copy(varies = true.takeIf { on }), payment = if (on && s.payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else s.payment)
             }
-            Row(Modifier.padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { MoneyRow(amount) { amount = it } }
-                Text("MYR", Modifier.clip(CircleShape).background(c.raised).padding(10.dp, 6.dp), style = F.caption.semi, color = c.text)
-            }
+            CategoryPicker(s.categoryId) { id, _ -> s = s.copy(categoryId = id) }
         }
-        Section("Cover logo (optional)") { LogoRows(s.logo, "logo", pick) { s = s.copy(logo = null) } }
-        Section("Billing cycle") {
+        Section("Billing", lines = false) {
             SegmentRow(BillingCycle.entries, s.cycle, { it.title }) { s = s.copy(cycle = it) }
             DateRow("Next billing date", date) { date = it }
             SwitchRow("Has an end date", s.extra.endsOn != null) { on -> s = s.copy(extra = s.extra.copy(endsOn = if (on) date.plusYears(1) else null)) }
             s.extra.endsOn?.let { last -> DateRow("Last day", last) { s = s.copy(extra = s.extra.copy(endsOn = it)) } }
         }
-        Section {
-            if (!isBill) SwitchRow("Show in Bills", s.showsInBills, "Track it in the Bills checklist on Home.") { s = s.copy(showsInBills = it) }
+        Section("Payment", lines = false) {
+            if (!isBill) SwitchRow("Show in Bills", s.showsInBills) { s = s.copy(showsInBills = it) }
             if (s.showsInBills) {
-                Column(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp)) {
-                    Segments(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, { it.title }, inCard = true) { s = s.copy(payment = it) }
-                    Note(when (s.payment) {
-                        BillPayment.AUTOMATIC -> "Records an expense on its billing date when Trekk is active."
-                        BillPayment.ON_CHECK -> "Tick it in Bills when you pay to record the expense."
-                        BillPayment.REMINDER -> "Tick it in Bills to track payment without recording an expense."
-                    }, Modifier.padding(horizontal = 4.dp))
-                }
-                Column(Modifier.padding(vertical = 10.dp)) {
-                    Note("Account", Modifier.padding(horizontal = 16.dp))
-                    Chips(book.accounts.map { it.id } + null, s.accountId, { book.account(it)?.name ?: "Unassigned" }, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { s = s.copy(accountId = it) }
-                    if (s.accountId == null && s.payment != BillPayment.REMINDER) Note("Choose an account before this bill can record an expense.", Modifier.padding(horizontal = 16.dp))
+                PaymentChoice(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, s.accountId != null) { s = s.copy(payment = it) }
+                Column(Modifier.padding(top = 8.dp)) {
+                    Text("Account", Modifier.padding(horizontal = 16.dp), style = F.body, color = c.text)
+                    AccountChips(book.accounts, s.accountId) { s = s.copy(accountId = it) }
                 }
                 Picker("Paid with", listOf(null) + PaymentMethod.entries, s.method, { it?.label ?: "None" }) { s = s.copy(method = it) }
             }
         }
-        Section { CategoryPicker(s.categoryId) { id, _ -> s = s.copy(categoryId = id) } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton(if (editing) "Save changes" else "Add $noun", enabled = !ui.busy) {
+            BigButton(if (editing) "Save changes" else "Add $noun", enabled = !ui.busy && !chooser.isLoading) {
                 val sen = if (varies && amount.isEmpty()) 0 else Money.parse(amount)
                 if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
             }
@@ -524,13 +510,19 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
     if (deleting) Ask("Delete $noun?", "Previously recorded expenses stay in Transactions.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { remove(Kinds.subscriptions, start.id) } }
 }
 
+/** The logo beside the name, to tap. */
 @Composable
-fun LogoRows(logo: String?, noun: String, pick: () -> Unit, clear: () -> Unit) {
-    FormRow(Modifier.clickable(role = Role.Button, onClick = pick)) {
-        if (logo == null) IconBadge(R.drawable.ic_image, size = 48.dp) else Logo(logo, 48.dp)
-        Text(if (logo == null) "Choose $noun" else "Change $noun", style = F.body, color = c.text)
+fun NameRow(chooser: PictureChooser, logo: String?, onLogo: (String?) -> Unit, name: String, hint: String, onName: (String) -> Unit) =
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 7.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+        LogoButton(chooser, logo, onLogo)
+        Input(name, hint, Modifier.weight(1f), style = F.headline, onChange = onName)
     }
-    if (logo != null) ActionRow("Remove $noun", c.error, onClick = clear)
+
+/** How a bill is paid, and one line about what that does. */
+@Composable
+fun PaymentChoice(options: List<BillPayment>, selected: BillPayment, hasAccount: Boolean, onSelect: (BillPayment) -> Unit) = Column(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp)) {
+    Segments(options, selected, { it.title }, inCard = true, onSelect = onSelect)
+    Note(selected.note(hasAccount), Modifier.padding(horizontal = 4.dp))
 }
 
 // MARK: Bills

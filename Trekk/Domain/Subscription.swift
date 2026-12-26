@@ -43,6 +43,16 @@ enum SubscriptionPayment: String, CaseIterable, Codable, Sendable {
         case .reminder: "Reminder only"
         }
     }
+
+    /// The one line under the choice.
+    func note(hasAccount: Bool) -> String {
+        switch self {
+        case .reminder: "No expense is recorded. Good when your bank alert logs it."
+        case _ where !hasAccount: "Choose an account to record the expense."
+        case .automatic: "Recorded on its due date, once Trekk is open."
+        case .onCheck: "Recorded when you tick it in Bills."
+        }
+    }
 }
 
 struct SubscriptionPaymentLink: Equatable, Sendable {

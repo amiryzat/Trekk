@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
@@ -89,10 +88,9 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
 
     val plan = remember(d, today) { d.plan(editing, today) }
     val worked = remember(d) { d.worked(editing) }
-    val payerName = book.account(d.payer)?.name
     var details by remember { mutableStateOf(d.discount.isNotBlank() || d.down.isNotBlank()) }
     var listing by remember { mutableStateOf(false) }
-    val pick = rememberLogoPicker { d = d.copy(logo = it) }
+    val chooser = rememberPictureChooser(CropUse.LOGO) { d = d.copy(logo = it) }
 
     fun save() {
         fun no(text: String) { ui.problem = "Couldn't save" to text }
@@ -126,19 +124,15 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
         if (editing == null) Segments(listOf(false, true), d.running, { if (it) "Running balance" else "Instalment plan" }) { d = d.withRunning(it) }
         HeroAmount(if (d.running) "Bill amount" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
             val charges = plan.charges.totalSen
-            when {
-                d.running -> Text("This month's bill. It changes every month.", style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
-                plan.problem != null -> Text("Type the amount to see the monthly payment", style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
-                else -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
-                        Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.apricot)
-                    }
-                    if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
+            if (!d.running && plan.problem == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
+                    Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.apricot)
                 }
+                if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
             }
         }
-        Section("Provider", if (d.running) null else d.provider.summary, if (d.running) null else ({
+        Section("Provider", trailing = if (d.running) null else ({
             Small("Compare rates", R.drawable.ic_swap_horiz) { ui.push { ComparePage({ d }, { d = d.copy(amount = it) }, { d = d.withTenure(it) }, setProvider) } }
         })) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
@@ -152,9 +146,9 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 }
             }
         }
-        Section("Name", "As it appears on your bill or statement.") { InputRow(d.item, if (d.running) "e.g. Grab PayLater" else "e.g. Atome, iPhone 15") { d = d.copy(item = it) } }
-        Section("Paid from", "The account each ${if (d.running) "bill" else "instalment"} leaves from. Prefilled when you record a payment or tick it in Bills.") { PayerChips(d.payer) { d = d.copy(payer = it) } }
-        if (d.running) Section("Bill", "Each month, add the new bill from the provider's screen. It counts as spending when you pay it.") { DateRow("Due date", d.firstDue) { d = d.withFirstDue(it) } }
+        Section("Name") { NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, if (d.running) "e.g. Grab PayLater" else "e.g. Atome, iPhone 15") { d = d.copy(item = it) } }
+        Section("Paid from") { AccountChips(book.payable, d.payer) { d = d.copy(payer = it) } }
+        if (d.running) Section("Bill", "Add a new bill each month. It counts as spending when you pay it.") { DateRow("Due date", d.firstDue) { d = d.withFirstDue(it) } }
         else {
             Section("Tenure", trailing = if (d.rule?.freeTenures?.isNotEmpty() == true) ({ Tag("0% available", c.income) }) else null) {
                 Tenures(d) { d = d.withTenure(it) }
@@ -173,7 +167,6 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                         Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = worked?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.copy(monthly = it) } }
                         Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = worked?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
                     }
-                    Note("Worked out for you. Type your lender's figures if they differ.")
                 }
                 Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                     Boxed("Instalments already paid") {
@@ -182,7 +175,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                             Text("of ${d.tenure}", Modifier.padding(start = 8.dp), style = F.body, color = c.muted)
                         }
                     }
-                    Note("Paid before you started tracking. Won't create past transactions.")
+                    if (d.paidCount > 0) Note("No past transactions are created.")
                 }
                 DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it) }
                 SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) }
@@ -195,7 +188,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     if (listing) for (line in plan.schedule) ValueRow("${line.number}. ${line.due.short}" + if (line.number <= d.paidCount) " · paid" else if (editing != null && line.due < today) " · billed" else "", Money.format(line.amountSen))
                 } else if (d.financedSen != null) FormText(plan.problem, c.warning)
             }
-            Section(footer = "Adding a plan doesn't count as spending. Each instalment becomes an expense when you pay it; a down payment counts on the purchase date.") {
+            Section(footer = "Each instalment counts as spending when you pay it, and a down payment on the purchase date.") {
                 Expander("Purchase details", details) { details = !details }
                 if (details) {
                     InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
@@ -207,24 +200,9 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 }
             }
         }
-        Section("Options") {
-            SwitchRow("Track monthly in Bills", d.tracks, "One tap marks the ${if (d.running) "bill" else "instalment"} paid.", R.drawable.ic_calendar_today) { d = d.copy(tracks = it) }
-            if (d.tracks) Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
-                Text("HOW IS IT PAID?", style = F.caption.spaced, color = c.muted)
-                Segments(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, { it.title }, inCard = true) { d = d.copy(payment = it) }
-                Note(when (d.payment) {
-                    BillPayment.AUTOMATIC -> if (payerName != null) "Recorded from $payerName on each due day, with nothing to tick." else "Choose Paid from so Trekk can record each instalment on its due day."
-                    BillPayment.ON_CHECK -> "Tick it in Bills when you pay. That records the payment${payerName?.let { " from $it" } ?: ""}."
-                    BillPayment.REMINDER -> "Tick it in Bills to mark it paid. No transaction is recorded (use this if your bank alert already logs the payment)."
-                })
-                if (d.running) Note("The amount changes every month, so it is ticked by hand.")
-            }
-            FormRow(Modifier.clickable(role = Role.Button, onClick = pick)) {
-                if (d.logo == null) IconBadge(R.drawable.ic_image, size = 36.dp) else Logo(d.logo, 36.dp)
-                Column(Modifier.weight(1f)) { Text("Cover image", style = F.body, color = c.text); Note(if (d.logo == null) "Optional" else "Tap to change") }
-                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
-            }
-            if (d.logo != null) ActionRow("Remove cover image", c.error) { d = d.copy(logo = null) }
+        Section("Payment", lines = false) {
+            SwitchRow("Track monthly in Bills", d.tracks) { d = d.copy(tracks = it) }
+            if (d.tracks) PaymentChoice(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, d.payer != null || d.payment != BillPayment.AUTOMATIC) { d = d.copy(payment = it) }
         }
     }
     if (discarding) Ask(if (editing == null) "Discard this plan?" else "Discard your changes?", "What you typed isn't saved yet.", "Discard", close = { discarding = false }) {
@@ -290,15 +268,15 @@ private fun Charges(d: LoanDraft, worked: LoanDraft.Plan?, tax: Int, set: (LoanD
         Column { Text(text, style = F.body, color = c.text); if (note != null) Note(note) }
     }
     Section("Charges", when {
-        rule == null -> "Trekk has no sourced rate for this provider. Enter the charges from your checkout or statement."
-        d.usesRule -> "Default from ${rule.id}, ${rule.sourceDate}. An estimate until you enter your lender's figures."
-        else -> "Your own rate. Still an estimate until you enter your lender's figures."
+        rule == null -> "Enter the charges from your checkout."
+        d.usesRule -> "Estimated from ${d.provider.title}'s published rate."
+        else -> "Estimated from your own rate."
     }, { Small(if (own) "Use default" else "Change rate") { set(if (own) d.withRule() else d.copy(editingRate = true)) } }) {
         when {
             d.isFree && !d.editingRate -> Line(R.drawable.ic_check, "No charges at this tenure", good = true)
             rule != null && d.usesRule && !d.editingRate -> Line(R.drawable.ic_percent, "${percent(rule.monthlyRateBasisPoints)} a month" + if (rule.taxBasisPoints > 0) " + ${percent(rule.taxBasisPoints)} SST on the fee" else "",
                 worked?.let { "${Money.format(it.charges.totalSen)} charges on this plan" })
-            rule == null && d.mode == ChargeMode.NONE && !d.editingRate -> Line(R.drawable.ic_check, "No charges entered", "Tap Change rate if your checkout shows a fee or profit rate.", true)
+            rule == null && d.mode == ChargeMode.NONE && !d.editingRate -> Line(R.drawable.ic_check, "No charges entered", good = true)
             else -> {
                 SegmentRow(ChargeMode.entries, d.mode, { it.title }) { set(d.withMode(it)) }
                 if (d.mode != ChargeMode.NONE) {
@@ -375,9 +353,9 @@ fun StatementForm(accountId: String, editing: Purchase? = null) {
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { addStatement(accountId, sen, due, payer, previous?.tracksInBills ?: true, previous?.paymentMode ?: BillPayment.ON_CHECK, editing) }
     }) {
         HeroAmount("Bill amount", amount, { amount = it })
-        Section(footer = "Copy this month's bill from the provider's app. It shows in Bills and counts as spending when you pay it.") {
+        Section(footer = "It counts as spending when you pay it.") {
             DateRow("Due date", due) { due = it }
-            PayerChips(payer) { payer = it }
+            AccountChips(book.payable, payer) { payer = it }
         }
     }
 }
