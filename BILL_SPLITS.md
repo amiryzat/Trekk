@@ -12,7 +12,8 @@ Goal — scan or enter a bill, split every sen, save once, settle and share it o
 - [x] Connect Home, transaction details, More, debts, history, editor, participant reuse, favourites, items, settlement and sharing previews.
 - [x] Run targeted iOS and Android tests, inspect screens, benchmark and distinguish synthetic from camera checks.
 - [x] Review changes independently against Fable, address findings, update docs, version and check release builds.
-- [ ] Ship tested changes and verify installs on reachable phones without touching signing or real financial data.
+- [x] Pushed to main and verified build 120 installed on Amvx. Android lint passed with 94 warnings, including three KTX suggestions in new code. Xcode reported existing concurrency warnings on account screens.
+- [ ] Xiaomi 15T blocked both installs with INSTALL_FAILED_USER_RESTRICTED and still reported 0.11.7. A verified ZIP of the 0.12.0 release is in Downloads on the phone and Mac. Extract Trekk-0.12.0-build50.zip and open app-release.apk to approve the update in place. Do not uninstall Trekk.
 
 ## Evidence and limits
 
