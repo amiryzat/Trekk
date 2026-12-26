@@ -3,6 +3,7 @@
 //   login  {username, password}          `username` can also be an email.
 //   signup {username, password, email?}  Older apps send no email.
 //   email  {email}                       {"free": true or false}, before someone goes on to choose a username.
+//   reset  {email}                       {}, or why a reset email can't reach that address. The apps then ask Supabase for it.
 // An email typed here isn't proven, so it is only kept in `usernames.email` and never becomes the login's own address:
 // Supabase would open that login for whoever really owns the address and comes with Google, next to its maker.
 // The secret key is put here by Supabase. It is never in this repository or in an app.
@@ -96,6 +97,12 @@ async function checkEmail(email: string, ip: string) {
   return reply(200, { free: !await isTaken(email) });
 }
 
+async function checkReset(email: string, ip: string) {
+  if (!await mayTry({ [`email ${ip}`]: 20 })) return no("too_many_tries");
+  const answer = await json(await ask("POST", "rest/v1/rpc/trekk_can_reset", { address: email }));
+  return answer === "yes" ? reply(200, {}) : no(answer === "unverified" ? "reset_unverified" : "reset_unknown");
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return reply(405, {});
   let body: Record<string, unknown>;
@@ -104,8 +111,8 @@ Deno.serve(async (request) => {
   const email = typeof body?.email === "string" ? body.email.trim() : undefined;
   const ip = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "";
   if (email !== undefined && !isEmail(email)) return no("email_address_invalid");
-  if (action === "email" && email) {
-    try { return await checkEmail(email, ip); } catch (error) {
+  if ((action === "email" || action === "reset") && email) {
+    try { return await (action === "email" ? checkEmail : checkReset)(email, ip); } catch (error) {
       console.error(action, error instanceof Error ? error.message : "failed");
       return reply(503, {});
     }

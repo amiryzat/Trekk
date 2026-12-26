@@ -152,6 +152,13 @@ extension ProfileTests {  // one after the other with the rest: they share the p
     @Test func aForgottenPassword() async throws {
         try await withEngine { engine, repo in
             StubServer.replies["POST auth/v1/recover"] = (200, "{}")
+            // Supabase would answer 200 and send nothing, so the reason comes first and nobody waits for a code.
+            StubServer.replies["POST functions/v1/username"] = (400, #"{"error_code":"reset_unverified"}"#)
+            await #expect(throws: CloudError.password(.emailUnverified)) { try await engine.sendReset(to: "zz@example.com") }
+            StubServer.replies["POST functions/v1/username"] = (400, #"{"error_code":"reset_unknown"}"#)
+            await #expect(throws: CloudError.password(.emailUnknown)) { try await engine.sendReset(to: "zz@example.com") }
+            #expect(!StubServer.seen.contains { $0.request.url!.path().contains("recover") })
+            StubServer.replies["POST functions/v1/username"] = (200, "{}")
             let verifier = try await engine.sendReset(to: " ZZ@example.com")
             #expect(try bodies("auth/v1/recover") == [["email": "zz@example.com".json, "code_challenge": CloudClient.challenge(verifier).json, "code_challenge_method": "s256".json]])
             #expect(StubServer.seen.last?.request.url?.query(percentEncoded: false)?.contains("redirect_to=com.amiryzat.trekk://auth/callback") == true)

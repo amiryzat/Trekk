@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 105); Android 0.10.7
+- **Version:** 1.0 (build 106); Android 0.10.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 106) and Android 0.10.8, a reset that can't arrive says why
+
+- Asking for a new password with an email that was never verified, or that no account has, opened the code page and waited for an email that never came: Supabase answers "fine" and sends nothing. Trekk now asks its own server function first and says why under the email.
+- Only accounts made before the mail service was on (26 December 2026) can have an unverified email. Verify in Account & Security solves it.
+- Tests: 36 login tests on the iPhone, Android's 26 login tests on the emulator, the database test, every answer of the live function, and the two messages on the iPhone simulator. A real reset email arrived, and its code worked.
 
 ### 1.0 (build 105) and Android 0.10.7, Verify no longer moves the page
 

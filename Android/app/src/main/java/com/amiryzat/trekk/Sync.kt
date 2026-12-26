@@ -63,6 +63,8 @@ sealed class CloudError(message: String) : Exception(message) {
             "email_address_invalid" -> "That email address doesn't work. Check it."
             "email_address_not_authorized" -> "Trekk can't send emails yet."
             "email_exists" -> "That email already has a Trekk account. Sign in with it instead."
+            "reset_unverified" -> "This email isn't verified, so it can't reset the password."
+            "reset_unknown" -> "No Trekk account has this email."
             "identity_already_exists" -> "That account is already connected to another Trekk account. Sign in with it instead."
             "single_identity_not_deletable" -> "That's your only way to sign in."
             "manual_linking_disabled" -> "Connecting accounts isn't switched on yet."
@@ -129,8 +131,10 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
     /** The server answers the same whether or not the address has an account. Makes one for a new address. */
     fun sendCode(email: String) { send("POST", "auth/v1/otp", JSONObject().put("email", email).put("create_user", true).toString()) }
 
-    /** Mails a code and a link back into Trekk, which only works with this [verifier]. Never makes an account. */
+    /** Supabase says nothing when no email goes out, so Trekk's own function is asked first. Throws the reason.
+     *  Mails a code and a link back into Trekk, which only works with this [verifier]. Never makes an account. */
     fun sendReset(email: String, verifier: String) {
+        send("POST", "functions/v1/username", JSONObject().put("action", "reset").put("email", email).toString())
         send("POST", "auth/v1/recover?" + query("redirect_to" to redirect), JSONObject().put("email", email).put("code_challenge", challenge(verifier)).put("code_challenge_method", "s256").toString())
     }
 

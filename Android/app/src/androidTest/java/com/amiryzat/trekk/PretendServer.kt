@@ -141,6 +141,7 @@ object PretendServer {
                 fun taken(email: String) = users.any { it.email.equals(email, true) || it.typed.equals(email, true) }
                 return when (text("action")) {
                     "email" -> 200 to """{"free":${!taken(text("email"))}}"""
+                    "reset" -> if (users.any { it.email.equals(text("email"), true) }) 200 to "{}" else no(if (taken(text("email"))) "reset_unverified" else "reset_unknown")
                     "signup" -> if (users.any { it.username.equals(text("username"), true) }) no("username_taken") else if (body.has("email") && taken(text("email"))) no("email_exists")
                         else session(add("$count@username.trekk.invalid", text("password"), text("username")).apply { typed = text("email").ifEmpty { null } })
                     // A proven address comes before a typed one.
