@@ -11,7 +11,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | Phase | Feature | Status |
 |-------|---------|--------|
 | UI | One orange, sliding selector everywhere | Build 134, Android 0.12.14. Tested on simulators, not yet confirmed by the user. |
-| UI | Budgets that fill their card: one, two or three beside each other, more behind Show more | Build 133, Android 0.12.13. Tested on simulators, not yet confirmed by the user. |
+| UI | Calmer budgets: less text, four stand two by two, and they resize in one smooth movement | Build 135, Android 0.12.15. Tested on simulators, not yet confirmed by the user. |
 | UI | Expense, Income, Transfer and Refund in the transaction form: orange, sliding, no card around | Build 132, Android 0.12.12. Looked at on simulators, not yet confirmed by the user. |
 | UI | Forms keep what was typed when the user goes to another app, also when the phone ends Trekk meanwhile | Build 131, Android 0.12.11. Tested on simulators, not yet confirmed by the user. |
 | UI | Android: lists, rows and cards glide when a period or filter changes, with the iPhone's springs | Android 0.12.9. Looked at on the emulator, not yet confirmed by the user. |
@@ -106,7 +106,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.12.14 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.12.15 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -285,7 +285,8 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Selector (build 134, Android 0.12.14).** The user wanted the orange, sliding selector of the transaction form everywhere, from one place: `SegmentedSelector` (Theme.swift) and `Segments` / `SegmentRow` (Parts.kt). Never use `.pickerStyle(.segmented)`. Equal widths, corners of 13 and 9; all its words have one size, the smaller one when there are many or long ones; at very large text they stand below each other. `onPage: true` (Kotlin: without `inCard`) gives it the card's colour when it stands on the page itself. Directly in a form it is a section's header, because a form cuts its rows to rounder corners. UI tests find its options as plain buttons with `.isSelected`. The period panel and Home's W / M / Y keep their own.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has one Bills & Debt card (what is left this month, and the debt with its next bill). Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
-- **Budgets card (build 133, Android 0.12.13).** One card as wide as the page (`BudgetCards`, Kotlin `BudgetsCard`) with its title and Add, and the budgets inside it, the overall one first. The user asked for this in three steps: never separate cards, no glow around the ring, no row swiped sideways. `BudgetGrid` gives one budget the whole width and two or three equal parts; more fold behind Show more. `BudgetCard` has three looks by its width (wide, medium, small), and very large text gets fewer beside each other. In order: name, amount spent (the largest), "RM… budget", then "RM… left" or "RM… over budget". Never a slash. The ring and that last line have the colour of `BudgetStatus.health` (income, `caution` from 80%, error), always with a sign and words. All in a row are equally tall. On Android the old look fades into the new one while the card glides; the fading layer must have a size, or Compose leaves its text out. On iPhone there is no context menu (a list makes one for the whole row); Delete is in the form. Savings goals kept their card.
+- **Budgets card (build 135, Android 0.12.15).** One card as wide as the page (`BudgetCards`, Kotlin `BudgetsCard`) with its title and Add, and the budgets inside it, the overall one first. The user asked for this in four steps: never separate cards, no glow around the ring, no row swiped sideways, and little text. `BudgetPlan.rows` (ported to Kotlin) decides how many stand beside each other: one, two or three share a row, four are two by two, more than four fold behind Show more; very large text gets fewer. A budget has only its ring, percentage, name, amount spent (the largest) and one line in the colour of `BudgetStatus.health` ("RM15.00 left of RM100", or `line` where that doesn't fit). Never a slash, and don't bring back "spent", a line for the limit, signs or an amount per day: those are in the form and for screen readers.
+- **How the budgets move (build 135).** The user filmed words flying out of their cards and Savings Goals jumping over them. A card moves as one piece (`.geometryGroup()`) and is clipped to its shape, its ring stays top left at every size, and its words are laid out for the final width: the old ones fade out, the new ones in. No bounce, or neighbours overlap. It starts once the form is gone (`shownBudgets`). On iPhone, Goals is a `ScrollView`, because a `List` gives a row its new height at once and what is below jumps; savings goals keep swipe to delete with iOS 27's `.swipeActionsContainer()`. On Android the fading layer must have a size, or Compose leaves its text out.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") as wide as the page. No `.searchable`. Calendar and Sort stay in the toolbar.
 - **One Bills & Debt page (build 80, Android 0.9.7).** The user didn't want two similar cards. Home has one card and More one row; both open `BillsAndDebtView` (Kotlin `BillsPage`), with a Bills / Debt switch at the top. Bills opens first. The chosen month stays while looking at Debt. Don't add a second entry for either half.
@@ -508,7 +509,7 @@ TrekkTests/
 TrekkUITests/
   CategoryPickerUITests.swift     — a category from the icons, a subcategory from the search, and None
   AddTransactionUITests.swift     — types into the transaction form
-  BudgetCardsUITests.swift        — one to five budgets, Show more and Show less (needs a fresh install)
+  BudgetCardsUITests.swift        — one to five budgets, Show more and Show less, and deleting them again (needs a fresh install)
   BillsUITests.swift              — opens Bills from Home and checks payment and Undo across tabs
   AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   PeriodPanelUITests.swift        — periods and filters by swipe and pull on Transactions and Statistics, and the way there and back
@@ -540,8 +541,8 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
+- Build 135, Android 0.12.15: waiting for the user: how the budgets look and move on both phones. Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 134, Android 0.12.14: waiting for the user: the selector on both phones. VoiceOver, TalkBack and very large text weren't tried.
-- Build 133, Android 0.12.13: waiting for the user: the budgets on both phones. VoiceOver, TalkBack and very large text weren't tried.
 - Build 132, Android 0.12.12: waiting for the user: the type selector on both phones. No tests were run, at the user's request.
 - Build 131, Android 0.12.11: waiting for the user: forms on both phones after a look at a bank app.
 - Android 0.12.9: waiting for the user: how the lists and cards move on the Xiaomi (the emulator can't tell how smooth it is there). TalkBack and very large text weren't tried.

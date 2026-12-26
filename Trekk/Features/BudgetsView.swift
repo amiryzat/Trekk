@@ -16,6 +16,9 @@ struct GoalsView: View {
     @State private var addingToGoal: SavingsGoal?
     @State private var addAmountText = ""
     @State private var errorMessage: String?
+    /// What the Budgets card shows. It follows the data once the form that changed it is gone, so that its movement is seen.
+    @State private var shownBudgets: [BudgetRow]?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var budgets: [Budget] { budgetModels.map(\.value).sorted { title(for: $0) < title(for: $1) } }
     private var goals: [SavingsGoal] { goalModels.map(\.value).sorted { $0.name < $1.name } }
@@ -23,32 +26,42 @@ struct GoalsView: View {
     private var transactions: [Transaction] { transactionModels.map(\.value) }
 
     var body: some View {
+        let rows = budgetRows
+        let shown = shownBudgets ?? rows
         NavigationStack {
-            List {
-                SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories, form: $subscription)
-                if budgets.isEmpty && goals.isEmpty {
-                    ContentUnavailableView("No budgets or goals", systemImage: "target")
-                        .belowCards()
-                        .cardListRow()
-                }
-                if !budgets.isEmpty {
-                    BudgetCards(title: budgets.allSatisfy { $0.extra.period == .monthly } ? "Monthly Budgets" : "Budgets",
-                                budgets: budgets, categories: categories, transactions: transactions, add: { showingAddBudget = true }) { editingBudget = $0 }
-                        .cardListRow()
-                }
-                if !goals.isEmpty {
-                    Section("Savings Goals") {
+            // Not a list: that gives a row its new height at once, and what is below jumps over a card that still resizes.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories, form: $subscription)
+                    if shown.isEmpty && goals.isEmpty {
+                        ContentUnavailableView("No budgets or goals", systemImage: "target")
+                            .belowCards()
+                    }
+                    if !shown.isEmpty {
+                        BudgetCards(rows: shown, add: { showingAddBudget = true }) { editingBudget = $0 }
+                            .transition(.opacity)
+                    }
+                    if !goals.isEmpty {
+                        Text("Savings Goals").foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader).padding(.top, 14)
                         ForEach(goals) { goal in
                             GoalProgressCard(goal: goal) { addAmountText = ""; addingToGoal = goal }
                                 .contentShape(Rectangle())
                                 .onTapGesture { editingGoal = goal }
                                 .accessibilityAddTraits(.isButton)
-                                .cardListRow()
-                        }.onDelete(perform: deleteGoals)
+                                .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) } }
+                        }
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 5)
             }
-            .listStyle(.plain).themedScroll().navigationTitle("Goals")
+            .swipeActionsContainer()
+            .themedScroll().navigationTitle("Goals")
+            .task(id: rows) {
+                guard shownBudgets != nil, shownBudgets != rows else { shownBudgets = rows; return }
+                try? await Task.sleep(for: .seconds(0.35))
+                if !Task.isCancelled { withAnimation(reduceMotion ? nil : BudgetCards.motion) { shownBudgets = rows } }
+            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -76,6 +89,13 @@ struct GoalsView: View {
         }
     }
 
+    /// The overall one comes first.
+    private var budgetRows: [BudgetRow] {
+        (budgets.filter { $0.categoryID == nil } + budgets.filter { $0.categoryID != nil }).map { budget in
+            BudgetRow(budget: budget, category: categories.first { $0.id == budget.categoryID }, status: BudgetPlan.status(of: budget, on: .now, transactions: transactions))
+        }
+    }
+
     private func title(for budget: Budget) -> String {
         budget.categoryID.flatMap { id in categories.first { $0.id == id }?.name } ?? "Overall budget"
     }
@@ -89,59 +109,56 @@ struct GoalsView: View {
         }
     }
 
-    private func deleteGoals(_ offsets: IndexSet) {
-        for index in offsets { do { try repository.deleteGoal(id: goals[index].id) } catch { errorMessage = userMessage(for: error) } }
+    private func delete(_ goal: SavingsGoal) {
+        do { try repository.deleteGoal(id: goal.id) } catch { errorMessage = userMessage(for: error) }
     }
 }
 
-/// One card as wide as the page with the budgets in it, the overall one first. They share its width: one fills it, two take half,
-/// three a third. The rest unfold below. No context menu, because a list makes one menu for the whole row. Delete is in the form.
+private struct BudgetRow: Equatable, Identifiable {
+    let budget: Budget
+    let category: Category?
+    let status: BudgetStatus
+    var id: UUID { budget.id }
+}
+
+/// One card as wide as the page with the budgets in it. They share its width as `BudgetPlan.rows` says, and more than four fold.
 private struct BudgetCards: View {
-    let title: String
-    let budgets: [Budget]
-    let categories: [Category]
-    let transactions: [Transaction]
+    let rows: [BudgetRow]
     let add: () -> Void
     let edit: (Budget) -> Void
     @State private var isExpanded = false
-    /// Follows `ordered` with an animation.
-    @State private var shown: [Budget]
-    @State private var width = 330.0
+    @State private var width = 321.0
     @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(title: String, budgets: [Budget], categories: [Category], transactions: [Transaction], add: @escaping () -> Void, edit: @escaping (Budget) -> Void) {
-        (self.title, self.budgets, self.categories, self.transactions, self.add, self.edit) = (title, budgets, categories, transactions, add, edit)
-        _shown = State(initialValue: Self.ordered(budgets))
-    }
-
-    private static func ordered(_ budgets: [Budget]) -> [Budget] { budgets.filter { $0.categoryID == nil } + budgets.filter { $0.categoryID != nil } }
+    /// Without a bounce, or neighbours that share an edge would overlap.
+    static let motion = Animation.smooth(duration: 0.45)
 
     var body: some View {
+        let folds = rows.count > BudgetPlan.shownFirst
+        let visible = folds && !isExpanded ? Array(rows.prefix(BudgetPlan.shownFirst)) : rows
         // Large text gets fewer beside each other.
-        let columns = width / scale >= 290 ? 3 : width / scale >= 230 ? 2 : 1
-        let visible = isExpanded ? shown : Array(shown.prefix(3))
+        let grid = BudgetGrid(rows: BudgetPlan.rows(visible.count, atMost: width / scale >= 290 ? 3 : width / scale >= 230 ? 2 : 1))
         VStack(spacing: 14) {
             HStack(spacing: 10) {
-                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Text(rows.allSatisfy { $0.status.period == .monthly } ? "Monthly Budgets" : "Budgets")
+                    .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 AddPill(action: add).accessibilityLabel("Add Budget")
             }
-            BudgetGrid(columns: columns) {
-                ForEach(Array(visible.enumerated()), id: \.element.id) { index, budget in
-                    let budget = budgets.first { $0.id == budget.id } ?? budget
-                    Button { edit(budget) } label: {
-                        BudgetCard(category: categories.first { $0.id == budget.categoryID },
-                                   status: BudgetPlan.status(of: budget, on: .now, transactions: transactions),
-                                   width: BudgetGrid.width(of: index, of: visible.count, columns: columns, in: width) / scale)
-                    }
-                    .buttonStyle(.press)
-                    .transition(.opacity)
+            grid {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, row in
+                    Button { edit(row.budget) } label: { BudgetCard(row: row, beside: grid.beside(index), width: grid.width(of: index, in: width)) }
+                        .buttonStyle(.press)
+                        .geometryGroup()  // moves and resizes in one piece, or each word flies to its new place by itself
+                        // Show less slides out of its way first.
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.94)).animation(.easeOut(duration: 0.25).delay(0.15)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.15))))
                 }
             }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-            if shown.count > 3 {
-                Button { withAnimation(reduceMotion ? nil : .snappy) { isExpanded.toggle() } } label: {
+            if folds {
+                Button { withAnimation(reduceMotion ? nil : Self.motion) { isExpanded.toggle() } } label: {
                     HStack(spacing: 6) {
                         Text(isExpanded ? "Show less" : "Show more").contentTransition(.identity)
                         Image(systemName: "chevron.down").imageScale(.small).rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
@@ -151,37 +168,40 @@ private struct BudgetCards: View {
                 }
                 .buttonStyle(.press)
                 .padding(.vertical, -8)
+                .transition(.opacity)
             }
         }
         .padding(16)
+        .clipShape(.rect(cornerRadius: 22))  // what unfolds comes out from behind the edge
         .card(radius: 22)
-        // The list gives the row its new height at once: what is still taller must reach down, not over the row above.
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .onChange(of: budgets.map(\.id)) {
-            // A form lies over the page when this happens: it moves once that is going down.
-            withAnimation(reduceMotion ? nil : .snappy.delay(0.3)) { shown = Self.ordered(budgets); if shown.count <= 3 { isExpanded = false } }
-        }
+        .geometryGroup()
     }
 }
 
 /// Rows of equally wide cards that fill the width, each row as tall as its tallest card.
 private struct BudgetGrid: Layout {
-    let columns: Int
+    /// How many stand in each row.
+    let rows: [Int]
     private static let gap = 8.0
 
-    /// The last row can have fewer, and so wider ones.
-    static func width(of index: Int, of count: Int, columns: Int, in width: Double) -> Double {
-        let inRow = Double(max(1, min(columns, count - index / columns * columns)))
-        return (width - gap * (inRow - 1)) / inRow
+    func beside(_ index: Int) -> Int {
+        var end = 0
+        return rows.first { end += $0; return index < end } ?? 1
+    }
+
+    func width(of index: Int, in width: Double) -> Double {
+        let count = Double(beside(index))
+        return (width - Self.gap * (count - 1)) / count
     }
 
     private func frames(_ views: Subviews, in width: Double) -> [CGRect] {
         var frames: [CGRect] = [], y = 0.0
-        for start in stride(from: 0, to: views.count, by: columns) {
-            let row = start..<min(start + columns, views.count)
-            let each = Self.width(of: start, of: views.count, columns: columns, in: width)
+        for count in rows {
+            let row = frames.count..<min(frames.count + count, views.count)
+            guard let first = row.first else { break }
+            let each = self.width(of: first, in: width)
             let height = row.map { views[$0].sizeThatFits(.init(width: each, height: nil)).height }.max() ?? 0
-            for i in row { frames.append(CGRect(x: Double(i - start) * (each + Self.gap), y: y, width: each, height: height)) }
+            for i in row { frames.append(CGRect(x: Double(i - first) * (each + Self.gap), y: y, width: each, height: height)) }
             y += height + Self.gap
         }
         return frames
@@ -199,59 +219,52 @@ private struct BudgetGrid: Layout {
     }
 }
 
-/// A budget: whose it is, what was spent, the limit, and what is left. One set of views for every width, so that it changes smoothly.
+/// A budget: whose it is, what was spent, and what is left. The ring stays where it is at every size; the words of the new size
+/// fade in at their place while the old ones fade out, and never leave the card.
 private struct BudgetCard: View {
-    let category: Category?
-    let status: BudgetStatus
-    /// At the normal text size.
+    let row: BudgetRow
+    /// How many share the row.
+    let beside: Int
+    /// The one it ends up with, so that no line changes while the card resizes.
     let width: Double
 
     var body: some View {
-        let isWide = width >= 250, isSmall = width < 135
+        let status = row.status
+        let isWide = beside == 1, isSmall = beside > 2
+        let inset = isWide ? 16.0 : isSmall ? 10 : 12, ring = isWide ? 60.0 : isSmall ? 42 : 48
         let percent = max(0, status.spentSen * 100 / status.limitSen)
-        let name = category?.name ?? "Overall budget"
-        let ringSize = isWide ? 64.0 : isSmall ? 42 : 52
-        let small = Theme.font(isWide ? .footnote : isSmall ? .caption2 : .caption)
+        let name = row.category?.name ?? "Overall budget"
         let color = switch status.health { case .fine: Theme.income; case .near: Theme.caution; case .over: Theme.error }
-        let sign: String? = switch status.health { case .fine: nil; case .near: "exclamationmark.triangle.fill"; case .over: "exclamationmark.circle.fill" }
-        let spent = isSmall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
-        let limits = isWide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: isSmall ? 3 : 4))
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: isSmall ? 4 : 3) {
-                VStack(alignment: .leading, spacing: 0) {
-                    line(name, Theme.font(isWide ? .headline : isSmall ? .footnote : .subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                        .padding(.trailing, isWide ? 60 : 0)  // the percentage stands there
-                    if status.period != .monthly { Text(status.when.prefix(1).uppercased() + status.when.dropFirst()).font(small).foregroundStyle(Theme.muted) }
+        ZStack(alignment: .topLeading) {
+            BudgetRing(symbol: row.category?.displaySymbol ?? "gauge", color: row.category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.controlAccent, ink: color,
+                       progress: Double(status.spentSen) / Double(status.limitSen), size: ring)
+            VStack(alignment: .leading, spacing: 2) {
+                line(name, Theme.font(isSmall ? .footnote : .subheadline, weight: .medium)).foregroundStyle(Theme.muted)
+                    .padding(.trailing, isWide ? 48 : 0)  // the percentage stands there
+                RollingText(Money.format(status.spentSen), font: Theme.font(isWide ? .title2 : isSmall ? .callout : .title3, weight: .bold))
+                ViewThatFits(in: .horizontal) {
+                    if !isSmall { Text(status.longLine).fixedSize() }
+                    Text(status.line)
                 }
-                spent {
-                    Text(Money.format(status.spentSen)).font(Theme.font(isWide ? .title2 : isSmall ? .callout : .title3, weight: .bold)).foregroundStyle(Theme.text)
-                        .layoutPriority(1)
-                    Text("spent").font(small).foregroundStyle(Theme.muted)
-                }
+                .font(Theme.font(isWide ? .footnote : isSmall ? .caption2 : .caption, weight: .semibold)).foregroundStyle(color)
             }
-            .padding(.leading, isWide ? ringSize + 14 : 0)
-            .padding(.top, isWide ? 0 : ringSize + 10)
-            .frame(minHeight: isWide ? ringSize : 0)
-            limits {
-                line("\(Money.format(status.limitSen)) budget", small).foregroundStyle(Theme.muted).frame(maxWidth: isWide ? .infinity : nil, alignment: .leading)
-                left(sign, isSmall: isSmall).font(small.weight(.semibold)).foregroundStyle(color).layoutPriority(1)
-            }
-            .padding(.top, isWide ? 14 : 6)
-            if !isSmall, let pace = status.pace { Text(pace).font(Theme.font(isWide ? .caption : .caption2)).foregroundStyle(Theme.muted).padding(.top, 4) }
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .fixedSize(horizontal: false, vertical: true)  // a line may shrink to fit the width, never the height
+            .frame(width: max(0, width - 2 * inset - (isWide ? ring + 14 : 0)), alignment: .leading)
+            .frame(minHeight: isWide ? ring : 0)
+            .padding(.leading, isWide ? ring + 14 : 0)
+            .padding(.top, isWide ? 0 : ring + 10)
+            .id(beside)
+            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.12)), removal: .opacity.animation(.easeOut(duration: 0.12))))
         }
-        .lineLimit(1).minimumScaleFactor(0.65)
-        .fixedSize(horizontal: false, vertical: true)  // a line may shrink to fit the width, never the height
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .topLeading) {
-            BudgetRing(symbol: category?.displaySymbol ?? "gauge", color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.controlAccent, ink: color,
-                       progress: Double(status.spentSen) / Double(status.limitSen), size: ringSize)
-        }
         .overlay(alignment: .topTrailing) {
-            Text("\(percent)%").font(Theme.font(isWide ? .subheadline : isSmall ? .caption2 : .caption, weight: .semibold))
+            Text("\(percent)%").font(Theme.font(isSmall ? .caption2 : .caption, weight: .semibold)).contentTransition(.identity)
                 .foregroundStyle(status.health == .fine ? Theme.muted : color).lineLimit(1).fixedSize()
         }
-        .padding(isWide ? 16 : isSmall ? 10 : 12)
-        .background(Theme.raised, in: .rect(cornerRadius: 16))
+        .padding(inset)
+        .background(Theme.raised)
+        .clipShape(.rect(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(percent)%")
         .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.health == .near ? "Almost used up. " : "")\(status.note)")
@@ -260,16 +273,6 @@ private struct BudgetCard: View {
     /// As tall as its font, also when the text has to shrink, so that the lines of neighbours stay level.
     private func line(_ text: String, _ font: Font) -> some View {
         ZStack(alignment: .leading) { Text(verbatim: " ").accessibilityHidden(true); Text(text) }.font(font)
-    }
-
-    /// Never by colour alone. In a small card the words that say it is over stand on a line of their own.
-    private func left(_ sign: String?, isSmall: Bool) -> some View {
-        let sign = sign.map { Text("\(Image(systemName: $0)) ") } ?? Text("")
-        let amount = status.leftAmount ?? ""
-        return VStack(alignment: .leading, spacing: 1) {
-            if isSmall && status.health == .over { Text(amount); Text("\(sign)\(status.leftWords)") }
-            else { Text("\(sign)\(amount.isEmpty ? "" : amount + " ")\(status.leftWords)") }
-        }
     }
 }
 

@@ -37,13 +37,19 @@ import Testing
         let week = BudgetPlan.status(of: budget(10_000, .weekly), on: now, transactions: rows)
         #expect(week.spentSen == 3_500 && week.remainingSen == 6_500 && week.daysLeft == 5 && week.perDaySen == 1_300)
         #expect(week.note == "This week · RM13.00 a day for 5 days")
-        #expect(week.leftAmount == "RM65.00" && week.leftWords == "left" && week.health == .fine && week.pace == "RM13.00 a day · 5 days")
-        var over = week; over.spentSen = over.limitSen + 250
-        #expect(over.leftAmount == "RM2.50" && over.leftWords == "over budget" && over.health == .over && over.pace == nil)
-        over.spentSen = over.limitSen * 8 / 10; #expect(over.health == .near)
-        over.spentSen = over.limitSen; #expect(over.health == .near && over.leftAmount == "RM0.00")
-        over.isRestDay = true; #expect(over.leftAmount == nil && over.leftWords == "No limit today" && over.health == .fine)
+        #expect(week.line == "RM65.00 left" && week.longLine == "RM65.00 left this week" && week.health == .fine)
+        var month = week; month.period = .monthly
+        #expect(month.longLine == "RM65.00 left of RM100")
+        month.limitSen = 10_050; #expect(month.longLine == "RM65.50 left of RM100.50")
+        month.spentSen = month.limitSen + 250; #expect(month.line == "RM2.50 over" && month.longLine == "RM2.50 over RM100.50" && month.health == .over)
+        month.spentSen = month.limitSen; #expect(month.health == .near && month.line == "RM0.00 left")
+        month.isRestDay = true; #expect(month.longLine == "No limit today" && month.health == .fine)
         #expect(BudgetPlan.status(of: budget(10_000, .monthly), on: now, transactions: rows).spentSen == 21_500)
+    }
+
+    @Test func rowsOfCards() {
+        #expect((0...7).map { BudgetPlan.rows($0) } == [[], [1], [2], [3], [2, 2], [2, 2, 1], [2, 2, 2], [2, 2, 2, 1]])
+        #expect(BudgetPlan.rows(3, atMost: 2) == [2, 1] && BudgetPlan.rows(2, atMost: 1) == [1, 1])
     }
 
     @Test func dailyLimitSkipsOtherDays() {
