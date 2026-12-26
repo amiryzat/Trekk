@@ -263,7 +263,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A money plan compares needs, wants and savings with income (50/30/20 unless changed).
 
 ### FR14: People
-- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification. Trips total the spending between two dates.
+- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. Open Bill Splits from More → People. Home has no Bill Split shortcut. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification. Trips total the spending between two dates.
 
 **Accept when:** none of it counts as spending or income, except that a friend's repayment of a shared bill lowers it to the user's own share.
 

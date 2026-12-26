@@ -21,7 +21,6 @@ struct HomeView: View {
     @State private var editing: Transaction?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
-    @State private var splitting = false
     @State private var showingBills = false
     @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var accountsPage: AccountsTarget?
@@ -75,15 +74,7 @@ struct HomeView: View {
                         .listRowInsets(.top, 0)
                         .cardListRow()
 
-                    HStack(spacing: 10) {
-                        billsCard
-                        Button { splitting = true } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: "divide.circle.fill").font(.title2)
-                                Text("Split").font(Theme.font(.caption, weight: .semibold))
-                            }.foregroundStyle(Theme.apricot).padding(14).card(radius: 18)
-                        }.buttonStyle(.press).accessibilityLabel("Bill Splits")
-                    }.sheet(isPresented: $splitting) { BillSplitSheet(repository: repository) }
+                    billsCard
                         .cardListRow()
 
                     spendingTrend

@@ -6,9 +6,13 @@ import XCTest
         let app = XCUIApplication()
         app.launchArguments = ["-trekk.tests.home", "YES", "-trekk.appearance", "light"]
         app.launch()
-        let splits = app.buttons["Bill Splits"].firstMatch
-        XCTAssertTrue(splits.waitForExistence(timeout: 8))
-        if !splits.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["open-bills"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Bill Splits"].firstMatch.exists)
+        app.tabBars.buttons["More"].tap()
+        let splits = app.buttons["Bill Split, Share a bill with friends"].firstMatch
+        for _ in 0..<6 where !splits.exists || !splits.isHittable || splits.frame.maxY > app.frame.maxY - 110 {
+            app.swipeUp(velocity: 600)
+        }
         splits.tap()
         app.buttons["Scan Receipt"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Import Receipt Image"].firstMatch.waitForExistence(timeout: 5))
