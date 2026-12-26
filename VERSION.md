@@ -18,6 +18,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 - Tapping Verify in Account & Security moved the whole page up and down and dimmed it, as the user filmed. Now only the word becomes a spinner, and what went wrong stands under the email, in its card.
 - "Trekk can't send emails yet." replaces words that sounded as if the address were wrong.
 - Tests: looked at on the iPhone simulator. No suites were run for this small change.
+- On the server, 26 December 2026: the mail service is on. Verify, the code at sign-up, changing the email and connecting Google now show in both apps, without an update.
 
 ### 1.0 (build 104) and Android 0.10.6, a cleaner sign-in page and code boxes
 
