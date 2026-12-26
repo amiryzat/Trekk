@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 113); Android 0.11.1
+- **Version:** 1.0 (build 114); Android 0.11.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 114) and Android 0.11.2, tidier filters
+
+- **The open filter panel is a short list** instead of chips of every bank and category. The four types stand in one even row. Accounts, Categories, Amount, Sort and Saved filters each show what is chosen and open in place, one at a time, into two aligned columns with a tick.
+- **No filter button** beside the period: swipe the panel up or tap its handle. The period has the whole width.
+- Looked at on simulators in Dark, Light and very large text with made-up data. No tests were run, at the user's request.
 
 ### 1.0 (build 113) and Android 0.11.1, neutral colours and accessibility
 

@@ -15,8 +15,14 @@ struct FilterOptions: View, Equatable {
     /// The filter when this was made: read later, the binding of an old copy already says the new one.
     private let made: TransactionFilter
 
+    /// The kinds that open in place, one at a time. All closed they fit on the panel without scrolling.
+    private enum Kind { case accounts, categories, amount, sort, saved }
+
     @Environment(\.panelCloser) private var closer
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var items: [ItemModel]
+    @State private var opened: Kind?
     @State private var name = ""
     @State private var errorMessage: String?
     @State private var least: String
@@ -45,60 +51,70 @@ struct FilterOptions: View, Equatable {
         let isNarrowed = filter.removing(.dates).isOn || filter.sort != .newest
 
         // Not a Form: iOS leaves the rows of one to VoiceOver while the panel is closed.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Text(count == 1 ? "1 transaction" : "\(count) transactions").foregroundStyle(Theme.muted)
-                    Spacer()
-                    Button("Clear") { filter = TransactionFilter().withDates(of: filter) }
-                        .buttonStyle(.press).foregroundStyle(Theme.amber)
-                        .disabled(!isNarrowed)
-                }
-                .font(Theme.font(.subheadline))
-                .padding(.horizontal, 4)
-
-                if !saved.isEmpty {
-                    section("Saved filters") {
-                        ForEach(saved) { item in
-                            if item.id != saved.first?.id { line }
-                            row(item)
-                        }
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text(count == 1 ? "1 transaction" : "\(count) transactions").foregroundStyle(Theme.muted)
+                        Spacer()
+                        Button("Clear") { filter = TransactionFilter().withDates(of: filter) }
+                            .buttonStyle(.press).foregroundStyle(Theme.amber)
+                            .disabled(!isNarrowed)
                     }
-                }
-                chips("Type", TransactionFilter.types, \.self, title: \.rawValue.capitalized, isOn: filter.types.contains) { filter.types.formSymmetricDifference([$0]) }
-                if !accounts.isEmpty {
-                    chips("Accounts", accounts, \.id, title: \.name, isOn: { filter.accountIDs.contains($0.id) }) { filter.accountIDs.formSymmetricDifference([$0.id]) }
-                }
-                section("Categories") {
-                    FlowLayout {
-                        ForEach(categories) { category in
-                            ToggleChip(title: category.name, symbol: category.displaySymbol, isOn: filter.categoryIDs.contains(category.id)) {
-                                filter.categoryIDs.formSymmetricDifference([category.id])
+                    .font(Theme.font(.subheadline))
+                    .padding(.horizontal, 4)
+                    .id("top")
+
+                    types
+                    VStack(spacing: 0) {
+                        if !accounts.isEmpty {
+                            let chosen = accounts.filter { filter.accountIDs.contains($0.id) }.map(\.name)
+                            row(.accounts, "Accounts", words(chosen), isOn: !chosen.isEmpty) { accountCells }
+                            line
+                        }
+                        let chosen = categories.filter { filter.categoryIDs.contains($0.id) }.map(\.name) + (filter.noCategory ? ["No category"] : [])
+                        row(.categories, "Categories", words(chosen), isOn: !chosen.isEmpty) { categoryCells }
+                        line
+                        let amount = filter.parts(accounts: [], categories: []).first { $0.part == .amount }?.label
+                        row(.amount, "Amount", amount ?? "Any", isOn: amount != nil) {
+                            VStack(spacing: 8) {
+                                MoneyField(title: "Lowest", text: $least).frame(minHeight: 32)
+                                line
+                                MoneyField(title: "Highest", text: $most).frame(minHeight: 32)
+                            }
+                            .padding(.horizontal, 14)
+                        }
+                        if showsSort {
+                            line
+                            row(.sort, "Sort", filter.sort.title, isOn: filter.sort != .newest) { sortCells }
+                        }
+                        if !saved.isEmpty || isNarrowed {
+                            line
+                            row(.saved, "Saved filters", saved.isEmpty ? "None" : "\(saved.count)", isOn: false) {
+                                savedFilters(saved, summary: isNarrowed ? summary : nil).padding(.horizontal, 14)
                             }
                         }
-                        ToggleChip(title: "No category", symbol: "questionmark", isOn: filter.noCategory) { filter.noCategory.toggle() }
                     }
+                    .background(Theme.background, in: .rect(cornerRadius: 20))
+                    .clipShape(.rect(cornerRadius: 20))
+                    if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error).padding(.horizontal, 4) }
                 }
-                section("Amount") {
-                    MoneyField(title: "Lowest", text: $least).frame(minHeight: 32)
-                    line
-                    MoneyField(title: "Highest", text: $most).frame(minHeight: 32)
-                }
-                if showsSort { chips("Sort", TransactionSort.allCases, \.self, title: \.title, isOn: { filter.sort == $0 }) { filter.sort = $0 } }
-                if isNarrowed {
-                    section("Save for later", note: "Keeps \(summary). Using a name again replaces that filter.") {
-                        ClearableTextField(title: "Name (optional)", text: $name).frame(minHeight: 32)
-                        line
-                        Button { save(summary, over: saved) } label: {
-                            Text("Save Filter").foregroundStyle(Theme.amber).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(.rect)
-                        }
-                        .buttonStyle(.press)
-                    }
-                }
-                if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error).padding(.horizontal, 4) }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 20)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 20)
+            .onChange(of: saved.isEmpty && !isNarrowed) { _, none in if none, opened == .saved { opened = nil } }  // its row is gone
+            .onChange(of: opened) { _, kind in
+                guard let kind else { return }
+                // A list taller than the panel starts at its beginning.
+                let cells = kind == .accounts ? accounts.count : kind == .categories ? categories.count + 1 : 0
+                withAnimation(motion) { scroll.scrollTo(kind, anchor: cells > (isLarge ? 6 : 14) ? .top : nil) }
+            }
+            .task {
+                closer?.closed = {
+                    opened = nil
+                    scroll.scrollTo("top")
+                }
+            }
         }
         .font(Theme.font(.body))
         .tint(Theme.amber)
@@ -110,28 +126,143 @@ struct FilterOptions: View, Equatable {
         .onChange(of: filter.maxSen) { _, new in if sen(most) != new { most = new.map(Money.plain) ?? "" } }
     }
 
-    private func chips<Item, ID: Hashable>(_ title: String, _ items: [Item], _ id: KeyPath<Item, ID>, title name: @escaping (Item) -> String,
-                                           isOn: @escaping (Item) -> Bool, tap: @escaping (Item) -> Void) -> some View {
-        section(title) {
-            FlowLayout {
-                ForEach(items, id: id) { item in ToggleChip(title: name(item), isOn: isOn(item)) { tap(item) } }
+    private var motion: Animation? { reduceMotion ? nil : .snappy }
+    private var isLarge: Bool { textSize.isAccessibilitySize }
+
+    private func words(_ chosen: [String]) -> String {
+        chosen.isEmpty ? "All" : chosen.count == 1 ? chosen[0] : "\(chosen.count) chosen"
+    }
+
+    // MARK: Parts
+
+    private var types: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: isLarge ? 2 : 4), spacing: 8) {
+            ForEach(TransactionFilter.types, id: \.self) { type in
+                let isOn = filter.types.contains(type)
+                Button { filter.types.formSymmetricDifference([type]) } label: {
+                    Text(type.rawValue.capitalized)
+                        .font(Theme.font(.subheadline, weight: .semibold))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(isOn ? Theme.onAction : Theme.text)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(isOn ? Theme.actionFill : Theme.raised, in: .capsule)
+                }
+                .buttonStyle(.press)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+
+    /// What is chosen, and under it the choices once it is tapped.
+    private func row(_ kind: Kind, _ title: String, _ value: String, isOn: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+        let isOpen = opened == kind
+        return VStack(spacing: 0) {
+            Button { withAnimation(motion) { opened = isOpen ? nil : kind } } label: {
+                HStack(spacing: 8) {
+                    Text(title).lineLimit(1).foregroundStyle(Theme.text).layoutPriority(1)
+                    Spacer(minLength: 8)
+                    Text(value).lineLimit(1).foregroundStyle(isOn ? Theme.amber : Theme.muted)
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(isOpen ? -180 : 0))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 50)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.press)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(title)
+            .accessibilityValue("\(value), \(isOpen ? "expanded" : "collapsed")")
+            if isOpen { content().padding(.bottom, 12).transition(.opacity) }
+        }
+        .clipped()
+        .id(kind)
+    }
+
+    private func cells(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 6), count: isLarge ? 1 : 2), spacing: 4, content: content).padding(.horizontal, 6)
+    }
+
+    private func cell(_ title: String, isOn: Bool, @ViewBuilder icon: () -> some View, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            HStack(spacing: 10) {
+                icon()
+                Text(title).font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if isOn { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.amber) }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isOn ? Theme.amberWash : .clear, in: .rect(cornerRadius: 12))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.press)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 22, height: 22)
+    }
+
+    private var accountCells: some View {
+        cells {
+            ForEach(accounts) { account in
+                cell(account.name, isOn: filter.accountIDs.contains(account.id)) {
+                    if let logo = account.style.logo {
+                        Image(logo.imageName).resizable().scaledToFill().frame(width: 22, height: 22).clipShape(.rect(cornerRadius: 6))
+                    } else {
+                        icon(account.style.icon.symbolName)
+                    }
+                } tap: { filter.accountIDs.formSymmetricDifference([account.id]) }
+            }
+        }
+    }
+
+    private var categoryCells: some View {
+        cells {
+            ForEach(categories) { category in
+                cell(category.name, isOn: filter.categoryIDs.contains(category.id)) { icon(category.displaySymbol) } tap: {
+                    filter.categoryIDs.formSymmetricDifference([category.id])
+                }
+            }
+            cell("No category", isOn: filter.noCategory) { icon("questionmark") } tap: { filter.noCategory.toggle() }
+        }
+    }
+
+    private var sortCells: some View {
+        cells {
+            ForEach(TransactionSort.allCases, id: \.self) { sort in
+                cell(sort.title, isOn: filter.sort == sort) { EmptyView() } tap: { filter.sort = sort }
+            }
+        }
+    }
+
+    /// `summary`: what would be saved now.
+    private func savedFilters(_ saved: [TransactionFilter], summary: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(saved) { item in
+                if item.id != saved.first?.id { line }
+                row(item)
+            }
+            if let summary {
+                if !saved.isEmpty { line }
+                ClearableTextField(title: "Name (optional)", text: $name).frame(minHeight: 32)
+                line
+                Button { save(summary, over: saved) } label: {
+                    Text("Save Filter").foregroundStyle(Theme.amber).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.press)
+                Text("Keeps \(summary). Using a name again replaces that filter.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
         }
     }
 
     private var line: some View { Rectangle().fill(Theme.divider).frame(height: 0.5) }
-
-    private func section(_ title: String, note: String? = nil, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(Theme.font(.subheadline, weight: .medium)).foregroundStyle(Theme.muted)
-                .padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 8, content: content)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(Theme.background, in: .rect(cornerRadius: 20))
-            if let note { Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 4) }
-        }
-    }
 
     private func row(_ item: TransactionFilter) -> some View {
         let usable = item.without(missingFrom: accounts, categories)

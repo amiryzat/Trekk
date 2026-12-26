@@ -1,11 +1,17 @@
 package com.amiryzat.trekk.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,8 +22,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +41,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,6 +57,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -111,6 +123,8 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
     var open by remember { mutableStateOf(false) }
     val motion = remember { PanelMotion(page) }
     val scroll = rememberScrollState()
+    /** The kind of filter whose choices show. */
+    val unfolded = remember { mutableStateOf<String?>(null) }
     /** What each page shows. Swiping to it shows that again. */
     val kept = remember {
         mutableStateMapOf(PeriodPage.ROLLING to TransactionFilter(period = DatePeriod.LAST_30_DAYS), PeriodPage.CALENDAR to TransactionFilter(period = DatePeriod.THIS_MONTH),
@@ -123,7 +137,7 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
         if (!to) focus.clearFocus()
         open = to
         built = true
-        scope.launch { motion.open.animateTo(if (to) 1f else 0f, settle, speed); if (!to) scroll.scrollTo(0) }
+        scope.launch { motion.open.animateTo(if (to) 1f else 0f, settle, speed); if (!to) { scroll.scrollTo(0); unfolded.value = null } }
     }
     fun turn(to: PeriodPage, speed: Float = motion.page.velocity) { page = to; scope.launch { motion.page.animateTo(to.ordinal.toFloat(), settle, speed) } }
     fun choose(dates: TransactionFilter) { kept[page] = TransactionFilter().withDates(dates); onChange(filter.withDates(dates)) }
@@ -191,24 +205,20 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
                         }
                     }
                 }) {
-                    Box(Modifier.fillMaxWidth().height(21.dp).clickable(null, null) { set(!open) }.clearAndSetSemantics {}, Alignment.Center) {
+                    val narrowed = filter.removing(FilterPart.Dates).isOn
+                    Box(Modifier.fillMaxWidth().height(21.dp).clickable(null, null, onClickLabel = if (open) "Close" else "Open", role = Role.Button) { set(!open) }
+                        .semantics { contentDescription = "Filters"; if (narrowed) stateDescription = "On" }, Alignment.Center) {
                         Spacer(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(c.inactive))
                     }
-                    Row(Modifier.height(44.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
-                        val gap = with(LocalDensity.current) { 10.dp.toPx() }
-                        Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { motion.step = it.width + gap }.clip(CircleShape)) {
-                            for (kind in PeriodPage.entries) Box(Modifier.fillMaxSize().graphicsLayer { translationX = (kind.ordinal - motion.page.value) * (size.width + gap) }
-                                .clip(CircleShape).background(c.raised).then(if (kind == page) Modifier else Modifier.clearAndSetSemantics {})) {
-                                when (kind) {
-                                    PeriodPage.ROLLING -> LimitedText(1.15f) { RollingPeriods(kept.getValue(kind).period) { choose(TransactionFilter(period = it)) } }
-                                    PeriodPage.CALENDAR -> CalendarPeriods(kept.getValue(kind), today, ::choose)
-                                    PeriodPage.CUSTOM -> OwnPeriod(kept.getValue(kind).days(today) ?: (today to today)) { a, b -> choose(TransactionFilter(from = a, to = b)) }
-                                }
+                    val gap = with(LocalDensity.current) { 10.dp.toPx() }
+                    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(44.dp).onSizeChanged { motion.step = it.width + gap }.clip(CircleShape)) {
+                        for (kind in PeriodPage.entries) Box(Modifier.fillMaxSize().graphicsLayer { translationX = (kind.ordinal - motion.page.value) * (size.width + gap) }
+                            .clip(CircleShape).background(c.raised).then(if (kind == page) Modifier else Modifier.clearAndSetSemantics {})) {
+                            when (kind) {
+                                PeriodPage.ROLLING -> LimitedText(1.15f) { RollingPeriods(kept.getValue(kind).period) { choose(TransactionFilter(period = it)) } }
+                                PeriodPage.CALENDAR -> CalendarPeriods(kept.getValue(kind), today, ::choose)
+                                PeriodPage.CUSTOM -> OwnPeriod(kept.getValue(kind).days(today) ?: (today to today)) { a, b -> choose(TransactionFilter(from = a, to = b)) }
                             }
-                        }
-                        val narrowed = filter.removing(FilterPart.Dates).isOn
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(c.raised).clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open") { set(!open) }.semantics { if (narrowed) stateDescription = "On" }, Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_tune), "Filters", Modifier.size(22.dp), if (narrowed) c.amber else c.text)
                         }
                     }
                     Row(Modifier.fillMaxWidth().height(27.dp).clearAndSetSemantics {
@@ -225,7 +235,7 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = (motion.open.value * 4).coerceIn(0f, 1f) }.then(if (open) Modifier else Modifier.clearAndSetSemantics {})) {
-                if (built) FilterOptions(filter, count, sorts, onChange, scroll, inset) { set(false) }
+                if (built) FilterOptions(filter, count, sorts, onChange, scroll, unfolded, inset) { set(false) }
             }
         }
     }
@@ -304,15 +314,59 @@ fun FilterChips(filter: TransactionFilter, parts: List<Pair<FilterPart, String>>
     IconButton({ onChange(TransactionFilter().withDates(filter)) }) { Icon(painterResource(R.drawable.ic_cancel_fill), "Clear filters", Modifier.size(20.dp), c.muted) }
 }
 
+/** Columns of the same width, also on a last line that isn't full. */
 @Composable
-private fun Part(title: String, boxed: Boolean = false, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Text(title, Modifier.semantics { heading() }, style = F.subhead.semi, color = c.muted)
-    if (boxed) Rows(Modifier.fillMaxWidth().card(fill = c.background), content = content) else content()
+private fun <T> Columns(items: List<T>, columns: Int, gap: Dp, modifier: Modifier = Modifier, cell: @Composable (T, Modifier) -> Unit) = Column(modifier, Arrangement.spacedBy(gap)) {
+    for (line in items.chunked(columns)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(gap)) {
+        for (item in line) cell(item, Modifier.weight(1f).fillMaxHeight())
+        repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+/** One thing to choose, in [Columns]. The check has its room before it shows, so the name doesn't move. */
+@Composable
+private fun Cell(title: String, on: Boolean, role: Role, modifier: Modifier, icon: (@Composable () -> Unit)? = null, onTap: () -> Unit) =
+    Row(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.amberWash else Color.Transparent).clickable(role = role, onClick = onTap).semantics { selected = on }.padding(10.dp, 6.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        icon?.invoke()
+        Text(title, Modifier.weight(1f), style = F.subhead, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(18.dp)) { if (on) Icon(painterResource(R.drawable.ic_check), null, tint = c.amber) }
+    }
+
+private const val foldMs = 220
+
+/** One kind of filter: its name and what is chosen. A tap shows the choices under it and closes the kind that was open. [below]: what they stay clear of at the bottom. */
+@Composable
+private fun Fold(title: String, choice: String, on: Boolean, unfolded: MutableState<String?>, below: Dp, content: @Composable () -> Unit) {
+    val open = unfolded.value == title
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(foldMs), label = "arrow")
+    val view = remember { BringIntoViewRequester() }
+    // Only once it has its full height: before that there is nothing to scroll to.
+    var size by remember { mutableStateOf(Size.Zero) }
+    LaunchedEffect(open) { if (open) { delay(foldMs + 40L); view.bringIntoView(size.toRect()) } }
+    // Saved filters can go away while it is open.
+    DisposableEffect(Unit) { onDispose { if (unfolded.value == title) unfolded.value = null } }
+    val under = with(LocalDensity.current) { below.toPx() }
+    Column(Modifier.bringIntoViewRequester(view).onSizeChanged { size = Size(it.width.toFloat(), it.height + under) }) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { unfolded.value = title.takeIf { !open } }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .heightIn(min = 50.dp).padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            val ink = if (on) c.amber else c.muted
+            if (LocalDensity.current.fontScale >= 1.5f) Column(Modifier.weight(1f)) {
+                Text(title, style = F.body, color = c.text)
+                Text(choice, style = F.body, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                Text(title, style = F.body, color = c.text)
+                Text(choice, Modifier.weight(1f), style = F.body, color = ink, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, c.muted)
+        }
+        AnimatedVisibility(open, enter = fadeIn(tween(foldMs)) + expandVertically(tween(foldMs)), exit = fadeOut(tween(foldMs)) + shrinkVertically(tween(foldMs))) { content() }
+    }
 }
 
 /** Every filter but the dates, and the ones saved with a name. Every choice shows on the page behind at once. */
 @Composable
-private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean, onChange: (TransactionFilter) -> Unit, scroll: ScrollState, inset: Dp, close: () -> Unit) {
+private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean, onChange: (TransactionFilter) -> Unit, scroll: ScrollState, unfolded: MutableState<String?>, inset: Dp, close: () -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var name by remember { mutableStateOf("") }
@@ -333,40 +387,69 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
             Text(TransactionFilter.count(count), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = c.muted)
             TextButton({ onChange(TransactionFilter().withDates(filter)) }, enabled = narrowed) { Text("Clear", style = F.subhead, color = if (narrowed) c.amber else c.muted) }
         }
-        if (saved.isNotEmpty()) Part("Saved filters", true) {
-            for (item in saved) key(item.id) {
-                val usable = item.known(book).let { if (sorts) it else it.copy(sort = TransactionSort.NEWEST) }
-                SwipeDelete(item.name, { ui.write("Couldn't delete") { deleteItem(item.id) } }) {
-                    Column(Modifier.fillMaxWidth().background(c.background).clickable(role = Role.Button) { onChange(usable); close() }.padding(16.dp, 10.dp), Arrangement.spacedBy(3.dp)) {
-                        Text(item.name, style = F.body, color = c.text)
-                        Note(usable.summary(book))
+        val large = LocalDensity.current.fontScale >= 1.5f
+        Columns(TransactionFilter.types, if (large) 2 else 4, 8.dp) { type, place ->
+            val on = type in filter.types
+            Box(place.heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.Checkbox) { onChange(filter.copy(types = filter.types.toggled(type))) }
+                .semantics { selected = on }.padding(8.dp, 6.dp), Alignment.Center) { Fit(type.label, F.subhead.semi, if (on) c.onAction else c.text) }
+        }
+        Rows(Modifier.fillMaxWidth().card(fill = c.background)) {
+            val columns = if (large) 1 else 2
+            // Its icons and checks stand under the names and arrows of the rows.
+            val inside = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
+            fun chosen(names: List<String>) = names.singleOrNull() ?: if (names.isEmpty()) "All" else "${names.size} chosen"
+            if (book.accounts.isNotEmpty()) {
+                val names = book.accounts.filter { it.id in filter.accountIds }.map { it.name }
+                Fold("Accounts", chosen(names), names.isNotEmpty(), unfolded, inset + 12.dp) {
+                    Columns(book.accounts, columns, 4.dp, inside) { account, place ->
+                        Cell(account.name, account.id in filter.accountIds, Role.Checkbox, place, { CardLogo(account.style, 22.dp, c.badge, c.accentIcon) }) { onChange(filter.copy(accountIds = filter.accountIds.toggled(account.id))) }
                     }
                 }
             }
-        }
-        Part("Type") { ToggleChips(TransactionFilter.types, { it in filter.types }, { it.label }, Modifier) { onChange(filter.copy(types = filter.types.toggled(it))) } }
-        if (book.accounts.isNotEmpty()) Part("Accounts") { ToggleChips(book.accounts, { it.id in filter.accountIds }, { it.name }, Modifier) { onChange(filter.copy(accountIds = filter.accountIds.toggled(it.id))) } }
-        Part("Categories") {
-            ToggleChips(book.categories + null, { if (it == null) filter.noCategory else it.id in filter.categoryIds }, { it?.name ?: "No category" }, Modifier, { if (it == null) R.drawable.ic_help else symbolIcon(it.symbol) }) {
-                onChange(if (it == null) filter.copy(noCategory = !filter.noCategory) else filter.copy(categoryIds = filter.categoryIds.toggled(it.id)))
-            }
-        }
-        Part("Amount", true) {
-            MoneyRow(least, "Lowest", "Lowest") { least = it; onChange(filter.copy(minSen = sen(it))) }
-            MoneyRow(most, "Highest", "Highest") { most = it; onChange(filter.copy(maxSen = sen(it))) }
-        }
-        if (sorts) Part("Sort") { ToggleChips(TransactionSort.entries, { it == filter.sort }, { it.title }, Modifier) { onChange(filter.copy(sort = it)) } }
-        if (narrowed) Column {
-            val summary = filter.summary(book)
-            Part("Save for later", true) {
-                InputRow(name, "Name (optional)") { name = it }
-                ActionRow("Save Filter") {
-                    val title = name.trim().ifEmpty { summary }
-                    val item = filter.copy(id = saved.firstOrNull { it.name.equals(title, ignoreCase = true) }?.id ?: newId(), name = title)
-                    ui.write("Couldn't save", { _: Unit -> name = "" }) { saveItem(FilterType, item) }
+            val names = book.categories.filter { it.id in filter.categoryIds }.map { it.name } + listOfNotNull("No category".takeIf { filter.noCategory })
+            Fold("Categories", chosen(names), names.isNotEmpty(), unfolded, inset + 12.dp) {
+                Columns(book.categories + null, columns, 4.dp, inside) { category, place ->
+                    Cell(category?.name ?: "No category", if (category == null) filter.noCategory else category.id in filter.categoryIds, Role.Checkbox, place,
+                        { Icon(painterResource(if (category == null) R.drawable.ic_help else symbolIcon(category.symbol)), null, Modifier.size(22.dp), c.muted) }) {
+                        onChange(if (category == null) filter.copy(noCategory = !filter.noCategory) else filter.copy(categoryIds = filter.categoryIds.toggled(category.id)))
+                    }
                 }
             }
-            Note("Keeps $summary. Using a name again replaces that filter.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            val amount = filter.parts(book).find { it.first == FilterPart.Amount }?.second
+            Fold("Amount", amount ?: "Any", amount != null, unfolded, inset + 12.dp) {
+                Rows {
+                    MoneyRow(least, "Lowest", "Lowest") { least = it; onChange(filter.copy(minSen = sen(it))) }
+                    MoneyRow(most, "Highest", "Highest") { most = it; onChange(filter.copy(maxSen = sen(it))) }
+                }
+            }
+            if (sorts) Fold("Sort", filter.sort.title, filter.sort != TransactionSort.NEWEST, unfolded, inset + 12.dp) {
+                Columns(TransactionSort.entries, columns, 4.dp, inside) { sort, place -> Cell(sort.title, sort == filter.sort, Role.RadioButton, place) { onChange(filter.copy(sort = sort)) } }
+            }
+            if (saved.isNotEmpty() || narrowed) Fold("Saved filters", if (saved.isEmpty()) "None" else "${saved.size}", false, unfolded, inset + 12.dp) {
+                val summary = filter.summary(book)
+                Column {
+                    Rows {
+                        for (item in saved) key(item.id) {
+                            val usable = item.known(book).let { if (sorts) it else it.copy(sort = TransactionSort.NEWEST) }
+                            SwipeDelete(item.name, { ui.write("Couldn't delete") { deleteItem(item.id) } }) {
+                                Column(Modifier.fillMaxWidth().background(c.background).clickable(role = Role.Button) { onChange(usable); close() }.padding(16.dp, 10.dp), Arrangement.spacedBy(3.dp)) {
+                                    Text(item.name, style = F.body, color = c.text)
+                                    Note(usable.summary(book))
+                                }
+                            }
+                        }
+                        if (narrowed) {
+                            InputRow(name, "Name (optional)") { name = it }
+                            ActionRow("Save Filter") {
+                                val title = name.trim().ifEmpty { summary }
+                                val item = filter.copy(id = saved.firstOrNull { it.name.equals(title, ignoreCase = true) }?.id ?: newId(), name = title)
+                                ui.write("Couldn't save", { _: Unit -> name = "" }) { saveItem(FilterType, item) }
+                            }
+                        }
+                    }
+                    if (narrowed) Note("Keeps $summary. Using a name again replaces that filter.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
+                }
+            }
         }
     }
 }

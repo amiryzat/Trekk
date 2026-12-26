@@ -136,6 +136,10 @@ private struct PeriodPanel: View {
             open.stop()
         }
         .onChange(of: isOpen) { onOpen(isOpen) }
+        .task(id: isOpen) {
+            guard !isOpen, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
+            closer.closed()  // out of sight, so nothing is built while the panel moves
+        }
         .onChange(of: isHeld) {
             // The system took the finger away: back to where it was.
             guard !isHeld, let drag else { return }
@@ -188,32 +192,24 @@ private struct PeriodPanel: View {
                 .frame(maxWidth: .infinity).frame(height: 21)
                 .contentShape(.rect)
                 .onTapGesture { move(toOpen: !isOpen) }
-                .accessibilityHidden(true)
-            HStack(spacing: 10) {
-                GeometryReader { geometry in
-                    let step = geometry.size.width + 10
-                    HStack(spacing: 10) {
-                        rolling.frame(width: geometry.size.width).accessibilityHidden(current != .rolling)
-                        calendar.frame(width: geometry.size.width).accessibilityHidden(current != .calendar)
-                        custom.frame(width: geometry.size.width).accessibilityHidden(current != .custom)
-                    }
-                    .offset(x: -step * at)
-                    .contentShape(.rect)
-                    .highPriorityGesture(pull(step: step, room: room))
-                }
-                .clipShape(.capsule)
-                Button { move(toOpen: !isOpen) } label: {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(isNarrowed || isOpen ? Theme.amber : Theme.text)
-                        .frame(width: 44, height: 44)
-                        .background(Theme.raised, in: .circle)
-                }
-                .buttonStyle(.press)
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel("Filters")
                 .accessibilityValue(isNarrowed ? "On" : "")
                 .accessibilityHint(isOpen ? "Closes" : "Opens")
+                .accessibilityAction { move(toOpen: !isOpen) }
+            GeometryReader { geometry in
+                let step = geometry.size.width + 10
+                HStack(spacing: 10) {
+                    rolling.frame(width: geometry.size.width).accessibilityHidden(current != .rolling)
+                    calendar.frame(width: geometry.size.width).accessibilityHidden(current != .calendar)
+                    custom.frame(width: geometry.size.width).accessibilityHidden(current != .custom)
+                }
+                .offset(x: -step * at)
+                .contentShape(.rect)
+                .highPriorityGesture(pull(step: step, room: room))
             }
+            .clipShape(.capsule)
             .frame(height: 44)
             .padding(.horizontal, 16)
             HStack(spacing: PagerMath.gap) {
@@ -354,6 +350,8 @@ private struct PeriodPanel: View {
 /// Lets the filters close the panel. One object, so the filters aren't built again while the panel moves.
 @MainActor final class PanelCloser {
     var close: () -> Void = {}
+    /// The panel has gone down.
+    var closed: () -> Void = {}
 }
 
 extension EnvironmentValues {

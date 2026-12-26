@@ -34,6 +34,7 @@ class PeriodPanelTest : PretendScreen() {
 
         tap("More"); tap("Transactions"); sees("Synthetic 1000"); assertNull(find("Synthetic pay")); assertNull(find("Goals"))
         drag(500, 0); tap("Last 12 months"); sees("Synthetic pay")
-        tap("Filters"); sees("2 transactions"); back(); sees("Synthetic pay"); assertNull(find("2 transactions")); back(); sees("Goals")
+        tap("Filters"); sees("2 transactions") // the handle at the top
+        tap("Accounts"); sees("Synthetic"); tap("Sort"); sees("Oldest first"); assertNull("one kind at a time", find("Synthetic")); back(); sees("Synthetic pay"); assertNull(find("2 transactions")); back(); sees("Goals")
     }
 }

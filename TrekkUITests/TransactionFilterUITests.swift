@@ -31,7 +31,8 @@ final class TransactionFilterUITests: XCTestCase {
         chip("Expense").tap()
         XCTAssertTrue(app.staticTexts["2 transactions"].waitForExistence(timeout: 5))
         let least = app.textFields["Lowest in ringgit"]
-        for _ in 0..<4 where !(least.exists && least.isHittable) { app.swipeUp(velocity: .slow) }
+        chip("Amount").tap()
+        XCTAssertTrue(least.waitForExistence(timeout: 5))
         least.tap()
         least.typeText("50")
         XCTAssertTrue(app.staticTexts["1 transaction"].waitForExistence(timeout: 5))
@@ -54,7 +55,8 @@ final class TransactionFilterUITests: XCTestCase {
         XCTAssertTrue(chip("Income").waitForExistence(timeout: 5))
         chip("Income").tap()
         let title = app.textFields["Name (optional)"]
-        for _ in 0..<5 where !(title.exists && title.isHittable) { app.swipeUp(velocity: .slow) }
+        chip("Saved filters").tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap()
         title.typeText("My income")
         app.buttons["Save Filter"].tap()
@@ -66,6 +68,8 @@ final class TransactionFilterUITests: XCTestCase {
         app.buttons["Clear filters"].tap()
         XCTAssertTrue(app.staticTexts["Spending by Category"].waitForExistence(timeout: 5))
         app.buttons["Filters"].tap()
+        XCTAssertTrue(chip("Saved filters").waitForExistence(timeout: 5))
+        chip("Saved filters").tap()
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My income'")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         saved.tap()
