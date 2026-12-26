@@ -61,7 +61,7 @@ sealed class CloudError(message: String) : Exception(message) {
             "over_email_send_rate_limit" -> "Too many emails for now. Try again in a while."
             "over_request_rate_limit" -> "Too many tries. Wait a few minutes."
             "email_address_invalid" -> "That email address doesn't work. Check it."
-            "email_address_not_authorized" -> "Trekk can't send email to that address yet."
+            "email_address_not_authorized" -> "Trekk can't send emails yet."
             "email_exists" -> "That email already has a Trekk account. Sign in with it instead."
             "identity_already_exists" -> "That account is already connected to another Trekk account. Sign in with it instead."
             "single_identity_not_deletable" -> "That's your only way to sign in."

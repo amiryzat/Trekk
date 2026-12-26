@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 104); Android 0.10.6
+- **Version:** 1.0 (build 105); Android 0.10.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 105) and Android 0.10.7, Verify no longer moves the page
+
+- Tapping Verify in Account & Security moved the whole page up and down and dimmed it, as the user filmed. Now only the word becomes a spinner, and what went wrong stands under the email, in its card.
+- "Trekk can't send emails yet." replaces words that sounded as if the address were wrong.
+- Tests: looked at on the iPhone simulator. No suites were run for this small change.
 
 ### 1.0 (build 104) and Android 0.10.6, a cleaner sign-in page and code boxes
 

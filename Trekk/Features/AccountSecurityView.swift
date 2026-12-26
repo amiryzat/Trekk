@@ -16,6 +16,9 @@ struct AccountSecurityView: View {
     @State private var settingPassword = false
     @State private var changingEmail = false
     @State private var verifying = false
+    @State private var isAskingForCode = false
+    /// Stands under the email it is about.
+    @State private var emailProblem: String?
     @State private var disconnecting: String?
     @State private var confirmingDelete = false
     @Environment(\.webAuthenticationSession) private var browser
@@ -101,26 +104,42 @@ struct AccountSecurityView: View {
     @ViewBuilder private var emailRow: some View {
         let email = engine.email ?? "", typed = engine.typedEmail
         let value = email.isEmpty ? typed.map { "\($0)\nNot verified" } ?? "None" : "\(email) · Verified"
-        HStack(spacing: 0) {
-            if engine.options.emailCodes {
-                Button { note = nil; changingEmail = true } label: { row("envelope", email.isEmpty && typed == nil ? "Add Email" : "Email", value) }
-            } else {
-                row("envelope", "Email", value)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                if engine.options.emailCodes {
+                    Button { note = nil; changingEmail = true } label: { row("envelope", email.isEmpty && typed == nil ? "Add Email" : "Email", value) }
+                } else {
+                    row("envelope", "Email", value)
+                }
+                if email.isEmpty, typed != nil {
+                    action("Verify", "Verify Email", verify)
+                        .opacity(isAskingForCode ? 0 : 1)
+                        .overlay { if isAskingForCode { ProgressView().padding(.trailing, 14) } }
+                }
             }
-            if email.isEmpty, typed != nil { action("Verify", "Verify Email", verify) }
+            if email.isEmpty, let emailProblem {
+                Text(emailProblem).font(Theme.font(.footnote)).foregroundStyle(Theme.error)
+                    .padding(.leading, 66).padding(.trailing, 14).padding(.bottom, 14)
+                    .transition(.opacity)
+            }
         }
     }
 
     private func verify() {
-        problem = nil
-        note = nil
-        isWorking = true
+        // Nothing on the page moves or dims meanwhile, and an old message stays until there is an answer.
+        guard !isAskingForCode else { return }
+        isAskingForCode = true
         Task {
-            defer { isWorking = false }
+            defer { isAskingForCode = false }
             do {
                 try await engine.startVerifying()
+                emailProblem = nil
                 verifying = true
-            } catch { problem = (error as? CloudError)?.message ?? "That didn't work. Try again." }
+            } catch {
+                let words = (error as? CloudError)?.message ?? "That didn't work. Try again."
+                withAnimation(.snappy) { emailProblem = words }
+                AccessibilityNotification.Announcement(words).post()
+            }
         }
     }
 
