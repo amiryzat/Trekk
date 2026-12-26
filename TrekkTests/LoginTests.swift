@@ -347,8 +347,16 @@ extension ProfileTests {  // one after the other with the rest: they share the p
 
             StubServer.replies["GET auth/v1/user/identities/authorize"] = (200, #"{"url":"https://example.com/login"}"#)
             await #expect(throws: CloudError.cancelled) { try await engine.connect("google") { _ in throw CancellationError() } }
-            // iOS refuses to open the page while Face ID is still closing. That has to be said.
-            await #expect(throws: CloudError.browserFailed) { try await engine.connect("google") { _ in throw ASWebAuthenticationSessionError(.presentationContextInvalid) } }
+            // iOS refuses to open the page while Face ID is still closing. Trekk asks again, and says so when that never ends.
+            var asked = 0
+            await #expect(throws: CloudError.cancelled) { try await engine.connect("google") { _ in
+                asked += 1
+                throw ASWebAuthenticationSessionError(asked < 4 ? .presentationContextInvalid : .canceledLogin)
+            } }
+            #expect(asked == 4)
+            await #expect(throws: CloudError.browserFailed) { try await engine.connect("google") { _ in throw URLError(.badURL) } }
+            engine.patience = .zero
+            await #expect(throws: CloudError.pageRefused) { try await engine.connect("google") { _ in throw ASWebAuthenticationSessionError(.presentationContextInvalid) } }
             await #expect(throws: CloudError.cancelled) { try await engine.connect("google") { _ in throw ASWebAuthenticationSessionError(.canceledLogin) } }
             // Someone else's login must never replace this one.
             StubServer.replies["POST auth/v1/token"] = (200, session("USER-B", "zz@example.com"))
