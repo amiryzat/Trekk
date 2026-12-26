@@ -18,9 +18,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -64,13 +72,16 @@ fun ReportCard(title: String? = null, note: String? = null, gap: Int = 14, conte
         content()
     }
 
-/** A label and its amount, with an optional line under them. */
+/** A label and its amount, with an optional line under them. [large] is what a page is about: the label, the amount in big under it, then the line, all from the left. */
 @Composable
 fun FigureRow(label: String, value: String, note: String? = null, color: Color = c.text, large: Boolean = false) =
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (large) {
+            Text(label, style = F.subhead, color = c.muted)
+            Fit(value, F.title, color, least = 0.6f)
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(label, Modifier.weight(1f).alignByBaseline(), style = F.subhead, color = c.muted)
-            Text(value, Modifier.alignByBaseline(), style = if (large) F.title2 else F.callout, color = color, maxLines = 1)
+            Text(value, Modifier.alignByBaseline(), style = F.callout, color = color, maxLines = 1)
         }
         if (note != null) Note(note)
     }
@@ -135,7 +146,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
     }
 }
 
-fun LazyListScope.byDay(rows: List<Transaction>) {
+private fun LazyListScope.byDay(rows: List<Transaction>) {
     for ((day, list) in rows.groupBy { Ledger.day(it.occurredAt) }) item(day.toString()) {
         ReportCard(day.show("EEEE d MMMM"), gap = 4) { Rows(inset = 50.dp) { for (t in list) key(t.id) { TransactionRow(t, false) } } }
     }
@@ -178,10 +189,27 @@ fun FlowCard(report: Report) {
     Bars(if (months) "By Month" else "By Day", "Cash flow chart. $spoken", report.incomeBars, months, c.income, report.bars) { "+${Money.format(report.incomeBars[it].amountSen)} · -${Money.format(report.bars[it].amountSen)}" }
 }
 
+/** From 0 to 1 while a chart draws itself in: once its page has opened, and again for other figures ([key]). */
+@Composable
+private fun drawnIn(key: String): () -> Float {
+    // Kept when the list scrolls the chart away, so it isn't drawn in again on the way back.
+    var done by rememberSaveable(key) { mutableStateOf(false) }
+    val at = remember(key) { Animatable(if (done) 1f else 0f) }
+    val screen = LocalScreen.current
+    LaunchedEffect(at) {
+        if (done) return@LaunchedEffect
+        if (screen != null) snapshotFlow { screen.shown.value }.first { it > 0.9f }
+        done = true
+        at.animateTo(1f, tween(ChartDrawing.time, easing = LinearEasing))
+    }
+    return { at.value }
+}
+
 /** [under]: bars that go down from the line, in the colour of spending. */
 @Composable
 private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: Boolean, color: Color, under: List<DailySpend>? = null, say: (Int) -> String) {
     var touched by remember(bars) { mutableStateOf<Int?>(null) }
+    val drawn = drawnIn("${bars.first().day} ${bars.size}")
     val measurer = rememberTextMeasurer()
     val colors = c
     val labels = F.caption2.copy(color = c.muted)
@@ -201,11 +229,17 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
             val step = size.width / bars.size
             val every = maxOf(1, (bars.size + 5) / 6)
             fun bar(i: Int, sen: Long, color: Color) {
-                val height = Math.abs(y(sen.toFloat()) - y(0f))
-                if (height > 0) drawRoundRect(color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f), Offset(step * (i + 0.15f), minOf(y(0f), y(sen.toFloat()))),
-                    Size(step * 0.7f, height), CornerRadius(minOf(3.dp.toPx(), step * 0.35f, height / 2)))
+                val end = y(sen * ChartDrawing.bar(i, bars.size, drawn()))
+                val height = Math.abs(end - y(0f))
+                if (height == 0f) return
+                // Round at its end and flat where it stands.
+                val round = CornerRadius(minOf(3.dp.toPx(), step * 0.35f, height))
+                val flat = CornerRadius.Zero
+                val place = Rect(Offset(step * (i + 0.15f), minOf(y(0f), end)), Size(step * 0.7f, height))
+                val shape = if (sen > 0) RoundRect(place, round, round, flat, flat) else RoundRect(place, flat, flat, round, round)
+                drawPath(Path().apply { addRoundRect(shape) }, color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f))
             }
-            drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
+            if (under != null) drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
             for ((i, one) in bars.withIndex()) {
                 bar(i, one.amountSen, color)
                 if (under != null) bar(i, -under[i].amountSen, colors.chart[0])
@@ -394,6 +428,7 @@ private fun WorthLine(points: List<NetWorth.Point>) = ReportCard("Over Time", if
 @Composable
 fun LineChart(name: String, points: List<DailySpend>, start: String, end: String, title: (DailySpend) -> String) {
     var finger by remember(points) { mutableStateOf<Float?>(null) }
+    val drawn = drawnIn("${points.first().day} ${points.size}")
     val colors = c
     val first = points.first().day
     val span = maxOf(points.last().day.toEpochDay() - first.toEpochDay(), 1).toFloat()
@@ -409,8 +444,8 @@ fun LineChart(name: String, points: List<DailySpend>, start: String, end: String
         fun y(sen: Long) = if (top == bottom) size.height / 2 else pad + (top - sen).toFloat() / (top - bottom) * (size.height - 2 * pad)
         if (bottom < 0 && top >= 0) drawLine(colors.chartGuide, Offset(0f, y(0)), Offset(size.width, y(0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
         val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.day), y(p.amountSen)) else lineTo(x(p.day), y(p.amountSen)) } }
-        drawPath(line, colors.trendStroke.first(), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx(), Offset(x(shown.day), y(shown.amountSen)))
+        clipRect(right = size.width * ChartDrawing.line(drawn())) { drawPath(line, colors.trendStroke.first(), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx() * ChartDrawing.dot(drawn()), Offset(x(shown.day), y(shown.amountSen)))
     }
     Row { Text(start, Modifier.weight(1f), style = F.caption2, color = c.muted); Text(end, style = F.caption2, color = c.muted) }
 }

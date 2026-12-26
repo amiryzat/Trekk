@@ -107,7 +107,7 @@ struct FilterOptions: View, Equatable {
                 guard let kind else { return }
                 // A list taller than the panel starts at its beginning.
                 let cells = kind == .accounts ? accounts.count : kind == .categories ? categories.count + 1 : 0
-                withAnimation(motion) { scroll.scrollTo(kind, anchor: cells > (isLarge ? 6 : 14) ? .top : nil) }
+                withAnimation(motion) { scroll.scrollTo(kind, anchor: cells > (textSize >= .xxLarge ? 6 : 14) ? .top : nil) }
             }
             .task {
                 closer?.closed = {
@@ -182,16 +182,17 @@ struct FilterOptions: View, Equatable {
     }
 
     private func cells(@ViewBuilder _ content: () -> some View) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(spacing: 6), count: isLarge ? 1 : 2), spacing: 4, content: content).padding(.horizontal, 6)
+        // One column before a long word such as Entertainment would be cut in two.
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 6), count: textSize >= .xxLarge ? 1 : 2), spacing: 4, content: content).padding(.horizontal, 6)
     }
 
     private func cell(_ title: String, isOn: Bool, @ViewBuilder icon: () -> some View, tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 icon()
                 Text(title).font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
                     .lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if isOn { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.amber) }
             }
             .padding(.horizontal, 8)

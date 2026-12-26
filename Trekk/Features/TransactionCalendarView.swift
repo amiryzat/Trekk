@@ -68,7 +68,6 @@ struct TransactionCalendarView: View {
         }
         .themedScroll()
         .navigationTitle("Calendar")
-        .toolbarVisibility(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(TransactionForms(repository: repository, accounts: accounts, categories: categories, form: $form, errorMessage: $errorMessage))
     }

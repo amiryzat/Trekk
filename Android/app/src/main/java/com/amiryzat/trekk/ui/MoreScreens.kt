@@ -1,5 +1,14 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -43,6 +52,25 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
+/** A moon and a sun that change places. The knob takes the new look at once, then slides over while the pill fades. The row around it is the button. */
+@Composable
+private fun AppearanceSwitch(dark: Boolean) {
+    val at = animateFloatAsState(if (dark) 0f else 1f, spring(0.9f, 320f), label = "appearance")
+    val (night, day) = remember { Palette(true) to Palette(false) }
+    Box(Modifier.padding(end = 14.dp).size(64.dp, 34.dp).drawBehind {
+        val round = CornerRadius(size.height / 2)
+        val part = at.value.coerceIn(0f, 1f)
+        drawRoundRect(lerp(night.background, day.background, part), cornerRadius = round)
+        val line = 1.dp.toPx()
+        drawRoundRect(lerp(night.hairline, day.hairline, part), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), round, Stroke(line))
+    }, Alignment.Center) {
+        @Composable fun icon(id: Int, color: Color, side: Int, modifier: Modifier = Modifier) =
+            Box(Modifier.graphicsLayer { translationX = side * (at.value * 2 - 1) * 15.dp.toPx() }.size(26.dp).then(modifier), Alignment.Center) { Icon(painterResource(id), null, Modifier.size(15.dp), color) }
+        icon(if (dark) R.drawable.ic_sun else R.drawable.ic_moon, c.muted, -1)
+        icon(if (dark) R.drawable.ic_moon else R.drawable.ic_sun, c.text, 1, Modifier.background(c.raised, CircleShape))
+    }
+}
+
 @Composable
 fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
     val ui = LocalUi.current
@@ -61,7 +89,10 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             }
         }
         group("Preferences") {
-            CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.semantics { onClick(if (dark) "Switch to Light" else "Switch to Dark", null) }, grouped = true) { setDark(!dark) }
+            Row(Modifier.clickable(onClickLabel = if (dark) "Switch to Light" else "Switch to Dark") { setDark(!dark) }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.weight(1f), grouped = true)
+                AppearanceSwitch(dark)
+            }
             CardRow(R.drawable.ic_verified, "App Lock", "Fingerprint or face when Trekk opens", grouped = true) { ui.push { AppLockPage() } }
         }
         group("Money") {

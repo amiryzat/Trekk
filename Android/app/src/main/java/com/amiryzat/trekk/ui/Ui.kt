@@ -17,7 +17,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,8 +64,23 @@ val LocalScreen = staticCompositionLocalOf<Screen?> { null }
 /** Pages never bounce. Unlike a fixed-time animation, a spring keeps its speed when it is turned around halfway. */
 private fun settle(stiffness: Float) = spring(dampingRatio = 1f, stiffness = stiffness, visibilityThreshold = 0.0005f)
 
-/** One page on top of the tabs. A form rises from the bottom, a page comes in from the right. */
-class Screen(val form: Boolean, val content: @Composable () -> Unit) {
+/** A card that opens into a page: where it is now, and what it looks like. */
+class Opener {
+    var place by mutableStateOf(Rect.Zero)
+    var look: GraphicsLayer? = null
+}
+
+/** Goes on a card that [Ui.push] opens [from]. */
+@Composable
+fun Modifier.opener(opener: Opener): Modifier {
+    val look = rememberGraphicsLayer()
+    DisposableEffect(look) { opener.look = look; onDispose { opener.look = null } }
+    return onGloballyPositioned { opener.place = Rect(it.positionInRoot(), it.size.toSize()) }
+        .drawWithContent { look.record { this@drawWithContent.drawContent() }; drawLayer(look) }
+}
+
+/** One page on top of the tabs. A form rises from the bottom, a page comes in from the right, or grows out of the card it was opened [from]. */
+class Screen(val form: Boolean, val from: Opener? = null, val content: @Composable () -> Unit) {
     val shown = Animatable(0f)
     /** How far the back gesture has gone. */
     var pull by mutableFloatStateOf(0f)
@@ -76,10 +108,14 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
     var busy by mutableStateOf(false)
         private set
 
-    fun push(form: Boolean = false, content: @Composable () -> Unit) {
-        val screen = Screen(form, content)
+    fun push(form: Boolean = false, from: Opener? = null, content: @Composable () -> Unit) {
+        val screen = Screen(form, from?.takeIf { !it.place.isEmpty }, content)
         stack += screen
-        scope.launch { screen.shown.animateTo(1f, settle(320f)) }
+        scope.launch {
+            // Building the page takes a few frames, and a card must not lose its first ones to that: until then it lies on itself.
+            if (screen.from != null) repeat(2) { withFrameNanos {} }
+            screen.shown.animateTo(1f, settle(320f))
+        }
     }
 
     fun close(screen: Screen?) {
@@ -175,12 +211,44 @@ private fun Layer(ui: Ui, index: Int, screen: Screen?, content: @Composable BoxS
             if (above != null) drawRect(Color.Black, alpha = dim * above.open.coerceIn(0f, 1f))
         }
         .graphicsLayer {
-            if (above != null && !above.form) translationX = -size.width * 0.2f * above.open
-            if (screen == null) return@graphicsLayer
+            if (above != null && !above.form && above.from == null) translationX = -size.width * 0.2f * above.open
+            if (screen == null || screen.from != null) return@graphicsLayer
             if (screen.form) translationY = size.height * (1 - screen.open) else translationX = size.width * (1 - screen.open)
         }
         .drawWithContent {
             drawContent()
-            if (screen != null && screen.open < 1f) drawLine(edge, Offset.Zero, if (screen.form) Offset(size.width, 0f) else Offset(0f, size.height), 1.dp.toPx())
-        }.pointerInput(Unit) {}, content = content)
+            if (screen != null && screen.from == null && screen.open < 1f) drawLine(edge, Offset.Zero, if (screen.form) Offset(size.width, 0f) else Offset(0f, size.height), 1.dp.toPx())
+        }
+        .then(if (screen?.from != null) Modifier.growsFrom(screen.from, screen, edge) else Modifier)
+        .pointerInput(Unit) {}, content = content)
 }
+
+/** The page is as wide as its card and cut to it, then both become the screen while the card's own picture fades. Going back is the same the other way round, also under a finger. */
+private fun Modifier.growsFrom(card: Opener, screen: Screen, edge: Color) = graphicsLayer {
+    val open = screen.open
+    if (open >= 1f) return@graphicsLayer
+    val now = lerp(card.place, size.toRect(), open)
+    val scale = now.width / size.width
+    transformOrigin = TransformOrigin(0f, 0f)
+    scaleX = scale; scaleY = scale
+    translationX = now.left; translationY = now.top
+    clip = true
+    shape = GenericShape { page, _ -> addRoundRect(RoundRect(0f, 0f, page.width, now.height / scale, CornerRadius(growCorner.toPx() / scale))) }
+}.drawWithContent {
+    drawContent()
+    val open = screen.open
+    if (open >= 1f) return@drawWithContent
+    val now = lerp(card.place, size.toRect(), open)
+    val scale = now.width / size.width
+    val look = card.look
+    val left = 1 - open / 0.4f
+    if (look != null && !look.isReleased && left > 0f && look.size.width > 0) {
+        // Faded here and not in the layer, which the card itself is drawn with.
+        drawContext.canvas.saveLayer(size.toRect(), Paint().apply { alpha = left })
+        scale(size.width / look.size.width, Offset.Zero) { drawLayer(look) }
+        drawContext.canvas.restore()
+    }
+    drawRoundRect(edge, size = Size(size.width, now.height / scale), cornerRadius = CornerRadius(growCorner.toPx() / scale), style = Stroke(1.dp.toPx() / scale), alpha = 1 - open)
+}.graphicsLayer {}  // the page is drawn once and only moved
+
+private val growCorner = 20.dp

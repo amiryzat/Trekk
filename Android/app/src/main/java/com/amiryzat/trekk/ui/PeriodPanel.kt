@@ -326,11 +326,11 @@ private fun <T> Columns(items: List<T>, columns: Int, gap: Dp, modifier: Modifie
 /** One thing to choose, in [Columns]. The check has its room before it shows, so the name doesn't move. */
 @Composable
 private fun Cell(title: String, on: Boolean, role: Role, modifier: Modifier, icon: (@Composable () -> Unit)? = null, onTap: () -> Unit) =
-    Row(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.amberWash else Color.Transparent).clickable(role = role, onClick = onTap).semantics { selected = on }.padding(10.dp, 6.dp),
-        Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.amberWash else Color.Transparent).clickable(role = role, onClick = onTap).semantics { selected = on }.padding(8.dp, 6.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         icon?.invoke()
         Text(title, Modifier.weight(1f), style = F.subhead, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.size(18.dp)) { if (on) Icon(painterResource(R.drawable.ic_check), null, tint = c.amber) }
+        Box(Modifier.size(16.dp)) { if (on) Icon(painterResource(R.drawable.ic_check), null, tint = c.amber) }
     }
 
 private const val foldMs = 220
@@ -394,7 +394,8 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
                 .semantics { selected = on }.padding(8.dp, 6.dp), Alignment.Center) { Fit(type.label, F.subhead.semi, if (on) c.onAction else c.text) }
         }
         Rows(Modifier.fillMaxWidth().card(fill = c.background)) {
-            val columns = if (large) 1 else 2
+            // One column before a long word such as Entertainment would be cut in two.
+            val columns = if (LocalDensity.current.fontScale > 1.1f) 1 else 2
             // Its icons and checks stand under the names and arrows of the rows.
             val inside = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
             fun chosen(names: List<String>) = names.singleOrNull() ?: if (names.isEmpty()) "All" else "${names.size} chosen"

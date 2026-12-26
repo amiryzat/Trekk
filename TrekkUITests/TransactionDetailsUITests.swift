@@ -65,7 +65,7 @@ final class TransactionDetailsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit transaction"].waitForNonExistence(timeout: 5))
 
         // Pick both again: one from the empty field, one while typing.
-        app.buttons["Add transaction"].tap()
+        app.tabBars.buttons["Add"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         amount.tap()
         amount.typeText("7")

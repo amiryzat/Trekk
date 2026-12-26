@@ -139,16 +139,42 @@ fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modif
 
 // MARK: Pages
 
-/** Clears the status bar. Pages close with a back arrow; forms with a cross, like Material's full screen dialogs. */
+/** Clears the status bar. Pages have a round back button and their title in the middle, as on iPhone; forms close with a cross, like Material's full screen dialogs. */
 @Composable
 fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
     val ui = LocalUi.current
-    Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(close ?: ui::back) { Icon(painterResource(if (form) R.drawable.ic_close else R.drawable.ic_arrow_back), if (form) "Cancel" else "Back", tint = c.text) }
+    if (!form && header == null) return Layout({
+        BackButton(close ?: ui::back)
+        Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+    }, Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 6.dp)) { (back, name, more), limits ->
+        val loose = limits.copy(minWidth = 0, minHeight = 0)
+        val left = back.measure(loose)
+        val right = more.measure(loose)
+        val gap = 8.dp.roundToPx()
+        val from = left.width + gap
+        val to = limits.maxWidth - right.width - gap
+        val text = name.measure(loose.copy(maxWidth = maxOf(0, to - from)))
+        // The middle of the screen, unless the buttons need that room.
+        val middle = (limits.maxWidth - 10.dp.roundToPx() - text.width) / 2
+        layout(limits.maxWidth, limits.maxHeight) {
+            left.place(0, (limits.maxHeight - left.height) / 2)
+            text.place(middle.coerceIn(from, maxOf(from, to - text.width)), (limits.maxHeight - text.height) / 2)
+            right.place(limits.maxWidth - right.width, (limits.maxHeight - right.height) / 2)
+        }
+    }
+    Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = if (form) 6.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (form) IconButton(close ?: ui::back) { Icon(painterResource(R.drawable.ic_close), "Cancel", tint = c.text) } else BackButton(close ?: ui::back)
         Box(Modifier.weight(1f).padding(horizontal = 6.dp)) { header?.invoke() ?: Text(title, Modifier.semantics { heading() }, style = F.title3, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         actions()
     }
 }
+
+@Composable
+private fun BackButton(back: () -> Unit) =
+    Box(Modifier.size(44.dp).clip(CircleShape).background(c.raised).border(1.dp, c.hairline, CircleShape).clickable(role = Role.Button, onClick = back), Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_chevron_left), "Back", Modifier.size(26.dp), c.text)
+    }
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,

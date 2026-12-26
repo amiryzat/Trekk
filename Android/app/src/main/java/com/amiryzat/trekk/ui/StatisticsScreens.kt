@@ -71,21 +71,21 @@ fun StatisticsTab() {
             chips(figures, chosen)
             item("balance") {
                 val hidden = ui.balancesHidden
-                FigureCard("Balance", if (hidden) HIDDEN else figures.balance.sen?.let(Money::format) ?: "—", { ui.push { BalancePage(chosen) } }) {
+                FigureCard("Balance", if (hidden) HIDDEN else figures.balance.sen?.let(Money::format) ?: "—", { card -> ui.push(from = card) { BalancePage(chosen) } }) {
                     if (!hidden && figures.balance.points.size > 1) SmallLine(figures.balance.points.map { it.amountSen })
                 }
             }
             item("spending") {
-                FigureCard("Spending", Money.format(report.totals.spendingSen), { ui.push { SpendingPage(chosen) } }, report, { it.spendingSen }, moreIsGood = false) {
+                FigureCard("Spending", Money.format(report.totals.spendingSen), { card -> ui.push(from = card) { SpendingPage(chosen) } }, report, { it.spendingSen }, moreIsGood = false) {
                     Ring(remember(report) { Ledger.categorySpending(report.rows, book.categories).first }, Modifier.size(42.dp).align(Alignment.CenterEnd))
                 }
             }
             item("income") {
-                FigureCard("Income", Money.format(report.totals.incomeSen), { ui.push { IncomePage(chosen) } }, report, { it.incomeSen }, moreIsGood = true) { SmallBars(report.incomeBars.map { it.amountSen }) }
+                FigureCard("Income", Money.format(report.totals.incomeSen), { card -> ui.push(from = card) { IncomePage(chosen) } }, report, { it.incomeSen }, moreIsGood = true) { SmallBars(report.incomeBars.map { it.amountSen }) }
             }
             item("flow") {
                 val left = report.leftSen
-                FigureCard("Cash Flow", (if (left > 0) "+" else "") + Money.format(left), { ui.push { CashFlowPage(chosen) } }, color = if (left > 0) c.income else if (left < 0) c.warning else c.text) {
+                FigureCard("Cash Flow", (if (left > 0) "+" else "") + Money.format(left), { card -> ui.push(from = card) { CashFlowPage(chosen) } }, color = if (left > 0) c.income else if (left < 0) c.warning else c.text) {
                     val top = maxOf(report.totals.incomeSen, report.totals.spendingSen, 1)
                     Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(6.dp)) {
                         Track(report.totals.incomeSen.toFloat() / top, c.income)
@@ -102,9 +102,10 @@ fun StatisticsTab() {
 
 /** [of]: the figure that is compared with the period before. */
 @Composable
-private fun FigureCard(label: String, amount: String, onClick: () -> Unit, report: Report? = null, of: (MonthTotals) -> Long = { 0 }, moreIsGood: Boolean = true,
-    color: androidx.compose.ui.graphics.Color = c.text, chart: @Composable BoxScope.() -> Unit) =
-    Row(Modifier.card(20.dp).fillMaxWidth().clickable(onClick = onClick).heightIn(min = 80.dp).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+private fun FigureCard(label: String, amount: String, open: (Opener) -> Unit, report: Report? = null, of: (MonthTotals) -> Long = { 0 }, moreIsGood: Boolean = true,
+    color: androidx.compose.ui.graphics.Color = c.text, chart: @Composable BoxScope.() -> Unit) {
+    val opener = remember { Opener() }
+    Row(Modifier.opener(opener).card(20.dp).fillMaxWidth().clickable { open(opener) }.heightIn(min = 80.dp).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val before = report?.before?.let(of)
         val percent = Report.percent(report?.soFar?.let(of) ?: 0, before)
         Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
@@ -120,6 +121,7 @@ private fun FigureCard(label: String, amount: String, onClick: () -> Unit, repor
         }
         Box(Modifier.size(64.dp, 42.dp).clearAndSetSemantics {}, content = chart)
     }
+}
 
 @Composable
 private fun SmallLine(values: List<Long>) {
@@ -186,7 +188,8 @@ private fun IncomePage(chosen: MutableState<TransactionFilter>) = DetailPage("In
     if (report.incomeCategories.isEmpty()) return@DetailPage nothing("No income in this period")
     if (report.bars.size > 1) item { BarsCard(report, income = true) }
     lines("By Category", report.incomeCategories, report)
-    byDay(report.rows.filter { it.incomeSen != 0L })
+    val rows = report.rows.filter { it.incomeSen != 0L }
+    if (rows.isNotEmpty()) item { ReportCard("Payments", gap = 4) { Rows(inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, true) } } } }
 }
 
 @Composable
