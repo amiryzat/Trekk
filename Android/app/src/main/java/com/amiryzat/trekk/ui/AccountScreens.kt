@@ -459,10 +459,10 @@ fun AccountForm(id: String? = null) {
         }
         if (id == null) Section("Opening balance", if (splits && split) "Move money from an existing account into this one. Your total balance stays the same." else "What is in it now. It can be negative, for example for a credit card.") {
             MoneyRow(balance, "Opening balance", negative = true) { balance = it }
-            AnimatedVisibility(splits) {
+            Unfold(splits) {
                 Column {
                     SegmentRow(listOf(false, true), split, { if (it) "Split from another account" else "New money" }) { split = it }
-                    AnimatedVisibility(split) { RecordPicker("Take from", book.payable, source, { it.name }, null) { source = it } }
+                    Unfold(split) { RecordPicker("Take from", book.payable, source, { it.name }, null) { source = it } }
                 }
             }
         } else Section("Balance", "Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.") {
@@ -485,13 +485,13 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
     val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
     @Composable fun row(title: String, value: String, choices: @Composable () -> Unit) {
         val on = unfolded == title
-        val turn by animateFloatAsState(if (on) 180f else 0f, label = "arrow")
+        val turn by animateFloatAsState(if (on) 180f else 0f, snappy(), label = "arrow")
         FormRow(Modifier.clickable(onClickLabel = if (on) "Hide choices" else "Show choices", role = Role.Button) { unfolded = title.takeIf { !on } }) {
             Text(title, Modifier.weight(1f), style = F.body, color = c.text)
             Text(value, Modifier.widthIn(max = 180.dp), style = F.body, color = c.apricot, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, c.apricot)
         }
-        AnimatedVisibility(on, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Unfold(on) {
             // What was unfolded, or found while typing, isn't left below the screen or behind the keyboard.
             val view = remember { BringIntoViewRequester() }
             LaunchedEffect(on, keyboard) { if (on) { delay(150); view.bringIntoView() } }

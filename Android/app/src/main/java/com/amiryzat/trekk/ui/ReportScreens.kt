@@ -73,7 +73,7 @@ fun PeriodStepper(title: String, back: (() -> Unit)?, forward: (() -> Unit)?) = 
 
 @Composable
 fun ReportCard(title: String? = null, note: String? = null, gap: Int = 14, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.card(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(gap.dp)) {
+    Column(Modifier.movingCard(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(gap.dp)) {
         if (title != null) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text)
             if (note != null) Note(note)
@@ -145,18 +145,16 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
         ReportCard(title, gap = 4) {
             if (choice != null) CategoryRing(remember(report) { lines.filter { sen(it) > 0 }.map { CategorySpend(it.name, sen(it)) } }, if (filter != null) "Spent" else "Earned", whole, choice,
                 Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical = 14.dp), large = true)
-            Rows(inset = 50.dp) {
-                for (line in lines) {
-                    val category = (line.key as? ReportKey.OfCategory)?.let { book.category(it.id) }
-                    val icon = when (line.key) { is ReportKey.OfCategory -> symbolIcon(category?.symbol ?: "tag"); is ReportKey.OfAccount -> R.drawable.ic_account_balance; is ReportKey.OfShop -> R.drawable.ic_shopping_bag }
-                    val sen = sen(line)
-                    val color = if (line.key is ReportKey.OfCategory) c.category(category?.color) else null
-                    val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
-                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = color ?: c.accentIcon, amount = Money.format(sen), small = true, rolls = true,
-                        share = sen.toFloat() / most, shareColor = color ?: c.controlAccent,
-                        accountStyle = (line.key as? ReportKey.OfAccount)?.let { book.account(it.id)?.style },
-                        onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
-                }
+            MovingRows(lines, { it.key }) { line ->
+                val category = (line.key as? ReportKey.OfCategory)?.let { book.category(it.id) }
+                val icon = when (line.key) { is ReportKey.OfCategory -> symbolIcon(category?.symbol ?: "tag"); is ReportKey.OfAccount -> R.drawable.ic_account_balance; is ReportKey.OfShop -> R.drawable.ic_shopping_bag }
+                val sen = sen(line)
+                val color = if (line.key is ReportKey.OfCategory) c.category(category?.color) else null
+                val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
+                CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = color ?: c.accentIcon, amount = Money.format(sen), small = true, rolls = true,
+                    share = sen.toFloat() / most, shareColor = color ?: c.controlAccent,
+                    accountStyle = (line.key as? ReportKey.OfAccount)?.let { book.account(it.id)?.style },
+                    onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
             }
         }
     }
@@ -164,7 +162,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
 
 private fun LazyListScope.byDay(rows: List<Transaction>) {
     for ((day, list) in rows.groupBy { Ledger.day(it.occurredAt) }) item(day.toString()) {
-        ReportCard(day.show("EEEE d MMMM"), gap = 4) { Rows(inset = 50.dp) { for (t in list) key(t.id) { TransactionRow(t, false) } } }
+        ReportCard(day.show("EEEE d MMMM"), gap = 4) { MovingRows(list, { it.id }) { TransactionRow(it, false) } }
     }
 }
 

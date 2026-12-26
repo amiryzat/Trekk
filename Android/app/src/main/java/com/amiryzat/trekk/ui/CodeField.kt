@@ -83,9 +83,6 @@ fun ResendLine(sentAt: Long, enabled: Boolean, again: () -> Unit) = Row(vertical
     }, enabled && left == 0L, 44.dp, onClick = again)
 }
 
-/** SwiftUI's spring(duration:bounce:). */
-private fun springy(seconds: Float, bounce: Float = 0f) = spring<Float>(1 - bounce, (2 * PI.toFloat() / seconds).let { it * it })
-
 /** What was typed, and what the boxes make of it. */
 class CodeBoxes(private val scope: CoroutineScope) {
     enum class Stage { TYPING, CHECKING, RIGHT, WRONG }

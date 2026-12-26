@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 129); Android 0.12.8
+- **Version:** 1.0 (build 129); Android 0.12.9
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.12.9, lists and cards that move like the iPhone's
+
+- Changing the period or a filter no longer makes lists jump. New rows fade in where they belong, removed ones fade out where they were, the others glide to their places, and the card's edge goes with them. This works in Transactions, Statistics and its pages, Goals, Recurring, Debt, Reminders, Trips, Who Owes Who and the other lists.
+- Chips, the filters that fold open, bill splits, the opening balance fields, the period selector, the category ring and the Appearance switch use the iPhone's springs.
+- Frame times on the emulator are the same as before, in a year of made-up payments.
 
 ### 1.0 (build 129) and Android 0.12.8, a line through the touched bar
 
