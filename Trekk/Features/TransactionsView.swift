@@ -118,19 +118,9 @@ struct TransactionsView: View {
                 }
 
                 if filtered.isEmpty {
-                    ContentUnavailableView {
-                        Label("No transactions found", systemImage: "magnifyingglass")
-                    } description: {
-                        Text(isNarrowed ? "Nothing matches all of your filters." : "")
-                    } actions: {
-                        Group {
-                            if isNarrowed { Button("Clear All") { change { $0 = TransactionFilter().withDates(of: $0) } } }
-                            if filter.span(at: now) != nil { Button("Show All Time") { change { $0 = $0.removing(.dates) } } }
-                        }
-                        .buttonStyle(.press).foregroundStyle(Theme.amber)
-                    }
-                    .padding(.horizontal, 20)
-                    .belowCards()
+                    ContentUnavailableView("No transactions found", systemImage: "magnifyingglass")
+                        .padding(.horizontal, 20)
+                        .belowCards()
                 }
             }
         }

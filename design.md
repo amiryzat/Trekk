@@ -130,7 +130,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - A panel at the bottom of Transactions and Statistics chooses the period: swipe sideways between last days, calendar and own dates, pull up for the filters. When the user goes to another tab it slides down behind the tab bar, and it comes up again with its own tab. On Transactions it rises once the page has slid in. It has the card colour, 26 pt top corners and small dots like the account cards.
 - A Statistics card grows into its page and shrinks back into its place. Then the charts draw themselves once in 0.9 s: bars one after another, the line from the left, its dot last. Big amounts stand on the left, under their label.
 - Home "Recent Activity" is one card with a `View >` link. It opens Transactions like any other page. Transactions shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
-- An empty page says so in its middle, with an icon, a title and one line. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
+- An empty page says so in its middle, with an icon and a short title: no explanation and no buttons. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
 - A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.
 - While the merchant or note is being typed, earlier ones appear as chips.
 - Transaction rows are always two lines. Transfers are titled with the accounts (`Touch N Go → Aeon Bank`), not a person's name. The amount sits in its own column, at least 80 pt wide, so rows line up.

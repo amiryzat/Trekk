@@ -184,7 +184,7 @@ private struct LoggedPage: View {
                 }
             }
             .themedScroll()
-            .emptyPage(models.isEmpty, "Nothing here any more", systemImage: "checkmark.circle", "These transactions were deleted.")
+            .emptyPage(models.isEmpty, "Nothing here any more", systemImage: "checkmark.circle")
             .navigationTitle("New Transactions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }

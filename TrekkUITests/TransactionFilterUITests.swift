@@ -77,11 +77,13 @@ final class TransactionFilterUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Income by Category"].waitForExistence(timeout: 5))
         app.buttons["Clear filters"].tap()
 
-        // Nothing last month. All time is one tap away.
+        // Nothing last month. The panel goes back to all time.
         app.buttons["Earlier"].tap()
         XCTAssertTrue(app.staticTexts["No transactions found"].waitForExistence(timeout: 5))
         shoot("Nothing found")
-        app.buttons["Show All Time"].tap()
+        XCTAssertFalse(app.buttons["Show All Time"].exists)
+        app.period.tap()
+        app.buttons["All time"].tap()
         XCTAssertTrue(app.staticTexts["RM92.34"].waitForExistence(timeout: 5))
 
         // A part of the ring opens as the payments in it.

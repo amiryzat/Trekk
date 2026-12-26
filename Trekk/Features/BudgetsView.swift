@@ -26,8 +26,7 @@ struct GoalsView: View {
             List {
                 SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories)
                 if budgets.isEmpty && goals.isEmpty {
-                    ContentUnavailableView("No budgets or goals", systemImage: "target",
-                                           description: Text("Add a monthly budget or savings goal.").foregroundStyle(Theme.muted))
+                    ContentUnavailableView("No budgets or goals", systemImage: "target")
                         .belowCards()
                         .cardListRow()
                 }

@@ -38,8 +38,7 @@ struct TemplatesView: View {
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(templates.isEmpty, "No templates", systemImage: "square.on.square",
-                   "Tap + to add one, or choose Save as Template in a transaction.")
+        .emptyPage(templates.isEmpty, "No templates", systemImage: "square.on.square")
         .navigationTitle("Templates")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

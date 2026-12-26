@@ -42,7 +42,7 @@ fun GoalsTab() {
         }
         item { Heading("Subscriptions") }
         item { SubscriptionCard() }
-        if (budgets.isEmpty() && book.goals.isEmpty()) emptyBelow("No budgets or goals", R.drawable.ic_target, "Add a monthly budget or savings goal.")
+        if (budgets.isEmpty() && book.goals.isEmpty()) emptyBelow("No budgets or goals", R.drawable.ic_target)
         if (budgets.isNotEmpty()) item { Heading(if (budgets.all { it.third.period == RepeatCycle.MONTHLY }) "Monthly Budgets" else "Budgets") }
         items(budgets, { it.first.id }) { (budget, name, status) ->
             val over = status.remainingSen < 0
@@ -395,7 +395,7 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
             }
             item { Note("Money in includes incoming transfers for each account.") }
         }
-        if (bills.bills.isEmpty() && plans.isEmpty()) emptyBelow("No bills this month", R.drawable.ic_event_available, "Add a bill or enable Show in Bills for a subscription.")
+        if (bills.bills.isEmpty() && plans.isEmpty()) emptyBelow("No bills this month", R.drawable.ic_event_available)
         if (bills.bills.isNotEmpty()) item {
             Rows(Modifier.card(22.dp).padding(start = 4.dp, end = 14.dp), inset = 56.dp) {
                 for (bill in bills.bills) key(bill.key) {
@@ -486,7 +486,7 @@ fun RecurringPage() {
         item { Heading("Bills") }
         item { SubscriptionCard(bills = true) }
         item { Heading("Income, expenses and transfers") }
-        if (book.recurring.isEmpty()) emptyBelow("No recurring transactions", R.drawable.ic_calendar_clock, "Add a salary, a transfer or anything else that repeats.")
+        if (book.recurring.isEmpty()) emptyBelow("No recurring transactions", R.drawable.ic_calendar_clock)
         items(book.recurring, { it.id }) { item ->
             val income = item.type == TransactionType.INCOME
             val transfer = item.type == TransactionType.TRANSFER

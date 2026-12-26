@@ -18,7 +18,7 @@ struct RecurringTransactionsView: View {
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories)
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories, bills: true)
             if items.isEmpty {
-                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock", description: Text("Add a salary, a transfer or anything else that repeats.").foregroundStyle(Theme.muted))
+                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock")
                     .belowCards()
                     .cardListRow()
             }

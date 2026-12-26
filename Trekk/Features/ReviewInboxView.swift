@@ -41,7 +41,7 @@ struct ReviewInboxView: View {
         }
         .listStyle(.plain)
         .themedForm()
-        .emptyPage(reviewModels.isEmpty, "No items to review", systemImage: "checkmark.circle", "Unrecognised notifications will appear here.")
+        .emptyPage(reviewModels.isEmpty, "No items to review", systemImage: "checkmark.circle")
         .navigationTitle("Review Inbox")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

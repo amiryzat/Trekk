@@ -57,7 +57,7 @@ fun PeoplePage() {
     val ledger = remember(book) { DebtLedger(book.items(DebtType), book.confirmed) }
     val (settled, open) = ledger.people.partition { it.isSettled }
     Page("Who Owes Who", actions = { IconButton({ ui.push(form = true) { DebtForm(null) } }) { Icon(painterResource(R.drawable.ic_add), "Add debt", tint = c.amber) } }) {
-        if (ledger.debts.isEmpty()) emptyPage("No debts yet", R.drawable.ic_account_circle_fill, "Add money you lent or borrowed. It never counts as spending or income.")
+        if (ledger.debts.isEmpty()) emptyPage("No debts yet", R.drawable.ic_account_circle_fill)
         else item {
             Row(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                 Figure("You are owed", ledger.lentSen, if (ledger.lentSen > 0) c.income else c.text)
@@ -226,7 +226,7 @@ fun BillSplitPage() {
     val book = LocalBook.current
     val splits = remember(book) { book.items(SplitType).sortedWith(compareByDescending<BillSplit> { it.at }.thenByDescending { it.id }) }
     Page("Bill Split", actions = { IconButton({ ui.push(form = true) { SplitForm(null, null) } }) { Icon(painterResource(R.drawable.ic_add), "Split a bill", tint = c.amber) } }) {
-        if (splits.isEmpty()) emptyPage("No splits yet", R.drawable.ic_restaurant, "Share a bill, then tick friends as they pay you back.")
+        if (splits.isEmpty()) emptyPage("No splits yet", R.drawable.ic_restaurant)
         items(splits, { it.id }) { split ->
             val state = split.state(book[Kinds.transactions])
             val waiting = state.waitingSen > 0
