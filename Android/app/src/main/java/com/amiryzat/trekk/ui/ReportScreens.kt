@@ -139,6 +139,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
                     val sen = if (filter != null) line.spendingSen else line.incomeSen
                     val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
                     CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = Money.format(sen), small = true,
+                        accountStyle = (line.key as? ReportKey.OfAccount)?.let { book.account(it.id)?.style },
                         onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
                 }
             }
@@ -238,6 +239,15 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
                 val place = Rect(Offset(step * (i + 0.15f), minOf(y(0f), end)), Size(step * 0.7f, height))
                 val shape = if (sen > 0) RoundRect(place, round, round, flat, flat) else RoundRect(place, flat, flat, round, round)
                 drawPath(Path().apply { addRoundRect(shape) }, color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f))
+            }
+            for (level in 0..4) {
+                val height = plot * level / 4
+                drawLine(colors.gridline, Offset(0f, height), Offset(size.width, height), 0.75.dp.toPx())
+            }
+            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
+            for (i in bars.indices step maxOf(1, (bars.size + 30) / 31)) {
+                val x = step * (i + 0.5f)
+                drawLine(colors.gridline, Offset(x, 0f), Offset(x, plot), 0.5.dp.toPx(), pathEffect = dash)
             }
             if (under != null) drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
             for ((i, one) in bars.withIndex()) {
@@ -408,7 +418,7 @@ fun NetWorthPage() {
                         val asset = if (line.isAsset) assets.find { it.id == line.id } else null
                         CardRow(if (line.isAsset) R.drawable.ic_sell else R.drawable.ic_account_balance, line.name.ifEmpty { "No name" },
                             account?.let { it.extra.note ?: it.provider.label } ?: asset?.values?.lastOrNull()?.let { "Set ${it.date.short}" } ?: if (line.isAsset) "No value yet" else "Who Owes Who",
-                            amount = Money.format(line.sen), small = true, onClick = asset?.let { { edit(it) } })
+                            amount = Money.format(line.sen), small = true, accountStyle = account?.style, onClick = asset?.let { { edit(it) } })
                     }
                 }
             }

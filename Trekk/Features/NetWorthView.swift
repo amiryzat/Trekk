@@ -57,7 +57,7 @@ struct NetWorthView: View {
                         if line.id != lines.first?.id { ReportDivider() }
                         let account = accountModels.first { $0.id == line.id }?.value
                         let asset = line.isAsset ? assets.first { $0.id == line.id } : nil
-                        let row = CardRow(symbol: account?.provider.symbolName ?? (line.isAsset ? "shippingbox" : "person.2"), title: line.name.isEmpty ? "No name" : line.name,
+                        let row = CardRow(symbol: line.isAsset ? "shippingbox" : "person.2", accountStyle: account?.style, title: line.name.isEmpty ? "No name" : line.name,
                                           subtitle: account.map { $0.extra.note ?? $0.provider.displayName }
                                               ?? asset?.values.last.map { "Set \(ReportPeriod.text($0.date, "d MMM yyyy"))" } ?? (line.isAsset ? "No value yet" : "Who Owes Who"),
                                           amount: Money.format(line.sen), drawsCard: false, compact: true, smallText: true)

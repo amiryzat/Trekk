@@ -272,6 +272,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Statement import from a PDF or screenshots, read on the phone. The user checks every row before saving, and the file isn't kept.
 
 ### FR16: Statistics and reports
+- Account rows in Balance, Spending and Net Worth match the account card logo or icon. Detailed bar charts show a subtle grid even across dates with no activity.
 - A Statistics tab with balance, spending, income and cash flow for any period and filter, compared with the period before, with CSV and PDF.
 - Transactions is a page of its own, opened from Home and More. Both have the same panel at the bottom for the period and the filters. Custom dates use the same semibold text as the calendar period.
 - A monthly report with a health score, net worth, a calendar and saved filters.

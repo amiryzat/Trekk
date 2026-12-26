@@ -228,7 +228,7 @@ private fun BalancePage(chosen: MutableState<TransactionFilter>) = DetailPage("B
             Rows(inset = 50.dp) {
                 for (account in figures.accounts) {
                     val sen = remember(figures, account) { report.balance(listOf(account), book).sen }
-                    CardRow(R.drawable.ic_account_balance, account.name, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true)
+                    CardRow(R.drawable.ic_account_balance, account.name, accountStyle = account.style, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true)
                 }
             }
         }
