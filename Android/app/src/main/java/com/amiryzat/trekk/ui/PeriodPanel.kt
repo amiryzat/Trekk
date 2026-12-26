@@ -1,5 +1,9 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.ui.unit.IntOffset
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -168,9 +172,16 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, o
     val fill = c.card
     val line = c.hairline
     Box(Modifier.fillMaxSize().clipToBounds()) {
-        Box(if (open) Modifier.clearAndSetSemantics {} else Modifier) { content() }
-        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.5f * motion.open.value.coerceIn(0f, 1f)) }.then(if (open) Modifier.pointerInput(Unit) { detectTapGestures { set(false) } } else Modifier))
-        Column(Modifier.layout { child, limits ->
+        val change = LocalTabChange.current
+        Box((if (open) Modifier.clearAndSetSemantics {} else Modifier).tabFade(change).then(if (change != null) Modifier.background(c.canvas) else Modifier)) { content() }
+        Spacer(Modifier.fillMaxSize().tabFade(change).drawBehind { drawRect(Color.Black, alpha = 0.5f * motion.open.value.coerceIn(0f, 1f)) }.then(if (open) Modifier.pointerInput(Unit) { detectTapGestures { set(false) } } else Modifier))
+        // Down behind the tab bar when the user goes to another tab, and up again when they come back.
+        val away = with(LocalDensity.current) { (panelHeight + 4.dp).roundToPx() }
+        val slides = if (change == null) Modifier else with(change) {
+            Modifier.animateEnterExit(slideInVertically(spring(0.86f, 280f, IntOffset.VisibilityThreshold)) { away },
+                slideOutVertically(spring(1f, 500f, IntOffset.VisibilityThreshold)) { away + (motion.open.value * motion.lift).roundToInt() })
+        }
+        Column(slides.layout { child, limits ->
             val head = (panelHeight + inset).roundToPx()
             // Open, it stands on the keyboard. Closed, the keyboard of the page's search covers it.
             val keyboard = maxOf(ime.getBottom(this) - below.roundToPx(), 0)

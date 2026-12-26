@@ -5,6 +5,43 @@ private enum AppTab: Hashable {
     case home, statistics, add, goals, more
 }
 
+/// Lets the period panel slide away and come back when the user changes tabs. iOS swaps the tabs at once, so the tab they
+/// go to draws the old panel once more. An object of its own, so that nothing but the panels is built again.
+@MainActor @Observable private final class PanelSwap {
+    /// The tab whose panel is in its place. It follows a moment after the tab, once that has been built. Until then there
+    /// is none: iOS doesn't update a pushed page whose tab is hidden, so its panel has to go down before that.
+    private(set) var arrived: AppTab? = .home
+    private(set) var leaving: PanelLook?
+    @ObservationIgnored var looks: [AppTab: PanelLook] = [:]
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func go(from old: AppTab, to new: AppTab) {
+        guard new != old, new != .add else { return }
+        leaving = looks[old]
+        arrived = nil
+        task?.cancel()
+        task = Task {
+            guard (try? await Task.sleep(for: .milliseconds(30))) != nil else { return }
+            arrived = new
+            guard (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
+            leaving = nil
+        }
+    }
+}
+
+private struct PanelSwapping: ViewModifier {
+    let swap: PanelSwap
+    let tab: AppTab
+    let isSelected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.panelIsDown, swap.arrived != tab)
+            .onPreferenceChange(PanelLook.Key.self) { swap.looks[tab] = $0 }
+            .overlay { if isSelected, let look = swap.leaving { LeavingPanel(look: look, isDown: swap.arrived == tab) } }
+    }
+}
+
 /// Decides between the sign-in pages and Trekk itself, from who is using it (`SyncEngine.person`).
 struct AppView: View {
     @State private var engine = SyncEngine.shared
@@ -66,21 +103,28 @@ struct RootView: View {
     @State private var tabBar: CGFloat = 0
     /// The period panel above it, where a tab shows one. Tabs in the background keep theirs.
     @State private var panel: [AppTab: CGFloat] = [:]
+    @State private var swap = PanelSwap()
     @State private var showingAdd = false
     @State private var errorMessage: String?
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
+    private func go(to tab: AppTab) {
+        swap.go(from: selection, to: tab)
+        selection = tab
+    }
+
     private var tabs: some View {
-        TabView(selection: $selection) {
+        TabView(selection: Binding { selection } set: { go(to: $0) }) {
             Tab(value: AppTab.home) {
                 HomeView(
                     repository: repository,
-                    onProfile: { selection = .more }
+                    onProfile: { go(to: .more) }
                 )
                 .tint(Theme.amber)
                 .onPreferenceChange(PanelRoom.self) { panel[.home] = $0 }
+                .modifier(PanelSwapping(swap: swap, tab: .home, isSelected: selection == .home))
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBar = $0 }
             } label: {
                 Label("Home", systemImage: "house.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
@@ -89,6 +133,7 @@ struct RootView: View {
                 StatisticsView(repository: repository)
                     .tint(Theme.amber)
                     .onPreferenceChange(PanelRoom.self) { panel[.statistics] = $0 }
+                    .modifier(PanelSwapping(swap: swap, tab: .statistics, isSelected: selection == .statistics))
             } label: {
                 Label("Statistics", systemImage: "chart.bar.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -101,6 +146,7 @@ struct RootView: View {
             Tab(value: AppTab.goals) {
                 GoalsView(repository: repository)
                     .tint(Theme.amber)
+                    .modifier(PanelSwapping(swap: swap, tab: .goals, isSelected: selection == .goals))
             } label: {
                 Label("Goals", systemImage: "target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -108,6 +154,7 @@ struct RootView: View {
                 MoreView(repository: repository, appearance: $appearance)
                     .tint(Theme.amber)
                     .onPreferenceChange(PanelRoom.self) { panel[.more] = $0 }
+                    .modifier(PanelSwapping(swap: swap, tab: .more, isSelected: selection == .more))
             } label: {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
