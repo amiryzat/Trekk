@@ -176,9 +176,7 @@ struct BillsView: View {
                 Text(month == Ledger.startOfMonth(containing: .now) ? "Remaining this month" : "Remaining")
                     .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.muted)
-                Text(Money.format(total - paid))
-                    .font(Theme.font(.largeTitle, weight: .bold))
-                    .foregroundStyle(Theme.text)
+                RollingText(Money.format(total - paid), font: Theme.font(.largeTitle, weight: .bold))
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 16) { metrics(paid: paid, total: total, moneyIn: summary.moneyInSen) }
@@ -188,9 +186,7 @@ struct BillsView: View {
             ProgressView(value: min(max(progress, 0), 1))
                 .tint(Theme.controlAccent)
                 .accessibilityLabel("Bills paid")
-            Text(coverageCaption(difference, hasBills: total != 0))
-                .font(Theme.font(.caption))
-                .foregroundStyle(difference < 0 ? Theme.warning : Theme.muted)
+            RollingText(coverageCaption(difference, hasBills: total != 0), font: Theme.font(.caption), color: difference < 0 ? Theme.warning : Theme.muted)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,7 +278,7 @@ struct BillsView: View {
     private func metric(_ title: String, _ amount: Int, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).foregroundStyle(Theme.muted)
-            Text(Money.format(amount)).foregroundStyle(color)
+            RollingText(Money.format(amount), font: Theme.font(.subheadline, weight: .semibold), color: color)
         }
         .font(Theme.font(.subheadline, weight: .semibold))
         .accessibilityElement(children: .combine)
@@ -327,16 +323,14 @@ struct BillsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name ?? "No account set")
                     .font(Theme.font(.subheadline, weight: .semibold))
-                Text(name == nil ? "\(Money.format(account.totalSen)) in bills"
-                     : "\(Money.format(account.totalSen)) in bills · \(Money.format(account.moneyInSen)) came in")
-                    .font(Theme.font(.caption))
-                    .foregroundStyle(Theme.muted)
+                RollingText(name == nil ? "\(Money.format(account.totalSen)) in bills"
+                            : "\(Money.format(account.totalSen)) in bills · \(Money.format(account.moneyInSen)) came in",
+                            font: Theme.font(.caption), color: Theme.muted)
             }
             Spacer(minLength: 4)
             if name != nil {
-                Text(shortfall > 0 ? "\(Money.format(shortfall)) short" : "Covered")
-                    .font(Theme.font(.caption, weight: .semibold))
-                    .foregroundStyle(shortfall > 0 ? Theme.warning : Theme.income)
+                RollingText(shortfall > 0 ? "\(Money.format(shortfall)) short" : "Covered",
+                            font: Theme.font(.caption, weight: .semibold), color: shortfall > 0 ? Theme.warning : Theme.income)
             }
         }
         .padding(.vertical, 10)

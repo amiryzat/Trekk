@@ -260,17 +260,17 @@ struct FigureRow: View {
         VStack(alignment: .leading, spacing: 3) {
             if large {
                 Text(label).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                Text(value).font(Theme.font(.title, weight: .bold)).foregroundStyle(color).monospacedDigit()
+                RollingText(value, font: Theme.font(.title, weight: .bold), color: color)
                     .lineLimit(1).minimumScaleFactor(0.6)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(label).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                     Spacer(minLength: 8)
-                    Text(value).font(Theme.font(.callout, weight: .semibold)).foregroundStyle(color)
+                    RollingText(value, font: Theme.font(.callout, weight: .semibold), color: color)
                         .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 }
             }
-            if let note { Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+            if let note { RollingText(note, font: Theme.font(.caption), color: Theme.muted) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

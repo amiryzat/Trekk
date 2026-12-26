@@ -251,6 +251,8 @@ struct CardRow: View {
     var smallText = false
     /// How far a long title may shrink before it is cut off.
     var titleScale: CGFloat = 1
+    /// Its numbers follow a filter, so they roll to their new values.
+    var rolls = false
     /// Every small row keeps this much room for the amount, so titles and amounts line up from row to row.
     @ScaledMetric(relativeTo: .caption2) var amountColumn: CGFloat = 80
     @Environment(\.dynamicTypeSize) private var textSize
@@ -268,7 +270,7 @@ struct CardRow: View {
                 Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
                     .minimumScaleFactor(titleScale)
                 if let subtitle {
-                    Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted).lineLimit(stacked ? 3 : subtitleLines)
+                    number(subtitle, Theme.font(smallText ? .caption2 : .caption), Theme.muted).lineLimit(stacked ? 3 : subtitleLines)
                 }
                 if stacked { amounts(.leading, column: nil) }
             }
@@ -285,12 +287,14 @@ struct CardRow: View {
         .contentShape(Rectangle())
     }
 
+    @ViewBuilder private func number(_ text: String, _ font: Font, _ color: Color) -> some View {
+        if rolls { RollingText(text, font: font, color: color) } else { Text(text).font(font).foregroundStyle(color) }
+    }
+
     @ViewBuilder private func amounts(_ side: HorizontalAlignment, column: CGFloat?) -> some View {
         if let amount {
             VStack(alignment: side, spacing: 3) {
-                Text(amount)
-                    .font(Theme.font(smallText ? .footnote : .callout, weight: .semibold))
-                    .foregroundStyle(amountColor)
+                number(amount, Theme.font(smallText ? .footnote : .callout, weight: .semibold), amountColor)
                 if let caption {
                     Text(caption).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
                         .frame(maxWidth: column, alignment: .trailing)

@@ -85,7 +85,7 @@ fun TransactionsPage() {
                 SpendingCard(slices, net, breakdown, filter.span(today)?.title ?: "All time", result) { slice ->
                     all = filter.copy(categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds)
                 }
-            } else if (result != null) item("result") { Note(result, Modifier.fillMaxWidth().card(22.dp).padding(18.dp)) }
+            } else if (result != null) item("result") { Box(Modifier.fillMaxWidth().card(22.dp).padding(18.dp)) { RollingText(result, F.caption, c.muted) } }
             items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows) }
             itemsIndexed(ranked, { i, _ -> "ranked $i" }) { i, rows -> DayCard(if (rows.size == 1) "${i * 20 + 1}" else "${i * 20 + 1} – ${i * 20 + rows.size}", rows, showDate = true) }
             if (found.isEmpty()) emptyBelow("No transactions found", R.drawable.ic_search)
@@ -132,7 +132,7 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
                     IconButton({ step(-1) }) { Icon(painterResource(R.drawable.ic_chevron_left), "Previous month", tint = c.amber) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(month.atDay(1).show("MMMM yyyy"), style = F.headline, color = c.text)
-                        Note("Spent ${Money.format(spent.values.sum())}")
+                        RollingText("Spent ${Money.format(spent.values.sum())}", F.caption, c.muted)
                     }
                     IconButton({ step(1) }) { Icon(painterResource(R.drawable.ic_chevron_right), "Next month", tint = c.amber) }
                 }
@@ -191,13 +191,13 @@ fun Ring(slices: List<CategorySpend>, modifier: Modifier = Modifier) {
 @Composable
 private fun SpendingCard(slices: List<CategorySpend>, net: Long, of: Breakdown, period: String, result: String?, onTap: (CategorySpend) -> Unit) = Column(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(16.dp)) {
     val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
-    Column { Text(if (of == Breakdown.INCOME) "Income by Category" else "Spending by Category", Modifier.semantics { heading() }, style = F.headline, color = c.text); Note(period); if (result != null) Note(result) }
+    Column { Text(if (of == Breakdown.INCOME) "Income by Category" else "Spending by Category", Modifier.semantics { heading() }, style = F.headline, color = c.text); RollingText(period, F.caption, c.muted); if (result != null) RollingText(result, F.caption, c.muted) }
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(126.dp), Alignment.Center) {
             Ring(slices, Modifier.fillMaxSize())
             Column(Modifier.width(88.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (of == Breakdown.INCOME) "Received" else "Spent", style = F.caption2, color = c.muted)
-                Fit(Money.format(net), F.caption.bold, c.text, least = 0.65f)
+                RollingText(Money.format(net), F.caption.bold, c.text, least = 0.65f)
             }
         }
         Column(Modifier.weight(1f)) {
@@ -206,7 +206,7 @@ private fun SpendingCard(slices: List<CategorySpend>, net: Long, of: Breakdown, 
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Show only these", role = Role.Button) { onTap(slice) }.padding(vertical = 5.5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.chart[i % c.chart.size]))
                     Fit(slice.name, F.caption, c.text, Modifier.weight(1f))
-                    Text("${(100.0 * slice.amountSen / total).roundToInt()}%", style = F.caption.semi, color = c.muted)
+                    RollingText("${(100.0 * slice.amountSen / total).roundToInt()}%", F.caption.semi, c.muted)
                 }
             }
         }

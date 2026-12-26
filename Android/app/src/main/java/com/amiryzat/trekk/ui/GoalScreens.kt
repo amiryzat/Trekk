@@ -352,16 +352,16 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
         item {
             val spare = bills.moneyInSen - total
             Column(Modifier.card(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(14.dp)) {
-                Column { Text(if (month == current) "Remaining this month" else "Remaining", style = F.subhead, color = c.muted); Fit(Money.format(total - paid), F.largeTitle, c.text) }
+                Column { Text(if (month == current) "Remaining this month" else "Remaining", style = F.subhead, color = c.muted); RollingText(Money.format(total - paid), F.largeTitle, c.text, least = 0.7f) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for ((name, sen, color) in listOf(Triple("Paid", paid, c.income), Triple("Total", total, c.text), Triple("Money in", bills.moneyInSen, c.income))) Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         Text(name, style = F.subhead.semi, color = c.muted)
-                        Fit(Money.format(sen), F.subhead.semi, color)
+                        RollingText(Money.format(sen), F.subhead.semi, color, least = 0.7f)
                     }
                 }
                 Track(if (total > 0) paid.toFloat() / total else 0f, c.controlAccent, Modifier.semantics { contentDescription = "Bills paid" })
-                Note(when { total == 0L -> "No bills scheduled."; spare < 0 -> "Bills are ${Money.format(-spare)} more than what came in this month."; spare > 0 -> "Bills are covered with ${Money.format(spare)} to spare."; else -> "Money in covers this month's bills exactly." },
-                    color = if (spare < 0 && total != 0L) c.warning else c.muted)
+                RollingText(when { total == 0L -> "No bills scheduled."; spare < 0 -> "Bills are ${Money.format(-spare)} more than what came in this month."; spare > 0 -> "Bills are covered with ${Money.format(spare)} to spare."; else -> "Money in covers this month's bills exactly." },
+                    F.caption, if (spare < 0 && total != 0L) c.warning else c.muted)
             }
         }
         if (bills.coverage.isNotEmpty()) {
@@ -375,9 +375,9 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                             IconBadge(if (name == null) R.drawable.ic_help else R.drawable.ic_credit_card)
                             Column(Modifier.weight(1f)) {
                                 Text(name ?: "No account set", style = F.subhead.semi, color = c.text)
-                                Note("${Money.format(row.totalSen)} in bills" + if (name == null) "" else " · ${Money.format(row.moneyInSen)} came in")
+                                RollingText("${Money.format(row.totalSen)} in bills" + if (name == null) "" else " · ${Money.format(row.moneyInSen)} came in", F.caption, c.muted)
                             }
-                            if (name != null) Text(if (short > 0) "${Money.format(short)} short" else "Covered", style = F.caption.semi, color = if (short > 0) c.warning else c.income)
+                            if (name != null) RollingText(if (short > 0) "${Money.format(short)} short" else "Covered", F.caption.semi, if (short > 0) c.warning else c.income)
                         }
                     }
                 }

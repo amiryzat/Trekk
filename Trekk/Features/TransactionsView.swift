@@ -202,10 +202,7 @@ struct TransactionsView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.font(.caption))
-            .foregroundStyle(Theme.muted)
-            .contentTransition(.identity)  // fading, the old and the new one are read through each other
+        RollingText(text, font: Theme.font(.caption), color: Theme.muted)
     }
 
     /// Narrows the list to the tapped part of the ring.
@@ -250,9 +247,7 @@ struct TransactionsView: View {
                         Text(breakdown == .income ? "Received" : "Spent")
                             .font(Theme.font(.caption2))
                             .foregroundStyle(Theme.muted)
-                        Text(Money.format(summary.totalNetSen))
-                            .font(Theme.font(.caption, weight: .bold))
-                            .foregroundStyle(Theme.text)
+                        RollingText(Money.format(summary.totalNetSen), font: Theme.font(.caption, weight: .bold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                     }
@@ -278,9 +273,7 @@ struct TransactionsView: View {
                                     .foregroundStyle(Theme.text)
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
-                                Text("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%")
-                                    .font(Theme.font(.caption, weight: .medium))
-                                    .foregroundStyle(Theme.muted)
+                                RollingText("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%", font: Theme.font(.caption, weight: .medium), color: Theme.muted)
                             }
                             .padding(.vertical, 5.5)
                             .contentShape(.rect)

@@ -78,12 +78,12 @@ fun FigureRow(label: String, value: String, note: String? = null, color: Color =
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp)) {
         if (large) {
             Text(label, style = F.subhead, color = c.muted)
-            Fit(value, F.title, color, least = 0.6f)
+            RollingText(value, F.title, color, least = 0.6f)
         } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(label, Modifier.weight(1f).alignByBaseline(), style = F.subhead, color = c.muted)
-            Text(value, Modifier.alignByBaseline(), style = F.callout, color = color, maxLines = 1)
+            RollingText(value, F.callout, color, Modifier.alignByBaseline(), maxLines = 1)
         }
-        if (note != null) Note(note)
+        if (note != null) RollingText(note, F.caption, c.muted)
     }
 
 /** The finger's place while it is down, else null. Dragging up or down still scrolls the page. */
@@ -138,7 +138,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
                     val icon = when (line.key) { is ReportKey.OfCategory -> symbolIcon(category?.symbol ?: "tag"); is ReportKey.OfAccount -> R.drawable.ic_account_balance; is ReportKey.OfShop -> R.drawable.ic_shopping_bag }
                     val sen = if (filter != null) line.spendingSen else line.incomeSen
                     val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
-                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = Money.format(sen), small = true,
+                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = Money.format(sen), small = true, rolls = true,
                         accountStyle = (line.key as? ReportKey.OfAccount)?.let { book.account(it.id)?.style },
                         onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
                 }
@@ -369,7 +369,7 @@ private fun ScoreCard(monthly: MonthlyReport) {
         else "The parts below, weighted. A part without data doesn't count.") {
         if (score != null) {
             Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
-                Text("$score", Modifier.alignByBaseline(), style = F.largeTitle, color = c.text)
+                RollingText("$score", F.largeTitle, c.text, Modifier.alignByBaseline())
                 Text("of 100", Modifier.alignByBaseline(), style = F.subhead, color = c.muted)
             }
             Track(score / 100f, c.controlAccent, Modifier.clearAndSetSemantics {})

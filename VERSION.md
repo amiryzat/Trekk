@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 123); Android 0.12.3
+- **Version:** 1.0 (build 124); Android 0.12.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 124) and Android 0.12.4, rolling numbers
+
+- Numbers that follow a filter, a search or a period roll to their new value, digit by digit: up when they grow, down when they shrink. In Statistics and its pages, Transactions, the filter count, the calendar, Bills, Monthly Report, Money Plan and Net Worth. Before, the old and the new number faded through each other. Looked at on simulators; the feel is left to the user.
 
 ### 1.0 (build 123) and Android 0.12.3, account logos and chart grids
 

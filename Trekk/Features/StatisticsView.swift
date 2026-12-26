@@ -145,18 +145,18 @@ private struct StatisticsCard: View {
                 Text(kind.rawValue.uppercased())
                     .font(Theme.font(.caption2, weight: .semibold)).tracking(0.7).foregroundStyle(Theme.muted)
                 HStack(spacing: 8) {
-                    Text(amount).font(Theme.font(.title3, weight: .semibold)).foregroundStyle(color).monospacedDigit()
+                    RollingText(amount, font: Theme.font(.title3, weight: .semibold), color: color)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let (text, isGood) = change {
                         let color = text == "0%" ? Theme.muted : isGood ? Theme.income : Theme.warning
-                        Text(text).font(Theme.font(.caption2, weight: .bold)).foregroundStyle(color)
+                        RollingText(text, font: Theme.font(.caption2, weight: .bold), color: color)
                             .padding(.horizontal, 7).padding(.vertical, 3)
                             .background(Theme.tint(color), in: .capsule)
                             .fixedSize()
                     }
                 }
                 if change != nil {
-                    Text("vs \(report.compared.before.title)").font(Theme.font(.caption2)).foregroundStyle(Theme.muted).lineLimit(2)
+                    RollingText("vs \(report.compared.before.title)", font: Theme.font(.caption2), color: Theme.muted).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
@@ -302,7 +302,7 @@ private struct StatisticsDetail: View {
                                 if line.id != report.incomeCategories.first?.id { ReportDivider() }
                                 let (symbol, color) = category(line, figures)
                                 CardRow(symbol: symbol, iconColor: color, title: line.name, subtitle: subtitle(line.incomeSen, of: report.totals.incomeSen, line.count),
-                                        amount: Money.format(line.incomeSen), drawsCard: false, compact: true, smallText: true)
+                                        amount: Money.format(line.incomeSen), drawsCard: false, compact: true, smallText: true, rolls: true)
                             }
                         }
                     }
@@ -370,7 +370,7 @@ private struct StatisticsDetail: View {
                             let (symbol, color, style) = badge(line, figures)
                             CardRow(symbol: symbol, accountStyle: style, iconColor: color, title: line.name,
                                     subtitle: subtitle(line.spendingSen, of: figures.report.totals.spendingSen, line.count),
-                                    amount: Money.format(line.spendingSen), drawsCard: false, compact: true, smallText: true)
+                                    amount: Money.format(line.spendingSen), drawsCard: false, compact: true, smallText: true, rolls: true)
                         }
                         .buttonStyle(.press)
                     }
@@ -401,7 +401,7 @@ private struct StatisticsDetail: View {
                         if account.id != accounts.first?.id { ReportDivider() }
                         let sen = BalanceHistory(accounts: [account], transactions: figures.transactions, days: figures.report.bars.map(\.day), end: figures.report.period.end).sen
                         CardRow(symbol: "building.columns", accountStyle: account.style, title: account.name, amount: hidden ? "RM ••••" : sen.map(Money.format) ?? "—",
-                                drawsCard: false, compact: true, smallText: true)
+                                drawsCard: false, compact: true, smallText: true, rolls: true)
                     }
                 }
             }
