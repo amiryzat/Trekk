@@ -17,7 +17,6 @@ final class CloudSyncUITests: XCTestCase {
             XCTAssertFalse(app.buttons["Sign Out"].exists)
             app.buttons["Sign In"].tap()
             XCTAssertTrue(app.buttons["Forgot password?"].waitForExistence(timeout: 10))
-            app.buttons["Back"].tap()
             app.buttons["Not now"].tap()
             XCTAssertTrue(app.tabBars.buttons["More"].waitForExistence(timeout: 10))
         }

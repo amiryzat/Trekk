@@ -401,6 +401,7 @@ private struct VerifyEmailView: View {
     let onVerified: () -> Void
     @State private var address: String
     @State private var code = ""
+    @State private var stage = CodeField.Stage.typing
     @State private var problem: String?
     @State private var isWorking = false
     @FocusState private var isTyping: Bool
@@ -414,45 +415,19 @@ private struct VerifyEmailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Enter the code").font(Theme.font(.largeTitle, weight: .bold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-                Text("We sent it to \(address).").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                HStack(spacing: 12) {
-                    Image(systemName: "number").foregroundStyle(Theme.muted).frame(width: 22).accessibilityHidden(true)
-                    TextField("6-digit code", text: $code)
-                        .keyboardType(.numberPad)
-                        .textContentType(.oneTimeCode)
-                        .monospacedDigit()
-                        .focused($isTyping)
-                }
-                .padding(.horizontal, 18)
-                .frame(minHeight: 54)
-                .card(radius: 27)
-                .allowsHitTesting(!isWorking)
-                if let problem { Text(problem).font(Theme.font(.subheadline)).foregroundStyle(Theme.error) }
+            VStack(spacing: 16) {
+                CodePage(address: address, problem: problem, code: $code, stage: $stage, onFull: check)
+                    .focused($isTyping)
+                    .allowsHitTesting(!isWorking)
+                Button(action: check) { Text("Verify Email").signInButton() }
+                    .buttonStyle(.press)
+                    .disabled(code.count < WaitingCode.length || isWorking)
                 TimelineView(.periodic(from: .now, by: 1)) { time in
-                    let left = engine.verifyCodeSentAt.map { WaitingCode.secondsLeft(since: $0, at: time.date) } ?? 0
-                    Button(left > 0 ? "Send again in \(WaitingCode.clock(left))" : "Send a new code") { run { try await engine.sendVerifyCode() } }
-                        .buttonStyle(.press)
-                        .font(Theme.font(.subheadline))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.muted)
-                        .frame(minHeight: 44)
-                        .disabled(left > 0 || isWorking)
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                Button(action: check) {
-                    HStack(spacing: 10) {
-                        if isWorking { ProgressView().tint(Theme.onAction) }
-                        Text("Verify")
+                    ResendLine(secondsLeft: engine.verifyCodeSentAt.map { WaitingCode.secondsLeft(since: $0, at: time.date) } ?? 0) {
+                        run { try await engine.sendVerifyCode() }
                     }
-                    .font(Theme.font(.headline, weight: .semibold))
-                    .foregroundStyle(Theme.onAction)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Theme.actionFill, in: .capsule)
                 }
-                .buttonStyle(.press)
-                .disabled(code.count < WaitingCode.length || isWorking)
+                .disabled(isWorking)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -462,16 +437,15 @@ private struct VerifyEmailView: View {
         .navigationTitle("Verify Email")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { isTyping = true }
-        .onChange(of: code) { _, typed in
-            let digits = WaitingCode.digits(typed)
-            if digits != typed { code = digits } else if digits.count == WaitingCode.length { check() }
-        }
+        .onChange(of: code) { _, code in if !code.isEmpty { problem = nil } }
     }
 
     private func check() {
-        guard code.count == WaitingCode.length else { return }
+        guard code.count == WaitingCode.length, !isWorking else { return }
+        stage = .checking
         run {
             try await engine.verifyEmail(code)
+            await CodeField.show(.right, in: $stage)
             onVerified()
             dismiss()
         }
@@ -484,6 +458,7 @@ private struct VerifyEmailView: View {
         Task {
             do { try await work() } catch {
                 problem = (error as? CloudError)?.message ?? "That didn't work. Try again."
+                if stage == .checking { stage = .wrong }
                 code = ""
                 isTyping = true
             }

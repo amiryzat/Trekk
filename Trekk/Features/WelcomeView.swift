@@ -2,11 +2,11 @@ import AuthenticationServices
 import SwiftUI
 
 /// Signing in, signing up and a forgotten password. Nobody gets to Home without an account.
-/// One thing at a time. The pages slide, and the main button stays where the thumb is and rides up with the keyboard.
-/// Signing up is an email, a password and a username, each on its own page. After the email comes a code, once
+/// The first page is the sign-in form itself, below the moving logo. The pages slide, and the one main button glides to its
+/// place under the fields. Signing up is an email, a password and a username, each on its own page. After the email comes a code, once
 /// `login_options` says that codes can be sent.
 struct WelcomeView: View {
-    private enum Step { case start, logIn, email, create, code, password, details, newPassword, username }
+    private enum Step { case start, email, create, code, password, details, newPassword, username }
     private enum Field { case email, name, password, repeated, code }
 
     let engine: SyncEngine
@@ -18,22 +18,23 @@ struct WelcomeView: View {
     @State private var password = ""
     @State private var repeated = ""
     @State private var code = ""
+    @State private var codeStage = CodeField.Stage.typing
     @State private var waiting: WaitingCode?
     @State private var isRecovering = false
     /// Signed in by a code, but not kept until a username or a new password is chosen.
     @State private var fresh: CloudSession?
     @State private var isFree: Bool?
     @State private var isWorking = false
+    /// Google's or Apple's page is open, so the main button has nothing to wait for.
+    @State private var isWithProvider = false
     @State private var problem: String?
-    /// Good news under the log-in fields, such as a changed password.
+    /// Good news under the sign-in fields, such as a changed password.
     @State private var note: String?
     @State private var isAskingAboutGuestData = false
     /// Opened with an account just made here: a first sync that fails must not keep a new person outside.
     @State private var isNewAccount = false
     /// How much of the page the keyboard covers, and how much is under the home indicator anyway.
     @State private var keyboard: CGFloat = 0
-    /// Room for the title and its line below the logo.
-    @ScaledMetric private var wordsHeight: CGFloat = 70
     @State private var bottomInset: CGFloat = 0
     /// Ticks while an email can't be sent again yet.
     @State private var time = Date.now
@@ -45,11 +46,10 @@ struct WelcomeView: View {
     private var isBusy: Bool { isWorking || engine.status == .syncing }
     private var isReady: Bool {
         switch step {
-        case .start: true
+        case .start: engine.isLoggedIn || !name.isEmpty && !password.isEmpty
         case .email, .create: !email.isEmpty
         case .code: needsCode ? code.count == WaitingCode.length : secondsLeft == 0
         case .username, .details: !name.isEmpty
-        case .logIn: !name.isEmpty && !password.isEmpty
         case .password, .newPassword: !password.isEmpty && !repeated.isEmpty
         }
     }
@@ -57,6 +57,19 @@ struct WelcomeView: View {
     /// A reset email always has a link. The code is in it once the email texts are set up, as for new accounts.
     private var needsCode: Bool { !isRecovering || engine.options.emailCodes }
     private var canGoBack: Bool { step != .start && step != .username }
+    private var hasSignInForm: Bool { !engine.isLoggedIn && engine.passwordLoginIsOn != false }
+    private var isTyping: Bool { keyboard > 0 }
+    /// The field a mistake is about, or nil on a page without fields.
+    private var mistaken: Field? {
+        guard problem != nil, !isBusy else { return nil }
+        return switch step {
+        case .start: hasSignInForm ? .password : nil
+        case .email, .create: .email
+        case .code: needsCode ? .code : nil
+        case .username, .details: .name
+        case .password, .newPassword: passwordProblem(repeated: password) == nil ? .repeated : .password
+        }
+    }
     /// Which of the three parts of signing up this is. The code belongs to the email.
     private var signUpPart: Int? {
         switch step {
@@ -81,26 +94,40 @@ struct WelcomeView: View {
             .accessibilityHidden(!canGoBack)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay { if let signUpPart { SignUpProgress(part: signUpPart).padding(.horizontal, 56).transition(.opacity) } }
-            ZStack {
-                switch step {
-                case .start: start.transition(slide)
-                case .logIn: page("Sign in") { logInFields }.transition(slide)
-                case .email: page("Forgot your password?") { resetFields }.transition(slide)
-                case .create: page("What's your email?") { signUpFields }.transition(slide)
-                case .code: page(isRecovering ? "Check your email" : "Enter the code") { codeField }.transition(slide)
-                case .password: page("Create a password") { newPasswordFields }.transition(slide)
-                case .details: page("Choose a username") { detailFields }.transition(slide)
-                case .newPassword: page("New password") { newPasswordFields }.transition(slide)
-                case .username: page("Choose a username") { usernameField }.transition(slide)
+            .padding(.horizontal, 24)
+            GeometryReader { page in
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            ZStack(alignment: .top) {
+                                switch step {
+                                case .start: start.transition(slide)
+                                case .email: form("Forgot your password?") { emailField }.transition(slide)
+                                case .create: form("Create Account") { emailField }.transition(slide)
+                                case .code: codePage.transition(slide)
+                                case .password: form("Create a password") { newPasswordFields }.transition(slide)
+                                case .details, .username: form("Choose a username") { usernameField }.transition(slide)
+                                case .newPassword: form("New password") { newPasswordFields }.transition(slide)
+                                }
+                            }
+                            buttons
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: 520)
+                        .frame(maxWidth: .infinity, minHeight: page.size.height, alignment: step == .start ? .center : .top)
+                        .background { Color.clear.contentShape(.rect).onTapGesture { focus = nil }.accessibilityHidden(true) }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: [focus.hashValue, keyboard.hashValue, problem.hashValue]) {
+                        if let focus, isTyping { withAnimation(movement) { reader.scrollTo(focus) } }
+                    }
                 }
             }
-            .frame(maxHeight: .infinity)
-            buttons
+            .padding(.bottom, max(0, keyboard - bottomInset))
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 12)
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .ignoresSafeArea(.keyboard)
         .mainTabBackground()
@@ -112,7 +139,7 @@ struct WelcomeView: View {
                 email = left.email
                 isRecovering = left.isRecovering
                 go(.code)
-            } else if engine.wantsLogin { go(.logIn) }
+            }
             await engine.checkLoginOptions()
         }
         .task(id: waiting) {
@@ -143,11 +170,14 @@ struct WelcomeView: View {
         .onChange(of: engine.status) { _, status in
             if case .failed(let message) = status { withAnimation(movement) { problem = said(message) } }
         }
-        .onChange(of: engine.isSigningIn) { _, isSigningIn in if !isSigningIn { proceed() } }
+        .onChange(of: problem) { _, problem in if let problem { AccessibilityNotification.Announcement(problem).post() } }
+        .onChange(of: engine.isSigningIn) { _, isSigningIn in if !isSigningIn { isWithProvider = false; proceed() } }
         .onChange(of: engine.takenUsername) { _, _ in proceed() }
         .onChange(of: engine.isLoggedIn) { _, isLoggedIn in
             guard isLoggedIn, step != .username else { return }
             WaitingCode.stored = nil
+            focus = nil
+            password = ""
             go(.start, back: true)
             AccessibilityNotification.Announcement("Getting your data").post()
         }
@@ -155,23 +185,22 @@ struct WelcomeView: View {
 
     // MARK: Pages
 
+    /// The logo takes the room that is left, and leaves when the keyboard needs it.
     private var start: some View {
-        GeometryReader { page in
-            ScrollView {
-                VStack(spacing: 8) {
-                    LogoDotsView().frame(height: min(320, max(100, page.size.height - wordsHeight)))
-                    Spacer(minLength: 0)
-                    Text(title)
-                        .font(Theme.font(.largeTitle, weight: .bold))
-                        .foregroundStyle(Theme.text)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: page.size.height)
+        VStack(spacing: 16) {
+            LogoDotsView().frame(minHeight: 0, maxHeight: isTyping ? 0 : 320).opacity(isTyping ? 0 : 1)
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(Theme.font(.largeTitle, weight: .bold))
+                    .foregroundStyle(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
+                if let problem, mistaken == nil, !isBusy { Mistake(problem) }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollClipDisabled()
+            .multilineTextAlignment(.center)
+            if hasSignInForm { signInFields.transition(.opacity) }
         }
+        .frame(maxWidth: .infinity)
+        .animation(movement, value: engine.isLoggedIn)
     }
 
     private var title: String {
@@ -179,37 +208,45 @@ struct WelcomeView: View {
         return engine.repository.linkedUserID == nil ? "Trekk" : "Welcome back"
     }
 
-    private func page(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title)
-                    .font(Theme.font(.largeTitle, weight: .bold))
-                    .foregroundStyle(Theme.text)
-                    .contentTransition(.opacity)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.vertical, 12)
-                content()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .allowsHitTesting(!isBusy)  // disabled fields would send the keyboard away, also after a mistake
+    private func form(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(Theme.font(.largeTitle, weight: .bold))
+                .foregroundStyle(Theme.text)
+                .contentTransition(.opacity)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 12)
+            content()
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .allowsHitTesting(!isBusy)  // disabled fields would send the keyboard away, also after a mistake
     }
 
-    private func emailField(_ key: SubmitLabel, then next: @escaping () -> Void) -> some View {
-        field("envelope") {
-            ClearableTextField(title: "Email", text: $email)
+    private func field(_ label: String, _ which: Field, @ViewBuilder content: () -> some View) -> some View {
+        SignInField(label: label, problem: mistaken == which ? problem : nil, content: content)
+            .background { Color.clear.contentShape(.rect).onTapGesture { focus = which }.accessibilityHidden(true) }
+            .id(which)
+    }
+
+    /// A mistake is gone as soon as something is typed. Changes that Trekk makes itself leave it.
+    private func typed(_ text: Binding<String>) -> Binding<String> {
+        Binding { text.wrappedValue } set: { new in
+            guard new != text.wrappedValue else { return }
+            text.wrappedValue = new
+            if problem != nil { withAnimation(movement) { problem = nil } }
+        }
+    }
+
+    @ViewBuilder private var emailField: some View {
+        field("Email", .email) {
+            ClearableTextField(title: "Email", text: typed($email), prompt: "you@example.com")
                 .usernameKeyboard(.emailAddress)
                 .focused($focus, equals: .email)
-                .submitLabel(key)
-                .onSubmit(next)
+                .submitLabel(.continue)
+                .onSubmit(submit)
         }
-    }
-
-    @ViewBuilder private var suggestedEmail: some View {
         if let meant = EmailAddress.suggestion(email) {
-            Button { email = meant } label: { Text("Did you mean \(Text(meant).foregroundStyle(Theme.apricot).fontWeight(.semibold))?") }
+            Button { typed($email).wrappedValue = meant } label: { Text("Did you mean \(Text(meant).foregroundStyle(Theme.apricot).fontWeight(.semibold))?") }
                 .buttonStyle(.press)
                 .font(Theme.font(.subheadline))
                 .foregroundStyle(Theme.muted)
@@ -217,82 +254,55 @@ struct WelcomeView: View {
         }
     }
 
-    @ViewBuilder private var resetFields: some View {
-        emailField(.continue, then: submit)
-        suggestedEmail
-    }
-
-    @ViewBuilder private var codeField: some View {
-        line(!isRecovering ? "We sent it to \(email)." : "If \(email) can be reset by email, a link is on its way.")
-        if needsCode { codeBox }
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) { codeLinks(spacer: true) }
-            VStack(alignment: .leading, spacing: 0) { codeLinks(spacer: false) }
-        }
-    }
-
-    private var codeBox: some View {
-        field("number") {
-            TextField("6-digit code", text: $code)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .monospacedDigit()
-                .focused($focus, equals: .code)
-        }
-        .onChange(of: code) { _, typed in
-            let digits = WaitingCode.digits(typed)
-            if digits != typed { code = digits } else if digits.count == WaitingCode.length { submit() }
-        }
-    }
-
-    @ViewBuilder private func codeLinks(spacer: Bool) -> some View {
-        smallLink("Change email", action: goBack)
-        if spacer { Spacer(minLength: 12) }
-        if needsCode {
-            smallLink(secondsLeft > 0 ? "Send again in \(clock)" : isRecovering ? "Send again" : "Send a new code", action: sendCode)
-                .monospacedDigit()
-                .disabled(secondsLeft > 0)
-        }
+    private var codePage: some View {
+        CodePage(address: email, words: needsCode ? nil : "If \(email) can be reset by email, a link is on its way.",
+                 problem: isBusy ? nil : problem, code: typed($code), stage: $codeStage, onFull: submit)
+            .focused($focus, equals: .code)
+            .id(Field.code)
+            .allowsHitTesting(!isBusy)
     }
 
     private var secondsLeft: Int { waiting?.secondsLeft(at: time) ?? 0 }
     private var clock: String { WaitingCode.clock(secondsLeft) }
 
-    @ViewBuilder private var logInFields: some View {
-        field("person") {
-            ClearableTextField(title: "Email or username", text: $name)
-                .usernameKeyboard(.emailAddress)
-                .focused($focus, equals: .name)
-                .submitLabel(.next)
-                .onSubmit { focus = .password }
+    @ViewBuilder private var signInFields: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            field("Email or username", .name) {
+                ClearableTextField(title: "Email or username", text: typed($name), prompt: "you@example.com")
+                    .usernameKeyboard(.emailAddress)
+                    .focused($focus, equals: .name)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .password }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                field("Password", .password) {
+                    PasswordField(title: "Password", prompt: "Enter your password", text: typed($password), returnKey: .go, onSubmit: submit)
+                        .focused($focus, equals: .password)
+                }
+                if let note { line(note) }
+                smallLink("Forgot password?") {
+                    if name.contains("@") { email = name }
+                    isRecovering = true
+                    go(.email)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
-        field("lock") {
-            PasswordField(title: "Password", text: $password, returnKey: .go, onSubmit: submit).focused($focus, equals: .password)
-        }
-        if let note { line(note) }
-        smallLink("Forgot password?") {
-            if name.contains("@") { email = name }
-            isRecovering = true
-            go(.email)
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    @ViewBuilder private var signUpFields: some View {
-        emailField(.continue, then: submit)
-        suggestedEmail
+        .allowsHitTesting(!isBusy)
     }
 
     @ViewBuilder private var usernameField: some View {
-        field("person") {
-            ClearableTextField(title: "Username", text: $name)
-                .usernameKeyboard()
-                .focused($focus, equals: .name)
-                .submitLabel(.continue)
-                .onSubmit(submit)
+        VStack(alignment: .leading, spacing: 6) {
+            field("Username", .name) {
+                ClearableTextField(title: "Username", text: typed($name), prompt: "Your username")
+                    .usernameKeyboard()
+                    .focused($focus, equals: .name)
+                    .submitLabel(.continue)
+                    .onSubmit(submit)
+            }
+            if mistaken == nil { UsernameAnswer(name: name, isFree: $isFree) { await engine.isFree($0, for: fresh) } }
         }
-        UsernameAnswer(name: name, isFree: $isFree) { await engine.isFree($0) }
-        if problem != nil {
+        if step == .username, problem != nil {
             smallLink("Not now") {
                 engine.skipUsername()
                 proceed()
@@ -300,24 +310,13 @@ struct WelcomeView: View {
         }
     }
 
-    @ViewBuilder private var detailFields: some View {
-        field("person") {
-            ClearableTextField(title: "Username", text: $name)
-                .usernameKeyboard()
-                .focused($focus, equals: .name)
-                .submitLabel(.continue)
-                .onSubmit(submit)
-        }
-        UsernameAnswer(name: name, isFree: $isFree) { await engine.isFree($0, for: fresh) }
-    }
-
     @ViewBuilder private var newPasswordFields: some View {
-        field("lock") {
-            PasswordField(title: "Password", text: $password, isNew: true) { focus = .repeated }
+        field("Password", .password) {
+            PasswordField(title: "Password", prompt: "Enter your password", text: typed($password), isNew: true) { focus = .repeated }
                 .focused($focus, equals: .password)
         }
-        field("lock") {
-            PasswordField(title: "Repeat password", text: $repeated, isNew: true, returnKey: .go, onSubmit: submit)
+        field("Confirm password", .repeated) {
+            PasswordField(title: "Confirm password", prompt: "Re-enter your password", text: typed($repeated), isNew: true, returnKey: .go, onSubmit: submit)
                 .focused($focus, equals: .repeated)
         }
     }
@@ -335,56 +334,51 @@ struct WelcomeView: View {
             .disabled(isBusy)
     }
 
-    private func field(_ symbol: String, @ViewBuilder content: () -> some View) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Theme.muted).frame(width: 22).accessibilityHidden(true)
-            content()
-        }
-        .font(Theme.font(.body))
-        .padding(.horizontal, 18)
-        .frame(minHeight: 54)
-        .card(radius: 27)
-    }
-
     // MARK: Buttons
 
-    private var buttons: some View {
-        VStack(spacing: 12) {
-            if let problem, !isBusy {
-                Text(problem)
-                    .font(Theme.font(.subheadline))
-                    .foregroundStyle(Theme.error)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-                    .transition(.opacity)
+    @ViewBuilder private var buttons: some View {
+        if !(engine.isLoggedIn && isBusy) {
+            if step != .start || engine.isLoggedIn || hasSignInForm { main }
+            if step == .create || step == .start && !engine.isLoggedIn {
+                if !isTyping { providers.transition(late) }
             }
-            if !(engine.isLoggedIn && isBusy) {
-                if step == .start, !engine.isLoggedIn {
-                    VStack(spacing: 12) {
-                        providerButton("Sign in with Google", "google") { Image(.googleG).resizable().frame(width: 20, height: 20) }
-                        if engine.options.apple { providerButton("Sign in with Apple", "apple") { Image(systemName: "apple.logo") } }
-                    }
-                    .transition(.asymmetric(insertion: reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity),
-                                            removal: .opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.12))))
-                }
-                if step != .start || engine.isLoggedIn { main } else if engine.passwordLoginIsOn != false {
-                    Button { go(.logIn) } label: { pill(fill: Theme.raised, ink: Theme.text) { Text("Sign in with email or username") } }
-                        .buttonStyle(.press)
-                        .disabled(isBusy)
-                }
-                if [.start, .logIn, .create].contains(step) { bottomLink.transition(.opacity) }
-            }
-            Color.clear.frame(height: max(0, keyboard - bottomInset - 12))
+            if step == .code, needsCode { ResendLine(secondsLeft: secondsLeft, action: sendCode).disabled(isBusy).transition(late) }
+            if [.start, .create].contains(step) { bottomLink.transition(late) }
         }
-        .padding(.top, step == .start ? 24 : 16)
+    }
+
+    /// Google, and Apple once it is switched on, under a line that says so when there is a form above it.
+    private var providers: some View {
+        VStack(spacing: 16) {
+            if hasSignInForm {
+                HStack(spacing: 16) {
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                    Text("or continue with").font(Theme.font(.footnote)).foregroundStyle(Theme.muted).fixedSize()
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                }
+            }
+            HStack(spacing: 16) {
+                if engine.options.apple {
+                    provider("apple", "Sign in with Apple") { Image(systemName: "apple.logo").font(.title2).foregroundStyle(Theme.text) }
+                }
+                provider("google", "Sign in with Google") { Image(.googleG).resizable().frame(width: 24, height: 24) }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func provider(_ id: String, _ title: String, @ViewBuilder logo: () -> some View) -> some View {
+        Button { logIn(with: id) } label: { logo().frame(width: 60, height: 60).card(radius: 18).contentShape(.rect) }
+            .buttonStyle(.press)
+            .disabled(isBusy)
+            .accessibilityLabel(title)
     }
 
     /// The one line under the button: the way to the other page, above the keyboard too. Leaving without a login is only for
     /// those who have an account.
     @ViewBuilder private var bottomLink: some View {
         if step == .create {
-            link("Already have an account? \(Text("Sign in").foregroundStyle(Theme.apricot).fontWeight(.semibold))") { go(.logIn, back: true) }
+            link("Already have an account? \(Text("Sign in").foregroundStyle(Theme.apricot).fontWeight(.semibold))") { go(.start, back: true) }
                 .foregroundStyle(Theme.muted)
                 .accessibilityLabel("Sign in")
         } else if step == .start, engine.isLoggedIn || engine.wantsLogin {
@@ -403,24 +397,14 @@ struct WelcomeView: View {
             .disabled(isBusy)
     }
 
-    private func providerButton(_ title: String, _ provider: String, @ViewBuilder logo: () -> some View) -> some View {
-        Button { logIn(with: provider) } label: {
-            pill(fill: Theme.text, ink: Theme.canvas) {
-                if isBusy { ProgressView().tint(Theme.canvas) } else { logo() }
-                Text(title)
-            }
-        }
-        .buttonStyle(.press)
-        .disabled(isBusy)
-    }
-
     private var mainTitle: String {
         switch step {
         case .start where engine.isLoggedIn: "Try Again"
         case .email: "Send Reset Email"
         case .code where !needsCode: secondsLeft > 0 ? "Send Again in \(clock)" : "Send Again"
-        case .start, .create, .code, .password, .username: "Continue"
-        case .logIn: "Sign In"
+        case .start: "Sign In"
+        case .code where !isRecovering: "Verify Email"
+        case .create, .code, .password, .username: "Continue"
         case .details: "Sign Up"
         case .newPassword: "Save Password"
         }
@@ -429,23 +413,15 @@ struct WelcomeView: View {
     /// The same button on every form, so it never leaves.
     private var main: some View {
         Button(action: submit) {
-            pill(fill: Theme.actionFill, ink: Theme.onAction) {
-                if isBusy { ProgressView().tint(Theme.onAction) }
+            HStack(spacing: 10) {
+                if isBusy, !isWithProvider, codeStage != .checking { ProgressView().tint(Theme.onAction) }
                 Text(mainTitle).contentTransition(.opacity).monospacedDigit()
             }
+            .signInButton()
         }
         .buttonStyle(.press)
         .disabled(isBusy || !isReady)
         .animation(movement, value: isReady)
-    }
-
-    private func pill(fill: Color, ink: Color, @ViewBuilder content: () -> some View) -> some View {
-        HStack(spacing: 10, content: content)
-            .font(Theme.font(.headline, weight: .semibold))
-            .foregroundStyle(ink)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(fill, in: .capsule)
     }
 
     // MARK: Moving
@@ -458,6 +434,11 @@ struct WelcomeView: View {
     private var slide: AnyTransition {
         reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: isForward ? .trailing : .leading).combined(with: .opacity),
                                               removal: .move(edge: isForward ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    /// What stands under the button waits until the button has passed.
+    private var late: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.2)), removal: .opacity.animation(.easeOut(duration: 0.1)))
     }
 
     private func go(_ next: Step, back: Bool = false) {
@@ -479,9 +460,10 @@ struct WelcomeView: View {
             step = next
             problem = nil
             code = ""
+            codeStage = .typing
             if !staysInSignUp { password = ""; repeated = "" }
             note = nil
-            if [.start, .logIn, .create].contains(next) { isRecovering = false; fresh = nil }
+            if [.start, .create].contains(next) { isRecovering = false; fresh = nil }
         }
         focus = switch next {
         case .start: nil
@@ -489,7 +471,6 @@ struct WelcomeView: View {
         case .code: needsCode ? .code : nil
         case .password, .newPassword: .password
         case .username, .details: .name
-        case .logIn: name.isEmpty ? .name : .password
         }
     }
 
@@ -499,13 +480,13 @@ struct WelcomeView: View {
         case .code: WaitingCode.stored = nil; go(isRecovering ? .email : .create, back: true)
         case .password: go(.create, back: true)
         case .details: go(.password, back: true)
-        case .email, .newPassword: go(.logIn, back: true)
+        case .email, .newPassword: go(.start, back: true)
         default: go(.start, back: true)
         }
     }
 
     private func startSigningUp() {
-        if step == .logIn, name.contains("@") { email = name; name = "" }
+        if step == .start, name.contains("@") { email = name; name = "" }
         go(.create)
     }
 
@@ -531,10 +512,13 @@ struct WelcomeView: View {
 
     private func logIn(with provider: String) {
         problem = nil
+        isWithProvider = true
+        focus = nil
         Task {
             await engine.logIn(with: provider) { url in
                 try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme), additionalHeaderFields: [:])
             }
+            isWithProvider = false
         }
     }
 
@@ -544,7 +528,11 @@ struct WelcomeView: View {
         Task {
             do { try await work() } catch {
                 withAnimation(movement) { problem = said((error as? CloudError)?.message ?? "That didn't work. Try again.") }
-                if step == .code { code = ""; focus = .code }
+                if step == .code {
+                    if codeStage == .checking { codeStage = .wrong }
+                    code = ""
+                    focus = .code
+                }
             }
             isWorking = false
         }
@@ -555,7 +543,10 @@ struct WelcomeView: View {
         if engine.isLoggedIn, step == .start { Task { await engine.sync(); proceed() }; return }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         switch step {
-        case .start: break
+        case .start:
+            isNewAccount = false
+            problem = nil
+            Task { await engine.logIn(name: name, password: password) }
         case .username:
             isWorking = true
             Task {
@@ -579,20 +570,19 @@ struct WelcomeView: View {
             } else { sendCode() }
         case .code where !needsCode: sendCode()
         case .code:
+            codeStage = .checking
             run {
-                guard let login = try await engine.verify(code, for: email, recovering: isRecovering) else { return }
+                guard let login = try await engine.verify(code, for: email, recovering: isRecovering) else { return codeStage = .typing }
                 WaitingCode.stored = nil
                 waiting = nil
                 fresh = login
+                await CodeField.show(.right, in: $codeStage)
                 go(isRecovering ? .newPassword : .password)
             }
         case .password:
             guard checkPassword(username: "") else { return }
             if name.isEmpty || name.contains("@") { self.name = Username.suggestion(email: email) }
             go(.details)
-        case .logIn:
-            isNewAccount = false
-            Task { await engine.logIn(name: name, password: password) }
         case .details:
             guard checkPassword(username: name) else { return }
             isNewAccount = true
@@ -605,11 +595,11 @@ struct WelcomeView: View {
                 if engine.isLoggedIn { return onDone() }
                 self.name = fresh.email
                 focus = nil
-                go(.logIn, back: true)
+                go(.start, back: true)
                 DispatchQueue.main.async { note = "Password changed." }
                 // The page that leaves also has a password field, and would take the keyboard with it.
                 try? await Task.sleep(for: .milliseconds(500))
-                if step == .logIn, focus == nil { focus = .password }
+                if step == .start, !engine.isLoggedIn, focus == nil { focus = .password }
             }
         }
     }
@@ -617,9 +607,13 @@ struct WelcomeView: View {
     private func checkPassword(username: String) -> Bool {
         withAnimation(movement) {
             problem = (step == .details ? Username.problem(username) : nil)
-                ?? PasswordRules.problem(password, repeated: repeated, username: username, email: fresh?.email ?? EmailAddress.clean(email))
+                ?? passwordProblem(username: username, repeated: repeated)
         }
         return problem == nil
+    }
+
+    private func passwordProblem(username: String = "", repeated: String) -> String? {
+        PasswordRules.problem(password, repeated: repeated, username: username, email: fresh?.email ?? EmailAddress.clean(email))
     }
 
     private func sendCode() {
@@ -656,6 +650,51 @@ struct WelcomeView: View {
                 DispatchQueue.main.async { problem = "That link has expired or was already used. Send a new one." }
             }
         }
+    }
+}
+
+/// A field of the sign-in pages: its name above, and what is wrong with it right below.
+struct SignInField<Content: View>: View {
+    let label: String
+    let problem: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).padding(.leading, 2).accessibilityHidden(true)
+            content
+                .font(Theme.font(.body))
+                .padding(.horizontal, 16)
+                .frame(minHeight: 56)
+                .card(radius: 16)
+                .overlay { if problem != nil { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.error, lineWidth: 1).allowsHitTesting(false) } }
+            if let problem { Mistake(problem) }
+        }
+    }
+}
+
+private struct Mistake: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.font(.subheadline))
+            .foregroundStyle(Theme.error)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 2)
+            .transition(.opacity)
+    }
+}
+
+extension View {
+    /// The main button of the sign-in pages.
+    func signInButton() -> some View {
+        font(Theme.font(.headline, weight: .semibold))
+            .foregroundStyle(Theme.onAction)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Theme.actionFill, in: .rect(cornerRadius: 16))
     }
 }
 

@@ -4,7 +4,7 @@ import XCTest
 /// (`simctl uninstall`). Don't erase the simulator right before: a new one doesn't show the notification question at
 /// first, whichever way Trekk asks.
 final class WelcomeUITests: XCTestCase {
-    private let signUp = "Sign up", byName = "Sign in with email or username"
+    private let signUp = "Sign up"
 
     /// Asks the server only whether an address is free. No account is made.
     @MainActor func testEveryPageAndNoWayAround() throws {
@@ -13,17 +13,16 @@ final class WelcomeUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10), "Delete the app first: this phone is signed in")
         XCTAssertTrue(app.buttons[signUp].wait(for: \.isHittable, toEqual: true, timeout: 5))  // the app is still opening
-        XCTAssertEqual(app.buttons.allElementsBoundByIndex.filter(\.isHittable).count, 3)
         shoot(app, "start")
-        app.buttons[byName].tap()
-        XCTAssertTrue(app.secureTextFields["Password"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
         XCTAssertFalse(app.buttons["Sign In"].isEnabled)
+        app.textFields["Email or username"].tap()
         app.textFields["Email or username"].typeText("zz.synthetic@example.com")
         XCTAssertTrue(app.buttons["Forgot password?"].isHittable)
         shoot(app, "sign-in")
         // The address comes along, and each page leads to the other while the keyboard is up.
         app.buttons[signUp].tap()
-        XCTAssertTrue(app.staticTexts["What's your email?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Create Account"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Email"].value as? String, "zz.synthetic@example.com")
         XCTAssertTrue(app.buttons["Sign in"].isHittable)
         app.buttons["Sign in"].tap()
@@ -46,7 +45,7 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertTrue(part(1, of: app).exists)
         shoot(app, "email")
         app.buttons["Continue"].tap()
-        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.secureTextFields["Confirm password"].waitForExistence(timeout: 20))
         XCTAssertTrue(part(2, of: app).exists)
         XCTAssertFalse(app.buttons["Continue"].isEnabled)
         try checkPasswordField(app)
@@ -55,7 +54,7 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Use at least 8 characters."].waitForExistence(timeout: 5))
         app.buttons["Back"].tap()
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons[byName].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sign In"].waitForExistence(timeout: 5))
         app.buttons[signUp].tap()
         fill(app, email: nil, password: "zz-pass8")
         app.buttons["Continue"].tap()
@@ -63,12 +62,12 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign Up"].exists && part(3, of: app).exists)
         shoot(app, "username")
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["Confirm password"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Continue"].isEnabled)
         app.buttons["Back"].tap()
         XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons[byName].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sign In"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
@@ -100,7 +99,7 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
 
-        app.buttons[byName].tap()
+        app.textFields["Email or username"].tap()
         app.textFields["Email or username"].typeText(email.uppercased())
         app.secureTextFields["Password"].tap()
         app.typeText("zz-pass8")
@@ -132,8 +131,8 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 5))
         if let email { app.textFields["Email"].typeText(email) }
         app.buttons["Continue"].tap()
-        XCTAssertTrue(app.secureTextFields["Repeat password"].waitForExistence(timeout: 20))
-        for field in ["Password", "Repeat password"] {
+        XCTAssertTrue(app.secureTextFields["Confirm password"].waitForExistence(timeout: 20))
+        for field in ["Password", "Confirm password"] {
             app.secureTextFields[field].tap()
             closePasswordOffer(app)
             app.typeText(password)
@@ -168,13 +167,13 @@ final class WelcomeUITests: XCTestCase {
         closePasswordOffer(app)
         field().typeText("abcdef")
         XCTAssertEqual(shown(), "hidden")
-        app.secureTextFields["Repeat password"].tap()
+        app.secureTextFields["Confirm password"].tap()
         app.typeText("x")
         field().tap()
         delete.tap()
         eye.tap()
         XCTAssertEqual(shown(), "abcde")
-        XCTAssertEqual(app.secureTextFields["Repeat password"].value as? String, "•")
+        XCTAssertEqual(app.secureTextFields["Confirm password"].value as? String, "•")
         // The cursor at the start: what is typed there stays there, whichever way the text shows.
         field().coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
         app.typeText("1")
