@@ -17,10 +17,10 @@ Switched on 23 December 2026 (Google Cloud project Trekk, app in Testing). Email
 
 ## Email: codes and password resets
 
-Supabase's own mail only reaches the project's team, two an hour, and without a code in it. So the code step of sign-up stays hidden, new emails stay unconfirmed, and a reset email only arrives for the project owner, until this is done once:
+Supabase's own mail only reaches the project's team, two an hour, and without a code in it. So the code step of sign-up stays hidden, new emails stay unconfirmed, and a reset email only arrives for the project owner, until this is done once. **Done on 26 December 2026**, with a Gmail address of the owner's; run it again only to change that address or its app password:
 
 1. Make a Gmail address only for Trekk, switch on 2-Step Verification, and create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-2. Create an access token at [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens).
+2. Create an access token at [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens): 24 hours, only the Trekk project, "Read and write" for Project settings, Database and Auth config.
 3. In the Terminal app, in the Trekk folder: `./supabase/setup-login.py`. It asks for the three, checks Gmail first, sets the mail service, the texts, 6-digit codes that work for 10 minutes and manual linking, and then switches on `login_options`. Nothing is stored on the Mac. Delete the token afterwards.
 
 `login_options` has one row that both apps read: `email_codes` (ask for a code at sign-up, and offer changing the email) and `linking` (connect or disconnect Google). Setting them back to false hides those steps again, without an app update. Never set them before the mail service works.
