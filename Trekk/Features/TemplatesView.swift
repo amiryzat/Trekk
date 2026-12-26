@@ -81,11 +81,12 @@ struct TemplateFormView: View {
     let categories: [Category]
     let isNew: Bool
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var template: Template
-    @State private var amountText: String
-    @State private var merchant: String
-    @State private var note: String
+    @Kept private var template: Template
+    @Kept private var amountText: String
+    @Kept private var merchant: String
+    @Kept private var note: String
     @State private var errorMessage: String?
 
     init(repository: Repository, accounts: [Account], categories: [Category], template: Template, isNew: Bool) {
@@ -98,10 +99,12 @@ struct TemplateFormView: View {
         if !accounts.contains(where: { $0.id == start.accountID }) { start.accountID = nil }
         if !accounts.contains(where: { $0.id == start.destinationAccountID }) { start.destinationAccountID = nil }
         if !categories.contains(where: { $0.id == start.categoryID }) { start.categoryID = nil; start.detail = nil }
-        _template = State(initialValue: start)
-        _amountText = State(initialValue: template.amountSen.map(Money.plain) ?? "")
-        _merchant = State(initialValue: template.merchant ?? "")
-        _note = State(initialValue: template.note ?? "")
+        let draft = isNew && !template.name.isEmpty ? nil : FormDraft("template", isNew ? nil : template.id.uuidString, of: isNew ? nil : template, in: repository.defaults)
+        self.draft = draft
+        _template = Kept(start, "template", draft)
+        _amountText = Kept(template.amountSen.map(Money.plain) ?? "", "amountText", draft)
+        _merchant = Kept(template.merchant ?? "", "merchant", draft)
+        _note = Kept(template.note ?? "", "note", draft)
     }
 
     var body: some View {
@@ -162,6 +165,7 @@ struct TemplateFormView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
+        .ends(draft)
     }
 
     private var category: Category? { categories.first { $0.id == template.categoryID } }

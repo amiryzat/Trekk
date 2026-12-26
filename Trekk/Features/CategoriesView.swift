@@ -228,8 +228,8 @@ private struct CategoryTransferSheet: View {
     }
 }
 
-private struct DetailLine: Identifiable {
-    let id = UUID()
+private struct DetailLine: Identifiable, Codable, Equatable {
+    var id = UUID()
     /// The saved name. Nil for a new one.
     var old: String?
     var name = ""
@@ -238,12 +238,13 @@ private struct DetailLine: Identifiable {
 private struct CategoryFormView: View {
     let repository: Repository
     let category: Category?
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var symbol: String
-    @State private var colorHex: Int
-    @State private var details: [DetailLine]
-    @State private var isNeed: Bool?
+    @Kept private var name: String
+    @Kept private var symbol: String
+    @Kept private var colorHex: Int
+    @Kept private var details: [DetailLine]
+    @Kept private var isNeed: Bool?
     @State private var errorMessage: String?
 
     private let names = [0xFF7938: "Orange", 0x4ADE80: "Green", 0x60A5FA: "Blue", 0xA78BFA: "Violet", 0xF472B6: "Pink", 0xFACC15: "Yellow", 0xFB7185: "Rose", 0x22D3EE: "Cyan",
@@ -253,11 +254,13 @@ private struct CategoryFormView: View {
 
     init(repository: Repository, category: Category?) {
         self.repository = repository; self.category = category
-        _name = State(initialValue: category?.name ?? "")
-        _symbol = State(initialValue: category?.symbolName ?? "tag")
-        _colorHex = State(initialValue: category?.displayColor ?? 0xFF7938)
-        _details = State(initialValue: (category?.extra.details ?? []).map { DetailLine(old: $0, name: $0) })
-        _isNeed = State(initialValue: category?.extra.isNeed)
+        let draft = FormDraft("category", category?.id.uuidString, of: category, in: repository.defaults)
+        self.draft = draft
+        _name = Kept(category?.name ?? "", "name", draft)
+        _symbol = Kept(category?.symbolName ?? "tag", "symbol", draft)
+        _colorHex = Kept(category?.displayColor ?? 0xFF7938, "colorHex", draft)
+        _details = Kept((category?.extra.details ?? []).map { DetailLine(old: $0, name: $0) }, "details", draft)
+        _isNeed = Kept(category?.extra.isNeed, "isNeed", draft)
     }
 
     var body: some View {
@@ -332,6 +335,7 @@ private struct CategoryFormView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
         }
+        .ends(draft)
     }
 
     private func save() {

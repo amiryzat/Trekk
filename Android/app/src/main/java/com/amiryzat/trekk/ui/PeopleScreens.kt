@@ -167,14 +167,15 @@ private fun EntryRow(entry: DebtLedger.Entry) {
 private fun DebtForm(debt: Debt?, name: String = "", start: DebtLedger.Entry? = null) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    var person by remember { mutableStateOf(debt?.person ?: name) }
-    var direction by remember { mutableStateOf(debt?.direction ?: Direction.LENT) }
-    var amount by remember { mutableStateOf(moneyText(start?.amountSen ?: debt?.amountSen)) }
-    var at by remember { mutableLongStateOf(start?.at ?: debt?.at ?: System.currentTimeMillis()) }
-    var hasDue by remember { mutableStateOf(debt?.due != null) }
-    var due by remember { mutableStateOf(debt?.due ?: Ledger.today().plusMonths(1)) }
-    var note by remember { mutableStateOf(debt?.note.orEmpty()) }
-    var account by remember { mutableStateOf(start?.transaction?.accountId) }
+    val draft = rememberDraft("debt", debt?.id ?: "new$name", debt)
+    var person by draft.keep("person") { debt?.person ?: name }
+    var direction by draft.keep("direction") { debt?.direction ?: Direction.LENT }
+    var amount by draft.keep("amount") { moneyText(start?.amountSen ?: debt?.amountSen) }
+    var at by draft.keep("at") { start?.at ?: debt?.at ?: System.currentTimeMillis() }
+    var hasDue by draft.keep("hasDue") { debt?.due != null }
+    var due by draft.keep("due") { debt?.due ?: Ledger.today().plusMonths(1) }
+    var note by draft.keep("note") { debt?.note.orEmpty() }
+    var account by draft.keep("account") { start?.transaction?.accountId }
     val lent = direction == Direction.LENT
     FormPage(if (debt == null) "New debt" else "Edit debt", onSave = {
         val sen = Money.parse(amount)
@@ -197,9 +198,10 @@ private fun DebtForm(debt: Debt?, name: String = "", start: DebtLedger.Entry? = 
 private fun DebtPaymentForm(debt: Debt, left: Long) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    var amount by remember { mutableStateOf(moneyText(left)) }
-    var at by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var account by remember { mutableStateOf<String?>(null) }
+    val draft = rememberDraft("debtPayment", debt.id, left)
+    var amount by draft.keep("amount") { moneyText(left) }
+    var at by draft.keep("at") { System.currentTimeMillis() }
+    var account by draft.keep<String?>("account") { null }
     val lent = debt.direction == Direction.LENT
     FormPage("Record payment", onSave = {
         val sen = Money.parse(amount)

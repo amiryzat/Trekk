@@ -119,18 +119,23 @@ private struct NetWorthLine: View {
 private struct AssetForm: View {
     let repository: Repository
     let isNew: Bool
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var asset: Asset
-    @State private var amount = ""
-    @State private var day = Date.now
-    @State private var note: String
+    @Kept private var asset: Asset
+    @Kept private var amount: String
+    @Kept private var day: Date
+    @Kept private var note: String
     @State private var confirmsDelete = false
     @State private var errorMessage: String?
 
     init(repository: Repository, asset: Asset, isNew: Bool) {
         self.repository = repository; self.isNew = isNew
-        _asset = State(initialValue: asset)
-        _note = State(initialValue: asset.note ?? "")
+        let draft = FormDraft("asset", isNew ? nil : asset.id.uuidString, of: isNew ? nil : asset, in: repository.defaults)
+        self.draft = draft
+        _amount = Kept("", "amount", draft)
+        _day = Kept(.now, "day", draft)
+        _asset = Kept(asset, "asset", draft)
+        _note = Kept(asset.note ?? "", "note", draft)
     }
 
     var body: some View {
@@ -180,6 +185,7 @@ private struct AssetForm: View {
                 Button("Delete", role: .destructive) { write { try repository.deleteItem(asset.id) } }
             } message: { Text("It and its values are removed from your net worth.") }
         }
+        .ends(draft)
     }
 
     private func save() {

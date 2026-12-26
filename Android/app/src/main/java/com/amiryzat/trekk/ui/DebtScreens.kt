@@ -544,14 +544,15 @@ private fun ProviderForm(id: String?) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val old = remember { id?.let { book.profile(it) } }
-    var provider by remember { mutableStateOf(old?.provider ?: PayLaterProvider.SPAYLATER) }
-    var name by remember { mutableStateOf(book.account(id)?.name ?: provider.title) }
-    var cycle by remember { mutableStateOf(if (old?.billingDay == 21) 21 to 1 else 1 to 10) }
-    var next by remember { mutableStateOf(PayLaterMath.nextDueDate(Ledger.today(), old?.dueDay ?: 10)) }
-    var limit by remember { mutableStateOf(moneyText(old?.creditLimitSen)) }
-    var available by remember { mutableStateOf(moneyText(old?.availableLimitSen)) }
-    var remind by remember { mutableStateOf(old?.remindersOn ?: true) }
-    var days by remember { mutableIntStateOf(old?.reminderDaysBefore ?: 3) }
+    val draft = rememberDraft("provider", id, old)
+    var provider by draft.keep("provider") { old?.provider ?: PayLaterProvider.SPAYLATER }
+    var name by draft.keep("name") { book.account(id)?.name ?: provider.title }
+    var cycle by draft.keep("cycle") { if (old?.billingDay == 21) 21 to 1 else 1 to 10 }
+    var next by draft.keep("next") { PayLaterMath.nextDueDate(Ledger.today(), old?.dueDay ?: 10) }
+    var limit by draft.keep("limit") { moneyText(old?.creditLimitSen) }
+    var available by draft.keep("available") { moneyText(old?.availableLimitSen) }
+    var remind by draft.keep("remind") { old?.remindersOn ?: true }
+    var days by draft.keep("days") { old?.reminderDaysBefore ?: 3 }
     var deleting by remember { mutableStateOf(false) }
     val tiktok = provider == PayLaterProvider.TIKTOK
     FormPage(if (id == null) "New provider" else "Provider settings", onSave = {
@@ -601,11 +602,12 @@ fun NotifyHint(footer: String = "Reminders arrive at about 9 am on the day you c
 private fun PaymentForm(accountId: String, suggested: Long?) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    var account by remember { mutableStateOf(accountId) }
-    var payer by remember { mutableStateOf((book.payable.find { it.provider != Provider.CREDIT_CARD } ?: book.payable.firstOrNull())?.id) }
-    var amount by remember { mutableStateOf(moneyText(suggested)) }
-    var at by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var note by remember { mutableStateOf("") }
+    val draft = rememberDraft("loanPayment", accountId, listOf(suggested))
+    var account by draft.keep("account") { accountId }
+    var payer by draft.keep("payer") { (book.payable.find { it.provider != Provider.CREDIT_CARD } ?: book.payable.firstOrNull())?.id }
+    var amount by draft.keep("amount") { moneyText(suggested) }
+    var at by draft.keep("at") { System.currentTimeMillis() }
+    var note by draft.keep("note") { "" }
     val sen = Money.parse(amount)
     FormPage("Record payment", onSave = {
         val from = payer

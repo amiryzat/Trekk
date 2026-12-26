@@ -413,14 +413,15 @@ fun AccountForm(id: String? = null) {
         if (account == null) return
         LaunchedEffect(book.account(id) == null) { if (book.account(id) == null) ui.close(screen) }
     }
-    var name by remember { mutableStateOf(account?.name.orEmpty()) }
-    var provider by remember { mutableStateOf(account?.provider ?: Provider.CASH) }
-    var typed by remember { mutableStateOf(false) } // the user chose the type
-    var named by remember { mutableStateOf("") } // the name that came with a logo
-    var extra by remember { mutableStateOf(account?.extra ?: AccountExtra()) }
-    var balance by remember { mutableStateOf("") }
-    var split by remember { mutableStateOf(false) }
-    var source by remember { mutableStateOf(book.payable.firstOrNull()?.id) }
+    val draft = rememberDraft("account", id, account)
+    var name by draft.keep("name") { account?.name.orEmpty() }
+    var provider by draft.keep("provider") { account?.provider ?: Provider.CASH }
+    var typed by draft.keep("typed") { false } // the user chose the type
+    var named by draft.keep("named") { "" } // the name that came with a logo
+    var extra by draft.keep("extra") { account?.extra ?: AccountExtra() }
+    var balance by draft.keep("balance") { "" }
+    var split by draft.keep("split") { false }
+    var source by draft.keep("source") { book.payable.firstOrNull()?.id }
     val style = CardStyle.of(provider, extra)
     val opening = if (balance.isBlank()) 0 else Money.parseBalance(balance)
     val splits = id == null && (opening ?: 0) > 0 && book.payable.isNotEmpty()

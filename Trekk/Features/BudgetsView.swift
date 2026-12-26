@@ -8,6 +8,7 @@ struct GoalsView: View {
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @Query private var transactionModels: [TransactionModel]
+    @State private var subscription: SubscriptionForm.Presentation?
     @State private var editingBudget: Budget?
     @State private var editingGoal: SavingsGoal?
     @State private var showingAddBudget = false
@@ -24,7 +25,7 @@ struct GoalsView: View {
     var body: some View {
         NavigationStack {
             List {
-                SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories)
+                SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories, form: $subscription)
                 if budgets.isEmpty && goals.isEmpty {
                     ContentUnavailableView("No budgets or goals", systemImage: "target")
                         .belowCards()
@@ -55,6 +56,9 @@ struct GoalsView: View {
                         Button("Add Savings Goal", systemImage: "target") { showingAddGoal = true }
                     } label: { Label("Add", systemImage: "plus") }
                 }
+            }
+            .sheet(item: $subscription) {
+                SubscriptionForm(repository: repository, accounts: accountModels.map(\.value), categories: categories, presentation: $0)
             }
             .sheet(isPresented: $showingAddBudget) { BudgetFormView(repository: repository, categories: categories, budget: nil) }
             .sheet(item: $editingBudget) { BudgetFormView(repository: repository, categories: categories, budget: $0) }
@@ -263,21 +267,24 @@ private struct BudgetFormView: View {
     let repository: Repository
     let categories: [Category]
     let budget: Budget?
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var categoryID: UUID?
-    @State private var amountText: String
-    @State private var period: RepeatCycle
-    @State private var days: Set<Int>
+    @Kept private var categoryID: UUID?
+    @Kept private var amountText: String
+    @Kept private var period: RepeatCycle
+    @Kept private var days: Set<Int>
     @AppStorage(BudgetAlerts.enabledKey) private var alerts = true
     @State private var errorMessage: String?
     @State private var confirmingDelete = false
 
     init(repository: Repository, categories: [Category], budget: Budget?) {
         self.repository = repository; self.categories = categories; self.budget = budget
-        _categoryID = State(initialValue: budget?.categoryID)
-        _amountText = State(initialValue: budget.map { Money.plain($0.limitSen) } ?? "")
-        _period = State(initialValue: budget?.extra.period ?? .monthly)
-        _days = State(initialValue: Set(budget?.extra.days ?? Array(1...7)))
+        let draft = FormDraft("budget", budget?.id.uuidString, of: budget, in: repository.defaults)
+        self.draft = draft
+        _categoryID = Kept(budget?.categoryID, "categoryID", draft)
+        _amountText = Kept(budget.map { Money.plain($0.limitSen) } ?? "", "amountText", draft)
+        _period = Kept(budget?.extra.period ?? .monthly, "period", draft)
+        _days = Kept(Set(budget?.extra.days ?? Array(1...7)), "days", draft)
     }
 
     var body: some View {
@@ -312,6 +319,7 @@ private struct BudgetFormView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }
+        .ends(draft)
     }
 
     private func delete() {
@@ -361,30 +369,33 @@ struct WeekdayRow: View {
 private struct GoalFormView: View {
     let repository: Repository
     let goal: SavingsGoal?
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var targetText: String
-    @State private var savedText: String
-    @State private var hasDeadline: Bool
-    @State private var deadline: Date
-    @State private var savesItself: Bool
-    @State private var autoText: String
-    @State private var cycle: RepeatCycle
-    @State private var next: Date
+    @Kept private var name: String
+    @Kept private var targetText: String
+    @Kept private var savedText: String
+    @Kept private var hasDeadline: Bool
+    @Kept private var deadline: Date
+    @Kept private var savesItself: Bool
+    @Kept private var autoText: String
+    @Kept private var cycle: RepeatCycle
+    @Kept private var next: Date
     @State private var errorMessage: String?
 
     init(repository: Repository, goal: SavingsGoal?) {
         self.repository = repository; self.goal = goal
-        _name = State(initialValue: goal?.name ?? "")
-        _targetText = State(initialValue: goal.map { Money.plain($0.targetSen) } ?? "")
-        _savedText = State(initialValue: goal.map { Money.plain($0.savedSen) } ?? "")
+        let draft = FormDraft("goal", goal?.id.uuidString, of: goal, in: repository.defaults)
+        self.draft = draft
+        _name = Kept(goal?.name ?? "", "name", draft)
+        _targetText = Kept(goal.map { Money.plain($0.targetSen) } ?? "", "targetText", draft)
+        _savedText = Kept(goal.map { Money.plain($0.savedSen) } ?? "", "savedText", draft)
         let extra = goal?.extra ?? GoalExtra(), today = Ledger.calendar.startOfDay(for: .now)
-        _hasDeadline = State(initialValue: extra.deadline != nil)
-        _deadline = State(initialValue: extra.deadline ?? Ledger.calendar.date(byAdding: .year, value: 1, to: today) ?? today)
-        _savesItself = State(initialValue: extra.autoSen != nil)
-        _autoText = State(initialValue: extra.autoSen.map(Money.plain) ?? "")
-        _cycle = State(initialValue: extra.autoCycle.flatMap(RepeatCycle.init) ?? .monthly)
-        _next = State(initialValue: extra.autoNext ?? today)
+        _hasDeadline = Kept(extra.deadline != nil, "hasDeadline", draft)
+        _deadline = Kept(extra.deadline ?? Ledger.calendar.date(byAdding: .year, value: 1, to: today) ?? today, "deadline", draft)
+        _savesItself = Kept(extra.autoSen != nil, "savesItself", draft)
+        _autoText = Kept(extra.autoSen.map(Money.plain) ?? "", "autoText", draft)
+        _cycle = Kept(extra.autoCycle.flatMap(RepeatCycle.init) ?? .monthly, "cycle", draft)
+        _next = Kept(extra.autoNext ?? today, "next", draft)
     }
 
     /// Nil until the target is typed in.
@@ -430,6 +441,7 @@ private struct GoalFormView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }
+        .ends(draft)
     }
 
     private func save() {

@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Forms keep what was typed when the user goes to another app, also when the phone ends Trekk meanwhile | Build 131, Android 0.12.11. Tested on simulators, not yet confirmed by the user. |
 | UI | Android: lists, rows and cards glide when a period or filter changes, with the iPhone's springs | Android 0.12.9. Looked at on the emulator, not yet confirmed by the user. |
 | UI | A line through the touched bar with its day and amount above it; the grid is back in Home's spending chart | Build 129, Android 0.12.8. Looked at on simulators, not yet confirmed by the user. |
 | UI | Home's spending card shows the amount of the week, month or year with a drawn chart; Total Income and Expenses removed from Home; soft glow on Android's line | Build 128, Android 0.12.7. Looked at on simulators, not yet confirmed by the user. |
@@ -103,7 +104,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.12.10 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.12.11 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -278,6 +279,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **The total is only on the last page (build 83).** The user removed the All Accounts card in build 76, then asked for this layout: accounts first, and Available funds on Manage cards at the end. It leaves out PayLater, credit cards and accounts not counted in net worth. Don't add another total to Home. The accounts' order is the user's: More → Accounts, hold and drag. It is stored in `AccountExtra.order` and syncs; use `[Account].inOrder` (Kotlin `book.accounts`) for anything the user sees. Automatic logging still picks an account the old way, so rearranging never changes where a payment goes.
 - **Chart labels** are placed with `ChartProxy` at the middle of a bar or point (Home trend, Reports). An `AxisValueLabel` starts at its date instead of being centred on it.
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Every other number field uses `.numbersOnly(_:whole:)`: a number keyboard alone doesn't stop a paste or a full keyboard (Kotlin `Money.limitDecimals`, `Money.wholeNumber`). Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
+- **Forms keep what was typed (build 131, Android 0.12.11).** Never put a `.sheet` on a view inside a list row: iOS builds it anew when Trekk comes back from another app, and the form is empty. The page presents it, and the row gets a binding (`SubscriptionCards`, `LoansCard`). For when the phone ends Trekk, form fields are `@Kept` (FormDraft.swift) instead of `@State`, with `.ends(draft)` on the form; on Android `rememberDraft` and `draft.keep` (FormDraft.kt), and `Ui.close` ends it. A new form does the same. The draft is in the person's own settings and never leaves the phone. It counts only while the record is as it was, or saving an old form of a bill paid meanwhile would undo that. New rows made from something else (receipt, duplicate, template) have none. Neither have small amounts such as Adjust Balance, or passwords.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has one Bills & Debt card (what is left this month, and the debt with its next bill). Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
 - **Budgets card (build 130, Android 0.12.10).** The user wanted the picture they sent as a whole: one card as wide as the page (`BudgetCards`, Kotlin `BudgetsCard`) with its title and Add, and the budgets (`BudgetCard` with `BudgetRing`) in a row inside it that is swiped sideways, the overall one first. Separate cards two in a row (build 126) were wrong, and so was the glow around the ring: don't bring back either. The row runs to the card's edge, so the next budget peeks in. All are equally tall: the line with the amount a day has its room when any budget has one. `BudgetStatus.left` and `pace` (Domain, ported to Kotlin) are the two small lines, `note` is what screen readers say. On iPhone there is no context menu (a list makes one for the whole row); Delete is in the form. Savings goals kept their card, because the user asked for budgets.
@@ -319,7 +321,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Short names (build 67).** `addTransaction(automaticallyCategorize: true)` picks the category from the full merchant name, then saves `CategoryRules.shortName`. Typed names and rows logged before build 67 are not changed. `merchantKey` uses the short name, so history saved under a long name or another branch still matches. Everyday words (Apple, Shell, Giant) are not in the `brands` list.
 - **Plans (build 61).** Loans & BNPL groups plans by provider (PayLater account); one-plan providers show the plan itself. Payments can target a plan/instalment (`Transaction.payLaterPurchaseID` / `payLaterInstalment`); targeted payments fill that instalment, then the plan, then the account's oldest. `paidBeforeCount` and reminder-only ticks (`reminderPaidNumbers`) count as paid with no transaction (`PayLaterLine.paidOutside`). Plans with Track monthly in Bills appear in BillsView; automatic plans are paid by `generateDuePayLaterPayments` (RootView, on active) from the creation day on, once (`autoProcessedThrough`). Settle in full = optional fee-correction adjustment to the quote + one targeted payment. Atome, Grab and Lazada have no rule: never add rates without a source.
 - **Add sheet (build 63).** `PayLaterPurchaseForm` (LoanPlanForm.swift) is the "Loans & BNPL" sheet: Instalment plan or Running balance. Providers are `PayLaterProvider` chips; `Repository.payLaterAccountID(for:firstDue:)` finds or creates that provider's instalment account. Running balances are PayLater accounts with `isRunningBalance`; each monthly bill is a one-instalment purchase from `addStatement` (never automatic). Compare rates only ranks providers with a sourced `PayLaterRule`. Provider badges are neutral initials, never brand logos.
-- **Form drafts (build 64).** iOS re-creates the Loans & BNPL sheet when the app returns, so `PayLaterPurchaseForm` mirrors its fields into `LoanFormDraft` (UserDefaults `trekk.loanFormDraft.new` or `.<plan id>`) and restores it in `init`. Add, Save and Cancel clear it; an untouched new form stores nothing. UI tests that open the sheet need a clean simulator or a Cancel at the end.
+- **Loan form drafts (build 64).** Older than `FormDraft` (see "Forms keep what was typed"). `PayLaterPurchaseForm` mirrors its fields into `LoanFormDraft` (UserDefaults `trekk.loanFormDraft.new` or `.<plan id>`) and restores it in `init`. Add, Save and Cancel clear it; an untouched new form stores nothing. UI tests that open the sheet need a clean simulator or a Cancel at the end.
 - **Navigation.** Bills & Debt rows are Buttons that set `navigationDestination(item:)`. Several NavigationLinks in one List row pushed the wrong bill.
 
 ## Rules
@@ -452,6 +454,7 @@ Trekk/
     AccountCard.swift             — the account card, the Manage cards page, the eye and the figures on a card
     AccountWallet.swift           — the wallet stack of the accounts screen and its movement
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
+    FormDraft.swift               — what was typed into a form, kept until it is saved or closed (`Kept`)
     AppLockView, BudgetAlerts, TemplatesView, StatementImportView, ItemPricesView, MoneyPlanView, TripsView, RemindersView,
     PeopleView, BillSplitView, MonthlyReportView, NetWorthView, TransactionCalendarView — one file per screen
     PeriodPanel.swift             — the period panel, its movement, and the chips of what is on
@@ -486,6 +489,7 @@ TrekkTests/
   LoggedNewsTests.swift           — which payments the bar counts
   DeclinedPaymentTests.swift      — declined taps in every alert order, and payments that must stay
   FuelHoldTests.swift             — Setel hold and final price in both orders, also across two phones
+  FormDraftTests.swift            — drafts come back for the same record and person only
   RenewReminderTests.swift        — the date inside a signed profile, and when the reminder comes
   RingMathTests.swift             — which part a finger is on, and colours on white
   NumberRollTests.swift           — a number ends on its new value, also when interrupted, and turns the right way
@@ -511,6 +515,7 @@ TrekkUITests/
   TransactionFilterUITests.swift  — filters chosen together, taken off one by one, saved, dates, the ring's legend and the search
   TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
   CloudSyncUITests.swift          — an expired login opens the sign-in page from Backup & Sync and Profile, and goes back
+  FormDraftUITests.swift          — subscription, transaction, account and goal forms after another app, a relaunch, saving and cancelling
   LoanFormDraftUITests.swift      — the Loans & BNPL sheet keeps typed values after leaving the app or a relaunch; Cancel clears them
 ```
 
@@ -531,6 +536,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
+- Build 131, Android 0.12.11: waiting for the user: forms on both phones after a look at a bank app.
 - Build 130, Android 0.12.10: waiting for the user: the Budgets card on both phones. Very large text was only looked at on the iPhone simulator; VoiceOver and TalkBack weren't tried.
 - Android 0.12.9: waiting for the user: how the lists and cards move on the Xiaomi (the emulator can't tell how smooth it is there). TalkBack and very large text weren't tried.
 - Build 129, Android 0.12.8: waiting for the user: touching the bars on both phones. No tests were run.

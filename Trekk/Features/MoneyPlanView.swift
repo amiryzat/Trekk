@@ -98,19 +98,22 @@ struct MoneyPlanView: View {
 private struct MoneyPlanForm: View {
     let repository: Repository
     let plan: MoneyPlan
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var needs: String
-    @State private var wants: String
-    @State private var savings: String
-    @State private var income: String
+    @Kept private var needs: String
+    @Kept private var wants: String
+    @Kept private var savings: String
+    @Kept private var income: String
     @State private var errorMessage: String?
 
     init(repository: Repository, plan: MoneyPlan) {
         self.repository = repository; self.plan = plan
-        _needs = State(initialValue: "\(plan.needsPercent)")
-        _wants = State(initialValue: "\(plan.wantsPercent)")
-        _savings = State(initialValue: "\(plan.savingsPercent)")
-        _income = State(initialValue: plan.incomeSen.map(Money.plain) ?? "")
+        let draft = FormDraft("moneyPlan", of: plan, in: repository.defaults)
+        self.draft = draft
+        _needs = Kept("\(plan.needsPercent)", "needs", draft)
+        _wants = Kept("\(plan.wantsPercent)", "wants", draft)
+        _savings = Kept("\(plan.savingsPercent)", "savings", draft)
+        _income = Kept(plan.incomeSen.map(Money.plain) ?? "", "income", draft)
     }
 
     private var total: Int { [needs, wants, savings].reduce(0) { $0 + min(Int($1) ?? 0, 1_000) } }
@@ -140,6 +143,7 @@ private struct MoneyPlanForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
         }
+        .ends(draft)
     }
 
     private func percent(_ title: String, _ text: Binding<String>) -> some View {

@@ -14,33 +14,41 @@ struct AccountEditView: View {
 
     private enum Unfolded { case logo, design, icon }
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var accountModels: [AccountModel]
     @Query private var transactionModels: [TransactionModel]
     @Query private var profiles: [PayLaterAccountModel]
     @Query private var purchases: [PayLaterPurchaseModel]
-    @State private var name: String
-    @State private var provider: Provider
-    @State private var extra: AccountExtra
+    @Kept private var name: String
+    @Kept private var provider: Provider
+    @Kept private var extra: AccountExtra
     @State private var unfolded: Unfolded?
     @State private var logoSearch = ""
     /// The user chose the type, so only a logo with alerts of its own changes it.
-    @State private var pickedProvider = false
+    @Kept private var pickedProvider: Bool
     /// The name the last logo filled in.
-    @State private var filledName = ""
-    @State private var balanceText = ""
-    @State private var splits = false
-    @State private var sourceID: UUID?
+    @Kept private var filledName: String
+    @Kept private var balanceText: String
+    @Kept private var splits: Bool
+    @Kept private var sourceID: UUID?
     @State private var balanceAction: BalanceAction?
     @State private var errorMessage: String?
 
     init(repository: Repository, account: Account?) {
         self.repository = repository
         self.account = account
-        _name = State(initialValue: account?.name ?? "")
-        _provider = State(initialValue: account?.provider ?? .cash)
-        _extra = State(initialValue: account?.extra ?? AccountExtra())
+        let draft = FormDraft("account", account?.id.uuidString, of: account, in: repository.defaults)
+        self.draft = draft
+        _pickedProvider = Kept(false, "pickedProvider", draft)
+        _filledName = Kept("", "filledName", draft)
+        _balanceText = Kept("", "balanceText", draft)
+        _splits = Kept(false, "splits", draft)
+        _sourceID = Kept(nil, "sourceID", draft)
+        _name = Kept(account?.name ?? "", "name", draft)
+        _provider = Kept(account?.provider ?? .cash, "provider", draft)
+        _extra = Kept(account?.extra ?? AccountExtra(), "extra", draft)
     }
 
     /// Where a split can come from.
@@ -98,6 +106,7 @@ struct AccountEditView: View {
                 }
             }
         }
+        .ends(draft)
     }
 
     private static let example = "e.g. Maybank, TnG eWallet"

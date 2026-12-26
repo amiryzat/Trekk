@@ -5,7 +5,7 @@ enum LoanSettings {
     static let repaymentBudgetKey = "trekk.repaymentBudgetSen"
 }
 
-private enum LoansSheet: Identifiable {
+enum LoansSheet: Identifiable {
     case addPlan
     case addPostpaid
     case addAccount
@@ -24,6 +24,8 @@ private enum LoansSheet: Identifiable {
 /// The loans in Bills & Debt: every provider with its plans, the share of income they take, and the repayment budget.
 struct LoansCard: View {
     let repository: Repository
+    /// The page presents it, never a row: iOS builds a sheet that hangs on a list row anew when Trekk comes back.
+    @Binding var sheet: LoansSheet?
     let open: (PayLaterRoute) -> Void
 
     @Query private var accountModels: [AccountModel]
@@ -31,9 +33,7 @@ struct LoansCard: View {
     @Query private var purchaseModels: [PayLaterPurchaseModel]
     @Query private var transactionModels: [TransactionModel]
     @Query private var recurringModels: [RecurringTransactionModel]
-    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @AppStorage(LoanSettings.repaymentBudgetKey) private var budgetSen = 0
-    @State private var sheet: LoansSheet?
     @State private var showingDSRInfo = false
 
     var body: some View {
@@ -114,19 +114,6 @@ struct LoansCard: View {
                 Text(income > 0
                      ? "PayLater and loan instalments due this month (\(Money.format(dueThisMonth))) as a share of monthly income (\(Money.format(income))). Income comes from More → Recurring, or last month's income when none is set up."
                      : "Add your salary in More → Recurring, or record income, so Trekk can compare instalments with what you earn.")
-            }
-            .sheet(item: $sheet) { sheet in
-                switch sheet {
-                case .addPlan:
-                    PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: nil)
-                case .addPostpaid:
-                    PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value),
-                                         editing: nil, kind: .runningBalance)
-                case .addAccount:
-                    PayLaterAccountForm(repository: repository, account: nil, profile: nil)
-                case .budget:
-                    RepaymentBudgetForm()
-                }
             }
         } header: {
             Text("Loans & BNPL").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()

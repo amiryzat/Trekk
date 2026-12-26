@@ -87,6 +87,8 @@ class Screen(val form: Boolean, val from: Opener? = null, val content: @Composab
     /** How much of the page is on screen: 1 when it is open, less while it moves in, out or with the back gesture. */
     val open get() = shown.value * (1 - pull)
     var letGo: Job? = null
+    /** What was typed into the form on it. */
+    var draft: FormDraft? = null
     var closing = false
 }
 
@@ -121,6 +123,7 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
     fun close(screen: Screen?) {
         if (screen == null || screen.closing) return
         screen.closing = true
+        screen.draft?.clear()
         scope.launch { try { screen.shown.animateTo(0f, settle(500f)) } finally { stack -= screen } }
     }
     /** The back swipe was called off: the page glides back instead of jumping. */

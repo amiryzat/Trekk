@@ -462,12 +462,13 @@ private val swatches = listOf(0xFF7938 to "Orange", 0x4ADE80 to "Green", 0x60A5F
 @Composable
 private fun CategoryForm(item: Category?) {
     val ui = LocalUi.current
-    var name by remember { mutableStateOf(item?.name.orEmpty()) }
-    var symbol by remember { mutableStateOf(item?.symbolName ?: "tag") }
-    var color by remember { mutableIntStateOf(item?.color ?: 0xFF7938) }
+    val draft = rememberDraft("category", item?.id, item)
+    var name by draft.keep("name") { item?.name.orEmpty() }
+    var symbol by draft.keep("symbol") { item?.symbolName ?: "tag" }
+    var color by draft.keep("color") { item?.color ?: 0xFF7938 }
     // The saved name, or null for a new one, with the name as typed.
-    val details = remember { mutableStateListOf(*item?.extra?.details.orEmpty().map { it as String? to it }.toTypedArray()) }
-    var need by remember { mutableStateOf(item?.extra?.isNeed) }
+    val details = draft.keepList("details") { item?.extra?.details.orEmpty().map { it as String? to it } }
+    var need by draft.keep("need") { item?.extra?.isNeed }
     val on = c.onSwatch
     FormPage(if (item == null) "New category" else "Edit category", onSave = {
         val lines = details.map { it.first to it.second.trim() }.filter { it.second.isNotEmpty() }

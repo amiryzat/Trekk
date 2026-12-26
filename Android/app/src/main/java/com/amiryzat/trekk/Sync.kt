@@ -701,7 +701,7 @@ class Sync private constructor(private val app: Context) {
         data.add(space)
         data.addStarterCategories() // only when none were copied
         // Forms that were left open hold amounts and names too.
-        space.settings.run { edit().apply { all.keys.filter { it.startsWith("trekk.loanFormDraft.") }.forEach(::remove) }.apply() }
+        space.settings.run { edit().apply { all.keys.filter { key -> com.amiryzat.trekk.ui.FormDraft.prefixes.any(key::startsWith) }.forEach(::remove) }.apply() }
         state.update { it.copy(guest = null, offering = false) }
         schedule()
     }.exceptionOrNull()?.let { "That didn't work. Your data is still on this phone." }

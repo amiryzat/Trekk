@@ -7,7 +7,7 @@ import kotlin.math.abs
 
 /** What a sentence said. Null is "not said" or "not sure". */
 data class QuickDraft(val type: TransactionType? = null, val amountSen: Long? = null, val at: Long? = null, val accountId: String? = null,
-    val destinationId: String? = null, val categoryId: String? = null, val merchant: String? = null, val note: String? = null)
+    val destinationId: String? = null, val categoryId: String? = null, val merchant: String? = null, val note: String? = null) : java.io.Serializable
 
 /**
  * Port of QuickEntry.swift; change both. Reads a typed sentence such as "lunch 15 at mamak" or "transfer 50 to tng". English and

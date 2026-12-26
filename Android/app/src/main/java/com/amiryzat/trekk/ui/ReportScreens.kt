@@ -532,10 +532,11 @@ fun LineChart(name: String, points: List<DailySpend>, start: String, end: String
 @Composable
 private fun AssetForm(old: Asset?) {
     val ui = LocalUi.current
-    var asset by remember { mutableStateOf(old ?: Asset(newId())) }
-    var note by remember { mutableStateOf(asset.note.orEmpty()) }
-    var amount by remember { mutableStateOf("") }
-    var day by remember { mutableStateOf(Ledger.today()) }
+    val draft = rememberDraft("asset", old?.id, old)
+    var asset by draft.keep("asset") { old ?: Asset(newId()) }
+    var note by draft.keep("note") { asset.note.orEmpty() }
+    var amount by draft.keep("amount") { "" }
+    var day by draft.keep("day") { Ledger.today() }
     var deleting by remember { mutableStateOf(false) }
     FormPage(if (old == null) "New item" else "Edit item", onSave = {
         val sen = if (amount.isBlank()) null else Money.parseBalance(amount)

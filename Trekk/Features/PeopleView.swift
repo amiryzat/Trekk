@@ -259,29 +259,32 @@ private struct DebtForm: View {
     let accounts: [Account]
     let debt: Debt?
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var person: String
-    @State private var direction: Debt.Direction
-    @State private var amountText: String
-    @State private var date: Date
-    @State private var hasDue: Bool
-    @State private var due: Date
-    @State private var note: String
-    @State private var accountID: UUID?
+    @Kept private var person: String
+    @Kept private var direction: Debt.Direction
+    @Kept private var amountText: String
+    @Kept private var date: Date
+    @Kept private var hasDue: Bool
+    @Kept private var due: Date
+    @Kept private var note: String
+    @Kept private var accountID: UUID?
     @State private var errorMessage: String?
 
     init(repository: Repository, accounts: [Account], debt: Debt?, person: String = "", start: DebtLedger.Entry? = nil) {
         self.repository = repository
         self.accounts = accounts
         self.debt = debt
-        _person = State(initialValue: debt?.person ?? person)
-        _direction = State(initialValue: debt?.direction ?? .lent)
-        _amountText = State(initialValue: moneyText(start?.amountSen ?? debt?.amountSen))
-        _date = State(initialValue: start?.date ?? debt?.date ?? .now)
-        _hasDue = State(initialValue: debt?.dueDate != nil)
-        _due = State(initialValue: debt?.dueDate ?? Ledger.calendar.date(byAdding: .month, value: 1, to: .now) ?? .now)
-        _note = State(initialValue: debt?.note ?? "")
-        _accountID = State(initialValue: start?.transaction?.accountID)
+        let draft = FormDraft("debt", debt?.id.uuidString ?? "new" + person, of: debt, in: repository.defaults)
+        self.draft = draft
+        _person = Kept(debt?.person ?? person, "person", draft)
+        _direction = Kept(debt?.direction ?? .lent, "direction", draft)
+        _amountText = Kept(moneyText(start?.amountSen ?? debt?.amountSen), "amountText", draft)
+        _date = Kept(start?.date ?? debt?.date ?? .now, "date", draft)
+        _hasDue = Kept(debt?.dueDate != nil, "hasDue", draft)
+        _due = Kept(debt?.dueDate ?? Ledger.calendar.date(byAdding: .month, value: 1, to: .now) ?? .now, "due", draft)
+        _note = Kept(debt?.note ?? "", "note", draft)
+        _accountID = Kept(start?.transaction?.accountID, "accountID", draft)
     }
 
     var body: some View {
@@ -323,6 +326,7 @@ private struct DebtForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
+        .ends(draft)
     }
 
     private func save() {
@@ -356,10 +360,11 @@ private struct DebtPaymentForm: View {
     let debt: Debt
     let leftSen: Int
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var amountText: String
-    @State private var date = Date.now
-    @State private var accountID: UUID?
+    @Kept private var amountText: String
+    @Kept private var date: Date
+    @Kept private var accountID: UUID?
     @State private var errorMessage: String?
 
     init(repository: Repository, accounts: [Account], debt: Debt, leftSen: Int) {
@@ -367,7 +372,11 @@ private struct DebtPaymentForm: View {
         self.accounts = accounts
         self.debt = debt
         self.leftSen = leftSen
-        _amountText = State(initialValue: moneyText(leftSen))
+        let draft = FormDraft("debtPayment", debt.id.uuidString, of: [leftSen], in: repository.defaults)
+        self.draft = draft
+        _date = Kept(.now, "date", draft)
+        _accountID = Kept(nil, "accountID", draft)
+        _amountText = Kept(moneyText(leftSen), "amountText", draft)
     }
 
     var body: some View {
@@ -401,6 +410,7 @@ private struct DebtPaymentForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
+        .ends(draft)
     }
 
     private func save() {

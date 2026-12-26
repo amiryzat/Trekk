@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 // Port of NetWorth.swift; change both, words included.
 
-data class AssetValue(val date: LocalDate, val amountSen: Long)
+data class AssetValue(val date: LocalDate, val amountSen: Long) : java.io.Serializable
 
 /** Something the user owns or owes that no account holds, such as a car or a home loan. Its value is set by hand. [values]: oldest first, one a day. */
 data class Asset(override val id: String, val name: String = "", val isDebt: Boolean = false, val values: List<AssetValue> = emptyList(), val note: String? = null) : Record {

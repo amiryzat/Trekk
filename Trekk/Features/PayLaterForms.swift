@@ -26,16 +26,17 @@ struct PayLaterAccountForm: View {
     let repository: Repository
     let account: Account?
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var provider: PayLaterProvider
-    @State private var billingDay: Int
-    @State private var dueDay: Int
-    @State private var nextDue: Date
-    @State private var limitText: String
-    @State private var availableText: String
-    @State private var remindersOn: Bool
-    @State private var reminderDays: Int
+    @Kept private var name: String
+    @Kept private var provider: PayLaterProvider
+    @Kept private var billingDay: Int
+    @Kept private var dueDay: Int
+    @Kept private var nextDue: Date
+    @Kept private var limitText: String
+    @Kept private var availableText: String
+    @Kept private var remindersOn: Bool
+    @Kept private var reminderDays: Int
     @State private var confirmingDelete = false
     @State private var errorMessage: String?
     private let updatedAt: Date?
@@ -46,15 +47,17 @@ struct PayLaterAccountForm: View {
         self.account = account
         original = profile
         let provider = profile?.provider ?? .spaylater
-        _name = State(initialValue: account?.name ?? "")
-        _provider = State(initialValue: provider)
-        _billingDay = State(initialValue: profile?.billingDay ?? 1)
-        _dueDay = State(initialValue: profile?.dueDay ?? 10)
-        _nextDue = State(initialValue: PayLaterMath.nextDueDate(onOrAfter: .now, dueDay: profile?.dueDay ?? 10))
-        _limitText = State(initialValue: moneyText(profile?.creditLimitSen))
-        _availableText = State(initialValue: moneyText(profile?.availableLimitSen))
-        _remindersOn = State(initialValue: profile?.remindersOn ?? true)
-        _reminderDays = State(initialValue: profile?.reminderDaysBefore ?? 3)
+        let draft = FormDraft("provider", account?.id.uuidString, of: profile, in: repository.defaults)
+        self.draft = draft
+        _name = Kept(account?.name ?? "", "name", draft)
+        _provider = Kept(provider, "provider", draft)
+        _billingDay = Kept(profile?.billingDay ?? 1, "billingDay", draft)
+        _dueDay = Kept(profile?.dueDay ?? 10, "dueDay", draft)
+        _nextDue = Kept(PayLaterMath.nextDueDate(onOrAfter: .now, dueDay: profile?.dueDay ?? 10), "nextDue", draft)
+        _limitText = Kept(moneyText(profile?.creditLimitSen), "limitText", draft)
+        _availableText = Kept(moneyText(profile?.availableLimitSen), "availableText", draft)
+        _remindersOn = Kept(profile?.remindersOn ?? true, "remindersOn", draft)
+        _reminderDays = Kept(profile?.reminderDaysBefore ?? 3, "reminderDays", draft)
         updatedAt = profile?.limitsUpdatedAt
     }
 
@@ -139,6 +142,7 @@ struct PayLaterAccountForm: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
         }
+        .ends(draft)
     }
 
     private func save() {
@@ -217,12 +221,13 @@ struct PayLaterPaymentForm: View {
     let repository: Repository
     let snapshot: PayLaterSnapshot
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var accountID: UUID
-    @State private var fromAccountID: UUID?
-    @State private var amountText: String
-    @State private var date = Date.now
-    @State private var note = ""
+    @Kept private var accountID: UUID
+    @Kept private var fromAccountID: UUID?
+    @Kept private var amountText: String
+    @Kept private var date: Date
+    @Kept private var note: String
     @State private var saving = false
     @State private var errorMessage: String?
     @State private var question: LoggedPaymentQuestion?
@@ -230,9 +235,13 @@ struct PayLaterPaymentForm: View {
     init(repository: Repository, snapshot: PayLaterSnapshot, accountID: UUID, suggestedSen: Int?) {
         self.repository = repository
         self.snapshot = snapshot
-        _accountID = State(initialValue: accountID)
-        _fromAccountID = State(initialValue: snapshot.cashAccounts.first { $0.provider != .creditCard }?.id ?? snapshot.cashAccounts.first?.id)
-        _amountText = State(initialValue: suggestedSen.map { $0 > 0 ? Money.plain($0) : "" } ?? "")
+        let draft = FormDraft("loanPayment", accountID.uuidString, of: [suggestedSen], in: repository.defaults)
+        self.draft = draft
+        _date = Kept(.now, "date", draft)
+        _note = Kept("", "note", draft)
+        _accountID = Kept(accountID, "accountID", draft)
+        _fromAccountID = Kept(snapshot.cashAccounts.first { $0.provider != .creditCard }?.id ?? snapshot.cashAccounts.first?.id, "fromAccountID", draft)
+        _amountText = Kept(suggestedSen.map { $0 > 0 ? Money.plain($0) : "" } ?? "", "amountText", draft)
     }
 
     var body: some View {
@@ -276,6 +285,7 @@ struct PayLaterPaymentForm: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
         }
+        .ends(draft)
     }
 
     private func save(_ logged: LoggedPaymentFound.Answer = .ask) {

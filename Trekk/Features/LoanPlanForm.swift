@@ -1050,11 +1050,12 @@ struct PayLaterStatementForm: View {
     let previous: PayLaterPurchase?
     let editing: PayLaterPurchase?
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
-    @State private var amountText: String
-    @State private var dueDate: Date
-    @State private var paidFromID: UUID?
+    @Kept private var amountText: String
+    @Kept private var dueDate: Date
+    @Kept private var paidFromID: UUID?
     @State private var errorMessage: String?
 
     init(repository: Repository, accountID: UUID, previous: PayLaterPurchase?, cashAccounts: [Account], editing: PayLaterPurchase? = nil) {
@@ -1062,16 +1063,18 @@ struct PayLaterStatementForm: View {
         self.accountID = accountID
         self.previous = previous
         self.editing = editing
-        _amountText = State(initialValue: editing.map { Money.plain($0.agreedTotalSen) } ?? "")
+        let draft = FormDraft("statement", (editing?.id ?? accountID).uuidString, of: editing, in: repository.defaults)
+        self.draft = draft
+        _amountText = Kept(editing.map { Money.plain($0.agreedTotalSen) } ?? "", "amountText", draft)
         if let editing, let due = editing.schedule.first?.dueDate {
-            _dueDate = State(initialValue: due)
-            _paidFromID = State(initialValue: editing.paidFromAccountID)
+            _dueDate = Kept(due, "dueDate", draft)
+            _paidFromID = Kept(editing.paidFromAccountID, "paidFromID", draft)
             return
         }
         let lastDue = previous?.schedule.first?.dueDate ?? .now
         let next = Ledger.calendar.date(byAdding: .month, value: 1, to: lastDue) ?? lastDue
-        _dueDate = State(initialValue: max(next, Ledger.calendar.startOfDay(for: .now)))
-        _paidFromID = State(initialValue: previous?.paidFromAccountID ?? cashAccounts.first?.id)
+        _dueDate = Kept(max(next, Ledger.calendar.startOfDay(for: .now)), "dueDate", draft)
+        _paidFromID = Kept(previous?.paidFromAccountID ?? cashAccounts.first?.id, "paidFromID", draft)
     }
 
     private var cashAccounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater } }
@@ -1125,5 +1128,6 @@ struct PayLaterStatementForm: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
         }
+        .ends(draft)
     }
 }

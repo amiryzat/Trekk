@@ -366,9 +366,10 @@ fun StatementForm(accountId: String, editing: Purchase? = null) {
     val book = LocalBook.current
     val today = Ledger.today()
     val previous = remember { editing ?: book.purchases.filter { it.accountId == accountId && !it.isCharge }.maxByOrNull { it.purchasedAt } }
-    var amount by remember { mutableStateOf(editing?.let { Money.plain(it.agreedTotalSen) }.orEmpty()) }
-    var due by remember { mutableStateOf(editing?.schedule?.firstOrNull()?.due ?: maxOf((previous?.schedule?.firstOrNull()?.due ?: today).plusMonths(1), today)) }
-    var payer by remember { mutableStateOf(if (previous != null) previous.paidFromAccountId else book.payable.firstOrNull()?.id) }
+    val draft = rememberDraft("statement", editing?.id ?: accountId, editing)
+    var amount by draft.keep("amount") { editing?.let { Money.plain(it.agreedTotalSen) }.orEmpty() }
+    var due by draft.keep("due") { editing?.schedule?.firstOrNull()?.due ?: maxOf((previous?.schedule?.firstOrNull()?.due ?: today).plusMonths(1), today) }
+    var payer by draft.keep("payer") { if (previous != null) previous.paidFromAccountId else book.payable.firstOrNull()?.id }
     FormPage(if (editing == null) "Add this month's bill" else "Edit bill", if (editing == null) "Add" else "Save", {
         val sen = Money.parse(amount)
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { addStatement(accountId, sen, due, payer, previous?.tracksInBills ?: true, previous?.paymentMode ?: BillPayment.ON_CHECK, editing) }

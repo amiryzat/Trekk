@@ -7,6 +7,7 @@ struct RecurringTransactionsView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var form: RecurringTransaction?
+    @State private var subscription: SubscriptionForm.Presentation?
     @State private var errorMessage: String?
 
     private var items: [RecurringTransaction] { models.map(\.value).sorted { $0.nextDueDate < $1.nextDueDate } }
@@ -15,8 +16,8 @@ struct RecurringTransactionsView: View {
 
     var body: some View {
         List {
-            SubscriptionCards(repository: repository, accounts: accounts, categories: categories)
-            SubscriptionCards(repository: repository, accounts: accounts, categories: categories, bills: true)
+            SubscriptionCards(repository: repository, accounts: accounts, categories: categories, form: $subscription)
+            SubscriptionCards(repository: repository, accounts: accounts, categories: categories, bills: true, form: $subscription)
             if items.isEmpty {
                 ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock")
                     .belowCards()
@@ -31,6 +32,9 @@ struct RecurringTransactionsView: View {
         }
         .listStyle(.plain).themedScroll().navigationTitle("Recurring")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { form = newItem() } label: { Label("Add recurring transaction", systemImage: "plus") }.disabled(accounts.isEmpty) } }
+        .sheet(item: $subscription) {
+            SubscriptionForm(repository: repository, accounts: accounts, categories: categories, presentation: $0)
+        }
         .sheet(item: $form) { item in
             RecurringFormView(repository: repository, accounts: accounts, categories: categories, item: item, editing: items.contains { $0.id == item.id })
         }
@@ -68,26 +72,29 @@ private struct RecurringFormView: View {
     let accounts: [Account]
     let categories: [Category]
     let editing: Bool
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var item: RecurringTransaction
-    @State private var cycle: RepeatCycle
+    @Kept private var item: RecurringTransaction
+    @Kept private var cycle: RepeatCycle
     /// 1 = Monday to 7 = Sunday.
-    @State private var days: Set<Int>
-    @State private var paused: Bool
-    @State private var amountText: String
-    @State private var merchant: String
-    @State private var note: String
+    @Kept private var days: Set<Int>
+    @Kept private var paused: Bool
+    @Kept private var amountText: String
+    @Kept private var merchant: String
+    @Kept private var note: String
     @State private var errorMessage: String?
 
     init(repository: Repository, accounts: [Account], categories: [Category], item: RecurringTransaction, editing: Bool) {
         self.repository = repository; self.accounts = accounts; self.categories = categories; self.editing = editing
-        _item = State(initialValue: item)
-        _cycle = State(initialValue: item.cycle ?? .monthly)
-        _days = State(initialValue: Set(1...7).subtracting(item.extra.skipDays ?? []))
-        _paused = State(initialValue: !item.isRunning)
-        _amountText = State(initialValue: editing ? Money.plain(item.amountSen) : "")
-        _merchant = State(initialValue: item.merchant ?? "")
-        _note = State(initialValue: item.note ?? "")
+        let draft = FormDraft("recurring", editing ? item.id.uuidString : nil, of: editing ? item : nil, in: repository.defaults)
+        self.draft = draft
+        _item = Kept(item, "item", draft)
+        _cycle = Kept(item.cycle ?? .monthly, "cycle", draft)
+        _days = Kept(Set(1...7).subtracting(item.extra.skipDays ?? []), "days", draft)
+        _paused = Kept(!item.isRunning, "paused", draft)
+        _amountText = Kept(editing ? Money.plain(item.amountSen) : "", "amountText", draft)
+        _merchant = Kept(item.merchant ?? "", "merchant", draft)
+        _note = Kept(item.note ?? "", "note", draft)
     }
 
     var body: some View {
@@ -126,6 +133,7 @@ private struct RecurringFormView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }
+        .ends(draft)
     }
 
     /// An account that is gone reads as none.
