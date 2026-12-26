@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -125,20 +126,26 @@ fun ShareReport(report: Report) {
         MenuItem("PDF Summary", R.drawable.ic_description) { share("pdf", "application/pdf") { reportPdf(report) } }))
 }
 
-/** With a [filter], tapping a line shows its entries. Without one the lines are income, whose entries are on the same page. */
-fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, filter: TransactionFilter? = null) {
+/** With a [filter], tapping a line shows its entries. Without one the lines are income, whose entries are on the same page. With a [choice] a ring comes first. */
+fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, filter: TransactionFilter? = null, choice: RingChoice? = null) {
     if (lines.isNotEmpty()) item(title) {
         val ui = LocalUi.current
         val book = LocalBook.current
         val whole = if (filter != null) report.totals.spendingSen else report.totals.incomeSen
+        fun sen(line: ReportLine) = if (filter != null) line.spendingSen else line.incomeSen
+        val most = lines.maxOf(::sen).coerceAtLeast(1)
         ReportCard(title, gap = 4) {
+            if (choice != null) CategoryRing(remember(report) { lines.filter { sen(it) > 0 }.map { CategorySpend(it.name, sen(it)) } }, if (filter != null) "Spent" else "Earned", whole, choice,
+                Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical = 14.dp), large = true)
             Rows(inset = 50.dp) {
                 for (line in lines) {
                     val category = (line.key as? ReportKey.OfCategory)?.let { book.category(it.id) }
                     val icon = when (line.key) { is ReportKey.OfCategory -> symbolIcon(category?.symbol ?: "tag"); is ReportKey.OfAccount -> R.drawable.ic_account_balance; is ReportKey.OfShop -> R.drawable.ic_shopping_bag }
-                    val sen = if (filter != null) line.spendingSen else line.incomeSen
+                    val sen = sen(line)
+                    val color = if (line.key is ReportKey.OfCategory) c.category(category?.color) else null
                     val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
-                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = Money.format(sen), small = true, rolls = true,
+                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = color ?: c.accentIcon, amount = Money.format(sen), small = true, rolls = true,
+                        share = sen.toFloat() / most, shareColor = color ?: c.controlAccent,
                         accountStyle = (line.key as? ReportKey.OfAccount)?.let { book.account(it.id)?.style },
                         onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
                 }
@@ -171,14 +178,19 @@ private fun ReportRowsPage(line: ReportLine, filter: TransactionFilter) {
     }
 }
 
-/** Net spending, or income, per day or month. Touching a bar shows its amount. */
+/** Net spending, or income, per day or month, in the colours of its categories. Touching a bar shows its amount, and the category picked in a ring stands out from the rest. */
 @Composable
-fun BarsCard(report: Report, income: Boolean = false) {
-    val bars = if (income) report.incomeBars else report.bars
+fun BarsCard(report: Report, income: Boolean = false, choice: RingChoice? = null) {
+    val book = LocalBook.current
+    val lines = if (income) report.incomeCategories else report.categories
+    val parts = if (income) report.incomeBarParts else report.barParts
+    val whole = if (income) report.incomeBars else report.bars
+    val chosen = lines.firstOrNull { it.name == choice?.name }?.name
+    val bars = if (chosen == null) whole else whole.mapIndexed { i, bar -> bar.copy(amountSen = parts[i][chosen] ?: 0) }
     val months = report.barsAreMonths
-    val noun = if (income) "Income" else "Spending"
+    val noun = chosen ?: if (income) "Income" else "Spending"
     val spoken = bars.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (months) "MMMM yyyy" else "d MMMM")} ${Money.format(it.amountSen)}" }
-    Bars("$noun by ${if (months) "Month" else "Day"}", "$noun chart. $spoken", bars, months, if (income) c.income else c.chart[0]) { Money.format(bars[it].amountSen) }
+    Bars("$noun by ${if (months) "Month" else "Day"}", "$noun chart. $spoken", whole, months, c.income, parts = parts, colors = lines.map { it.name to c.chart(it.name, book.categories) }, chosen = chosen) { Money.format(bars[it].amountSen) }
 }
 
 /** What came in above the line, and what went out below it. */
@@ -192,7 +204,7 @@ fun FlowCard(report: Report) {
 
 /** From 0 to 1 while a chart draws itself in: once its page has opened, and again for other figures ([key]). */
 @Composable
-private fun drawnIn(key: String): () -> Float {
+fun drawnIn(key: String): () -> Float {
     // Kept when the list scrolls the chart away, so it isn't drawn in again on the way back.
     var done by rememberSaveable(key) { mutableStateOf(false) }
     val at = remember(key) { Animatable(if (done) 1f else 0f) }
@@ -206,24 +218,34 @@ private fun drawnIn(key: String): () -> Float {
     return { at.value }
 }
 
-/** [under]: bars that go down from the line, in the colour of spending. */
+/** [under]: bars that go down from the line, in the colour of spending. [parts]: what each bar is made of, in these [colors] and in their order from the bottom, instead of one [color]. */
 @Composable
-private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: Boolean, color: Color, under: List<DailySpend>? = null, say: (Int) -> String) {
+private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: Boolean, color: Color, under: List<DailySpend>? = null,
+    parts: List<Map<String, Long>>? = null, colors: List<Pair<String, Color>> = emptyList(), chosen: String? = null, say: (Int) -> String) {
     var touched by remember(bars) { mutableStateOf<Int?>(null) }
+    // The whole bars step back and the chosen category comes in.
+    val only = remember { Animatable(0f) }
+    var last by remember { mutableStateOf(chosen) }
+    LaunchedEffect(chosen) {
+        if (chosen != null) last = chosen
+        only.animateTo(if (chosen != null) 1f else 0f, tween(220))
+    }
     val drawn = drawnIn("${bars.first().day} ${bars.size}")
     val measurer = rememberTextMeasurer()
-    val colors = c
+    val ink = c
     val labels = F.caption2.copy(color = c.muted)
     ReportCard {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = F.headline, color = c.text)
+            Text(title, Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             touched?.let { Text("${bars[it].day.show(if (months) "MMM yyyy" else "d MMM")} · ${say(it)}", Modifier.alignByBaseline(), style = F.caption.semi, color = c.apricot, maxLines = 1) }
         }
         Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = spoken }.pointerInput(bars) {
             follow { x -> touched = x?.let { (it / size.width * bars.size).toInt().coerceIn(bars.indices) } }
         }) {
             val plot = size.height - 20.dp.toPx()
-            val all = bars.map { it.amountSen } + under.orEmpty().map { -it.amountSen }
+            // A day with more refunds than spending in a category goes below the line as well.
+            val all = parts?.flatMap { day -> listOf(day.values.sumOf { maxOf(it, 0) }, day.values.sumOf { minOf(it, 0) }) }
+                ?: (bars.map { it.amountSen } + under.orEmpty().map { -it.amountSen })
             val top = maxOf(all.max(), if (all.min() < 0) 0 else 1).toFloat()
             val bottom = minOf(all.min(), 0).toFloat()
             fun y(sen: Float) = (top - sen) / (top - bottom) * plot
@@ -240,19 +262,44 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
                 val shape = if (sen > 0) RoundRect(place, round, round, flat, flat) else RoundRect(place, flat, flat, round, round)
                 drawPath(Path().apply { addRoundRect(shape) }, color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f))
             }
+            /** Bar [i] made of these [colors], the first at the bottom. */
+            fun pile(i: Int, colors: List<Pair<String, Color>>, alpha: Float) {
+                val grown = ChartDrawing.bar(i, bars.size, drawn())
+                for (up in listOf(true, false)) {
+                    val some = colors.mapNotNull { (name, color) -> parts!![i][name]?.takeIf { it != 0L && it > 0 == up }?.let { it * grown to color } }
+                    val end = y(some.map { it.first }.sum())
+                    val height = Math.abs(end - y(0f))
+                    if (height == 0f) continue
+                    val round = CornerRadius(minOf(3.dp.toPx(), step * 0.35f, height))
+                    val flat = CornerRadius.Zero
+                    val place = Rect(Offset(step * (i + 0.15f), minOf(y(0f), end)), Size(step * 0.7f, height))
+                    clipPath(Path().apply { addRoundRect(if (up) RoundRect(place, round, round, flat, flat) else RoundRect(place, flat, flat, round, round)) }) {
+                        var sen = 0f
+                        for ((more, color) in some) {
+                            val from = y(sen)
+                            sen += more
+                            drawRect(color.copy(alpha = alpha * if (touched == null || touched == i) 1f else 0.35f), Offset(place.left, minOf(from, y(sen))), Size(place.width, Math.abs(y(sen) - from)))
+                        }
+                    }
+                }
+            }
             for (level in 0..4) {
                 val height = plot * level / 4
-                drawLine(colors.gridline, Offset(0f, height), Offset(size.width, height), 0.75.dp.toPx())
+                drawLine(ink.gridline, Offset(0f, height), Offset(size.width, height), 0.75.dp.toPx())
             }
             val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
             for (i in bars.indices step maxOf(1, (bars.size + 30) / 31)) {
                 val x = step * (i + 0.5f)
-                drawLine(colors.gridline, Offset(x, 0f), Offset(x, plot), 0.5.dp.toPx(), pathEffect = dash)
+                drawLine(ink.gridline, Offset(x, 0f), Offset(x, plot), 0.5.dp.toPx(), pathEffect = dash)
             }
-            if (under != null) drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
+            if (under != null) drawLine(ink.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
             for ((i, one) in bars.withIndex()) {
-                bar(i, one.amountSen, color)
-                if (under != null) bar(i, -under[i].amountSen, colors.chart[0])
+                if (parts == null) bar(i, one.amountSen, color)
+                else {
+                    pile(i, colors, 1 - 0.8f * only.value)
+                    if (only.value > 0) pile(i, colors.filter { it.first == last }, only.value)
+                }
+                if (under != null) bar(i, -under[i].amountSen, ink.chart[0])
                 if (i % every == 0) {
                     val text = measurer.measure(one.day.show(if (months) "MMM" else if (bars.size <= 7) "EEE" else "d"), labels)
                     drawText(text, topLeft = Offset((step * (i + 0.5f) - text.size.width / 2).coerceIn(0f, maxOf(0f, size.width - text.size.width)), plot + 3.dp.toPx()))
@@ -340,6 +387,8 @@ fun MonthlyReportPage() {
                 FigureRow("Left", Money.format(report.leftSen), color = if (report.leftSen < 0) c.warning else c.income)
             }
         }
+        val (slices, net) = Ledger.categorySpending(report.rows, book.categories)
+        if (slices.isNotEmpty()) item { CategoryRingCard("Spending by Category", emptyList(), slices, net) }
         if (monthly.changes.isNotEmpty()) item {
             ReportCard("Biggest Changes", "Against ${report.compared.second.title}") {
                 for (change in monthly.changes.take(5)) FigureRow(change.name, (if (change.changeSen > 0) "+" else "") + Money.format(change.changeSen), "${Money.format(change.nowSen)}, before ${Money.format(change.beforeSen)}")

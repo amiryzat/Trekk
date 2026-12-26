@@ -44,12 +44,13 @@ class PaletteTest {
         for ((place, surface) in c.pages) for ((name, ink) in mapOf("accentIcon" to c.accentIcon, "controlAccent" to c.controlAccent, "expenseIcon" to c.expenseIcon,
             "a selected chip" to c.actionFill, "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
         c.chart.forEachIndexed { i, color -> check(3.0, "chart colour $i", color, c.card) }
+        for (place in listOf(c.card, c.badge)) check(3.0, "no category in a chart", c.category(null), place)
         check(3.0, "an icon on its badge", c.accentIcon, c.badge)
         check(3.0, "the income icon", c.accentIcon, c.card, c.incomeMetric)
         check(3.0, "the expense icon", c.expenseIcon, c.card, c.expenseMetric)
         check(3.0, "Delete", c.onError, c.error)
         for (hex in listOf(0xFF7938, 0xE8742E, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE, 0x2DD4BF, 0xA3E635, 0x818CF8, 0xE879F9, 0xFDBA74, 0xF87171, 0x34D399, 0x94A3B8, 0xFFFFFF)) {
-            check(3.0, "category ${hex.toString(16)}", c.category(hex), c.badge)
+            for (place in listOf(c.card, c.badge)) check(3.0, "category ${hex.toString(16)}", c.category(hex), place)
             check(3.0, "a mark on ${hex.toString(16)}", c.onSwatch, Color(0xFF000000 or hex.toLong()))
         }
         if (!dark) check(3.0, "the trend line", c.trendStroke[0], c.card)

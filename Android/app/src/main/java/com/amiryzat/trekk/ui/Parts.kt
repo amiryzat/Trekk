@@ -284,10 +284,10 @@ fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIc
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(if (highlighted) c.amberWash else c.badge), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.52f), color) }
 
 /** Badge, title and subtitle, with an optional amount on the right. [small] is for rows inside another card.
- *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. [rolls]: its numbers follow a filter, so they roll to their new values. */
+ *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. [rolls]: its numbers follow a filter, so they roll to their new values. [share]: a bar under the subtitle, as long as this part of the longest one in the list. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, onClick: (() -> Unit)? = null) =
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, share: Float? = null, shareColor: Color = c.controlAccent, onClick: (() -> Unit)? = null) =
     Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
@@ -310,6 +310,10 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
                 val below = if (small) F.caption2 else F.caption
                 val lines = if (stacked) 3 else if (aligned) 1 else 2
                 if (rolls) RollingText(subtitle, below, c.muted, maxLines = lines) else Text(subtitle, style = below, color = c.muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            }
+            if (share != null) {
+                val long by androidx.compose.animation.core.animateFloatAsState(share.coerceIn(0f, 1f), androidx.compose.animation.core.tween(400), label = "share")
+                Spacer(Modifier.padding(top = 3.dp, bottom = 2.dp).fillMaxWidth().height(4.dp).drawBehind { drawRoundRect(shareColor, size = Size(maxOf(size.width * long, size.height), size.height), cornerRadius = CornerRadius(size.height / 2)) })
             }
             if (stacked) amounts()
         }

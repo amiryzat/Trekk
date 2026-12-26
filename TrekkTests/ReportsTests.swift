@@ -51,6 +51,8 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
         // Every part adds up to the total.
         for lines in [report.categories, report.accounts] { #expect(lines.reduce(0) { $0 + $1.spendingSen } == 7_700) }
         #expect(report.bars.reduce(0) { $0 + $1.amountSen } == 7_700 && report.bars.count == 31)
+        #expect(report.barParts.map { $0.values.reduce(0, +) } == report.bars.map(\.amountSen))
+        #expect(report.incomeBarParts.map { $0.values.reduce(0, +) } == report.incomeBars.map(\.amountSen))
         for line in report.categories + report.accounts + report.shops {
             #expect(Report.totals(report.rows(for: line.id, accounts: [bank, cash], categories: [food, fun, other])).spendingSen == line.spendingSen)
         }

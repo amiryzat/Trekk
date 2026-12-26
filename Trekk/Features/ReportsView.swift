@@ -90,67 +90,119 @@ extension View {
     }
 }
 
-/// Net spending per day or month. Touching a bar shows its amount.
+/// Net spending, or income, per day or month, in the colours of its categories. Touching a bar shows its amount,
+/// and the category picked in a ring stands out from the rest.
 struct ReportBars: View {
     let report: Report
-    var bars: [DailySpend]?
-    var title = "Spending"
-    var color = Theme.chartColors[0]
+    let categories: [Category]
+    var isIncome = false
+    var choice: RingChoice?
     @State private var touched: Date?
 
     var body: some View {
-        let bars = bars ?? report.bars
+        let lines = isIncome ? report.incomeCategories : report.categories
+        let whole = isIncome ? report.incomeBars : report.bars, parts = isIncome ? report.incomeBarParts : report.barParts
+        let chosen = lines.first { $0.name == choice?.name }?.name
+        let bars = chosen.map { name in zip(whole, parts).map { DailySpend(day: $0.day, amountSen: $1[name] ?? 0) } } ?? whole
         let unit: Calendar.Component = report.barsAreMonths ? .month : .day
-        let picked = touched.flatMap { date in bars.last { $0.day <= date } }
-        let every = max(1, (bars.count + 5) / 6)
+        let picked = touched.flatMap { date in whole.lastIndex { $0.day <= date } }
+        let every = max(1, (whole.count + 5) / 6)
+        // A day with more refunds than spending in a category goes below the line as well.
+        let high = max(parts.map { $0.values.reduce(0) { $0 + max($1, 0) } }.max() ?? 0, 1), low = parts.map { $0.values.reduce(0) { $0 + min($1, 0) } }.min() ?? 0
+        let colors = lines.map { ($0.name, Theme.chartColor(of: $0.name, in: categories)) }
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(title) by \(report.barsAreMonths ? "Month" : "Day")")
+                Text("\(chosen ?? (isIncome ? "Income" : "Spending")) by \(report.barsAreMonths ? "Month" : "Day")")
                     .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                    .lineLimit(1)
                 Spacer(minLength: 8)
                 if let picked {
-                    Text("\(ReportPeriod.text(picked.day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · \(Money.format(picked.amountSen))")
+                    Text("\(ReportPeriod.text(bars[picked].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · \(Money.format(bars[picked].amountSen))")
                         .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
-                        .lineLimit(1)
+                        .lineLimit(1).layoutPriority(1)
                 }
             }
-            DrawnIn { at in
-                Chart(bars.enumerated(), id: \.element.id) { i, bar in
-                    BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value(title, Double(bar.amountSen) * ChartDrawing.bar(i, of: bars.count, at: at)))
-                        .foregroundStyle(color)
-                        .opacity(picked == nil || picked?.id == bar.id ? 1 : 0.35)
-                        .cornerRadius(3)
-                        .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
-                        .accessibilityValue(Money.format(bar.amountSen))
-                }
-                .chartYScale(domain: min(bars.map(\.amountSen).min() ?? 0, 0)...max(bars.map(\.amountSen).max() ?? 0, 1))
-                .chartXSelection(value: $touched)
-                .reportGrid(bars, months: report.barsAreMonths)
-                // Placed by hand, like Home's trend: an axis label starts at its date instead of being centred on it.
-                .chartOverlay { proxy in
-                    GeometryReader { geometry in
-                        if let frame = proxy.plotFrame {
-                            let plot = geometry[frame]
-                            ForEach(bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
-                                if let x = proxy.position(forX: day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) {
-                                    Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : bars.count <= 7 ? "EEE" : "d"))
-                                        .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
-                                        .fixedSize()
-                                        .position(x: plot.minX + x, y: plot.maxY + 10)
+            // The marks hold the scale, the touch and what VoiceOver reads. The bars are drawn over them, in one go for every step.
+            Chart(bars) { bar in
+                BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Amount", bar.amountSen))
+                    .foregroundStyle(.clear)
+                    .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
+                    .accessibilityValue(Money.format(bar.amountSen))
+            }
+            .chartYScale(domain: low...high)
+            .chartXSelection(value: $touched)
+            .reportGrid(whole, months: report.barsAreMonths)
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    if let frame = proxy.plotFrame {
+                        let plot = geometry[frame]
+                        let middles = whole.map { proxy.position(forX: $0.day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) ?? 0 }
+                        DrawnIn { at in
+                            ZStack {
+                                PartBars(parts: parts, colors: colors, middles: middles, high: high, low: low, picked: picked, at: at)
+                                    .opacity(chosen == nil ? 1 : 0.2)
+                                if let chosen {
+                                    PartBars(parts: parts, colors: colors.filter { $0.0 == chosen }, middles: middles, high: high, low: low, picked: picked, at: at)
                                 }
                             }
                         }
+                        .frame(width: plot.width, height: plot.height)
+                        .offset(x: plot.minX, y: plot.minY)
+                        // Placed by hand, like Home's trend: an axis label starts at its date instead of being centred on it.
+                        ForEach(Array(stride(from: 0, to: whole.count, by: every)), id: \.self) { i in
+                            Text(ReportPeriod.text(whole[i].day, report.barsAreMonths ? "MMM" : whole.count <= 7 ? "EEE" : "d"))
+                                .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
+                                .fixedSize()
+                                .position(x: plot.minX + middles[i], y: plot.maxY + 10)
+                        }
                     }
-                    .allowsHitTesting(false)
                 }
-                .padding(.bottom, 20)
-                .environment(\.calendar, Ledger.calendar)
-                .environment(\.timeZone, Ledger.timeZone)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
+            .padding(.bottom, 20)
+            .environment(\.calendar, Ledger.calendar)
+            .environment(\.timeZone, Ledger.timeZone)
             .frame(height: 180)
         }
         .padding(18)
         .card(radius: 22)
+    }
+}
+
+/// Bars made of their categories, the biggest of the period at the bottom of each.
+private struct PartBars: View {
+    let parts: [[String: Int]]
+    let colors: [(String, Color)]
+    let middles: [CGFloat]
+    let high: Int
+    let low: Int
+    let picked: Int?
+    let at: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let width = size.width / CGFloat(max(parts.count, 1)) * 0.7, scale = size.height / CGFloat(high - low), zero = CGFloat(high) * scale
+            for (i, part) in parts.enumerated() where !part.isEmpty {
+                let grown = scale * ChartDrawing.bar(i, of: parts.count, at: at)
+                var bar = context
+                bar.opacity = picked == nil || picked == i ? 1 : 0.35
+                for isUp in [true, false] {
+                    let sens = colors.compactMap { name, color in part[name].flatMap { ($0 > 0) == isUp && $0 != 0 ? (abs($0), color) : nil } }
+                    let height = CGFloat(sens.reduce(0) { $0 + $1.0 }) * grown, round = min(3, width / 2, height)
+                    guard height > 0 else { continue }
+                    var side = bar
+                    let place = CGRect(x: middles[i] - width / 2, y: isUp ? zero - height : zero, width: width, height: height)
+                    side.clip(to: Path(roundedRect: place, cornerRadii: isUp ? .init(topLeading: round, topTrailing: round) : .init(bottomLeading: round, bottomTrailing: round)))
+                    var y = zero
+                    for (sen, color) in sens {
+                        let tall = CGFloat(sen) * grown
+                        side.fill(Path(CGRect(x: place.minX, y: isUp ? y - tall : y, width: width, height: tall)), with: .color(color))
+                        y += isUp ? -tall : tall
+                    }
+                }
+            }
+        }
     }
 }
 

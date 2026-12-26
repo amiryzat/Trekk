@@ -82,7 +82,7 @@ fun TransactionsPage() {
             }
             val result = if (narrowed && found.isNotEmpty()) filter.result(found) else null
             if (breakdown != null) item("spending") {
-                SpendingCard(slices, net, breakdown, filter.span(today)?.title ?: "All time", result) { slice ->
+                CategoryRingCard(if (breakdown == Breakdown.INCOME) "Income by Category" else "Spending by Category", listOfNotNull(filter.span(today)?.title ?: "All time", result), slices, net, breakdown == Breakdown.INCOME) { slice ->
                     all = filter.copy(categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds)
                 }
             } else if (result != null) item("result") { Box(Modifier.fillMaxWidth().card(22.dp).padding(18.dp)) { RollingText(result, F.caption, c.muted) } }
@@ -163,51 +163,6 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
             item {
                 if (rows.isEmpty()) Note("Nothing on this day.")
                 else Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = false, duplicates = true) } }
-            }
-        }
-    }
-}
-
-/** The parts of a whole, each in its chart colour. */
-@Composable
-fun Ring(slices: List<CategorySpend>, modifier: Modifier = Modifier) {
-    val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
-    val colors = c
-    Canvas(modifier) {
-        val thick = size.width / 2 * 0.26f
-        val box = Size(size.width - thick, size.height - thick)
-        fun ring(color: androidx.compose.ui.graphics.Color, from: Float, sweep: Float) = drawArc(color, from, sweep, false, Offset(thick / 2, thick / 2), box, style = Stroke(thick))
-        if (slices.isEmpty()) ring(colors.divider, 0f, 360f)
-        var at = -90f
-        slices.forEachIndexed { i, slice ->
-            val sweep = 360f * slice.amountSen / total
-            val gap = if (slices.size > 1) minOf(2.4f, sweep / 2) else 0f
-            ring(colors.chart[i % colors.chart.size], at + gap / 2, sweep - gap)
-            at += sweep
-        }
-    }
-}
-
-@Composable
-private fun SpendingCard(slices: List<CategorySpend>, net: Long, of: Breakdown, period: String, result: String?, onTap: (CategorySpend) -> Unit) = Column(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(16.dp)) {
-    val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
-    Column { Text(if (of == Breakdown.INCOME) "Income by Category" else "Spending by Category", Modifier.semantics { heading() }, style = F.headline, color = c.text); RollingText(period, F.caption, c.muted); if (result != null) RollingText(result, F.caption, c.muted) }
-    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(126.dp), Alignment.Center) {
-            Ring(slices, Modifier.fillMaxSize())
-            Column(Modifier.width(88.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (of == Breakdown.INCOME) "Received" else "Spent", style = F.caption2, color = c.muted)
-                RollingText(Money.format(net), F.caption.bold, c.text, least = 0.65f)
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            if (slices.isEmpty()) Note(if (of == Breakdown.INCOME) "No income to show" else "No spending to show")
-            slices.forEachIndexed { i, slice ->
-                Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Show only these", role = Role.Button) { onTap(slice) }.padding(vertical = 5.5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.chart[i % c.chart.size]))
-                    Fit(slice.name, F.caption, c.text, Modifier.weight(1f))
-                    RollingText("${(100.0 * slice.amountSen / total).roundToInt()}%", F.caption.semi, c.muted)
-                }
             }
         }
     }

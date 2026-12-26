@@ -40,6 +40,8 @@ class ReportsTest {
         assertEquals(MonthTotals(7_700, 300_000), report.totals)
         for (lines in listOf(report.categories, report.accounts)) assertEquals(7_700L, lines.sumOf { it.spendingSen })
         assertEquals(7_700L, report.bars.sumOf { it.amountSen })
+        assertEquals(report.bars.map { it.amountSen }, report.barParts.map { it.values.sum() })
+        assertEquals(report.incomeBars.map { it.amountSen }, report.incomeBarParts.map { it.values.sum() })
         for (line in report.categories + report.accounts + report.shops)
             assertEquals(line.spendingSen, Report.totals(report.rows(line.key, listOf(bank, cash), categories)).spendingSen)
         assertEquals(listOf(4_000L, 3_000L), report.shops.map { it.spendingSen })

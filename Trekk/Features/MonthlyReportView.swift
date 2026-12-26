@@ -50,6 +50,11 @@ struct MonthlyReportView: View {
         }
         .cardListRow()
 
+        let spending = Ledger.categorySpending(for: report.rows, categories: categoryModels.map(\.value))
+        if !spending.slices.isEmpty {
+            CategoryRingCard(title: "Spending by Category", notes: [], summary: spending, categories: categoryModels.map(\.value)).cardListRow()
+        }
+
         if !monthly.changes.isEmpty {
             ReportCard(title: "Biggest Changes", note: "Against \(report.compared.before.title)") {
                 ForEach(monthly.changes.prefix(5)) { change in

@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 124); Android 0.12.4
+- **Version:** 1.0 (build 125); Android 0.12.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 125) and Android 0.12.5, category colours and rings
+
+- Charts and icons use each category's own colour, also in Light, where the icons were almost black.
+- Statistics → Spending and Income have a ring to touch: a tap or a moving finger picks a category, the middle shows its amount and share, and the bars above show only that category. The bars are made of their categories, and each row has a bar for its size. All lists stay. Trips and Monthly Report have the ring too, and the one on Transactions can be touched. Looked at on simulators.
 
 ### 1.0 (build 124) and Android 0.12.4, rolling numbers
 

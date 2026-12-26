@@ -1,4 +1,3 @@
-import Charts
 import SwiftData
 import SwiftUI
 
@@ -88,8 +87,10 @@ struct TransactionsView: View {
                 }
 
                 if let breakdown = filter.breakdown {
-                    spendingCard(Ledger.categorySpending(for: filtered, categories: categories, of: breakdown),
-                                 of: breakdown, period: filter.span(at: now)?.title ?? "All time", result: result)
+                    CategoryRingCard(title: breakdown == .income ? "Income by Category" : "Spending by Category",
+                                     notes: [filter.span(at: now)?.title ?? "All time", result].compactMap(\.self),
+                                     summary: Ledger.categorySpending(for: filtered, categories: categories, of: breakdown),
+                                     categories: categories, isIncome: breakdown == .income, show: show)
                         .geometryGroup()  // moves in one piece when the chips above it come and go
                         .padding(.horizontal, 20)
                         .padding(.vertical, 5)
@@ -211,81 +212,6 @@ struct TransactionsView: View {
             $0.categoryIDs = Set(slice.categoryIDs.compactMap(\.self))
             $0.noCategory = slice.categoryIDs.contains(nil)
         }
-    }
-
-    private func spendingCard(_ summary: (slices: [CategorySpend], totalNetSen: Int), of breakdown: TransactionFilter.Breakdown, period: String, result: String?) -> some View {
-        let total = max(summary.slices.reduce(0) { $0 + $1.amountSen }, 1)
-
-        return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(breakdown == .income ? "Income by Category" : "Spending by Category")
-                    .font(Theme.font(.headline, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                note(period)
-                if let result { note(result) }
-            }
-
-            HStack(spacing: 18) {
-                Chart {
-                    ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
-                        SectorMark(
-                            angle: .value("Amount", item.amountSen),
-                            innerRadius: .ratio(0.74),
-                            angularInset: 1.2
-                        )
-                        .foregroundStyle(Theme.chartColors[index % Theme.chartColors.count])
-                        .cornerRadius(3)
-                    }
-                }
-                .chartLegend(.hidden)
-                .transaction { $0.animation = nil }  // data and layout changes snap; no sector re-animation or flicker
-                .overlay {
-                    if summary.slices.isEmpty {
-                        Circle().strokeBorder(Theme.hairline, lineWidth: 12)
-                    }
-                    VStack(spacing: 2) {
-                        Text(breakdown == .income ? "Received" : "Spent")
-                            .font(Theme.font(.caption2))
-                            .foregroundStyle(Theme.muted)
-                        RollingText(Money.format(summary.totalNetSen), font: Theme.font(.caption, weight: .bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                    }
-                    .padding(8)
-                }
-                .frame(width: 126, height: 126)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    if summary.slices.isEmpty {
-                        Text(breakdown == .income ? "No income to show" : "No spending to show")
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ForEach(Array(summary.slices.enumerated()), id: \.element.id) { index, item in
-                        Button { show(item) } label: {
-                            HStack(spacing: 8) {
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(Theme.chartColors[index % Theme.chartColors.count])
-                                    .frame(width: 10, height: 10)
-                                Text(item.name)
-                                    .font(Theme.font(.caption))
-                                    .foregroundStyle(Theme.text)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                RollingText("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%", font: Theme.font(.caption, weight: .medium), color: Theme.muted)
-                            }
-                            .padding(.vertical, 5.5)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.press)
-                        .accessibilityHint("Shows only these transactions")
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .card(radius: 22)
     }
 }
 

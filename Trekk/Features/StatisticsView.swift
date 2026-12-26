@@ -53,7 +53,7 @@ struct StatisticsView: View {
                     .buttonStyle(.press)
                 }
                 if figures.report.bars.count > 1, figures.report.bars.contains(where: { $0.amountSen != 0 }) {
-                    ReportBars(report: figures.report).id(figures.report.period)
+                    ReportBars(report: figures.report, categories: figures.categories).id(figures.report.period)
                 }
             } share: { type, figures in share(type, figures) }
             .themedScroll()
@@ -198,7 +198,7 @@ private struct StatisticsCard: View {
         case .balance:
             if !hidden, figures.balance.points.count > 1 { SmallLine(values: figures.balance.points.map(\.amountSen)) }
         case .spending:
-            SmallRing(values: Ledger.categorySpending(for: report.rows, categories: figures.categories).slices.map(\.amountSen))
+            SmallRing(values: Ledger.categorySpending(for: report.rows, categories: figures.categories).slices.map { ($0.amountSen, Theme.chartColor(of: $0, in: figures.categories)) })
         case .income:
             SmallBars(values: report.incomeBars.map(\.amountSen))
         case .cashFlow:
@@ -237,15 +237,15 @@ private struct SmallLine: View {
 }
 
 private struct SmallRing: View {
-    let values: [Int]
+    let values: [(sen: Int, color: Color)]
 
     var body: some View {
-        let total = CGFloat(max(values.reduce(0, +), 1)), gap = values.count > 1 ? 0.012 : 0
+        let total = CGFloat(max(values.reduce(0) { $0 + $1.sen }, 1)), gap = values.count > 1 ? 0.012 : 0
         ZStack {
             Circle().stroke(Theme.raised, lineWidth: 6)
             ForEach(Array(values.enumerated()), id: \.offset) { i, value in
-                let from = CGFloat(values[..<i].reduce(0, +)) / total, to = from + CGFloat(value) / total
-                Circle().trim(from: from + gap, to: max(from + gap, to - gap)).stroke(Theme.chartColors[i % Theme.chartColors.count], lineWidth: 6)
+                let from = CGFloat(values[..<i].reduce(0) { $0 + $1.sen }) / total, to = from + CGFloat(value.sen) / total
+                Circle().trim(from: from + gap, to: max(from + gap, to - gap)).stroke(value.color, lineWidth: 6)
             }
             .rotationEffect(.degrees(-90))
         }
@@ -277,6 +277,8 @@ private struct StatisticsDetail: View {
     @Binding var filter: TransactionFilter
     @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
     @State private var isOpening = true
+    /// Picked in the ring, and shown in the bars too.
+    @State private var choice = RingChoice()
 
     var body: some View {
         StatisticsPage(repository: repository, title: kind.rawValue, filter: $filter) { figures, edit in
@@ -286,8 +288,8 @@ private struct StatisticsDetail: View {
             case .spending:
                 figure("Spent", report.totals.spendingSen, report.before.map { report.change(report.soFar.spendingSen, $0.spendingSen) })
                 if report.categories.isEmpty { nothing("No spending in this period") } else {
-                    if report.bars.count > 1 { ReportBars(report: report).id(report.period) }
-                    lines("By Category", report.categories, figures)
+                    if report.bars.count > 1 { ReportBars(report: report, categories: figures.categories, choice: choice).id(report.period) }
+                    byCategory(report.categories, report.totals.spendingSen, "Spent", figures) { $0.spendingSen }
                     lines("Accounts", report.accounts.filter { $0.spendingSen != 0 }, figures)
                     lines("Top Shops", report.shops, figures)
                     payments("Biggest Payments", report.biggest, figures, edit)
@@ -295,17 +297,8 @@ private struct StatisticsDetail: View {
             case .income:
                 figure("Earned", report.totals.incomeSen, report.before.map { report.change(report.soFar.incomeSen, $0.incomeSen) })
                 if report.incomeCategories.isEmpty { nothing("No income in this period") } else {
-                    if report.bars.count > 1 { ReportBars(report: report, bars: report.incomeBars, title: "Income", color: Theme.income).id(report.period) }
-                    ReportCard(title: "By Category") {
-                        VStack(spacing: 0) {
-                            ForEach(report.incomeCategories) { line in
-                                if line.id != report.incomeCategories.first?.id { ReportDivider() }
-                                let (symbol, color) = category(line, figures)
-                                CardRow(symbol: symbol, iconColor: color, title: line.name, subtitle: subtitle(line.incomeSen, of: report.totals.incomeSen, line.count),
-                                        amount: Money.format(line.incomeSen), drawsCard: false, compact: true, smallText: true, rolls: true)
-                            }
-                        }
-                    }
+                    if report.bars.count > 1 { ReportBars(report: report, categories: figures.categories, isIncome: true, choice: choice).id(report.period) }
+                    byCategory(report.incomeCategories, report.totals.incomeSen, "Earned", figures) { $0.incomeSen }
                     payments("Payments", report.rows.filter { $0.incomeSen != 0 }, figures, edit)
                 }
             case .cashFlow:
@@ -340,7 +333,7 @@ private struct StatisticsDetail: View {
 
     private func category(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {
         let category = figures.categories.first { .category($0.id) == line.id }
-        return (category?.displaySymbol ?? "tag", category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon)
+        return (category?.displaySymbol ?? "tag", Theme.categoryIcon(category?.displayColor))
     }
 
     private func badge(_ line: ReportLine, _ figures: Statistics) -> (String, Color, CardStyle?) {
@@ -360,23 +353,36 @@ private struct StatisticsDetail: View {
         return sen > 0 && total > 0 ? "\(sen * 100 / total)% · \(entries)" : entries
     }
 
-    @ViewBuilder private func lines(_ title: String, _ lines: [ReportLine], _ figures: Statistics) -> some View {
-        if !lines.isEmpty {
-            ReportCard(title: title) {
-                VStack(spacing: 0) {
-                    ForEach(lines) { line in
-                        if line.id != lines.first?.id { ReportDivider() }
-                        NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: {
-                            let (symbol, color, style) = badge(line, figures)
-                            CardRow(symbol: symbol, accountStyle: style, iconColor: color, title: line.name,
-                                    subtitle: subtitle(line.spendingSen, of: figures.report.totals.spendingSen, line.count),
-                                    amount: Money.format(line.spendingSen), drawsCard: false, compact: true, smallText: true, rolls: true)
-                        }
-                        .buttonStyle(.press)
-                    }
-                }
+    /// The ring, then every category. Income has its entries on the same page, so its rows don't open.
+    private func byCategory(_ lines: [ReportLine], _ total: Int, _ title: String, _ figures: Statistics, sen: @escaping (ReportLine) -> Int) -> some View {
+        ReportCard(title: "By Category") {
+            CategoryRing(parts: lines.filter { sen($0) > 0 }.map { CategorySpend(name: $0.name, amountSen: sen($0)) }, categories: figures.categories,
+                         title: title, totalSen: total, choice: choice, isLarge: true)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            rows(lines, of: total, figures, opens: title == "Spent", sen: sen)
+        }
+    }
+
+    private func rows(_ lines: [ReportLine], of total: Int, _ figures: Statistics, opens: Bool = true, sen: @escaping (ReportLine) -> Int) -> some View {
+        let most = max(lines.map(sen).max() ?? 1, 1)
+        return VStack(spacing: 0) {
+            ForEach(lines) { line in
+                if line.id != lines.first?.id { ReportDivider() }
+                let (symbol, color, style) = badge(line, figures)
+                let isCategory = if case .category = line.id { true } else { false }
+                let row = CardRow(symbol: symbol, accountStyle: style, iconColor: color, title: line.name, subtitle: subtitle(sen(line), of: total, line.count),
+                                  amount: Money.format(sen(line)), drawsCard: false, compact: true, smallText: true, rolls: true,
+                                  share: Double(sen(line)) / Double(most), shareColor: isCategory ? color : Theme.controlAccent)
+                if opens {
+                    NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: { row }.buttonStyle(.press)
+                } else { row }
             }
         }
+    }
+
+    @ViewBuilder private func lines(_ title: String, _ lines: [ReportLine], _ figures: Statistics) -> some View {
+        if !lines.isEmpty { ReportCard(title: title) { rows(lines, of: figures.report.totals.spendingSen, figures) { $0.spendingSen } } }
     }
 
     @ViewBuilder private func payments(_ title: String, _ rows: [Transaction], _ figures: Statistics, _ edit: @escaping (Transaction) -> Void) -> some View {
