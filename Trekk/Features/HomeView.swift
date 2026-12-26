@@ -305,8 +305,8 @@ struct HomeView: View {
             .chartYAxis(.hidden)
             .chartXAxis(.hidden)
             .mask(alignment: .leading) { Rectangle().scaleEffect(x: trendIsDrawn ? 1 : 0, anchor: .leading) }
+            .chartBackground { trendGrid(proxy: $0, dates: trendAxisDates) }
             .chartOverlay { proxy in
-                trendLabels(proxy: proxy, dates: trendAxisDates)
                 TrendScrubber(scrub: trendScrub, proxy: proxy, points: points.map { (center($0.day), $0) }, byMonth: trendRange == .year)
             }
             .padding(.bottom, 20)
@@ -380,12 +380,17 @@ struct HomeView: View {
         }
     }
 
-    private func trendLabels(proxy: ChartProxy, dates: [Date]) -> some View {
+    /// A dashed line for each label. Behind the chart and not masked with it, so the grid is there before the line is drawn.
+    private func trendGrid(proxy: ChartProxy, dates: [Date]) -> some View {
         GeometryReader { geometry in
             if let frame = proxy.plotFrame {
                 let plot = geometry[frame]
                 ForEach(dates, id: \.self) { date in
                     if let x = proxy.position(forX: date) {
+                        Path { $0.move(to: .zero); $0.addLine(to: CGPoint(x: 0, y: plot.height)) }
+                            .stroke(Theme.gridline, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                            .offset(x: plot.minX + x, y: plot.minY)
+                            .accessibilityHidden(true)
                         Text(date.formatted(trendAxisFormat))
                             .font(Theme.font(.caption2))
                             .foregroundStyle(Theme.muted)

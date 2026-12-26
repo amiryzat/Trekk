@@ -1,5 +1,13 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.Alignment
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -231,16 +239,28 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
         only.animateTo(if (chosen != null) 1f else 0f, tween(220))
     }
     val drawn = drawnIn("${bars.first().day} ${bars.size}")
+    val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
     val ink = c
     val labels = F.caption2.copy(color = c.muted)
     ReportCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            touched?.let { Text("${bars[it].day.show(if (months) "MMM yyyy" else "d MMM")} · ${say(it)}", Modifier.alignByBaseline(), style = F.caption.semi, color = c.apricot, maxLines = 1) }
+        // While a bar is touched, its day and amount stand right above the line through it, in the title's place.
+        Box(Modifier.fillMaxWidth()) {
+            Text(title, Modifier.graphicsLayer { alpha = if (touched == null) 1f else 0f }.semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            touched?.let {
+                Text(buildAnnotatedString { withStyle(SpanStyle(c.muted)) { append(bars[it].day.show(if (months) "MMM yyyy" else "EEE d MMM")) }; append("  ${say(it)}") },
+                    Modifier.align(Alignment.BottomStart).layout { text, room ->
+                        val placed = text.measure(room.copy(minWidth = 0))
+                        layout(room.maxWidth, placed.height) { placed.place(((it + 0.5f) / bars.size * room.maxWidth - placed.width / 2f).roundToInt().coerceIn(0, room.maxWidth - placed.width), 0) }
+                    }, style = F.subhead.semi, color = c.text, maxLines = 1)
+            }
         }
-        Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = spoken }.pointerInput(bars) {
-            follow { x -> touched = x?.let { (it / size.width * bars.size).toInt().coerceIn(bars.indices) } }
+        Canvas(Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = spoken }.pointerInput(bars) {
+            follow { x ->
+                val next = x?.let { (it / size.width * bars.size).toInt().coerceIn(bars.indices) }
+                if (next != null && touched != null && next != touched) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                touched = next
+            }
         }) {
             val plot = size.height - 20.dp.toPx()
             // A day with more refunds than spending in a category goes below the line as well.
@@ -292,6 +312,7 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
                 val x = step * (i + 0.5f)
                 drawLine(ink.gridline, Offset(x, 0f), Offset(x, plot), 0.5.dp.toPx(), pathEffect = dash)
             }
+            touched?.let { drawLine(ink.chartGuide, Offset(step * (it + 0.5f), -8.dp.toPx()), Offset(step * (it + 0.5f), plot), 1.5.dp.toPx()) }
             if (under != null) drawLine(ink.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
             for ((i, one) in bars.withIndex()) {
                 if (parts == null) bar(i, one.amountSen, color)
@@ -502,6 +523,7 @@ fun LineChart(name: String, points: List<DailySpend>, start: String, end: String
         fun x(day: LocalDate) = pad + at(day) * (size.width - 2 * pad)
         fun y(sen: Long) = if (top == bottom) size.height / 2 else pad + (top - sen).toFloat() / (top - bottom) * (size.height - 2 * pad)
         if (bottom < 0 && top >= 0) drawLine(colors.chartGuide, Offset(0f, y(0)), Offset(size.width, y(0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+        if (finger != null) drawLine(colors.chartGuide, Offset(x(shown.day), 0f), Offset(x(shown.day), size.height), 1.5.dp.toPx())
         val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.day), y(p.amountSen)) else lineTo(x(p.day), y(p.amountSen)) } }
         clipRect(right = size.width * ChartDrawing.line(drawn())) { drawPath(line, colors.trendStroke.first(), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
         drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx() * ChartDrawing.dot(drawn()), Offset(x(shown.day), y(shown.amountSen)))

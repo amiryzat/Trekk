@@ -85,6 +85,7 @@ private struct NetWorthLine: View {
                 Text("\(shown.day == last.day ? "Today" : ReportPeriod.text(shown.day, "d MMM yyyy")) · \(Money.format(shown.sen))")
                     .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
                 Chart {
+                    if let picked { RuleMark(x: .value("Date", picked.day)).foregroundStyle(Theme.chartGuide).lineStyle(StrokeStyle(lineWidth: 1.5)) }
                     ForEach(points) { point in
                         LineMark(x: .value("Date", point.day), y: .value("Net worth", point.sen))
                             .foregroundStyle(colorScheme == .light ? Theme.lightTrendStroke : Theme.amber)

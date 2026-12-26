@@ -562,7 +562,11 @@ private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
                 // Kept inside the card where it comes to rest, not on the way there.
                 val rest = across[i].at(middle)
                 val left = (rest - text.size.width / 2).coerceIn(0f, size.width - text.size.width) - rest
-                names += { drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha) }
+                val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
+                names += {
+                    drawLine(colors.gridline, Offset(at, 0f), Offset(at, plotHeight), 1.dp.toPx(), pathEffect = dash, alpha = alpha)
+                    drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
+                }
             }
             val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(it.amountSen.toDouble())) }, 3.dp.toPx())
                 .map { Pt(x.at(across[i].value(it.x)), y.at(down[i].value(it.y))) }

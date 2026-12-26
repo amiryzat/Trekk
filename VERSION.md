@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 128); Android 0.12.7
+- **Version:** 1.0 (build 129); Android 0.12.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 129) and Android 0.12.8, a line through the touched bar
+
+- Touching a bar in Statistics, Spending, Income, Cash Flow or Monthly Report draws a line through it, with its day and amount right above the line, also on days without anything. The phone ticks from bar to bar. The balance and net worth lines get the same line.
+- The dashed grid is back in Home's spending chart.
 
 ### 1.0 (build 128) and Android 0.12.7, spending card on Home
 
