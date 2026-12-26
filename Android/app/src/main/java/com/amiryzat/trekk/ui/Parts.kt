@@ -1,5 +1,7 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -335,7 +337,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             else -> R.drawable.ic_sell
         }, title, listOfNotNull(detail.takeIf { !it.isNullOrBlank() && it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
-            highlighted = incoming, iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon,
+            highlighted = incoming, iconColor = category?.let { c.category(it.color) } ?: c.accentIcon,
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     }
@@ -562,11 +564,20 @@ fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, icon: Int? =
     }
 
 @Composable
-fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), detail: (T) -> String? = { null }, icon: (T) -> Int? = { null }, onSelect: (T) -> Unit) =
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).then(modifier).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
+fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), detail: (T) -> String? = { null }, icon: (T) -> Int? = { null }, onSelect: (T) -> Unit) {
+    val scroll = rememberScrollState()
+    // Where the chosen one is: chosen elsewhere, it may lie past the edge.
+    var place by remember { mutableStateOf<IntRange?>(null) }
+    LaunchedEffect(place, scroll.viewportSize) {
+        val (start, end) = place?.let { it.first to it.last } ?: return@LaunchedEffect
+        if (scroll.viewportSize == 0) return@LaunchedEffect
+        if (start < scroll.value) scroll.animateScrollTo(start) else if (end > scroll.value + scroll.viewportSize) scroll.animateScrollTo(end - scroll.viewportSize)
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).then(modifier).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
         for (item in items) {
             val on = item == selected
-            Row(Modifier.clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
+            Row((if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); place = x - it.size.height / 2..x + it.size.width + it.size.height } else Modifier)
+                .clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
                 .heightIn(min = 42.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 icon(item)?.let { Icon(painterResource(it), null, Modifier.size(16.dp), if (on) c.onAction else c.text) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -576,6 +587,7 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
             }
         }
     }
+}
 
 /** "Paid from" chips: the accounts money can leave from, and "Not set". */
 @Composable

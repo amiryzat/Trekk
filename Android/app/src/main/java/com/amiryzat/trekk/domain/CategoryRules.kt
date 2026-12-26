@@ -7,7 +7,31 @@ import java.util.Locale
 object CategoryRules {
     const val subscriptions = "Subscriptions"
     const val other = "Other"
-    val defaultCategories = listOf("Food", "Groceries", "Transport", "Bills", "Subscriptions", "Shopping", "Entertainment", "Health", "Other")
+
+    /** The categories Trekk starts with and their subcategories, in the order they are offered. */
+    val starters: Map<String, List<String>> = linkedMapOf(
+        "Food" to listOf("Restaurant", "Coffee & Drinks", "Snacks", "Delivery"),
+        "Groceries" to listOf(),
+        "Transport" to listOf("Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax"),
+        "Shopping" to listOf("Clothes & Shoes", "Electronics", "Accessories", "Online Shopping"),
+        "Bills" to listOf("Electricity", "Water", "Internet", "Phone", "Insurance"),
+        "Home" to listOf("Rent", "Mortgage", "Furniture", "Repairs", "Laundry"),
+        "Subscriptions" to listOf("Streaming", "Apps", "Cloud Storage", "Membership"),
+        "Health" to listOf("Clinic", "Pharmacy", "Dental", "Eye Care", "Fitness"),
+        "Personal Care" to listOf("Haircut", "Skincare", "Cosmetics", "Spa & Massage"),
+        "Entertainment" to listOf("Movies", "Games", "Events", "Sports", "Hobbies"),
+        "Travel" to listOf("Flights", "Hotels", "Activities"),
+        "Education" to listOf("Fees", "Courses", "Books", "Stationery"),
+        "Family" to listOf("Parents", "Children", "Pets"),
+        "Gifts & Donations" to listOf("Gifts", "Charity", "Weddings"),
+        "Finance" to listOf("Loan", "Investment", "Tax", "Zakat", "Bank Fees", "Fines"),
+        "Income" to listOf("Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"),
+        "Other" to listOf(),
+    )
+    val defaultCategories = starters.keys
+    /** Those that came later (0.11.7). Existing data gets them once. */
+    val laterStarters = listOf("Home", "Personal Care", "Travel", "Education", "Family", "Gifts & Donations", "Finance", "Income")
+    fun starter(name: String, now: Long, id: String = java.util.UUID.randomUUID().toString()) = Category(id, name, now, extra = CategoryExtra(details = starters[name]?.ifEmpty { null }))
 
     private val punctuation = setOf(
         CharCategory.CONNECTOR_PUNCTUATION, CharCategory.DASH_PUNCTUATION, CharCategory.START_PUNCTUATION,
@@ -36,6 +60,8 @@ object CategoryRules {
             "carrefour", "sainsbury s", "asda", "morrisons", "waitrose", "woolworths", "coles", "fairprice", "ntuc",
             "sheng siong", "big c", "makro", "lotte mart", "e mart", "hema", "auchan", "rewe", "edeka", "kaufland",
             "publix", "albertsons", "wegmans", "meijer", "loblaws", "instacart",
+            "kedai runcit", "runcit", "mini mart", "minimart", "mart", "pasar mini", "pasar tani",
+            "fresh market", "wet market", "butcher", "fruits", "buah buahan", "sayur",
         ),
         "Food" to listOf(
             "restaurant", "cafe", "kafe", "coffee", "bakery", "baker s cottage", "bakers cottage", "kopitiam", "kedai kopi", "kedai makan", "restoran",
@@ -56,6 +82,13 @@ object CategoryRules {
             // Convenience stores: mostly drinks and snacks.
             "7 eleven", "7e", "7eleven", "seven eleven", "familymart", "family mart", "kk mart", "kk super mart",
             "mynews", "lawson", "happy mart", "cu mart", "emart24", "gs25", "circle k", "ministop",
+            "food", "foods", "makan", "makanan", "minuman", "selera", "katering", "masakan", "dapur", "kitchen",
+            "steakhouse", "steak", "grill", "bbq", "seafood", "steamboat", "dim sum", "dimsum", "ramen",
+            "noodle", "noodles", "laksa", "satay", "sate", "bakso", "briyani", "biryani", "biriyani", "kebab",
+            "murtabak", "roti canai", "tomyam", "tom yam", "char kuey teow", "ikan bakar", "dessert",
+            "desserts", "cendol", "ice cream", "ais krim", "gelato", "boba", "bubble tea", "juice", "donut",
+            "donuts", "cake", "cakes", "kek", "kuih", "pastry", "patisserie", "espresso", "roastery", "hawker",
+            "pasar malam",
         ),
         "Transport" to listOf(
             "parking", "parkir", "petrol", "fuel", "toll", "tol", "transit", "highway", "lebuhraya", "car wash",
@@ -67,6 +100,10 @@ object CategoryRules {
             "rapidkl", "rapid kl", "rapid penang", "prasarana", "myrapid", "ktm", "ktmb", "mrt", "lrt", "monorail",
             "smarttag", "plus malaysia", "jpj", "puspakom", "flexiparking", "jompark", "mta", "tfl", "ez link",
             "suica", "pasmo", "hertz", "avis", "sixt", "europcar",
+            "car spa", "car service", "car rental", "kereta sewa", "sewa kereta", "auto parts", "auto service",
+            "spare parts", "motor", "motors", "cycle", "bicycle", "basikal", "bateri kereta", "minyak",
+            "stesen minyak", "petrol station", "taxi", "teksi", "bus", "bas", "ferry", "feri", "komuter", "ets",
+            "rfid",
         ),
         "Travel" to listOf(
             "airbnb", "booking com", "agoda", "expedia", "trip com", "traveloka", "klook", "hotels com", "trivago",
@@ -77,27 +114,33 @@ object CategoryRules {
             "resort", "hostel", "marriott", "hilton", "hyatt", "ihg", "holiday inn", "sheraton", "westin",
             "shangri la", "accor", "novotel", "ibis", "mercure", "pullman", "four seasons", "ritz carlton",
             "tune hotel", "oyo", "reddoorz", "easybook", "redbus", "busonlineticket", "12go",
+            "travel", "travels", "tours", "airline", "airlines", "homestay", "chalet", "travel agency",
         ),
         "Bills" to listOf(
             "electricity", "water bill", "broadband", "internet bill", "tnb", "tenaga nasional", "mytnb", "sesb",
             "sarawak energy", "air selangor", "syabas", "ranhill", "indah water", "iwk", "unifi", "telekom",
             "maxis", "hotlink", "celcom", "xpax", "celcomdigi", "digi", "u mobile", "umobile", "yoodo", "redone",
-            "tune talk", "xox", "time dotcom", "time fibre", "astro", "lhdn", "cukai", "cukai pintu", "cukai tanah",
+            "tune talk", "xox", "time dotcom", "time fibre", "astro",
             "dbkl", "prudential", "great eastern", "aia", "allianz", "etiqa", "takaful", "zurich", "tokio marine",
             "manulife", "axa", "at t", "verizon", "t mobile", "vodafone", "comcast", "xfinity", "singtel",
             "starhub", "optus", "telstra",
+            "postpaid", "prepaid", "insurance", "insurans", "elektrik", "majlis perbandaran",
+            "majlis bandaraya", "majlis daerah",
         ),
         "Shopping" to listOf(
-            "fashion", "clothing", "department store", "boutique", "hardware", "kedai runcit",
+            "fashion", "clothing", "department store", "boutique", "hardware",
             "shopee", "lazada", "zalora", "tiktok shop", "temu", "shein", "amazon", "ebay", "aliexpress", "taobao",
             "etsy", "uniqlo", "h m", "zara", "cotton on", "padini", "brands outlet", "parkson", "isetan", "sogo",
             "metrojaya", "mr diy", "mr d i y", "mr toy", "daiso", "eco shop", "ecoshop", "kaison", "ikea",
             "decathlon", "nike", "adidas", "puma", "sports direct", "al ikhsan", "jd sports", "foot locker",
-            "skechers", "bata", "vincci", "charles keith", "charles and keith", "pandora", "swarovski", "sephora",
-            "sasa", "bath body works", "the body shop", "innisfree", "muji", "miniso", "typo", "popular book",
+            "skechers", "bata", "vincci", "charles keith", "charles and keith", "pandora", "swarovski",
+            "muji", "miniso", "typo", "popular book",
             "mph", "borders", "kinokuniya", "harvey norman", "senheng", "courts", "best buy", "apple", "apple store",
             "home depot", "lowe s", "target", "ace hardware", "best denki", "xiaomi", "samsung", "huawei", "oppo",
             "lenovo", "dell", "machines", "nojima",
+            "shoes", "shoe", "kasut", "butik", "pakaian", "tailor", "tudung", "hijab", "jewellery", "jewelry",
+            "electronics", "elektronik", "electrical", "computer", "komputer", "mobile phone", "handphone",
+            "gadget", "gadgets", "camera", "toys", "souvenir",
         ),
         "Entertainment" to listOf(
             "cinema", "cinemas", "movie theatre", "karaoke", "bowling", "escape room", "theme park",
@@ -105,6 +148,9 @@ object CategoryRules {
             "legoland", "kidzania", "steam", "steampowered", "playstation", "nintendo", "xbox", "epic games",
             "riot games", "garena", "razer gold", "codashop", "unipin", "roblox", "ticketmaster", "ticket2u",
             "redtix", "eventbrite", "universal studios", "disneyland",
+            "arcade", "snooker", "billiard", "billiards", "paintball", "go kart", "futsal", "badminton",
+            "pickleball", "golf", "stadium", "museum", "zoo", "aquarium", "concert", "funfair", "timezone",
+            "internet cafe", "cyber cafe", "esports", "swimming pool",
         ),
         "Health" to listOf(
             "clinic", "klinik", "poliklinik", "hospital", "pharmacy", "farmasi", "dental", "dentist", "pergigian",
@@ -112,9 +158,46 @@ object CategoryRules {
             "aa pharmacy", "health lane", "healthlane", "kpj", "pantai hospital", "gleneagles", "columbia asia",
             "prince court", "bp healthcare", "pathlab", "owndays", "fitness first", "celebrity fitness",
             "anytime fitness", "chi fitness", "jatomi", "cvs", "walgreens", "boots", "rite aid",
+            "medical", "medical centre", "institut jantung", "perubatan", "kesihatan", "healthcare", "doctor", "doktor", "physio",
+            "physiotherapy", "fisioterapi", "chiropractic", "optometry", "optometrist", "optik", "spectacles",
+            "cermin mata", "gigi", "yoga", "pilates",
         ),
         "Education" to listOf(
             "school", "sekolah", "tuition", "university", "universiti", "college", "kolej", "udemy", "coursera",
+            "kindergarten", "tadika", "tabika", "academy", "akademi", "institute", "institut", "bookstore",
+            "book store", "books", "kedai buku", "stationery", "alat tulis", "yuran", "training", "learning",
+            "tutor", "polytechnic", "politeknik",
+        ),
+        "Personal Care" to listOf(
+            "hair", "hairs", "haircut", "haircuts", "hairdresser", "hairdressers", "hairdressing",
+            "hairstylist", "hairstyling", "hairstudio", "hairsalon", "hair salon", "salon", "saloon", "barber",
+            "barbers", "barbershop", "barber shop", "rambut", "gunting rambut", "potong rambut",
+            "kedai gunting", "tukang gunting", "beauty", "kecantikan", "cosmetic", "cosmetics", "kosmetik",
+            "skincare", "skin care", "facial", "aesthetic", "aesthetics", "grooming", "nail", "nails",
+            "manicure", "pedicure", "lash", "lashes", "eyelash", "brow", "brows", "waxing", "spa", "massage",
+            "urut", "reflexology", "refleksologi", "sauna", "perfume", "minyak wangi", "sephora", "sasa",
+            "bath body works", "the body shop", "innisfree",
+        ),
+        "Home" to listOf(
+            "furniture", "perabot", "laundry", "laundrette", "laundromat", "dobi", "cleaning",
+            "cleaning service", "plumber", "plumbing", "aircond", "air cond", "locksmith", "pest control",
+            "renovation", "interior design", "rumah sewa", "sewa rumah",
+        ),
+        "Family" to listOf(
+            "pet", "pets", "pet shop", "petshop", "pet store", "pet food", "pet clinic", "pet salon",
+            "pet grooming", "veterinary", "vet", "klinik haiwan", "klinik veterinar", "taska",
+            "childcare", "child care", "daycare", "baby", "kids", "kidz",
+        ),
+        "Gifts & Donations" to listOf(
+            "florist", "flowers", "kedai bunga", "gift", "gifts", "gift shop", "hadiah", "donation",
+            "derma", "sedekah", "infaq", "infak", "wakaf", "masjid", "surau", "gereja",
+            "kuil", "charity", "yayasan",
+        ),
+        "Finance" to listOf(
+            "zakat", "lhdn", "lembaga hasil", "hasil dalam negeri", "income tax", "cukai", "cukai pintu",
+            "cukai tanah", "ptptn", "loan", "pinjaman", "hire purchase", "saman", "tabung haji", "asnb",
+            "amanah saham", "kwsp", "perkeso", "socso", "stashaway", "wahed", "moomoo", "luno", "money changer",
+            "remittance", "western union", "aeon credit", "bank charges", "service charge",
         ),
     )
 
@@ -170,6 +253,25 @@ object CategoryRules {
         return best?.first
     }
 
+    // MARK: Questions for the on-device model
+
+    /** What it may choose from for a payment: not Other, which is no answer, and not money in. */
+    fun spendingChoices(categories: List<Category>) = ordered(categories).filter { suggestedSymbol(it.name) !in setOf("ellipsis.circle", "arrow.down.circle") }
+
+    /** "Personal Care (Haircut, Skincare)": a name alone says too little. */
+    fun meaning(category: Category) = category.name + category.extra.details.orEmpty().let { if (it.isEmpty()) "" else it.joinToString(prefix = " (", postfix = ")") }
+
+    private val emptyWords = setOf(
+        "studio", "house", "centre", "center", "enterprise", "ent", "resources", "trading", "holdings", "services", "global",
+        "group", "shop", "store", "kedai", "company", "sdn", "bhd", "malaysia",
+    )
+
+    /** The word the model went by has to be in the name and has to say something, or its answer is a guess. */
+    fun isClue(clue: String, merchant: String): Boolean {
+        val words = normalized(clue).split(" ")
+        return words.any { it.length > 1 && it !in emptyWords } && " ${words.joinToString(" ")} " in " ${normalized(merchant)} "
+    }
+
     private val personMarkers = listOf("bin", "binti", "a l", "a p")
     /** Common Malaysian Chinese surnames and Malay first names, as banks spell them. */
     private val personFirstWords = setOf(
@@ -198,7 +300,8 @@ object CategoryRules {
         "arrow.up.right.circle" to listOf("lent", "lend", "lending", "loan", "pinjaman"),
         "arrow.down.circle" to listOf("income", "salary", "payroll", "wages", "gaji", "pendapatan"),
         "heart.circle" to listOf("love", "romance", "dating"),
-        "heart" to listOf("health", "healthy", "beauty", "wellness", "medical", "pharmacy", "fitness", "kesihatan"),
+        "heart" to listOf("health", "healthy", "wellness", "medical", "pharmacy", "fitness", "kesihatan"),
+        "scissors" to listOf("personal", "beauty", "grooming", "hair", "salon", "skincare", "spa"),
         "cart" to listOf("groceries", "grocery", "supermarket"),
         "fork.knife" to listOf("food", "drink", "drinks", "dining", "restaurant", "coffee", "makan", "minuman"),
         "airplane" to listOf("travel", "flight", "flights", "holiday", "vacation"),
@@ -210,8 +313,30 @@ object CategoryRules {
         "house" to listOf("home", "housing", "rent", "mortgage", "sewa"),
         "gift" to listOf("gift", "gifts", "donation", "charity", "hadiah"),
         "graduationcap" to listOf("education", "school", "tuition", "books"),
+        "figure.and.child.holdinghands" to listOf("family", "keluarga", "parents", "baby"),
+        "banknote" to listOf("finance", "financial", "tax", "insurance", "investment", "investments", "savings", "zakat"),
     )
     val symbols = iconRules.map { it.first }
+
+    /** For a category whose colour nobody chose. Every one is also offered in the form. */
+    private val colors = mapOf(
+        "ellipsis.circle" to 0x94A3B8, "wifi" to 0x60A5FA, "arrow.uturn.backward" to 0x94A3B8, "arrow.up.right.circle" to 0xFDBA74,
+        "arrow.down.circle" to 0x34D399, "heart.circle" to 0xFB7185, "heart" to 0xFB7185, "scissors" to 0xE879F9,
+        "cart" to 0x4ADE80, "fork.knife" to 0xFF7938, "airplane" to 0x22D3EE, "car" to 0x60A5FA,
+        "arrow.triangle.2.circlepath" to 0xA78BFA, "doc.text" to 0xFACC15, "bag" to 0xF472B6, "film" to 0x818CF8,
+        "house" to 0x2DD4BF, "gift" to 0xF87171, "graduationcap" to 0xA3E635, "figure.and.child.holdinghands" to 0xFDBA74,
+        "banknote" to 0x94A3B8,
+    )
+    fun suggestedColor(name: String): Int = colors[suggestedSymbol(name)] ?: Category.defaultColor
+
+    /** As offered when choosing one: Trekk's own order, then the user's by name, then money in and Other. For [income], the ones for money in come first. */
+    fun ordered(categories: List<Category>, income: Boolean = false): List<Category> {
+        val ranks = starters.keys.withIndex().associate { categoryKey(it.value) to it.index }
+        return categories.sortedWith(compareBy<Category> {
+            val key = categoryKey(it.name)
+            if (key == categoryKey(other)) 300 else if (suggestedSymbol(it.name) == "arrow.down.circle") (if (income) -1 else 200) else ranks[key] ?: 100
+        }.thenBy { it.name.lowercase() })
+    }
     fun suggestedSymbol(name: String): String {
         val key = normalized(name)
         val words = key.split(" ").toSet()
@@ -222,6 +347,7 @@ object CategoryRules {
     fun categoryKey(name: String): String = when (val key = normalized(name)) {
         "health and beauty", "health beauty", "wellness and beauty", "wellness beauty" -> "health"
         "food and drink", "food and drinks", "food drink", "food drinks" -> "food"
+        "education development", "education and development" -> "education"
         else -> key
     }
 

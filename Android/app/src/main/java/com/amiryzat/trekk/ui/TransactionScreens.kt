@@ -315,7 +315,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         if (picked || (editing != null && editing.status != Status.NEEDS_REVIEW) || (category != null && !automatic)) return@LaunchedEffect
         // The sentence may say more than the shop's name: "dinner at …".
         choose(entry.categoryId?.takeIf { merchant == entry.merchant.orEmpty() }
-            ?: if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories) else null)
+            ?: if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type) else null)
         automatic = category != null
     }
 
@@ -351,7 +351,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             MomentRow("Date", at) { at = it }
             RecordPicker(when (type) { TransactionType.TRANSFER -> "From account"; TransactionType.EXPENSE -> "Paid from"; else -> "Received in" }, book.accounts, account, { it.name }, null) { account = it }
             if (transfer) RecordPicker("To account", book.accounts, destination, { it.name }, null) { destination = it }
-            else RecordPicker("Category", book.categories, category, { it.name }) { choose(it); automatic = false; picked = true }
+            else CategoryPicker(category, income = type == TransactionType.INCOME) { id, name -> choose(id); if (name != null) detail = name; automatic = false; picked = true }
             if (!transfer) SubcategoryPicker(book.category(category), detail) { detail = it }
             if (automatic && !transfer) FormText("Auto · Save to confirm", style = F.caption)
         }

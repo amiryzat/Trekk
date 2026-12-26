@@ -104,10 +104,14 @@ enum QuickEntry {
                   "drink", "drinks", "coffee", "kopi", "teh", "tea", "tarik", "nasi", "lemak", "goreng", "mee", "roti", "canai", "ayam", "kuih", "ais"]),
         ("Groceries", ["groceries", "grocery", "sayur", "telur", "beras", "dapur"]),
         ("Transport", ["petrol", "minyak", "fuel", "parking", "parkir", "toll", "tol", "taxi", "teksi", "bus", "bas", "train", "tren", "lrt", "mrt"]),
+        ("Home", ["rent", "sewa", "furniture", "perabot", "laundry", "dobi"]),
         ("Bills", ["bill", "bills", "bil", "electricity", "elektrik", "letrik", "water", "internet", "wifi", "rent", "sewa", "topup", "reload", "prepaid"]),
         ("Shopping", ["clothes", "shirt", "baju", "seluar", "shoes", "kasut", "tudung", "bag", "beg"]),
         ("Entertainment", ["movie", "movies", "wayang", "game", "games"]),
         ("Health", ["medicine", "ubat", "doctor", "doktor", "dentist"]),
+        ("Personal Care", ["haircut", "rambut", "salon", "barber", "spa", "massage", "urut", "skincare", "makeup"]),
+        ("Gifts & Donations", ["gift", "gifts", "hadiah", "donation", "derma", "sedekah"]),
+        ("Travel", ["hotel", "flight", "flights"]),
         ("Education", ["book", "books", "buku", "tuition", "yuran"]),
     ]
 
@@ -141,7 +145,9 @@ enum QuickEntry {
         if let own = categories.filter({ phrase.contains(" \(plain($0.name)) ") }).max(by: { $0.name.count < $1.name.count }) { return own.id }
         if income { return named("Salary") ?? named("Income") ?? named("Gaji") }
         let words = Set(phrase.split(separator: " ").map(String.init))
-        return (things.first { !$0.words.isDisjoint(with: words) }?.category ?? CategoryRules.categoryName(forMerchant: text)).flatMap(named)
+        // The first one the user has: rent goes to Bills when there is no Home.
+        for thing in things where !thing.words.isDisjoint(with: words) { if let id = named(thing.category) { return id } }
+        return CategoryRules.categoryName(forMerchant: text).flatMap(named)
     }
 
     // MARK: Accounts

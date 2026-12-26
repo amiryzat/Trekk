@@ -25,8 +25,8 @@ struct MoneyPlan: SyncedItem {
     /// What Trekk assumes for its own default categories until the user decides. Never stored.
     static func suggestion(for name: String) -> Bool? {
         switch CategoryRules.categoryKey(name) {
-        case "food", "groceries", "transport", "bills", "health": true
-        case "subscriptions", "shopping", "entertainment": false
+        case "food", "groceries", "transport", "bills", "health", "home", "education", "family", "finance": true
+        case "subscriptions", "shopping", "entertainment", "personal care", "travel", "gifts donations": false
         default: nil
         }
     }

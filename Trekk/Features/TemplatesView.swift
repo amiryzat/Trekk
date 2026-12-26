@@ -65,7 +65,7 @@ struct TemplatesView: View {
         let parts = template.type == .transfer ? ["Transfer", transfer]
             : [category?.name ?? template.type.rawValue.capitalized, template.detail ?? "", name(template.accountID) ?? ""]
         return CardRow(symbol: template.type == .transfer ? "arrow.left.arrow.right" : category?.displaySymbol ?? "square.on.square",
-                       iconColor: category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.accentIcon, title: template.name,
+                       iconColor: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon, title: template.name,
                        subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "), amount: template.amountSen.map(Money.format))
     }
 
@@ -131,10 +131,7 @@ struct TemplateFormView: View {
                     if template.type == .transfer {
                         accountPicker("To account", $template.destinationAccountID)
                     } else {
-                        Picker("Category", selection: $template.categoryID) {
-                            Text("None").tag(UUID?.none)
-                            ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
-                        }
+                        CategoryPicker(categories: categories, selection: $template.categoryID, detail: $template.detail, income: template.type == .income)
                         SubcategoryPicker(category: category, detail: $template.detail)
                     }
                 }

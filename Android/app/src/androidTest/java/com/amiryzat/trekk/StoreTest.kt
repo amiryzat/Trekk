@@ -425,6 +425,23 @@ class StoreTest {
         assertEquals(1, row.getInt("from_the_future"))
     }
 
+    @Test fun existingDataGetsTheNewCategoriesOnce() {
+        val server = Server()
+        val phones = listOf(phone(), phone())
+        for (p in phones) p.write(5_000L) { for (c in book.categories) if (c.name in CategoryRules.laterStarters || c.name == "Shopping") drop(Kinds.categories, c.id) else put(Kinds.categories, c.copy(extra = CategoryExtra())) }
+        phones[0].write(5_001L) { put(Kinds.categories, Category("e", "Education, development", 5_001L, extra = CategoryExtra(isNeed = true))) }
+        for (p in phones) { p.write(6_000L) { addLaterStarters() }; p.link() }
+        repeat(3) { phones.forEach(server::pass) }
+        assertEquals(contents(phones[0]), contents(phones[1]))
+        val all = phones[1].book().categories
+        assertEquals(CategoryRules.defaultCategories.size - 1, all.size) // Shopping was deleted before and stays away
+        assertEquals(CategoryExtra(CategoryRules.starters["Transport"]), all.first { it.name == "Transport" }.extra)
+        assertEquals(stableId("category|personal care"), all.first { it.name == "Personal Care" }.id)
+        // Once: deleted ones stay away, also on a phone that signs in later.
+        phones[1].write(7_000L) { drop(Kinds.categories, all.first { it.name == "Travel" }.id); addLaterStarters(); db.setMeta("starters.later", null); addLaterStarters() }
+        assertEquals(all.size - 1, phones[1].book().categories.size)
+    }
+
     @Test fun phonesMergeDuplicatesTheSameWay() {
         val server = Server()
         val phones = listOf(phone(), phone())
@@ -439,7 +456,7 @@ class StoreTest {
         val book = phones[1].book()
         assertEquals(accounts[0].id, book.accounts.single().id)
         assertEquals("the linked bank app follows", accounts[0].id, book.apps.single().accountId)
-        assertEquals(9, book.categories.size); assertEquals(7_001L, book.budgets.single().limitSen); assertEquals(2, book.confirmed.size)
+        assertEquals(CategoryRules.defaultCategories.size, book.categories.size); assertEquals(7_001L, book.budgets.single().limitSen); assertEquals(2, book.confirmed.size)
         assertEquals(setOf("Synthetic goal", "Synthetic goal 2"), book.goals.map { it.name }.toSet())
     }
 

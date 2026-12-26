@@ -406,12 +406,13 @@ fun AdjustmentPage(t: Transaction) = FormPage("Balance adjustment", save = null)
 private fun CategoriesPage() {
     val ui = LocalUi.current
     val book = LocalBook.current
+    val categories = remember(book.categories) { CategoryRules.ordered(book.categories) }
     Page("Categories", actions = { IconButton({ ui.push(form = true) { CategoryForm(null) } }) { Icon(painterResource(R.drawable.ic_add), "Add category", tint = c.amber) } }) {
         if (book.categories.isEmpty()) emptyPage("No categories", R.drawable.ic_sell)
-        items(book.categories, { it.id }) { item ->
+        items(categories, { it.id }) { item ->
             val linked = book.uses(item) > 0 || book.budgets.any { it.categoryId == item.id }
             SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }, if (linked) null else "This category will be permanently removed.") {
-                CardRow(symbolIcon(item.symbol), item.name, item.extra.details?.joinToString(), iconColor = c.category(item.colorHex)) { ui.push(form = true) { CategoryForm(item) } }
+                CardRow(symbolIcon(item.symbol), item.name, item.extra.details?.joinToString(), iconColor = c.category(item.color)) { ui.push(form = true) { CategoryForm(item) } }
             }
         }
         if (book.categories.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }
@@ -451,18 +452,19 @@ private fun MoveCategory(item: Category) {
 
 @Composable
 private fun CategoryLine(item: Category?, name: String, faint: Boolean = false) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconBadge(item?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_sell, color = item?.let { c.category(it.colorHex) } ?: c.accentIcon)
+    IconBadge(item?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_sell, color = item?.let { c.category(it.color) } ?: c.accentIcon)
     Text(item?.name ?: name, style = F.subhead.semi, color = if (faint) c.muted else c.text)
 }
 
-private val swatches = listOf(0xFF7938 to "Orange", 0x4ADE80 to "Green", 0x60A5FA to "Blue", 0xA78BFA to "Violet", 0xF472B6 to "Pink", 0xFACC15 to "Yellow", 0xFB7185 to "Rose", 0x22D3EE to "Cyan")
+private val swatches = listOf(0xFF7938 to "Orange", 0x4ADE80 to "Green", 0x60A5FA to "Blue", 0xA78BFA to "Violet", 0xF472B6 to "Pink", 0xFACC15 to "Yellow", 0xFB7185 to "Rose", 0x22D3EE to "Cyan",
+    0x2DD4BF to "Teal", 0xA3E635 to "Lime", 0x818CF8 to "Indigo", 0xE879F9 to "Fuchsia", 0xFDBA74 to "Peach", 0xF87171 to "Red", 0x34D399 to "Emerald", 0x94A3B8 to "Grey")
 
 @Composable
 private fun CategoryForm(item: Category?) {
     val ui = LocalUi.current
     var name by remember { mutableStateOf(item?.name.orEmpty()) }
     var symbol by remember { mutableStateOf(item?.symbolName ?: "tag") }
-    var color by remember { mutableIntStateOf(item?.colorHex ?: 0xFF7938) }
+    var color by remember { mutableIntStateOf(item?.color ?: 0xFF7938) }
     // The saved name, or null for a new one, with the name as typed.
     val details = remember { mutableStateListOf(*item?.extra?.details.orEmpty().map { it as String? to it }.toTypedArray()) }
     var need by remember { mutableStateOf(item?.extra?.isNeed) }
@@ -491,11 +493,11 @@ private fun CategoryForm(item: Category?) {
             }
         }
         Section("Colour") {
-            Row(Modifier.fillMaxWidth().padding(8.dp, 10.dp)) {
-                for ((hex, label) in swatches) Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).clickable(role = Role.RadioButton) { color = hex }.semantics { selected = color == hex; contentDescription = label }, Alignment.Center) {
+            Column(Modifier.padding(8.dp, 10.dp)) { for (line in swatches.chunked(8)) Row(Modifier.fillMaxWidth()) {
+                for ((hex, label) in line) Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).clickable(role = Role.RadioButton) { color = hex }.semantics { selected = color == hex; contentDescription = label }, Alignment.Center) {
                     Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF000000 or hex.toLong())), Alignment.Center) { if (color == hex) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), on) }
                 }
-            }
+            } }
         }
         Section("Subcategories", if (details.isEmpty()) "Such as Fuel and Parking under Transport." else "A new name also changes the entries using it. Entries keep a removed one.") {
             details.forEachIndexed { i, (old, text) ->

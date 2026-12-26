@@ -28,7 +28,7 @@ fun TemplatesPage() {
             SwipeDelete(t.name, { ui.write("Couldn't delete") { deleteItem(t.id) } }, "This template will be permanently removed.") {
                 HoldRow(MenuItem("Edit", R.drawable.ic_edit_square) { ui.push(form = true) { TemplateForm(t, isNew = false) } }, { ui.push(form = true) { TransactionForm(start = t) } }) {
                     CardRow(if (transfer) R.drawable.ic_swap_horiz else category?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_list_alt, t.name, parts.filter { !it.isNullOrEmpty() }.joinToString(" · "),
-                        iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon, amount = t.amountSen?.let(Money::format))
+                        iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = t.amountSen?.let(Money::format))
                 }
             }
         }
@@ -60,7 +60,7 @@ fun TemplateForm(template: Template, isNew: Boolean) {
             RecordPicker(if (transfer) "From account" else "Account", book.accounts, t.accountId, { it.name }, "Not set") { t = t.copy(accountId = it) }
             if (transfer) RecordPicker("To account", book.accounts, t.destinationId, { it.name }, "Not set") { t = t.copy(destinationId = it) }
             else {
-                RecordPicker("Category", book.categories, t.categoryId, { it.name }) { id -> t = t.copy(categoryId = id, detail = t.detail?.takeIf { it in book.category(id)?.extra?.details.orEmpty() }) }
+                CategoryPicker(t.categoryId, income = t.type == TransactionType.INCOME) { id, detail -> t = t.copy(categoryId = id, detail = (detail ?: t.detail)?.takeIf { it in book.category(id)?.extra?.details.orEmpty() }) }
                 SubcategoryPicker(book.category(t.categoryId), t.detail) { t = t.copy(detail = it) }
             }
         }
@@ -70,11 +70,4 @@ fun TemplateForm(template: Template, isNew: Boolean) {
             Picker("Payment method", listOf(null) + PaymentMethod.entries, t.method, { it?.label ?: "None" }) { t = t.copy(method = it) }
         }
     }
-}
-
-/** The subcategories of the chosen category. Shows nothing when it has none. One removed from the category stays on the entries that have it. */
-@Composable
-fun SubcategoryPicker(category: Category?, detail: String?, onSelect: (String?) -> Unit) {
-    val options = (category ?: return).extra.details.orEmpty().let { if (detail == null || detail in it) it else it + detail }
-    if (options.isNotEmpty()) Picker("Subcategory", listOf(null) + options, detail, { it ?: "None" }, onSelect)
 }

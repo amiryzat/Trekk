@@ -332,7 +332,7 @@ struct TransactionRow: View {
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord),
             highlighted: incoming,
-            iconColor: categoryRecord.map { Theme.categoryIcon($0.colorHex) } ?? Theme.accentIcon,
+            iconColor: categoryRecord.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon,
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),

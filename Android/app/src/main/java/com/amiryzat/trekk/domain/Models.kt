@@ -64,6 +64,8 @@ data class Account(override val id: String, val name: String, val provider: Prov
 data class Category(override val id: String, val name: String, val createdAt: Long = 0, val symbolName: String = "tag",
     val colorHex: Int = defaultColor, val updatedAt: Long = createdAt, val extra: CategoryExtra = CategoryExtra()) : Record {
     val symbol get() = if (symbolName == "tag") CategoryRules.suggestedSymbol(name) else symbolName
+    /** [defaultColor] is stored when nobody chose one, so it follows the name too. */
+    val color get() = if (colorHex == defaultColor) CategoryRules.suggestedColor(name) else colorHex
     companion object { const val defaultColor = 0xE8742E }
 }
 

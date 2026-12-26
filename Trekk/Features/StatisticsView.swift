@@ -340,7 +340,7 @@ private struct StatisticsDetail: View {
 
     private func category(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {
         let category = figures.categories.first { .category($0.id) == line.id }
-        return (category?.displaySymbol ?? "tag", category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.accentIcon)
+        return (category?.displaySymbol ?? "tag", category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon)
     }
 
     private func account(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {

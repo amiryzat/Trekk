@@ -4,6 +4,29 @@ enum CategoryRules {
     static let subscriptions = "Subscriptions"
     static let other = "Other"
 
+    /// The categories Trekk starts with and their subcategories, in the order they are offered.
+    static let starters: [(name: String, details: [String])] = [
+        ("Food", ["Restaurant", "Coffee & Drinks", "Snacks", "Delivery"]),
+        ("Groceries", []),
+        ("Transport", ["Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax"]),
+        ("Shopping", ["Clothes & Shoes", "Electronics", "Accessories", "Online Shopping"]),
+        ("Bills", ["Electricity", "Water", "Internet", "Phone", "Insurance"]),
+        ("Home", ["Rent", "Mortgage", "Furniture", "Repairs", "Laundry"]),
+        ("Subscriptions", ["Streaming", "Apps", "Cloud Storage", "Membership"]),
+        ("Health", ["Clinic", "Pharmacy", "Dental", "Eye Care", "Fitness"]),
+        ("Personal Care", ["Haircut", "Skincare", "Cosmetics", "Spa & Massage"]),
+        ("Entertainment", ["Movies", "Games", "Events", "Sports", "Hobbies"]),
+        ("Travel", ["Flights", "Hotels", "Activities"]),
+        ("Education", ["Fees", "Courses", "Books", "Stationery"]),
+        ("Family", ["Parents", "Children", "Pets"]),
+        ("Gifts & Donations", ["Gifts", "Charity", "Weddings"]),
+        ("Finance", ["Loan", "Investment", "Tax", "Zakat", "Bank Fees", "Fines"]),
+        ("Income", ["Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"]),
+        ("Other", []),
+    ]
+    /// Those that came later (build 119). Existing data gets them once.
+    static let laterStarters = ["Home", "Personal Care", "Travel", "Education", "Family", "Gifts & Donations", "Finance", "Income"]
+
     /// Generic words plus common chains (Malaysia first, then big global names). Keywords are written the way
     /// `normalizedName` leaves them (lowercase, punctuation as spaces: "7-Eleven" → "7 eleven", "McDonald's" →
     /// "mcdonald s") and match whole words. The longest matching keyword wins, so "uber eats" beats "uber" and
@@ -32,6 +55,8 @@ enum CategoryRules {
             "carrefour", "sainsbury s", "asda", "morrisons", "waitrose", "woolworths", "coles", "fairprice", "ntuc",
             "sheng siong", "big c", "makro", "lotte mart", "e mart", "hema", "auchan", "rewe", "edeka", "kaufland",
             "publix", "albertsons", "wegmans", "meijer", "loblaws", "instacart",
+            "kedai runcit", "runcit", "mini mart", "minimart", "mart", "pasar mini", "pasar tani",
+            "fresh market", "wet market", "butcher", "fruits", "buah buahan", "sayur",
         ]),
         ("Food", [
             "restaurant", "cafe", "kafe", "coffee", "bakery", "baker s cottage", "bakers cottage", "kopitiam", "kedai kopi", "kedai makan", "restoran",
@@ -52,6 +77,13 @@ enum CategoryRules {
             // Convenience stores: mostly drinks and snacks.
             "7 eleven", "7e", "7eleven", "seven eleven", "familymart", "family mart", "kk mart", "kk super mart",
             "mynews", "lawson", "happy mart", "cu mart", "emart24", "gs25", "circle k", "ministop",
+            "food", "foods", "makan", "makanan", "minuman", "selera", "katering", "masakan", "dapur", "kitchen",
+            "steakhouse", "steak", "grill", "bbq", "seafood", "steamboat", "dim sum", "dimsum", "ramen",
+            "noodle", "noodles", "laksa", "satay", "sate", "bakso", "briyani", "biryani", "biriyani", "kebab",
+            "murtabak", "roti canai", "tomyam", "tom yam", "char kuey teow", "ikan bakar", "dessert",
+            "desserts", "cendol", "ice cream", "ais krim", "gelato", "boba", "bubble tea", "juice", "donut",
+            "donuts", "cake", "cakes", "kek", "kuih", "pastry", "patisserie", "espresso", "roastery", "hawker",
+            "pasar malam",
         ]),
         ("Transport", [
             "parking", "parkir", "petrol", "fuel", "toll", "tol", "transit", "highway", "lebuhraya", "car wash",
@@ -63,6 +95,10 @@ enum CategoryRules {
             "rapidkl", "rapid kl", "rapid penang", "prasarana", "myrapid", "ktm", "ktmb", "mrt", "lrt", "monorail",
             "smarttag", "plus malaysia", "jpj", "puspakom", "flexiparking", "jompark", "mta", "tfl", "ez link",
             "suica", "pasmo", "hertz", "avis", "sixt", "europcar",
+            "car spa", "car service", "car rental", "kereta sewa", "sewa kereta", "auto parts", "auto service",
+            "spare parts", "motor", "motors", "cycle", "bicycle", "basikal", "bateri kereta", "minyak",
+            "stesen minyak", "petrol station", "taxi", "teksi", "bus", "bas", "ferry", "feri", "komuter", "ets",
+            "rfid",
         ]),
         ("Travel", [
             "airbnb", "booking com", "agoda", "expedia", "trip com", "traveloka", "klook", "hotels com", "trivago",
@@ -73,27 +109,33 @@ enum CategoryRules {
             "resort", "hostel", "marriott", "hilton", "hyatt", "ihg", "holiday inn", "sheraton", "westin",
             "shangri la", "accor", "novotel", "ibis", "mercure", "pullman", "four seasons", "ritz carlton",
             "tune hotel", "oyo", "reddoorz", "easybook", "redbus", "busonlineticket", "12go",
+            "travel", "travels", "tours", "airline", "airlines", "homestay", "chalet", "travel agency",
         ]),
         ("Bills", [
             "electricity", "water bill", "broadband", "internet bill", "tnb", "tenaga nasional", "mytnb", "sesb",
             "sarawak energy", "air selangor", "syabas", "ranhill", "indah water", "iwk", "unifi", "telekom",
             "maxis", "hotlink", "celcom", "xpax", "celcomdigi", "digi", "u mobile", "umobile", "yoodo", "redone",
-            "tune talk", "xox", "time dotcom", "time fibre", "astro", "lhdn", "cukai", "cukai pintu", "cukai tanah",
+            "tune talk", "xox", "time dotcom", "time fibre", "astro",
             "dbkl", "prudential", "great eastern", "aia", "allianz", "etiqa", "takaful", "zurich", "tokio marine",
             "manulife", "axa", "at t", "verizon", "t mobile", "vodafone", "comcast", "xfinity", "singtel",
             "starhub", "optus", "telstra",
+            "postpaid", "prepaid", "insurance", "insurans", "elektrik", "majlis perbandaran",
+            "majlis bandaraya", "majlis daerah",
         ]),
         ("Shopping", [
-            "fashion", "clothing", "department store", "boutique", "hardware", "kedai runcit",
+            "fashion", "clothing", "department store", "boutique", "hardware",
             "shopee", "lazada", "zalora", "tiktok shop", "temu", "shein", "amazon", "ebay", "aliexpress", "taobao",
             "etsy", "uniqlo", "h m", "zara", "cotton on", "padini", "brands outlet", "parkson", "isetan", "sogo",
             "metrojaya", "mr diy", "mr d i y", "mr toy", "daiso", "eco shop", "ecoshop", "kaison", "ikea",
             "decathlon", "nike", "adidas", "puma", "sports direct", "al ikhsan", "jd sports", "foot locker",
-            "skechers", "bata", "vincci", "charles keith", "charles and keith", "pandora", "swarovski", "sephora",
-            "sasa", "bath body works", "the body shop", "innisfree", "muji", "miniso", "typo", "popular book",
+            "skechers", "bata", "vincci", "charles keith", "charles and keith", "pandora", "swarovski",
+            "muji", "miniso", "typo", "popular book",
             "mph", "borders", "kinokuniya", "harvey norman", "senheng", "courts", "best buy", "apple", "apple store",
             "home depot", "lowe s", "target", "ace hardware", "best denki", "xiaomi", "samsung", "huawei", "oppo",
             "lenovo", "dell", "machines", "nojima",
+            "shoes", "shoe", "kasut", "butik", "pakaian", "tailor", "tudung", "hijab", "jewellery", "jewelry",
+            "electronics", "elektronik", "electrical", "computer", "komputer", "mobile phone", "handphone",
+            "gadget", "gadgets", "camera", "toys", "souvenir",
         ]),
         ("Entertainment", [
             "cinema", "cinemas", "movie theatre", "karaoke", "bowling", "escape room", "theme park",
@@ -101,6 +143,9 @@ enum CategoryRules {
             "legoland", "kidzania", "steam", "steampowered", "playstation", "nintendo", "xbox", "epic games",
             "riot games", "garena", "razer gold", "codashop", "unipin", "roblox", "ticketmaster", "ticket2u",
             "redtix", "eventbrite", "universal studios", "disneyland",
+            "arcade", "snooker", "billiard", "billiards", "paintball", "go kart", "futsal", "badminton",
+            "pickleball", "golf", "stadium", "museum", "zoo", "aquarium", "concert", "funfair", "timezone",
+            "internet cafe", "cyber cafe", "esports", "swimming pool",
         ]),
         ("Health", [
             "clinic", "klinik", "poliklinik", "hospital", "pharmacy", "farmasi", "dental", "dentist", "pergigian",
@@ -108,9 +153,46 @@ enum CategoryRules {
             "aa pharmacy", "health lane", "healthlane", "kpj", "pantai hospital", "gleneagles", "columbia asia",
             "prince court", "bp healthcare", "pathlab", "owndays", "fitness first", "celebrity fitness",
             "anytime fitness", "chi fitness", "jatomi", "cvs", "walgreens", "boots", "rite aid",
+            "medical", "medical centre", "institut jantung", "perubatan", "kesihatan", "healthcare", "doctor", "doktor", "physio",
+            "physiotherapy", "fisioterapi", "chiropractic", "optometry", "optometrist", "optik", "spectacles",
+            "cermin mata", "gigi", "yoga", "pilates",
         ]),
         ("Education", [
             "school", "sekolah", "tuition", "university", "universiti", "college", "kolej", "udemy", "coursera",
+            "kindergarten", "tadika", "tabika", "academy", "akademi", "institute", "institut", "bookstore",
+            "book store", "books", "kedai buku", "stationery", "alat tulis", "yuran", "training", "learning",
+            "tutor", "polytechnic", "politeknik",
+        ]),
+        ("Personal Care", [
+            "hair", "hairs", "haircut", "haircuts", "hairdresser", "hairdressers", "hairdressing",
+            "hairstylist", "hairstyling", "hairstudio", "hairsalon", "hair salon", "salon", "saloon", "barber",
+            "barbers", "barbershop", "barber shop", "rambut", "gunting rambut", "potong rambut",
+            "kedai gunting", "tukang gunting", "beauty", "kecantikan", "cosmetic", "cosmetics", "kosmetik",
+            "skincare", "skin care", "facial", "aesthetic", "aesthetics", "grooming", "nail", "nails",
+            "manicure", "pedicure", "lash", "lashes", "eyelash", "brow", "brows", "waxing", "spa", "massage",
+            "urut", "reflexology", "refleksologi", "sauna", "perfume", "minyak wangi", "sephora", "sasa",
+            "bath body works", "the body shop", "innisfree",
+        ]),
+        ("Home", [
+            "furniture", "perabot", "laundry", "laundrette", "laundromat", "dobi", "cleaning",
+            "cleaning service", "plumber", "plumbing", "aircond", "air cond", "locksmith", "pest control",
+            "renovation", "interior design", "rumah sewa", "sewa rumah",
+        ]),
+        ("Family", [
+            "pet", "pets", "pet shop", "petshop", "pet store", "pet food", "pet clinic", "pet salon",
+            "pet grooming", "veterinary", "vet", "klinik haiwan", "klinik veterinar", "taska",
+            "childcare", "child care", "daycare", "baby", "kids", "kidz",
+        ]),
+        ("Gifts & Donations", [
+            "florist", "flowers", "kedai bunga", "gift", "gifts", "gift shop", "hadiah", "donation",
+            "derma", "sedekah", "infaq", "infak", "wakaf", "masjid", "surau", "gereja",
+            "kuil", "charity", "yayasan",
+        ]),
+        ("Finance", [
+            "zakat", "lhdn", "lembaga hasil", "hasil dalam negeri", "income tax", "cukai", "cukai pintu",
+            "cukai tanah", "ptptn", "loan", "pinjaman", "hire purchase", "saman", "tabung haji", "asnb",
+            "amanah saham", "kwsp", "perkeso", "socso", "stashaway", "wahed", "moomoo", "luno", "money changer",
+            "remittance", "western union", "aeon credit", "bank charges", "service charge",
         ]),
     ]
 
@@ -185,6 +267,30 @@ enum CategoryRules {
         return best?.category
     }
 
+    // MARK: Questions for the on-device model
+
+    /// What it may choose from for a payment: not Other, which is no answer, and not money in.
+    static func spendingChoices(_ categories: [Category]) -> [Category] {
+        categories.inOrder().filter { !["ellipsis.circle", "arrow.down.circle"].contains(suggestedSymbol(for: $0.name)) }
+    }
+
+    /// "Personal Care (Haircut, Skincare)": a name alone says too little.
+    static func meaning(_ category: Category) -> String {
+        guard let details = category.extra.details, !details.isEmpty else { return category.name }
+        return "\(category.name) (\(details.joined(separator: ", ")))"
+    }
+
+    private static let emptyWords: Set<String> = [
+        "studio", "house", "centre", "center", "enterprise", "ent", "resources", "trading", "holdings", "services", "global",
+        "group", "shop", "store", "kedai", "company", "sdn", "bhd", "malaysia",
+    ]
+
+    /// The word the model went by has to be in the name and has to say something, or its answer is a guess.
+    static func isClue(_ clue: String, in merchant: String) -> Bool {
+        let words = normalizedName(clue).split(separator: " ").map(String.init)
+        return words.contains { $0.count > 1 && !emptyWords.contains($0) } && " \(normalizedName(merchant)) ".contains(" \(words.joined(separator: " ")) ")
+    }
+
     private static let personMarkers = ["bin", "binti", "a l", "a p"]
     /// Common Malaysian Chinese surnames and Malay first names, as banks spell them.
     private static let personFirstWords: Set<String> = [
@@ -216,7 +322,8 @@ enum CategoryRules {
         ("arrow.up.right.circle", ["lent", "lend", "lending", "loan", "pinjaman"]),
         ("arrow.down.circle", ["income", "salary", "payroll", "wages", "gaji", "pendapatan"]),
         ("heart.circle", ["love", "romance", "dating"]),
-        ("heart", ["health", "healthy", "beauty", "wellness", "medical", "pharmacy", "fitness", "kesihatan"]),
+        ("heart", ["health", "healthy", "wellness", "medical", "pharmacy", "fitness", "kesihatan"]),
+        ("scissors", ["personal", "beauty", "grooming", "hair", "salon", "skincare", "spa"]),
         ("cart", ["groceries", "grocery", "supermarket"]),
         ("fork.knife", ["food", "drink", "drinks", "dining", "restaurant", "coffee", "makan", "minuman"]),
         ("airplane", ["travel", "flight", "flights", "holiday", "vacation"]),
@@ -228,9 +335,22 @@ enum CategoryRules {
         ("house", ["home", "housing", "rent", "mortgage", "sewa"]),
         ("gift", ["gift", "gifts", "donation", "charity", "hadiah"]),
         ("graduationcap", ["education", "school", "tuition", "books"]),
+        ("figure.and.child.holdinghands", ["family", "keluarga", "parents", "baby"]),
+        ("banknote", ["finance", "financial", "tax", "insurance", "investment", "investments", "savings", "zakat"]),
     ]
 
     static let symbols = iconRules.map(\.symbol)
+
+    /// For a category whose colour nobody chose. Every one is also offered in the form.
+    private static let colors = [
+        "ellipsis.circle": 0x94A3B8, "wifi": 0x60A5FA, "arrow.uturn.backward": 0x94A3B8, "arrow.up.right.circle": 0xFDBA74,
+        "arrow.down.circle": 0x34D399, "heart.circle": 0xFB7185, "heart": 0xFB7185, "scissors": 0xE879F9,
+        "cart": 0x4ADE80, "fork.knife": 0xFF7938, "airplane": 0x22D3EE, "car": 0x60A5FA,
+        "arrow.triangle.2.circlepath": 0xA78BFA, "doc.text": 0xFACC15, "bag": 0xF472B6, "film": 0x818CF8,
+        "house": 0x2DD4BF, "gift": 0xF87171, "graduationcap": 0xA3E635, "figure.and.child.holdinghands": 0xFDBA74,
+        "banknote": 0x94A3B8,
+    ]
+    static func suggestedColor(for name: String) -> Int { colors[suggestedSymbol(for: name)] ?? 0xE8742E }
 
     static func suggestedSymbol(for name: String) -> String {
         let key = normalizedName(name)
@@ -247,6 +367,8 @@ enum CategoryRules {
             return "health"
         case "food and drink", "food and drinks", "food drink", "food drinks":
             return "food"
+        case "education development", "education and development":
+            return "education"
         default:
             return key
         }
@@ -271,4 +393,26 @@ enum CategoryRules {
 extension Category {
     /// "tag" is the stored default for automatic icons, including categories from existing installs.
     var displaySymbol: String { symbolName == "tag" ? CategoryRules.suggestedSymbol(for: name) : symbolName }
+
+    /// 0xE8742E is stored when nobody chose a colour, so it follows the name too.
+    var displayColor: Int { colorHex == 0xE8742E ? CategoryRules.suggestedColor(for: name) : colorHex }
+}
+
+extension [Category] {
+    /// As offered when choosing one: Trekk's own order, then the user's by name, then money in and Other.
+    /// For income, the ones for money in come first.
+    func inOrder(income: Bool = false) -> [Category] {
+        let ranks = Dictionary(uniqueKeysWithValues: CategoryRules.starters.enumerated().map { (CategoryRules.categoryKey($1.name), $0) })
+        func rank(_ category: Category) -> Int {
+            let key = CategoryRules.categoryKey(category.name)
+            if key == CategoryRules.categoryKey(CategoryRules.other) { return 300 }
+            if CategoryRules.suggestedSymbol(for: category.name) == "arrow.down.circle" { return income ? -1 : 200 }
+            return ranks[key] ?? 100
+        }
+        return sorted { (a: Category, b: Category) -> Bool in
+            let ranks = (rank(a), rank(b))
+            if ranks.0 != ranks.1 { return ranks.0 < ranks.1 }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
 }

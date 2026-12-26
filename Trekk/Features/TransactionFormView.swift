@@ -125,10 +125,7 @@ struct TransactionFormView: View {
                             ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
                         }
                     } else {
-                        Picker("Category", selection: categorySelection) {
-                            Text("None").tag(UUID?.none)
-                            ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
-                        }
+                        CategoryPicker(categories: categories, selection: categorySelection, detail: $detail, income: type == .income)
                         SubcategoryPicker(category: category, detail: $detail)
                         if showsAutomaticCategory {
                             Text("Auto · Save to confirm")

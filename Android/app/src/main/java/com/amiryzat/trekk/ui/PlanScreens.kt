@@ -65,7 +65,7 @@ private fun NeedRow(category: Category) {
     val need = category.countsAsNeed
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Change", role = Role.DropdownList) { open = true }.heightIn(min = 52.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        IconBadge(symbolIcon(category.symbol), color = c.category(category.colorHex))
+        IconBadge(symbolIcon(category.symbol), color = c.category(category.color))
         Text(category.name, Modifier.weight(1f), style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box {
             Column(horizontalAlignment = Alignment.End) {

@@ -177,6 +177,7 @@ struct ChoiceChips<Item: Hashable>: View {
     var symbol: (Item) -> String? = { _ in nil }
 
     var body: some View {
+        ScrollViewReader { scroll in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(items, id: \.self) { item in
@@ -202,6 +203,10 @@ struct ChoiceChips<Item: Hashable>: View {
                 }
             }
             .padding(.vertical, 2)
+        }
+        // What was chosen elsewhere may lie past the edge.
+        .onAppear { scroll.scrollTo(selection) }
+        .onChange(of: selection) { withAnimation { scroll.scrollTo(selection) } }
         }
     }
 }

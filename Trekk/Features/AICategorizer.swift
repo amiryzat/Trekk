@@ -6,11 +6,11 @@ import FoundationModels
 /// becomes active, catching anything iOS rate-limited or that was logged before.
 ///
 /// 1. Merchant history and the chain list (`suggestedCategoryID`), which also fixes rows logged before a chain was added.
-/// 2. The on-device model (never Private Cloud Compute), constrained to the user's own category names. It sees only
-///    the merchant name and those names. Its pick is marked "Auto" and the user can change it.
+/// 2. The on-device model (never Private Cloud Compute), constrained to the user's own categories. It sees only
+///    the merchant name and the names of the categories and subcategories. Its pick is marked "Auto" and the user can change it.
 @MainActor
 enum AICategorizer {
-    private static let triedKey = "trekk.aiCategoryTried"
+    private static let triedKey = "trekk.aiCategoryTried2"  // 2: asked again with the categories and rules of build 119
 
     /// Looks at up to `limit` rows (newest first, skipping ones already settled), at most one model call each.
     static func run(_ repository: Repository, limit: Int = 30) async {
@@ -37,8 +37,7 @@ enum AICategorizer {
             if CategoryRules.looksLikePersonName(merchant) { tried.insert(key); continue }
             guard SystemLanguageModel.default.isAvailable else { continue }
             do {
-                if let name = try await choose(for: merchant, from: categories.map(\.name)),
-                   let category = categories.first(where: { $0.name == name }), category.id != row.categoryID {
+                if let category = try await choose(for: merchant, from: categories), category.id != row.categoryID {
                     try repository.setAutomaticCategory(category.id, for: row.id)
                 }
                 tried.insert(key)
@@ -55,28 +54,38 @@ enum AICategorizer {
         }
     }
 
-    /// The model says what kind of name it is before picking a category; anything it can't place stays in Other.
-    private static func choose(for merchant: String, from names: [String]) async throws -> String? {
+    /// The model says what kind of name it is and which word gives it away before picking a category. Code checks that
+    /// the word is really in the name; anything it can't place stays in Other.
+    private static func choose(for merchant: String, from categories: [Category]) async throws -> Category? {
         let brand = "Well-known brand", descriptive = "Name says what it sells", unclear = "Person or unclear"
         let unknown = "Unknown"
+        let choices = CategoryRules.spendingChoices(categories)
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Merchant", properties: [
             .init(name: "kind", schema: DynamicGenerationSchema(name: "Kind", anyOf: [brand, descriptive, unclear])),
-            .init(name: "category", schema: DynamicGenerationSchema(name: "Category", anyOf: names + [unknown])),
+            .init(name: "clue", description: "The one word of the merchant name that says what is sold, copied exactly. The brand for a well-known brand. - when there is none.",
+                  schema: DynamicGenerationSchema(type: String.self)),
+            .init(name: "category", schema: DynamicGenerationSchema(name: "Category", anyOf: choices.map(\.name) + [unknown])),
         ]), dependencies: [])
         let session = LanguageModelSession(instructions: """
             You sort card payments and bank transfers from Malaysian bank and Apple Pay alerts into spending categories.
             You get the merchant name as the bank wrote it, often in capitals, cut short, or with a branch or city.
+            The categories and what belongs in them:
+            \(choices.map(CategoryRules.meaning).joined(separator: "\n"))
             First decide the kind of name:
             - "\(brand)": a chain or company you are certain about.
             - "\(descriptive)": a word in the name states the product or service, such as a bakery or a car wash.
             - "\(unclear)": everything else, including names of people (Malay, Chinese or Indian) and shops named after people.
-            Then pick the category. For "\(unclear)" the category is always \(unknown).
+            Then find the clue: the word for the product or service. In "ROSE HAIR STUDIO" it is HAIR, so it is about hair care.
+            Studio, House, Centre, Enterprise, Resources, Trading, Holdings and names of places never say what is sold.
+            Then pick the category that the clue belongs in. For "\(unclear)" the category is always \(unknown).
             Never guess from how a name sounds. A wrong category is worse than \(unknown).
             """)
         let response = try await session.respond(
             to: Prompt("Merchant: \(merchant)"), schema: schema, options: GenerationOptions(samplingMode: .greedy))
         let kind = try response.content.value(String.self, forProperty: "kind")
+        let clue = try response.content.value(String.self, forProperty: "clue")
         let name = try response.content.value(String.self, forProperty: "category")
-        return kind == unclear || name == unknown ? nil : name
+        guard kind != unclear, CategoryRules.isClue(clue, in: merchant) else { return nil }
+        return choices.first { $0.name == name }
     }
 }

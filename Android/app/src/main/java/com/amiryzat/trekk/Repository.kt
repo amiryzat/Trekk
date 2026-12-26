@@ -211,6 +211,24 @@ fun Edit.mergeDuplicateCategories(resolvingBudgets: Boolean = false) {
     }
 }
 
+/**
+ * Once for data from before 0.11.7: the newer categories, and subcategories for Trekk's own ones that have none.
+ * The ids are the same on every phone, so two phones that both do this add one set.
+ */
+fun Edit.addLaterStarters() {
+    // None: they wait for a download, or the user wants none.
+    if (db.meta("starters.later") != null || book.categories.isEmpty()) return
+    // Another phone did it before this one signed in: what the user deleted since then stays away.
+    val isDone = book.categories.any { it.name in CategoryRules.laterStarters && it.extra.details == CategoryRules.starters[it.name] }
+    if (!isDone) for ((name, details) in CategoryRules.starters) {
+        val key = CategoryRules.categoryKey(name)
+        val old = book.categories.find { CategoryRules.categoryKey(it.name) == key }
+        if (old == null) { if (name in CategoryRules.laterStarters) put(Kinds.categories, CategoryRules.starter(name, now, stableId("category|$key"))) }
+        else if (details.isNotEmpty() && old.extra.details == null) put(Kinds.categories, old.copy(updatedAt = now, extra = old.extra.copy(details = details)))
+    }
+    db.setMeta("starters.later", "1")
+}
+
 // MARK: Budgets and goals
 
 fun Edit.setBudget(categoryId: String?, limitSen: Long, extra: BudgetExtra? = null) {

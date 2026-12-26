@@ -109,9 +109,7 @@ private struct RecurringFormView: View {
                             Text("Choose…").tag(UUID?.none); ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
                         }
                     } else {
-                        Picker("Category", selection: $item.categoryID) {
-                            Text("None").tag(UUID?.none); ForEach(categories) { Text($0.name).tag(UUID?.some($0.id)) }
-                        }
+                        CategoryPicker(categories: categories, selection: $item.categoryID, income: item.type == .income)
                     }
                 }.listRowBackground(Theme.card)
                 Section("Details") { ClearableTextField(title: "Name", text: $merchant); ClearableTextField(title: "Note (optional)", text: $note) }.listRowBackground(Theme.card)

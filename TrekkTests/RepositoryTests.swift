@@ -57,6 +57,35 @@ struct RepositoryTests {
         #expect(try repo.categories().filter { $0.name == "Subscriptions" }.isEmpty)
     }
 
+    @Test func existingDataGetsTheNewCategoriesOnce() throws {
+        let repo = try makeRepo()
+        let education = try repo.createCategory(name: "Education, development")
+        let food = try repo.createCategory(name: "Food")
+        try repo.updateCategory(id: food.id, name: "Food", extra: CategoryExtra(details: ["Mine"], isNeed: true))
+        try repo.updateCategory(id: education.id, name: education.name, extra: CategoryExtra(isNeed: true))
+        try repo.seedDefaultCategoriesIfNeeded()
+        let all = try repo.categories()
+        #expect(all.first { $0.id == food.id }?.extra.details == ["Mine"])
+        #expect(all.first { $0.id == education.id }?.extra == CategoryExtra(details: ["Fees", "Courses", "Books", "Stationery"], isNeed: true))
+        #expect(!all.contains { $0.name == "Education" } && !all.contains { $0.name == "Shopping" })  // a match, and an old one the user had deleted
+        let care = try #require(all.first { $0.name == "Personal Care" })
+        #expect(care.id == UUID(stable: "category|personal care") && care.extra.details?.first == "Haircut")
+        try repo.deleteCategory(id: care.id)
+        try repo.seedDefaultCategoriesIfNeeded()
+        // The same for a phone that signs in later.
+        repo.defaults.removeObject(forKey: Repository.laterStartersKey)
+        try repo.seedDefaultCategoriesIfNeeded()
+        #expect(try repo.categories().count == all.count - 1)
+    }
+
+    @Test func incomeIsNeverSortedByTheShopList() throws {
+        let repo = try makeRepo()
+        try repo.seedDefaultCategoriesIfNeeded()
+        let all = try repo.categories()
+        #expect(try repo.suggestedCategoryID(for: "Mawar Hair Studio", type: .income) == all.first { $0.name == "Income" }?.id)
+        #expect(try repo.suggestedCategoryID(for: "Mawar Hair Studio", type: .expense) == all.first { $0.name == "Personal Care" }?.id)
+    }
+
     // MARK: names
 
     @Test func accountNameRules() throws {

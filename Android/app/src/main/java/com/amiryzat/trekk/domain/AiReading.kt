@@ -11,25 +11,29 @@ object AiReading {
     /** The reason shown on a review item the model filled in. */
     const val reason = "Read by on-device AI. Check it."
 
-    fun categoryPrompt(merchant: String, names: List<String>) = """You sort Malaysian card payments into spending categories.
-Categories: ${names.joinToString()}, Unknown.
-Food = restaurants, cafes, drinks, bakeries. Groceries = supermarkets, mini markets. Transport = fuel, parking, tolls, rides, trains. Health = clinics, pharmacies. Bills = electricity, water, phone, internet.
+    /** [choices] are [CategoryRules.spendingChoices]. The model names the word that gives the shop away first, so that it can be checked. */
+    fun categoryPrompt(merchant: String, choices: List<Category>): String {
+        val names = choices.map { it.name }
+        val examples = listOf("KLINIK GIGI SENYUM" to "KLINIK | Health", "ROSE HAIR STUDIO" to "HAIR | Personal Care", "NURUL BINTI HASSAN" to "- | Unknown",
+            "MEGA JAYA HOLDINGS" to "- | Unknown", "RESTORAN SELERA" to "RESTORAN | Food")
+        return """You sort Malaysian card payments into spending categories.
+Categories and what belongs in them:
+${choices.joinToString("\n", transform = CategoryRules::meaning)}
+Unknown
+
+Find the word in the name that says what is sold, then the category it belongs in. Reply on one line: WORD | Category
+Studio, House, Centre, Enterprise, Resources, Trading and names of places never say what is sold.
 Answer Unknown when the name is a person, or does not say what is sold and is not a brand you know. A wrong category is worse than Unknown.
 
-Merchant: KLINIK GIGI SENYUM
-Category: Health
-Merchant: NURUL BINTI HASSAN
-Category: Unknown
-Merchant: MEGA JAYA HOLDINGS
-Category: Unknown
-Merchant: RESTORAN SELERA
-Category: Food
+${examples.filter { (_, answer) -> answer.substringAfter("| ").let { it == "Unknown" || it in names } }.joinToString("\n") { (shop, answer) -> "Merchant: $shop\nAnswer: $answer" }}
 Merchant: ${merchant.oneLine}
-Category:"""
+Answer:"""
+    }
 
-    fun category(answer: String, names: List<String>): String? {
-        val said = answer.trim().lineSequence().first().trim(' ', '.', '*')
-        return names.find { it.equals(said, ignoreCase = true) }
+    fun category(answer: String, merchant: String, names: List<String>): String? {
+        val (clue, said) = answer.trim().lineSequence().first().split("|").takeIf { it.size == 2 } ?: return null
+        if (!CategoryRules.isClue(clue, merchant)) return null
+        return names.find { it.equals(said.substringBefore("(").trim(' ', '.', '*'), ignoreCase = true) }
     }
 
     // The model takes a declined payment for a real one and a bill reminder for income, so alerts with these words never reach it.

@@ -31,7 +31,7 @@ final class AppearanceUITests: XCTestCase {
                 let navigation = app.navigationBars[title]
                 XCTAssertTrue(navigation.waitForExistence(timeout: 5))
                 if title == "Categories" {
-                    let food = app.buttons["Food"]
+                    let food = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Food'")).firstMatch  // its subcategories follow
                     XCTAssertTrue(food.waitForExistence(timeout: 5))
                     food.swipeLeft()
                     app.buttons["Delete"].tap()
