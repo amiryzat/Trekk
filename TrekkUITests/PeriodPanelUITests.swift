@@ -47,9 +47,11 @@ final class PeriodPanelUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["New transaction"].waitForNonExistence(timeout: 5))
 
-        // The tab bar stays on every page, so nothing jumps on the way back.
+        // Transactions lies over the tab bar and has a + of its own.
         app.openTransactions()
-        XCTAssertTrue(app.tabBars.buttons["Home"].exists)
+        XCTAssertFalse(app.tabBars.buttons["Home"].exists, "the tabs behind are still read out")
+        XCTAssertFalse(app.buttons["View history"].exists)
+        XCTAssertTrue(app.buttons["Add transaction"].isHittable)
         XCTAssertTrue(app.staticTexts["RM12.34"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.period.label, "Period, This month")
         XCTAssertFalse(app.buttons["Later"].isEnabled)
@@ -95,6 +97,7 @@ final class PeriodPanelUITests: XCTestCase {
         XCTAssertTrue(app.period.waitForExistence(timeout: 5))
         XCTAssertEqual(app.period.label, "Period, This month")
         app.swipeBack()
+        XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 5))
 
         // Statistics: every card has a page, and both share what is filtered.
         app.tabBars.buttons["Statistics"].tap()

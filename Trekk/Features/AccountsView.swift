@@ -39,7 +39,7 @@ struct AccountsView: View {
     @Query private var profiles: [PayLaterAccountModel]
     @Query private var purchases: [PayLaterPurchaseModel]
     @State private var sheet: AccountsSheet?
-    @State private var history: UUID?
+    @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var pending: PendingDelete?
     @State private var errorMessage: String?
 
@@ -50,7 +50,6 @@ struct AccountsView: View {
             .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(item: $history) { TransactionsView(repository: repository, filter: TransactionFilter(accountIDs: [$0])) }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .add: AccountEditView(repository: repository, account: nil)
@@ -93,7 +92,7 @@ struct AccountsView: View {
         case .add: sheet = .add
         case .transfer(let source): sheet = .transfer(from: source)
         case .edit(let id): sheet = account(id).map(AccountsSheet.edit)
-        case .transactions(let id): history = id
+        case .transactions(let id): page?.transactions = TransactionFilter(accountIDs: [id])
         case .show(let transaction): sheet = .transaction(transaction)
         case .delete(let id): if let account = account(id) { delete(account, reassignTo: nil) }
         case .arrange(let ids):

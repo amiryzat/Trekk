@@ -36,7 +36,7 @@ private struct TrackTransactionDate: ViewModifier {
     }
 }
 
-/// Every payment, on a page of its own without the tab bar. Opened from Home, More and an account.
+/// Every payment, on a page over the tabs (`PageOverTabs`). Opened from Home, More and an account.
 struct TransactionsView: View {
     let repository: Repository
     @Query private var txModels: [TransactionModel]
@@ -49,6 +49,8 @@ struct TransactionsView: View {
     /// Everything the list is narrowed by, with the search, the dates and the order.
     @State private var filter: TransactionFilter
     @State private var showCalendar = false
+    /// The panel comes up once the page is nearly there.
+    @State private var panelIsDown = true
 
     init(repository: Repository, filter: TransactionFilter = .dates(.thisMonth)) {
         self.repository = repository
@@ -145,6 +147,11 @@ struct TransactionsView: View {
         .navigationBarTitleDisplayMode(.large)
         .periodPanel(repository: repository, filter: $filter, accounts: accounts, categories: categories, count: filtered.count,
                      latest: transactions.compactMap { $0.status == .confirmed ? $0.occurredAt : nil }.max() ?? now, showsSort: true)
+        .environment(\.panelIsDown, panelIsDown)
+        .task {
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+            panelIsDown = false
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Text(activeScrollDate.map {
@@ -164,6 +171,9 @@ struct TransactionsView: View {
             }
             .sharedBackgroundVisibility(.hidden)
 
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add transaction", systemImage: "plus") { form = TxFormTarget() }.disabled(accounts.isEmpty)
+            }
             ToolbarItem(placement: .secondaryAction) {
                 Button("Calendar", systemImage: "calendar") { showCalendar = true }
             }

@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 116); Android 0.11.4
+- **Version:** 1.0 (build 117); Android 0.11.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 117) and Android 0.11.5, Transactions over the tab bar
+
+- **Transactions covers the tab bar on the iPhone**, as it already did on Android, so it shows more payments. The back button or a swipe returns to the page it was opened from, and the bar is already there. It has its own + again.
+- **The Home button always shows Home.** Before, Transactions stayed open inside the Home tab.
+- **The period panel rises** when Transactions opens, on both phones.
+- Tests: the UI tests of the period panel, transaction details, filters, Bills, account cards, Appearance, planning and Backup & Sync passed on the iPhone simulator, and the period panel test on the Android emulator. The transaction details test failed twice while the Mac was overloaded, then passed three times alone. The tests found that screen readers could still reach the tabs behind the page, which was fixed. The movement was recorded on both simulators. No unit tests were run. VoiceOver itself and Reduce Motion weren't tried.
 
 ### 1.0 (build 116) and Android 0.11.4, the period panel slides at a change of tabs
 
