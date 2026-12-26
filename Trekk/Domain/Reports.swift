@@ -110,6 +110,9 @@ struct Report: Sendable {
     let bars: [DailySpend]
     /// Income for the same days or months.
     let incomeBars: [DailySpend]
+    /// The categories in each bar, by name.
+    let barParts: [[String: Int]]
+    let incomeBarParts: [[String: Int]]
     let barsAreMonths: Bool
     let cashIn: [DailySpend]
     let cashOut: [DailySpend]
@@ -155,11 +158,13 @@ struct Report: Sendable {
 
         let calendar = Ledger.calendar, step: Calendar.Component = period.days > 62 ? .month : .day
         barsAreMonths = step == .month
-        var net: [Date: MonthTotals] = [:]
+        var net: [Date: MonthTotals] = [:], spentOn: [Date: [String: Int]] = [:], earnedFrom: [Date: [String: Int]] = [:]
         for t in rows where t.spendingSen != 0 || t.incomeSen != 0 {
             let day = calendar.dateInterval(of: step, for: t.occurredAt!)!.start
             net[day, default: MonthTotals(spendingSen: 0, incomeSen: 0)].spendingSen += t.spendingSen
             net[day]!.incomeSen += t.incomeSen
+            if t.spendingSen != 0 { spentOn[day, default: [:]][category(t).1, default: 0] += t.spendingSen }
+            if t.incomeSen != 0 { earnedFrom[day, default: [:]][category(t).1, default: 0] += t.incomeSen }
         }
         var bars: [DailySpend] = [], incomeBars: [DailySpend] = [], day = calendar.dateInterval(of: step, for: period.start)?.start ?? period.start
         while day < period.end, let next = calendar.date(byAdding: step, value: 1, to: day) {
@@ -169,6 +174,8 @@ struct Report: Sendable {
         }
         self.bars = bars
         self.incomeBars = incomeBars
+        barParts = bars.map { spentOn[$0.day] ?? [:] }
+        incomeBarParts = bars.map { earnedFrom[$0.day] ?? [:] }
         let grouped = Dictionary(grouping: rows) { calendar.dateInterval(of: step, for: $0.occurredAt!)!.start }
         cashIn = bars.map { DailySpend(day: $0.day, amountSen: grouped[$0.day]?.reduce(0) { $0 + $1.cashInSen } ?? 0) }
         cashOut = bars.map { DailySpend(day: $0.day, amountSen: grouped[$0.day]?.reduce(0) { $0 + $1.cashOutSen } ?? 0) }

@@ -96,6 +96,9 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
     val bars: List<DailySpend>
     /** Income for the same days or months. */
     val incomeBars: List<DailySpend>
+    /** The categories in each bar, by name. */
+    val barParts: List<Map<String, Long>>
+    val incomeBarParts: List<Map<String, Long>>
     val cashInBars: List<DailySpend>
     val cashOutBars: List<DailySpend>
     val cashInSen get() = cashInBars.sumOf { it.amountSen }
@@ -127,6 +130,11 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         fun bars(of: List<Transaction>, sen: (Transaction) -> Long) = of.groupBy { bucket(Ledger.day(it.occurredAt)) }.let { days -> steps.map { DailySpend(it, days[it]?.sumOf(sen) ?: 0) } }
         bars = bars(spending, Ledger::spendingSen)
         incomeBars = bars(income) { it.incomeSen }
+        fun parts(of: List<Transaction>, sen: (Transaction) -> Long) = of.groupBy { bucket(Ledger.day(it.occurredAt)) }.let { days ->
+            steps.map { day -> days[day].orEmpty().groupBy { category(it).second }.mapValues { (_, rows) -> rows.sumOf(sen) } }
+        }
+        barParts = parts(spending, Ledger::spendingSen)
+        incomeBarParts = parts(income) { it.incomeSen }
         val groups = rows.filter { it.extra.groupId != null }
         cashInBars = if (groups.isEmpty()) incomeBars else bars(rows) {
             if (it.extra.groupId != null && it.type == TransactionType.INCOME) it.amountSen ?: 0 else it.incomeSen

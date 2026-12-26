@@ -69,10 +69,11 @@ private fun TripPage(id: String) {
             item { Heading("By category") }
             item {
                 Column(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(14.dp)) {
-                    slices.forEachIndexed { i, slice ->
+                    CategoryRing(slices, "Spent", spent, remember { RingChoice() }, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp), large = true)
+                    for (slice in slices) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row { Text(slice.name, Modifier.weight(1f), style = F.subhead, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Money.format(slice.amountSen), style = F.subhead.semi, color = c.text) }
-                            Track(slice.amountSen.toFloat() / slices.maxOf { it.amountSen }, c.chart[i % c.chart.size])
+                            Track(slice.amountSen.toFloat() / slices.maxOf { it.amountSen }, c.chart(slice, book.categories))
                         }
                     }
                 }

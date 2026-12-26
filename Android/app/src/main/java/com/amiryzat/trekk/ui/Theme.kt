@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.R
+import com.amiryzat.trekk.domain.RingMath
 
 /** The brand colour, in the shades each appearance needs. A new brand colour only changes these, here and in Theme.swift. */
 private object Brand {
@@ -92,13 +93,11 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val chart = listOf(of(0xEA6A2A, Brand.DARK_SOFT), of(0xCC5337, Brand.DARK, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.82f), of(0xBC5D76, 0xC58E76),
         of(0x80688B, 0x9A7B71), of(0x606A77, 0x877E7A))
 
-    /** A category in the user's own colour. */
-    fun category(hex: Int): Color {
-        val rgb = hex.toLong() and 0xFFFFFF
-        if (rgb == 0xE8742EL || rgb == 0xFF7938L) return controlAccent // the default colour, stored with the category
-        // Darker on light badges, so pale custom colours stay readable.
-        fun dim(shift: Int) = ((rgb shr shift and 255) * 2 / 5) shl shift
-        return of(dim(16) or dim(8) or dim(0), rgb)
+    /** A category in the user's own colour, for its icon and in charts, so that both show the same. Null is no category. */
+    fun category(hex: Int?): Color {
+        val rgb = (hex ?: return Color(0xFF7C7C7C)) and 0xFFFFFF
+        // The default colour is stored with the category.
+        return if (rgb == 0xE8742E || rgb == 0xFF7938) controlAccent else of(RingMath.onWhite(rgb).toLong(), rgb.toLong())
     }
     /** On a circle filled with one of them. */
     val onSwatch = Color(0xFF171717)

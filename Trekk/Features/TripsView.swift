@@ -51,6 +51,7 @@ private struct TripView: View {
     @State private var choosing = false
     @State private var deleting = false
     @State private var openRow: Transaction?
+    @State private var choice = RingChoice()
     @State private var errorMessage: String?
 
     var body: some View {
@@ -62,7 +63,7 @@ private struct TripView: View {
             if let trip {
                 summary(trip, spent)
                 let slices = Ledger.categorySpending(for: rows, categories: categoryModels.map(\.value)).slices
-                if !slices.isEmpty { Section { categories(slices) } header: { Text("By category").foregroundStyle(Theme.muted).cardAlignedHeader() } }
+                if !slices.isEmpty { Section { categories(slices, spent) } header: { Text("By category").foregroundStyle(Theme.muted).cardAlignedHeader() } }
                 Button { choosing = true } label: {
                     CardRow(symbol: "checklist", title: "Choose what counts", subtitle: "Leave a payment out, or add one from before or after")
                 }
@@ -136,10 +137,12 @@ private struct TripView: View {
         .cardListRow()
     }
 
-    private func categories(_ slices: [CategorySpend]) -> some View {
+    private func categories(_ slices: [CategorySpend], _ spent: Int) -> some View {
+        let values = categoryModels.map(\.value)
         let most = max(slices.map(\.amountSen).max() ?? 1, 1)
         return VStack(spacing: 14) {
-            ForEach(Array(slices.enumerated()), id: \.element.id) { index, slice in
+            CategoryRing(parts: slices, categories: values, title: "Spent", totalSen: spent, choice: choice, isLarge: true).padding(.bottom, 4)
+            ForEach(slices) { slice in
                 VStack(spacing: 6) {
                     HStack {
                         Text(slice.name).lineLimit(1)
@@ -148,7 +151,7 @@ private struct TripView: View {
                     }
                     .font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
                     ProgressView(value: Double(slice.amountSen), total: Double(most))
-                        .tint(Theme.chartColors[index % Theme.chartColors.count])
+                        .tint(Theme.chartColor(of: slice, in: values))
                         .accessibilityHidden(true)
                 }
             }

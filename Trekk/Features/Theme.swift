@@ -96,13 +96,22 @@ enum Theme {
 
     // MARK: Categories, in the user's own colours
 
-    static func categoryIcon(_ hex: Int) -> Color {
-        let rgb = UInt32(truncatingIfNeeded: hex)
-        if rgb == 0xE8742E || rgb == 0xFF7938 { return controlAccent }  // the default colour, stored with the category
-        // Keep the hue legible against light badge surfaces, even for pale custom colors.
-        let dimmed = ((rgb >> 16 & 255) * 2 / 5) << 16
-            | ((rgb >> 8 & 255) * 2 / 5) << 8 | (rgb & 255) * 2 / 5
-        return adaptive(light: dimmed, dark: rgb)
+    /// For its icon and in charts, so that both show the same colour. Nil is no category.
+    static func categoryIcon(_ hex: Int?) -> Color {
+        guard let hex else { return Color(hex: 0x7C7C7C) }
+        let rgb = hex & 0xFFFFFF
+        // The default colour is stored with the category.
+        return rgb == 0xE8742E || rgb == 0xFF7938 ? controlAccent : adaptive(light: UInt32(RingMath.onWhite(rgb)), dark: UInt32(rgb))
+    }
+
+    /// By name, as reports have it.
+    static func chartColor(of name: String, in categories: [Category]) -> Color {
+        categoryIcon(categories.first { $0.name == name }?.displayColor)
+    }
+
+    /// Several categories in one part are grey: "Other" would look like Finance.
+    static func chartColor(of part: CategorySpend, in categories: [Category]) -> Color {
+        part.categoryIDs.count > 1 ? categoryIcon(nil) : chartColor(of: part.name, in: categories)
     }
 
     /// On a circle filled with one of them.
@@ -253,6 +262,9 @@ struct CardRow: View {
     var titleScale: CGFloat = 1
     /// Its numbers follow a filter, so they roll to their new values.
     var rolls = false
+    /// A bar under the subtitle, as long as this part of the longest one in the list.
+    var share: Double?
+    var shareColor = Theme.controlAccent
     /// Every small row keeps this much room for the amount, so titles and amounts line up from row to row.
     @ScaledMetric(relativeTo: .caption2) var amountColumn: CGFloat = 80
     @Environment(\.dynamicTypeSize) private var textSize
@@ -271,6 +283,10 @@ struct CardRow: View {
                     .minimumScaleFactor(titleScale)
                 if let subtitle {
                     number(subtitle, Theme.font(smallText ? .caption2 : .caption), Theme.muted).lineLimit(stacked ? 3 : subtitleLines)
+                }
+                if let share {
+                    GeometryReader { Capsule().fill(shareColor).frame(width: max(4, $0.size.width * min(max(share, 0), 1))) }
+                        .frame(height: 4).padding(.vertical, 2).accessibilityHidden(true)
                 }
                 if stacked { amounts(.leading, column: nil) }
             }

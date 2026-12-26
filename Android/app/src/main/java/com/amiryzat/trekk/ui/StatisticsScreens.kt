@@ -170,26 +170,34 @@ private fun LazyListScope.figure(label: String, report: Report, of: (MonthTotals
 private fun LazyListScope.nothing(title: String) = emptyBelow(title, R.drawable.ic_bar_chart)
 
 @Composable
-private fun SpendingPage(chosen: MutableState<TransactionFilter>) = DetailPage("Spending", chosen) { figures ->
-    val report = figures.report
-    figure("Spent", report) { it.spendingSen }
-    if (report.categories.isEmpty()) return@DetailPage nothing("No spending in this period")
-    if (report.bars.size > 1) item { BarsCard(report) }
-    lines("By Category", report.categories, report, figures.filter)
-    lines("Accounts", report.accounts.filter { it.spendingSen != 0L }, report, figures.filter)
-    lines("Top Shops", report.shops, report, figures.filter)
-    if (report.biggest.isNotEmpty()) item { ReportCard("Biggest Payments", gap = 4) { Rows(inset = 50.dp) { for (t in report.biggest) key(t.id) { TransactionRow(t, true) } } } }
+private fun SpendingPage(chosen: MutableState<TransactionFilter>) {
+    // Picked in the ring, and shown in the bars too.
+    val choice = remember { RingChoice() }
+    DetailPage("Spending", chosen) { figures ->
+        val report = figures.report
+        figure("Spent", report) { it.spendingSen }
+        if (report.categories.isEmpty()) return@DetailPage nothing("No spending in this period")
+        if (report.bars.size > 1) item { BarsCard(report, choice = choice) }
+        lines("By Category", report.categories, report, figures.filter, choice)
+        lines("Accounts", report.accounts.filter { it.spendingSen != 0L }, report, figures.filter)
+        lines("Top Shops", report.shops, report, figures.filter)
+        if (report.biggest.isNotEmpty()) item { ReportCard("Biggest Payments", gap = 4) { Rows(inset = 50.dp) { for (t in report.biggest) key(t.id) { TransactionRow(t, true) } } } }
+    }
 }
 
 @Composable
-private fun IncomePage(chosen: MutableState<TransactionFilter>) = DetailPage("Income", chosen) { figures ->
-    val report = figures.report
-    figure("Earned", report) { it.incomeSen }
-    if (report.incomeCategories.isEmpty()) return@DetailPage nothing("No income in this period")
-    if (report.bars.size > 1) item { BarsCard(report, income = true) }
-    lines("By Category", report.incomeCategories, report)
-    val rows = report.rows.filter { it.incomeSen != 0L }
-    if (rows.isNotEmpty()) item { ReportCard("Payments", gap = 4) { Rows(inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, true) } } } }
+private fun IncomePage(chosen: MutableState<TransactionFilter>) {
+    // Picked in the ring, and shown in the bars too.
+    val choice = remember { RingChoice() }
+    DetailPage("Income", chosen) { figures ->
+        val report = figures.report
+        figure("Earned", report) { it.incomeSen }
+        if (report.incomeCategories.isEmpty()) return@DetailPage nothing("No income in this period")
+        if (report.bars.size > 1) item { BarsCard(report, income = true, choice = choice) }
+        lines("By Category", report.incomeCategories, report, choice = choice)
+        val rows = report.rows.filter { it.incomeSen != 0L }
+        if (rows.isNotEmpty()) item { ReportCard("Payments", gap = 4) { Rows(inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, true) } } } }
+    }
 }
 
 @Composable
