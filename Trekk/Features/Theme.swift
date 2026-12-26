@@ -65,6 +65,8 @@ enum Theme {
     static let income = adaptive(light: 0x146638, dark: 0x4ADE80)
     static let error = adaptive(light: 0xB42318, dark: 0xFF6B60)
     static let warning = adaptive(light: 0xB42318, dark: Brand.darkSoft)
+    /// Nearly used up. Apart from `warning`, which is as red as `error` in Light.
+    static let caution = adaptive(light: 0x854D0E, dark: 0xFACC15)
     /// A finished step, with white on it.
     static let success = Color(hex: 0x15803D)
 

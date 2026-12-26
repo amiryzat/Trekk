@@ -36,7 +36,7 @@ struct ThemeTests {
     @Test(arguments: Look.all) private func textIsReadable(_ look: Look) {
         for (place, surface) in Self.pages {
             for (name, ink) in [("text", Theme.text), ("muted", Theme.muted), ("amber", Theme.amber), ("apricot", Theme.apricot),
-                                ("income", Theme.income), ("error", Theme.error), ("warning", Theme.warning)] {
+                                ("income", Theme.income), ("error", Theme.error), ("warning", Theme.warning), ("caution", Theme.caution)] {
                 let ratio = look.ratio(ink, on: surface)
                 #expect(ratio >= 4.5, "\(name) on \(place): \(ratio)")
             }

@@ -26,7 +26,7 @@ class PaletteTest {
 
     @Test fun textIsReadable() = looks.forEach { with(it) {
         for ((place, surface) in c.pages) for ((name, ink) in mapOf("text" to c.text, "muted" to c.muted, "amber" to c.amber, "apricot" to c.apricot,
-            "income" to c.income, "error" to c.error, "warning" to c.warning)) check(4.5, "$name on $place", ink, surface)
+            "income" to c.income, "error" to c.error, "warning" to c.warning, "caution" to c.caution)) check(4.5, "$name on $place", ink, surface)
         check(4.5, "a button's label", c.onAction, c.actionFill)
         check(4.5, "a provider's initials when chosen", c.onAction, c.actionFill, Color.Black.copy(alpha = 0.12f))
         check(4.5, "burntOrange on a card", c.burntOrange, c.card)

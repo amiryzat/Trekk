@@ -94,9 +94,8 @@ struct GoalsView: View {
     }
 }
 
-/// One card as wide as the page with every budget in a row that is swiped sideways, the overall one first. The row runs to
-/// the edge of the card, so the next budget peeks in. No context menu, because a list makes one menu for the whole row.
-/// Delete is in the form.
+/// One card as wide as the page with the budgets in it, the overall one first. They share its width: one fills it, two take half,
+/// three a third. The rest unfold below. No context menu, because a list makes one menu for the whole row. Delete is in the form.
 private struct BudgetCards: View {
     let title: String
     let budgets: [Budget]
@@ -104,101 +103,197 @@ private struct BudgetCards: View {
     let transactions: [Transaction]
     let add: () -> Void
     let edit: (Budget) -> Void
-    @ScaledMetric(relativeTo: .headline) private var width = 150.0
+    @State private var isExpanded = false
+    /// Follows `ordered` with an animation.
+    @State private var shown: [Budget]
+    @State private var width = 330.0
+    @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(title: String, budgets: [Budget], categories: [Category], transactions: [Transaction], add: @escaping () -> Void, edit: @escaping (Budget) -> Void) {
+        (self.title, self.budgets, self.categories, self.transactions, self.add, self.edit) = (title, budgets, categories, transactions, add, edit)
+        _shown = State(initialValue: Self.ordered(budgets))
+    }
+
+    private static func ordered(_ budgets: [Budget]) -> [Budget] { budgets.filter { $0.categoryID == nil } + budgets.filter { $0.categoryID != nil } }
 
     var body: some View {
-        let all = (budgets.filter { $0.categoryID == nil } + budgets.filter { $0.categoryID != nil })
-            .map { ($0, BudgetPlan.status(of: $0, on: .now, transactions: transactions)) }
-        let hasPace = all.contains { $1.pace != nil }
+        // Large text gets fewer beside each other.
+        let columns = width / scale >= 290 ? 3 : width / scale >= 230 ? 2 : 1
+        let visible = isExpanded ? shown : Array(shown.prefix(3))
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 AddPill(action: add).accessibilityLabel("Add Budget")
             }
-            .padding(.horizontal, 16)
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    ForEach(all, id: \.0.id) { budget, status in
-                        Button { edit(budget) } label: {
-                            BudgetCard(category: categories.first { $0.id == budget.categoryID }, status: status, hasPace: hasPace)
-                                .frame(width: min(width, 260))
-                        }
-                        .buttonStyle(.press)
+            BudgetGrid(columns: columns) {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, budget in
+                    let budget = budgets.first { $0.id == budget.id } ?? budget
+                    Button { edit(budget) } label: {
+                        BudgetCard(category: categories.first { $0.id == budget.categoryID },
+                                   status: BudgetPlan.status(of: budget, on: .now, transactions: transactions),
+                                   width: BudgetGrid.width(of: index, of: visible.count, columns: columns, in: width) / scale)
                     }
+                    .buttonStyle(.press)
+                    .transition(.opacity)
                 }
-                .scrollTargetLayout()
-                .fixedSize(horizontal: false, vertical: true)  // as tall as the tallest, which the others then fill
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollIndicators(.hidden)
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+            if shown.count > 3 {
+                Button { withAnimation(reduceMotion ? nil : .snappy) { isExpanded.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text(isExpanded ? "Show less" : "Show more").contentTransition(.identity)
+                        Image(systemName: "chevron.down").imageScale(.small).rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
+                    }
+                    .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(.press)
+                .padding(.vertical, -8)
+            }
         }
-        .padding(.vertical, 16)
-        .clipShape(.rect(cornerRadius: 22))
+        .padding(16)
         .card(radius: 22)
+        // The list gives the row its new height at once: what is still taller must reach down, not over the row above.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .onChange(of: budgets.map(\.id)) {
+            // A form lies over the page when this happens: it moves once that is going down.
+            withAnimation(reduceMotion ? nil : .snappy.delay(0.3)) { shown = Self.ordered(budgets); if shown.count <= 3 { isExpanded = false } }
+        }
     }
 }
 
+/// Rows of equally wide cards that fill the width, each row as tall as its tallest card.
+private struct BudgetGrid: Layout {
+    let columns: Int
+    private static let gap = 8.0
+
+    /// The last row can have fewer, and so wider ones.
+    static func width(of index: Int, of count: Int, columns: Int, in width: Double) -> Double {
+        let inRow = Double(max(1, min(columns, count - index / columns * columns)))
+        return (width - gap * (inRow - 1)) / inRow
+    }
+
+    private func frames(_ views: Subviews, in width: Double) -> [CGRect] {
+        var frames: [CGRect] = [], y = 0.0
+        for start in stride(from: 0, to: views.count, by: columns) {
+            let row = start..<min(start + columns, views.count)
+            let each = Self.width(of: start, of: views.count, columns: columns, in: width)
+            let height = row.map { views[$0].sizeThatFits(.init(width: each, height: nil)).height }.max() ?? 0
+            for i in row { frames.append(CGRect(x: Double(i - start) * (each + Self.gap), y: y, width: each, height: height)) }
+            y += height + Self.gap
+        }
+        return frames
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        return CGSize(width: width, height: frames(subviews, in: width).last?.maxY ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(subviews, in: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+        }
+    }
+}
+
+/// A budget: whose it is, what was spent, the limit, and what is left. One set of views for every width, so that it changes smoothly.
 private struct BudgetCard: View {
     let category: Category?
     let status: BudgetStatus
-    /// Whether any of them has this line, so that all are as tall as each other.
-    let hasPace: Bool
+    /// At the normal text size.
+    let width: Double
 
     var body: some View {
-        let isOver = status.remainingSen < 0
+        let isWide = width >= 250, isSmall = width < 135
         let percent = max(0, status.spentSen * 100 / status.limitSen)
         let name = category?.name ?? "Overall budget"
-        let ring = BudgetRing(symbol: category?.displaySymbol ?? "gauge", color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.controlAccent,
-                              progress: Double(status.spentSen) / Double(status.limitSen))
-        let corner = VStack(alignment: .trailing, spacing: 2) {
-            Text("\(percent)%").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(isOver ? Theme.warning : Theme.muted)
-            if status.period != .monthly { Text(status.when.prefix(1).uppercased() + status.when.dropFirst()).font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
-        }
-        let figures = VStack(alignment: .leading, spacing: 2) {
-            Text(Money.format(status.spentSen)).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-            Text(status.left).font(Theme.font(.caption)).foregroundStyle(isOver ? Theme.warning : Theme.muted)
-            if hasPace { Text(status.pace ?? " ").font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
-        }
+        let ringSize = isWide ? 64.0 : isSmall ? 42 : 52
+        let small = Theme.font(isWide ? .footnote : isSmall ? .caption2 : .caption)
+        let color = switch status.health { case .fine: Theme.income; case .near: Theme.caution; case .over: Theme.error }
+        let sign: String? = switch status.health { case .fine: nil; case .near: "exclamationmark.triangle.fill"; case .over: "exclamationmark.circle.fill" }
+        let spent = isSmall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
+        let limits = isWide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: isSmall ? 3 : 4))
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) { ring; Spacer(minLength: 4); corner }
-            Text(name).font(Theme.font(.subheadline)).foregroundStyle(Theme.text).padding(.top, 12)
-            figures.padding(.top, 14)
+            VStack(alignment: .leading, spacing: isSmall ? 4 : 3) {
+                VStack(alignment: .leading, spacing: 0) {
+                    line(name, Theme.font(isWide ? .headline : isSmall ? .footnote : .subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                        .padding(.trailing, isWide ? 60 : 0)  // the percentage stands there
+                    if status.period != .monthly { Text(status.when.prefix(1).uppercased() + status.when.dropFirst()).font(small).foregroundStyle(Theme.muted) }
+                }
+                spent {
+                    Text(Money.format(status.spentSen)).font(Theme.font(isWide ? .title2 : isSmall ? .callout : .title3, weight: .bold)).foregroundStyle(Theme.text)
+                        .layoutPriority(1)
+                    Text("spent").font(small).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.leading, isWide ? ringSize + 14 : 0)
+            .padding(.top, isWide ? 0 : ringSize + 10)
+            .frame(minHeight: isWide ? ringSize : 0)
+            limits {
+                line("\(Money.format(status.limitSen)) budget", small).foregroundStyle(Theme.muted).frame(maxWidth: isWide ? .infinity : nil, alignment: .leading)
+                left(sign, isSmall: isSmall).font(small.weight(.semibold)).foregroundStyle(color).layoutPriority(1)
+            }
+            .padding(.top, isWide ? 14 : 6)
+            if !isSmall, let pace = status.pace { Text(pace).font(Theme.font(isWide ? .caption : .caption2)).foregroundStyle(Theme.muted).padding(.top, 4) }
         }
-        .lineLimit(1).minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .lineLimit(1).minimumScaleFactor(0.65)
+        .fixedSize(horizontal: false, vertical: true)  // a line may shrink to fit the width, never the height
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .topLeading) {
+            BudgetRing(symbol: category?.displaySymbol ?? "gauge", color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.controlAccent, ink: color,
+                       progress: Double(status.spentSen) / Double(status.limitSen), size: ringSize)
+        }
+        .overlay(alignment: .topTrailing) {
+            Text("\(percent)%").font(Theme.font(isWide ? .subheadline : isSmall ? .caption2 : .caption, weight: .semibold))
+                .foregroundStyle(status.health == .fine ? Theme.muted : color).lineLimit(1).fixedSize()
+        }
+        .padding(isWide ? 16 : isSmall ? 10 : 12)
         .background(Theme.raised, in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(percent)%")
-        .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.note)")
+        .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.health == .near ? "Almost used up. " : "")\(status.note)")
+    }
+
+    /// As tall as its font, also when the text has to shrink, so that the lines of neighbours stay level.
+    private func line(_ text: String, _ font: Font) -> some View {
+        ZStack(alignment: .leading) { Text(verbatim: " ").accessibilityHidden(true); Text(text) }.font(font)
+    }
+
+    /// Never by colour alone. In a small card the words that say it is over stand on a line of their own.
+    private func left(_ sign: String?, isSmall: Bool) -> some View {
+        let sign = sign.map { Text("\(Image(systemName: $0)) ") } ?? Text("")
+        let amount = status.leftAmount ?? ""
+        return VStack(alignment: .leading, spacing: 1) {
+            if isSmall && status.health == .over { Text(amount); Text("\(sign)\(status.leftWords)") }
+            else { Text("\(sign)\(amount.isEmpty ? "" : amount + " ")\(status.leftWords)") }
+        }
     }
 }
 
-/// A category's icon with what is used up around it. Past the limit the ring is closed, in the colour of a warning.
+/// A category's icon with what is used up around it, in the colour of how the budget is doing.
 private struct BudgetRing: View {
     let symbol: String
     let color: Color
+    let ink: Color
     let progress: Double
+    let size: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let ink = progress > 1 ? Theme.expenseIcon : color
-        Image(systemName: symbol)
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Theme.onAction)
-            .frame(width: 42, height: 42)
-            .background(color, in: .circle)
-            .padding(7)
+        let line = size / 14
+        Circle().fill(color).padding(line * 1.75)
+            .overlay { Image(systemName: symbol).resizable().scaledToFit().fontWeight(.semibold).foregroundStyle(Theme.onAction).frame(width: size * 0.32, height: size * 0.32) }
             .overlay {
-                Circle().inset(by: 2).stroke(ink.opacity(0.22), lineWidth: 4)
-                Circle().inset(by: 2).trim(from: 0, to: min(max(progress, 0), 1))
-                    .stroke(ink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                Circle().inset(by: line / 2).stroke(ink.opacity(0.22), lineWidth: line)
+                Circle().inset(by: line / 2).trim(from: 0, to: min(max(progress, 0), 1))
+                    .stroke(ink, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: progress)
             }
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }

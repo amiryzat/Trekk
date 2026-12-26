@@ -37,9 +37,12 @@ import Testing
         let week = BudgetPlan.status(of: budget(10_000, .weekly), on: now, transactions: rows)
         #expect(week.spentSen == 3_500 && week.remainingSen == 6_500 && week.daysLeft == 5 && week.perDaySen == 1_300)
         #expect(week.note == "This week · RM13.00 a day for 5 days")
-        #expect(week.left == "/ RM65.00 left" && week.pace == "RM13.00 a day · 5 days")
+        #expect(week.leftAmount == "RM65.00" && week.leftWords == "left" && week.health == .fine && week.pace == "RM13.00 a day · 5 days")
         var over = week; over.spentSen = over.limitSen + 250
-        #expect(over.left == "/ RM2.50 over" && over.pace == nil)
+        #expect(over.leftAmount == "RM2.50" && over.leftWords == "over budget" && over.health == .over && over.pace == nil)
+        over.spentSen = over.limitSen * 8 / 10; #expect(over.health == .near)
+        over.spentSen = over.limitSen; #expect(over.health == .near && over.leftAmount == "RM0.00")
+        over.isRestDay = true; #expect(over.leftAmount == nil && over.leftWords == "No limit today" && over.health == .fine)
         #expect(BudgetPlan.status(of: budget(10_000, .monthly), on: now, transactions: rows).spentSen == 21_500)
     }
 
