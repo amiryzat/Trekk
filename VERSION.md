@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 118); Android 0.11.6
+- **Version:** 1.0 (build 119); Android 0.11.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 119) and Android 0.11.7, more categories and a better choice of them
+
+- **A shop's own words decide first.** "Hair", "barber", "spa", "laundry", "florist" and about 320 more words, English and Malay, now lead to a category. Before, no word covered a hair salon and no category fitted, so the on-device model guessed Entertainment from "Studio".
+- **The on-device models get more and may guess less.** They see each category with its subcategories and must name the word in the shop's name they went by. If that word isn't in the name, or says nothing ("Studio", "Enterprise"), the payment stays in Other. Payments in Other are asked about once more.
+- **Eight new categories**: Home, Personal Care, Travel, Education, Family, Gifts & Donations, Finance and Income. Nearly all have subcategories. Existing data gets them once, without duplicates, and nothing the user made or deleted is changed.
+- **Choosing a category** opens a page of coloured icons with a search that also finds subcategories, everywhere a category is chosen. Subcategories are chips under it.
+- **Every category has its own colour** instead of the same orange, unless the user picked one. Eight more colours to pick from.
+- **Money in** goes to Income instead of a shop's category.
+- Tests: all 379 iPhone unit tests and all Android ones passed, and the Android store, sync, period panel and picker tests on the emulator. On the iPhone simulator the UI tests of the picker, transaction details, Appearance, filters, loans, Bills and planning passed. Three runs failed first while the Mac was overloaded or just after launch, and passed when repeated. The picker was looked at on both, on the iPhone in Dark and Light. The on-device models can't run on the Mac or the emulator, so their answers weren't tried. VoiceOver and TalkBack weren't tried either.
 
 ### 1.0 (build 118) and Android 0.11.6, plain empty pages
 

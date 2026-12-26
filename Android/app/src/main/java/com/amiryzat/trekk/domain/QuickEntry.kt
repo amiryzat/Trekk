@@ -104,10 +104,14 @@ object QuickEntry {
             "drink", "drinks", "coffee", "kopi", "teh", "tea", "tarik", "nasi", "lemak", "goreng", "mee", "roti", "canai", "ayam", "kuih", "ais"),
         "Groceries" to setOf("groceries", "grocery", "sayur", "telur", "beras", "dapur"),
         "Transport" to setOf("petrol", "minyak", "fuel", "parking", "parkir", "toll", "tol", "taxi", "teksi", "bus", "bas", "train", "tren", "lrt", "mrt"),
+        "Home" to setOf("rent", "sewa", "furniture", "perabot", "laundry", "dobi"),
         "Bills" to setOf("bill", "bills", "bil", "electricity", "elektrik", "letrik", "water", "internet", "wifi", "rent", "sewa", "topup", "reload", "prepaid"),
         "Shopping" to setOf("clothes", "shirt", "baju", "seluar", "shoes", "kasut", "tudung", "bag", "beg"),
         "Entertainment" to setOf("movie", "movies", "wayang", "game", "games"),
         "Health" to setOf("medicine", "ubat", "doctor", "doktor", "dentist"),
+        "Personal Care" to setOf("haircut", "rambut", "salon", "barber", "spa", "massage", "urut", "skincare", "makeup"),
+        "Gifts & Donations" to setOf("gift", "gifts", "hadiah", "donation", "derma", "sedekah"),
+        "Travel" to setOf("hotel", "flight", "flights"),
         "Education" to setOf("book", "books", "buku", "tuition", "yuran"),
     )
 
@@ -127,7 +131,8 @@ object QuickEntry {
         categories.filter { " ${plain(it.name)} " in phrase }.maxByOrNull { it.name.length }?.let { return it.id }
         if (income) return named("Salary") ?: named("Income") ?: named("Gaji")
         val words = phrase.trim().split(" ").toSet()
-        return (things.firstOrNull { (_, list) -> list.any { it in words } }?.first ?: CategoryRules.categoryName(text))?.let(::named)
+        // The first one the user has: rent goes to Bills when there is no Home.
+        return things.firstNotNullOfOrNull { (name, list) -> if (list.any { it in words }) named(name) else null } ?: CategoryRules.categoryName(text)?.let(::named)
     }
 
     // MARK: Accounts

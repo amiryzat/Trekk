@@ -37,7 +37,7 @@ object AlertPipeline {
             }
             is ParseResult.Parsed -> match(parsed, alert.occurredAt, account.id, transactions) ?: Outcome.Log(
                 parsed.type, parsed.amountSen, parsed.merchant?.let(CategoryRules::shortName), parsed.method,
-                suggestCategory(parsed.merchant, transactions, categories))
+                suggestCategory(parsed.merchant, transactions, categories, parsed.type))
         }
     }
 
@@ -68,7 +68,7 @@ object AlertPipeline {
     }
 
     /** The category last confirmed for this shop, then keyword rules, then Other. */
-    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>): String? {
+    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE): String? {
         val key = CategoryRules.merchantKey(merchant) ?: return null
         val byId = categories.associateBy { it.id }
         val keyword = CategoryRules.categoryName(merchant)
@@ -79,7 +79,8 @@ object AlertPipeline {
             .firstOrNull { !(it.autoCategory == null && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && keyword == "Subscriptions" &&
                 CategoryRules.categoryKey(byId.getValue(it.categoryId!!).name) == subscriptions) }
             ?.let { return it.categoryId }
-        return listOfNotNull(keyword, CategoryRules.other).firstNotNullOfOrNull { name ->
+        // Who paid says nothing about what money in is for.
+        return ((if (type == TransactionType.INCOME) listOf("Income", "Salary") else listOfNotNull(keyword)) + CategoryRules.other).firstNotNullOfOrNull { name ->
             categories.filter { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(name) }.minWithOrNull(CategoryRules.preferred)?.id }
     }
 }

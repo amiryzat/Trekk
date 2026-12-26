@@ -32,7 +32,8 @@ enum CategoryReassignment: Equatable {
 /// The only place that writes. Reads return Domain values.
 @MainActor
 final class Repository {
-    static let defaultCategoryNames = ["Food", "Groceries", "Transport", "Bills", "Subscriptions", "Shopping", "Entertainment", "Health", "Other"]
+    static let defaultCategoryNames = CategoryRules.starters.map(\.name)
+    static let laterStartersKey = "trekk.didAddLaterStarters"
     static let seededKey = "trekk.didSeedDefaultCategories"
     static let subscriptionsKey = "trekk.didAddSubscriptionsCategory"
 
@@ -87,7 +88,8 @@ final class Repository {
             return id
         }
 
-        for name in [keyword, CategoryRules.other].compactMap({ $0 }) {
+        // Who paid says nothing about what money in is for.
+        for name in (type == .income ? ["Income", "Salary"] : [keyword]).compactMap({ $0 }) + [CategoryRules.other] {
             let key = CategoryRules.categoryKey(name)
             if let category = categories.filter({ CategoryRules.categoryKey($0.name) == key })
                 .min(by: { CategoryRules.prefers($0, over: $1) }) {
@@ -142,10 +144,12 @@ final class Repository {
         if !defaults.bool(forKey: Self.seededKey) {
             if try categoryModels().isEmpty {
                 let t = now()
-                for name in Self.defaultCategoryNames {
-                    context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
+                for (name, details) in CategoryRules.starters {
+                    context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t,
+                                                          extra: CategoryExtra(details: details.isEmpty ? nil : details))))
                 }
                 try commit()
+                defaults.set(true, forKey: Self.laterStartersKey)
             }
             defaults.set(true, forKey: Self.seededKey)
         }
@@ -159,6 +163,35 @@ final class Repository {
             }
             defaults.set(true, forKey: Self.subscriptionsKey)
         }
+        try addLaterStarters()
+    }
+
+    /// Once for data from before build 119: the newer categories, and subcategories for Trekk's own ones that have none.
+    /// The ids are the same on every phone, so two phones that both do this add one set.
+    private func addLaterStarters() throws {
+        guard !defaults.bool(forKey: Self.laterStartersKey) else { return }
+        let models = try categoryModels()
+        // None: they wait for a download, or the user wants none.
+        guard !models.isEmpty else { return }
+        // Another phone did it before this one signed in: what the user deleted since then stays away.
+        let isDone = models.contains { model in
+            CategoryRules.laterStarters.contains(model.name) && CategoryRules.starters.contains { $0.name == model.name && $0.details == model.value.extra.details }
+        }
+        let t = now()
+        for (name, details) in isDone ? [] : CategoryRules.starters {
+            let key = CategoryRules.categoryKey(name), extra = CategoryExtra(details: details.isEmpty ? nil : details)
+            if let model = models.first(where: { CategoryRules.categoryKey($0.name) == key }) {
+                guard !details.isEmpty, model.value.extra.details == nil else { continue }
+                var old = model.value.extra
+                old.details = details
+                model.extraData = old.stored
+                model.updatedAt = t
+            } else if CategoryRules.laterStarters.contains(name) {
+                context.insert(CategoryModel(Category(id: UUID(stable: "category|\(key)"), name: name, createdAt: t, updatedAt: t, extra: extra)))
+            }
+        }
+        try commit()
+        defaults.set(true, forKey: Self.laterStartersKey)
     }
 
     /// A new login on a wiped phone with nothing in the cloud starts like a fresh install.

@@ -304,17 +304,7 @@ struct SubscriptionForm: View {
                 }
                 .listRowBackground(Theme.card)
 
-                Section("Category (optional)") {
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 8) {
-                            categoryChip("None", symbol: "xmark.circle", id: nil)
-                            ForEach(categories) { category in
-                                categoryChip(category.name, symbol: category.displaySymbol, id: category.id)
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                }
+                Section { CategoryPicker(categories: categories, selection: $subscription.categoryID) }
                 .listRowBackground(Theme.card)
 
                 if let errorMessage {
@@ -410,26 +400,6 @@ struct SubscriptionForm: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
-        }
-        .buttonStyle(.press)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func categoryChip(_ name: String, symbol: String, id: UUID?) -> some View {
-        let selected = subscription.categoryID == id
-        return Button {
-            subscription.categoryID = id
-        } label: {
-            VStack(spacing: 5) {
-                IconBadge(symbol: symbol, highlighted: selected)
-                Text(name)
-                    .font(Theme.font(.caption2))
-                    .foregroundStyle(selected ? Theme.apricot : Theme.muted)
-                    .lineLimit(2)
-            }
-            .multilineTextAlignment(.center)
-            .frame(width: 64)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.press)
         .accessibilityAddTraits(selected ? .isSelected : [])

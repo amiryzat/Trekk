@@ -703,10 +703,7 @@ struct PayLaterPurchaseForm: View {
                 ClearableTextField(title: "Merchant (optional)", text: $merchant)
                 DatePicker("Purchase date", selection: $purchaseDate, displayedComponents: .date)
                     .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                Picker("Category", selection: $categoryID) {
-                    Text("None").tag(UUID?.none)
-                    ForEach(categories) { Text($0.name).tag(Optional($0.id)) }
-                }
+                CategoryPicker(categories: categories, selection: $categoryID)
                 LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) }
                 LabeledContent("Down payment") { MoneyField(title: "0.00", text: $downText) }
                 if optionalSen(downText).map({ $0 > 0 }) == true {

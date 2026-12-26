@@ -64,22 +64,22 @@ object LocalAi {
         if (System.currentTimeMillis() < restUntil) return@withLock
         val prefs = store.settings
         // ponytail: ids the model has answered for. Only rows it couldn't place stay relevant, so this stays small.
-        val tried = prefs.getStringSet("trekk.aiTried", null).orEmpty().toMutableSet()
+        val tried = prefs.getStringSet("trekk.aiTried2", null).orEmpty().toMutableSet()
         val book = store.book()
         val jobs = (book.unsorted().filter { !CategoryRules.looksLikePersonName(it.merchant) } + book.unread())
             .filter { it.id !in tried }.sortedByDescending { it.occurredAt }.take(batch)
         if (jobs.isEmpty()) return@withLock
         if (status.value != Status.READY) check()
         if (status.value != Status.READY) return@withLock
-        val names = book.categories.map { it.name }.filter { CategoryRules.categoryKey(it) != CategoryRules.categoryKey(CategoryRules.other) }
+        val choices = CategoryRules.spendingChoices(book.categories)
         for (t in jobs) {
             try {
                 if (t.status == com.amiryzat.trekk.domain.Status.NEEDS_REVIEW) {
                     val read = AiReading.alert(ask(AiReading.alertPrompt(t.rawText!!), 48), t.rawText)
                     if (read != null) save(store) { fillReview(t.id, read) }
                 } else {
-                    val name = AiReading.category(ask(AiReading.categoryPrompt(t.merchant!!, names), 8), names)
-                    book.categories.find { it.name == name }?.let { found -> save(store) { sortLogged(t.id, found.id) } }
+                    val name = AiReading.category(ask(AiReading.categoryPrompt(t.merchant!!, choices), 24), t.merchant, choices.map { it.name })
+                    choices.find { it.name == name }?.let { found -> save(store) { sortLogged(t.id, found.id) } }
                 }
             } catch (e: GenAiException) {
                 // Busy, over Android's limit or no longer on screen: later. Anything else is about this text.
@@ -88,7 +88,7 @@ object LocalAi {
                 else { restUntil = System.currentTimeMillis() + maxOf(restMs, e.retryDelay?.toMillis() ?: 0); return@withLock }
             } catch (_: TimeoutCancellationException) { restUntil = System.currentTimeMillis() + restMs; return@withLock }
             tried += t.id
-            prefs.edit().putStringSet("trekk.aiTried", tried.toSet()).apply()
+            prefs.edit().putStringSet("trekk.aiTried2", tried.toSet()).apply()
         }
     }
 

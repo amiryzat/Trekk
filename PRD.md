@@ -69,7 +69,7 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 **Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, creditCard, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
 
-**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults: Food, Groceries, Transport, Bills, Subscriptions, Shopping, Entertainment, Health, Other.
+**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults, most with subcategories: Food, Groceries, Transport, Shopping, Bills, Home, Subscriptions, Health, Personal Care, Entertainment, Travel, Education, Family, Gifts & Donations, Finance, Income, Other. Existing data gets the newer ones once.
 
 **Budget:** `id: UUID`, optional `categoryID` (nil means the overall budget), `limitSen`, `createdAt`, `updatedAt`.
 
@@ -139,7 +139,8 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 ### FR1A: Basic MVP management
 - The dashboard shows the accounts as cards in the order the user chooses, current-month income and expenses, and remaining overall budget when configured.
 - Accounts cover banks, cash, e-wallets and credit cards.
-- Categories can be created with a user-selected icon and colour.
+- Categories can be created with a user-selected icon and colour. Until one is chosen, both follow the name.
+- A category is chosen from a grid of coloured icons, with a search that also finds subcategories.
 - Transaction history can be searched, filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
 - The user can set one overall monthly budget and category-specific monthly limits.
 - A primary Goals tab combines animated budget progress cards and user-managed savings-goal cards. Category management lives under More.
@@ -195,8 +196,8 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Assign a category to each new transaction from its merchant, using the categories the user has already confirmed for that merchant.
 - Automatic logs save a short shop name: the usual name for known chains, or the name without its company suffix. Typed names are kept as typed.
 - Names of people and names nothing recognises go to Other. Don't guess.
-- With no history, fall back to keyword rules (generic words plus a library of Malaysian and global chains), then to Other.
-- After an automatic log is saved, an on-device model may pick one of the user's categories for a merchant the rules can't place. It runs in the background after the save and again when the app opens, never changes a row the user has edited, and its pick is marked "auto".
+- With no history, fall back to keyword rules (generic words plus a library of Malaysian and global chains), then to Other. Money in goes to Income, never to a shop's category.
+- After an automatic log is saved, an on-device model may pick one of the user's categories for a merchant the rules can't place. It runs in the background after the save and again when the app opens, never changes a row the user has edited, and its pick is marked "auto". It gets each category with its subcategories and must name the word in the shop's name it went by; code checks that the word is there.
 - Mark automatic categories as "auto" so the user can see and change them.
 - Learn from each confirmed or changed category. Store the learning on-device.
 - Flag possible duplicates and errors in the review inbox (FR3 and FR4).

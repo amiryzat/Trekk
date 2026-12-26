@@ -38,7 +38,7 @@ open class PretendPhone {
         signOut(); sync.dropUnfinished(); sync.closeReset(); sync.forgetCode()
         onWorker {
             for (space in Store.all(context)) {
-                space.change { eraseEverything(); db.delete("meta", "key<>'device'", null); for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now)) }
+                space.change { eraseEverything(); db.delete("meta", "key<>'device'", null); for (name in CategoryRules.defaultCategories) put(Kinds.categories, CategoryRules.starter(name, now)) }
                 if (space.id.isNotEmpty()) space.settings.edit().clear().commit()
             }
             Store.open(context, Store.space(context, ""))

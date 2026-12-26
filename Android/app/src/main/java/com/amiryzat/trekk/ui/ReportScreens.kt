@@ -138,7 +138,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
                     val icon = when (line.key) { is ReportKey.OfCategory -> symbolIcon(category?.symbol ?: "tag"); is ReportKey.OfAccount -> R.drawable.ic_account_balance; is ReportKey.OfShop -> R.drawable.ic_shopping_bag }
                     val sen = if (filter != null) line.spendingSen else line.incomeSen
                     val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
-                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon, amount = Money.format(sen), small = true,
+                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = Money.format(sen), small = true,
                         onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
                 }
             }

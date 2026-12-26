@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Trekk
 
@@ -27,6 +28,40 @@ struct CategoryRulesTests {
         for (merchant, category) in examples {
             #expect(CategoryRules.categoryName(forMerchant: merchant) == category, "\(merchant)")
         }
+    }
+
+    @Test func aWordInTheNameSaysWhatIsSold() {
+        // Made-up shops.
+        let examples: [String: String?] = [
+            "MAWAR HAIR STUDIO": "Personal Care", "TEST BARBERSHOP": "Personal Care", "KEDAI GUNTING RAMBUT UJIAN": "Personal Care", "Ujian Nail Spa": "Personal Care",
+            "UJIAN CAR SPA": "Transport", "AYAM GUNTING UJIAN": "Food", "TEST PET GROOMING": "Family", "UJIAN PET CLINIC": "Family", "KLINIK GIGI UJIAN": "Health",
+            "DOBI UJIAN": "Home", "MASJID UJIAN": "Gifts & Donations", "LEMBAGA HASIL DALAM NEGERI": "Finance", "TADIKA UJIAN": "Education", "UJIAN STUDIO": nil,
+        ]
+        for (merchant, category) in examples { #expect(CategoryRules.categoryName(forMerchant: merchant) == category, "\(merchant)") }
+        // Every rule leads to a category Trekk starts with.
+        for name in CategoryRules.starters.map(\.name) { #expect(CategoryRules.starters.filter { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(name) }.count == 1) }
+    }
+
+    @Test func theModelNeedsAWordFromTheName() {
+        for (clue, merchant, isClue) in [("HAIR", "MAWAR HAIR STUDIO", true), ("Studio", "MAWAR HAIR STUDIO", false), ("cinema", "UJIAN STUDIO", false), ("-", "UJIAN STUDIO", false),
+                                         ("", "UJIAN", false), ("air", "MAWAR HAIR STUDIO", false), ("Hair Studio", "MAWAR HAIR STUDIO", true)] {
+            #expect(CategoryRules.isClue(clue, in: merchant) == isClue, "\(clue)")
+        }
+    }
+
+    @Test func orderAndLooks() {
+        func make(_ name: String, color: Int = 0xE8742E, details: [String]? = nil) -> Trekk.Category {
+            Category(id: UUID(), name: name, colorHex: color, createdAt: .distantPast, updatedAt: .distantPast, extra: CategoryExtra(details: details))
+        }
+        let all = ["Other", "Zoo", "Income", "Transport", "Apples", "Food"].map { make($0) }
+        #expect(all.inOrder().map(\.name) == ["Food", "Transport", "Apples", "Zoo", "Income", "Other"])
+        #expect(all.inOrder(income: true).map(\.name) == ["Income", "Food", "Transport", "Apples", "Zoo", "Other"])
+        #expect(CategoryRules.spendingChoices(all).map(\.name) == ["Food", "Transport", "Apples", "Zoo"])
+        #expect(CategoryRules.meaning(make("Personal Care", details: ["Haircut", "Skincare"])) == "Personal Care (Haircut, Skincare)")
+        #expect(make("Transport").displayColor == 0x60A5FA && make("Transport", color: 0xA78BFA).displayColor == 0xA78BFA && make("Zoo").displayColor == 0xE8742E)
+        let icons = CategoryRules.starters.map { CategoryRules.suggestedSymbol(for: $0.name) }
+        #expect(Set(icons).count == icons.count && !icons.contains("tag"))
+        #expect(Set(CategoryRules.starters.map { CategoryRules.suggestedColor(for: $0.name) }).count >= 15)
     }
 
     @Test func longestKeywordWins() {

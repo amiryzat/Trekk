@@ -70,7 +70,7 @@ struct MoneyPlanView: View {
         let suggested = category.extra.isNeed == nil && category.countsAsNeed != nil
         let title = category.countsAsNeed.map { $0 ? "Need" : "Want" } ?? "Not decided"
         return HStack(spacing: 10) {
-            IconBadge(symbol: category.displaySymbol, color: Theme.categoryIcon(category.colorHex))
+            IconBadge(symbol: category.displaySymbol, color: Theme.categoryIcon(category.displayColor))
             Text(category.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
             Spacer(minLength: 8)
             Menu {

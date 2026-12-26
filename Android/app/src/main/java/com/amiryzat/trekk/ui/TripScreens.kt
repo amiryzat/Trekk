@@ -117,7 +117,7 @@ fun SpendingPicker(title: String, rows: List<Transaction>, firstTitle: String? =
         Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { onTap(t) }.semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Icon(painterResource(if (on) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked), null, Modifier.size(22.dp), if (on) c.controlAccent else c.muted)
             CardRow(category?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_sell, t.title(category?.name), "${Ledger.day(t.occurredAt).short} · ${clock(t.occurredAt)}", Modifier.weight(1f),
-                iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon, amount = Money.format(-Ledger.spendingSen(t)), caption = book.account(t.accountId)?.name, small = true, aligned = true)
+                iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = Money.format(-Ledger.spendingSen(t)), caption = book.account(t.accountId)?.name, small = true, aligned = true)
         }
     }
     Page(title) {

@@ -135,6 +135,27 @@ class DomainTest {
         assertEquals("Groceries", AlertPipeline.suggestCategory("7-ELEVEN MALAYSIA SDN BHD", listOf(t), categories))
     }
 
+    @Test fun aWordInTheNameSaysWhatIsSold() {
+        // Made-up shops.
+        for ((shop, category) in mapOf("MAWAR HAIR STUDIO" to "Personal Care", "TEST BARBERSHOP" to "Personal Care", "KEDAI GUNTING RAMBUT UJIAN" to "Personal Care", "Ujian Nail Spa" to "Personal Care",
+            "UJIAN CAR SPA" to "Transport", "AYAM GUNTING UJIAN" to "Food", "TEST PET GROOMING" to "Family", "UJIAN PET CLINIC" to "Family", "KLINIK GIGI UJIAN" to "Health",
+            "DOBI UJIAN" to "Home", "MASJID UJIAN" to "Gifts & Donations", "LEMBAGA HASIL DALAM NEGERI" to "Finance", "TADIKA UJIAN" to "Education", "UJIAN STUDIO" to null))
+            assertEquals(shop, category, CategoryRules.categoryName(shop))
+        val all = listOf(Category("i", "Income"), Category("p", "Personal Care"))
+        assertEquals("p", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all))
+        assertEquals("i", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all, TransactionType.INCOME))
+    }
+
+    @Test fun categoryOrderAndLooks() {
+        val all = listOf("Other", "Zoo", "Income", "Transport", "Apples", "Food").map { Category(it, it) }
+        assertEquals(listOf("Food", "Transport", "Apples", "Zoo", "Income", "Other"), CategoryRules.ordered(all).map { it.name })
+        assertEquals(listOf("Income", "Food", "Transport", "Apples", "Zoo", "Other"), CategoryRules.ordered(all, income = true).map { it.name })
+        assertEquals(listOf(0x60A5FA, 0xA78BFA, 0xE8742E), listOf(Category("t", "Transport"), Category("t", "Transport", colorHex = 0xA78BFA), Category("z", "Zoo")).map { it.color })
+        val icons = CategoryRules.starters.keys.map(CategoryRules::suggestedSymbol)
+        assertEquals(icons.size, icons.toSet().size)
+        assertFalse("tag" in icons)
+    }
+
     @Test fun categoryRules() {
         for ((shop, category) in mapOf("OPENAI *CHATGPT SUBSCR" to "Subscriptions", "McDonald's TEST" to "Food", "MR. DIY TEST" to "Shopping", "APPLE.COM/BILL" to "Subscriptions",
             "UBER EATS TEST" to "Food", "UBER TEST" to "Transport", "BP HEALTHCARE TEST" to "Health", "GRAB*FOOD TEST" to "Food", "Big Apple Donuts Test" to "Food", "AIRBNB TEST" to "Travel",

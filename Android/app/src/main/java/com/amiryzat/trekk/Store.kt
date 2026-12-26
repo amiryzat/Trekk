@@ -75,7 +75,7 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
         db.execSQL("CREATE TABLE seen(package TEXT NOT NULL, hash TEXT NOT NULL, at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX seen_key ON seen(package, hash)")
         val now = System.currentTimeMillis()
-        for (name in CategoryRules.defaultCategories) db.insertRecord(Kinds.categories, Kinds.categories.encode(Category(newId(), name, now)))
+        for (name in CategoryRules.defaultCategories) db.insertRecord(Kinds.categories, Kinds.categories.encode(CategoryRules.starter(name, now)))
     }
 
     private fun createRecords(db: SQLiteDatabase) = db.execSQL("CREATE TABLE records(tbl TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(tbl, id))")

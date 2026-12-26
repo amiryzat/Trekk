@@ -16,8 +16,8 @@ data class MoneyPlan(override val id: String = MoneyPlan.id, val needsPercent: I
 
         /** What Trekk assumes for its own default categories until the user decides. Never stored. */
         fun suggestion(name: String): Boolean? = when (CategoryRules.categoryKey(name)) {
-            "food", "groceries", "transport", "bills", "health" -> true
-            "subscriptions", "shopping", "entertainment" -> false
+            "food", "groceries", "transport", "bills", "health", "home", "education", "family", "finance" -> true
+            "subscriptions", "shopping", "entertainment", "personal care", "travel", "gifts donations" -> false
             else -> null
         }
     }

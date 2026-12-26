@@ -92,7 +92,7 @@ class SyncStore(private val store: Store) {
             resolveCrossPhone(copied)
         }
         eraseEverything()
-        for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now))
+        for (name in CategoryRules.defaultCategories) put(Kinds.categories, CategoryRules.starter(name, now))
     }
 
     /** While someone is asked about their data from before, the starter categories wait. One they deleted there would come back. */
@@ -105,7 +105,7 @@ class SyncStore(private val store: Store) {
         if (meta("starter.held") == null) return
         store.change {
             db.setMeta("starter.held", null)
-            if (book.categories.isEmpty()) for (name in CategoryRules.defaultCategories) put(Kinds.categories, Category(newId(), name, now))
+            if (book.categories.isEmpty()) for (name in CategoryRules.defaultCategories) put(Kinds.categories, CategoryRules.starter(name, now))
         }
     }
 
@@ -172,6 +172,7 @@ class SyncStore(private val store: Store) {
                             drop(Kinds.categories, c.id)
                             db.delete("outbox", "tbl='categories' AND id=?", arrayOf(c.id))
                         }
+                    if (rows(Kinds.categories).isNotEmpty()) db.setMeta("starters.later", null)
                     // The account's own name and picture count, not what was typed here before.
                     if (rows(Kinds.profiles).isNotEmpty()) db.delete("outbox", "tbl='profiles'", null)
                 }

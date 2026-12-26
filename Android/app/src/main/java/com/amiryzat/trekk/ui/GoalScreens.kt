@@ -119,7 +119,7 @@ private fun BudgetForm(budget: Budget?) {
         else ui.save { setBudget(category, sen, budgetExtra(period, days)); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
     }) {
         Section {
-            RecordPicker("Applies to", book.categories, category, { it.name }, "All spending") { category = it }
+            CategoryPicker(category, "Applies to", "All spending") { id, _ -> category = id }
             val limit = if (period == RepeatCycle.FORTNIGHTLY) "2-week limit" else "${period.label} limit"
             LabelRow(limit) { MoneyInput(amount, label = limit) { amount = it } }
         }
@@ -286,18 +286,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
                 Picker("Paid with", listOf(null) + PaymentMethod.entries, s.method, { it?.label ?: "None" }) { s = s.copy(method = it) }
             }
         }
-        Section("Category (optional)") {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp, 12.dp).semantics { selectableGroup() }) {
-                for (item in listOf(null) + book.categories) {
-                    val on = s.categoryId == item?.id
-                    Column(Modifier.width(84.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton) { s = s.copy(categoryId = item?.id) }.semantics { selected = on }.padding(2.dp, 4.dp),
-                        Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-                        IconBadge(item?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_cancel, on)
-                        Text(item?.name ?: "None", style = F.caption2, color = if (on) c.apricot else c.muted, maxLines = 2, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-        }
+        Section { CategoryPicker(s.categoryId) { id, _ -> s = s.copy(categoryId = id) } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BigButton(if (editing) "Save changes" else "Add $noun", enabled = !ui.busy) {
                 val sen = if (varies && amount.isEmpty()) 0 else Money.parse(amount)
@@ -548,7 +537,7 @@ private fun RecurringForm(start: RecurringItem?) {
             DateRow(if (start == null) "First date" else "Next date", next, from = today) { next = it }
             RecordPicker(if (transfer) "From" else "Account", book.accounts, account, { it.name }, null) { account = it }
             if (transfer) RecordPicker("To", book.accounts, destination, { it.name }, null) { destination = it }
-            else RecordPicker("Category", book.categories, category, { it.name }) { category = it }
+            else CategoryPicker(category, income = type == TransactionType.INCOME) { id, _ -> category = id }
         }
         Section("Details") { InputRow(name, "Name") { name = it }; InputRow(note, "Note (optional)") { note = it } }
         if (start != null) Section(footer = "Nothing is recorded while it is paused, or for that time afterwards.") { SwitchRow("Paused", paused) { paused = it } }

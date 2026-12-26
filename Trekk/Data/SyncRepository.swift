@@ -272,6 +272,7 @@ extension Repository {
         var applied = Applied()
         var queue = try queuedChanges()
         if defaults.bool(forKey: "trekk.sync.starterOnly") {
+            if remote[.categories]?.isEmpty == false { defaults.removeObject(forKey: Self.laterStartersKey) }
             // First data of this account on this phone. It wins over the starter categories and over a name typed before
             // the login. A category made or used here meanwhile stays, and `reconcile` joins it with one of the same name.
             for model in try remote[.categories]?.isEmpty == false ? categoryModels() : []

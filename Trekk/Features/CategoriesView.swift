@@ -27,7 +27,7 @@ struct CategoriesView: View {
     @State private var form: CategoryForm?
     @State private var errorMessage: String?
 
-    private var categories: [Category] { models.map(\.value) }
+    private var categories: [Category] { models.map(\.value).inOrder() }
 
     var body: some View {
         let categories = categories
@@ -36,7 +36,7 @@ struct CategoriesView: View {
                 ForEach(categories) { category in
                     Button { form = .edit(category) } label: {
                         CardRow(symbol: category.displaySymbol,
-                                iconColor: Theme.categoryIcon(category.colorHex), title: category.name,
+                                iconColor: Theme.categoryIcon(category.displayColor), title: category.name,
                                 subtitle: category.extra.details?.joined(separator: ", "))
                     }
                     .buttonStyle(.press)
@@ -209,7 +209,7 @@ private struct CategoryTransferSheet: View {
     private func categoryLabel(_ category: Category?, fallback: String) -> some View {
         HStack(spacing: 10) {
             IconBadge(symbol: category?.displaySymbol ?? "tag",
-                      color: category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.accentIcon)
+                      color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon)
             Text(category?.name ?? fallback)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(category == nil && selection == nil ? Theme.muted : Theme.text)
@@ -224,26 +224,6 @@ private struct CategoryTransferSheet: View {
             dismiss()
         } catch {
             errorMessage = userMessage(for: error)
-        }
-    }
-}
-
-/// The subcategories of the chosen category. Shows nothing when it has none.
-struct SubcategoryPicker: View {
-    let category: Category?
-    @Binding var detail: String?
-
-    var body: some View {
-        if let category {
-            let details = category.extra.details ?? []
-            // One removed from the category stays on the entries that have it.
-            let options = details + [detail].compactMap { $0 }.filter { !details.contains($0) }
-            if !options.isEmpty {
-                Picker("Subcategory", selection: $detail) {
-                    Text("None").tag(String?.none)
-                    ForEach(options, id: \.self) { Text($0).tag(String?.some($0)) }
-                }
-            }
         }
     }
 }
@@ -266,14 +246,16 @@ private struct CategoryFormView: View {
     @State private var isNeed: Bool?
     @State private var errorMessage: String?
 
-    private let names = [0xFF7938: "Orange", 0x4ADE80: "Green", 0x60A5FA: "Blue", 0xA78BFA: "Violet", 0xF472B6: "Pink", 0xFACC15: "Yellow", 0xFB7185: "Rose", 0x22D3EE: "Cyan"]
-    private let colors = [0xFF7938, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE]
+    private let names = [0xFF7938: "Orange", 0x4ADE80: "Green", 0x60A5FA: "Blue", 0xA78BFA: "Violet", 0xF472B6: "Pink", 0xFACC15: "Yellow", 0xFB7185: "Rose", 0x22D3EE: "Cyan",
+                         0x2DD4BF: "Teal", 0xA3E635: "Lime", 0x818CF8: "Indigo", 0xE879F9: "Fuchsia", 0xFDBA74: "Peach", 0xF87171: "Red", 0x34D399: "Emerald", 0x94A3B8: "Grey"]
+    private let colors = [0xFF7938, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE,
+                          0x2DD4BF, 0xA3E635, 0x818CF8, 0xE879F9, 0xFDBA74, 0xF87171, 0x34D399, 0x94A3B8]
 
     init(repository: Repository, category: Category?) {
         self.repository = repository; self.category = category
         _name = State(initialValue: category?.name ?? "")
         _symbol = State(initialValue: category?.symbolName ?? "tag")
-        _colorHex = State(initialValue: category?.colorHex ?? 0xFF7938)
+        _colorHex = State(initialValue: category?.displayColor ?? 0xFF7938)
         _details = State(initialValue: (category?.extra.details ?? []).map { DetailLine(old: $0, name: $0) })
         _isNeed = State(initialValue: category?.extra.isNeed)
     }
@@ -300,7 +282,7 @@ private struct CategoryFormView: View {
                     }.padding(.vertical, 6)
                 }.listRowBackground(Theme.card)
                 Section("Colour") {
-                    HStack {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 12) {
                         ForEach(colors, id: \.self) { item in
                             Button { colorHex = item } label: {
                                 Circle().fill(Color(hex: UInt32(item))).frame(width: 28, height: 28)

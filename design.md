@@ -67,7 +67,7 @@ Display “Total Income” and “Total Expenses” as distinct values with smal
 
 ### Recent Transactions
 
-Stack transactions vertically in subtle dark-grey containers. Each row includes a circular orange-tinted category icon, transaction name, category or merchant, date, and right-aligned amount. Make incoming and outgoing amounts easy to distinguish while keeping the rows visually quiet.
+Stack transactions vertically in subtle dark-grey containers. Each row includes a category icon in the category's own colour, transaction name, category or merchant, date, and right-aligned amount. Make incoming and outgoing amounts easy to distinguish while keeping the rows visually quiet.
 
 Example transactions include Salary, Groceries, Food & Dining, Transportation, Shopping, and Subscription.
 
@@ -131,6 +131,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - A Statistics card grows into its page and shrinks back into its place. Then the charts draw themselves once in 0.9 s: bars one after another, the line from the left, its dot last. Big amounts stand on the left, under their label.
 - Home "Recent Activity" is one card with a `View >` link. It opens Transactions like any other page. Transactions shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
 - An empty page says so in its middle, with an icon and a short title: no explanation and no buttons. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
+- A category is chosen from a page of coloured circles with dark icons and names, four in a row, with a search above. The chosen one has an orange ring. Its subcategories are chips under the Category row.
 - A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.
 - While the merchant or note is being typed, earlier ones appear as chips.
 - Transaction rows are always two lines. Transfers are titled with the accounts (`Touch N Go → Aeon Bank`), not a person's name. The amount sits in its own column, at least 80 pt wide, so rows line up.

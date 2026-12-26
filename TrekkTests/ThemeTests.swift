@@ -63,7 +63,7 @@ struct ThemeTests {
         pairs += [("an icon on its badge", Theme.accentIcon, [Theme.badgeFill]), ("the income icon", Theme.accentIcon, [Theme.card, Theme.incomeMetricFill]),
                   ("the expense icon", Theme.expenseIcon, [Theme.card, Theme.expenseMetricFill])]
         // The colours a category can have, and a check mark on each.
-        for hex in [0xFF7938, 0xE8742E, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE, 0xFFFFFF] {
+        for hex in [0xFF7938, 0xE8742E, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE, 0x2DD4BF, 0xA3E635, 0x818CF8, 0xE879F9, 0xFDBA74, 0xF87171, 0x34D399, 0x94A3B8, 0xFFFFFF] {
             pairs += [("category \(String(hex, radix: 16))", Theme.categoryIcon(hex), [Theme.badgeFill]), ("a mark on \(String(hex, radix: 16))", Theme.onCategorySwatch, [Color(hex: UInt32(hex))])]
         }
         if look.style == .light { pairs.append(("the trend line", Theme.lightTrendStroke, [Theme.card])) }
