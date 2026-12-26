@@ -20,31 +20,30 @@ struct NetWorthView: View {
                              payments: PayLaterLedger.payments(from: snapshot.transactions, purchases: snapshot.purchases,
                                                                accountIDs: Set(snapshot.purchases.map(\.accountID)).union(payLaterIDs)),
                              payLaterIDs: payLaterIDs, assets: assets, debts: itemModels.values(Debt.self), today: .now)
+        let isEmpty = worth.own.isEmpty && worth.owe.isEmpty && worth.leftOut.isEmpty
         List {
-            VStack(alignment: .leading, spacing: 14) {
-                FigureRow(label: "Net worth", value: Money.format(worth.totalSen), large: true)
-                FigureRow(label: "You own", value: Money.format(worth.ownSen))
-                FigureRow(label: "You owe", value: Money.format(worth.oweSen))
-            }
-            .padding(18)
-            .card(radius: 22)
-            .cardListRow()
-
-            if worth.own.isEmpty && worth.owe.isEmpty {
-                ContentUnavailableView("Nothing to add up yet", systemImage: "scalemass", description: Text("Add an account in More → Accounts, or tap + to add something you own or owe."))
-                    .cardListRow()
-            } else {
-                NetWorthLine(points: worth.points).cardListRow()
-            }
-            lines("You Own", worth.own, assets, "Tap one you added to change its value.")
-            lines("You Owe", worth.owe, assets, "Credit cards, PayLater, loans, people and what you added.")
-            lines("Not Counted", worth.leftOut, assets, "Accounts you left out of net worth.")
-            Text("Money in savings goals isn't added, because it is already in your accounts. To leave an account out, open it in More → Accounts.")
-                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            if !isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    FigureRow(label: "Net worth", value: Money.format(worth.totalSen), large: true)
+                    FigureRow(label: "You own", value: Money.format(worth.ownSen))
+                    FigureRow(label: "You owe", value: Money.format(worth.oweSen))
+                }
+                .padding(18)
+                .card(radius: 22)
                 .cardListRow()
+
+                if !(worth.own.isEmpty && worth.owe.isEmpty) { NetWorthLine(points: worth.points).cardListRow() }
+                lines("You Own", worth.own, assets, "Tap one you added to change its value.")
+                lines("You Owe", worth.owe, assets, "Credit cards, PayLater, loans, people and what you added.")
+                lines("Not Counted", worth.leftOut, assets, "Accounts you left out of net worth.")
+                Text("Money in savings goals isn't added, because it is already in your accounts. To leave an account out, open it in More → Accounts.")
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    .cardListRow()
+            }
         }
         .listStyle(.plain)
         .themedScroll()
+        .emptyPage(isEmpty, "Nothing to add up yet", systemImage: "scalemass", "Add an account in More → Accounts, or tap + to add something you own or owe.")
         .navigationTitle("Net Worth")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { editing = Asset() } label: { Label("Add something you own or owe", systemImage: "plus") } } }
         .sheet(item: $editing) { AssetForm(repository: repository, asset: $0, isNew: !assets.contains($0)) }

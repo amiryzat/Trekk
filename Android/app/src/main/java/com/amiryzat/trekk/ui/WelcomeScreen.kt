@@ -7,6 +7,7 @@ import android.content.Intent
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -27,10 +28,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -57,6 +66,7 @@ import com.amiryzat.trekk.domain.PasswordRules
 import com.amiryzat.trekk.domain.Username
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Opens Google's or Apple's page in the browser. The browser comes back through MainActivity. */
@@ -81,11 +91,12 @@ const val offline = "Can't reach the server. Check your connection."
  * email comes a code, once `login_options` says that codes can be sent.
  * The pages slide, and the main button is the same one on all of them: it glides to its place right under the fields.
  * What went wrong stands under the field it is about.
+ * After a login the logo has the page to itself until the data is here. Then [reveal] builds Home behind it, and it comes closer until it is past.
  * [done] opens the app, and is only called when someone is signed in and has a username, or whose login expired and who wants to go on.
  * Port of WelcomeView.swift; change both.
  */
 @Composable
-fun Welcome(done: () -> Unit) {
+fun Welcome(reveal: Reveal, done: () -> Unit) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val sync = remember { Sync.get(context) }
@@ -125,12 +136,35 @@ fun Welcome(done: () -> Unit) {
     val asking = state.asking
     val naming = step == Step.USERNAME
     val busy = working || state.busy && !naming // the sync every minute is no reason to stop typing
-    val waiting = signedIn && !naming && (state.busy || state.error == null)
     val synced = signedIn && state.lastSynced != null && !state.busy && state.error == null
     val offered = state.offering && state.guest != null
     // A new account has nothing to wait for, so there the first upload can fail and be tried again later.
     val complete = asking == null && (synced && !offered || signedIn && state.registered && !state.busy && state.error != null)
-    LaunchedEffect(complete) { if (complete) { keyboard?.hide(); done() } }
+    var leaving by remember { mutableStateOf(false) }
+    LaunchedEffect(complete) { if (complete) leaving = true }
+    // Signed in, and nothing to ask or to say.
+    val flying = leaving || signedIn && !naming && (state.busy || state.error == null || state.registered)
+    val logo = remember { LogoPlace() }
+    val flight = remember(flying) { if (flying) Flight(logo.frame.takeIf { step == Step.START }) else null }
+    LaunchedEffect(flying) { if (flying) keyboard?.hide() }
+    // The way in is closed again when the login ends on it.
+    LaunchedEffect(state.needsSignIn) { if (state.needsSignIn || !leaving) { leaving = false; reveal.built = false; reveal.cover.snapTo(1f) } }
+    LaunchedEffect(leaving) {
+        if (!leaving || flight == null) return@LaunchedEffect
+        val moves = ValueAnimator.areAnimatorsEnabled()
+        if (moves) {
+            withFrameNanos {}
+            delay(((Flight.ARRIVAL - secondsSince(flight.since)) * 1000).toLong())
+            flight.called = System.nanoTime()
+            if (!LogoDots.isComplete(secondsSince(logo.start))) delay((LogoDots.callTime * 1000).toLong())
+        }
+        reveal.built = true // Home is built while the logo stands, so nothing is while it moves
+        delay(350)
+        flight.zoomed = System.nanoTime()
+        launch { reveal.cover.animateTo(0f, tween(400, if (moves) 420 else 0)) }
+        delay(if (moves) (LogoDots.zoomTime * 1000).toLong() else 400)
+        done()
+    }
     // Once more when the page is gone: a keyboard that was still changing for the next field ignores the first one and stays over Home.
     val page = LocalView.current
     DisposableEffect(Unit) { onDispose { context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0) } }
@@ -241,7 +275,16 @@ fun Welcome(done: () -> Unit) {
     fun leave() { if (sync.registering) sync.forgetCode(); done() }
     BackHandler(form && !naming || opened) { if (!busy) if (form) back() else leave() }
 
-    Box(Modifier.fillMaxSize().background(c.canvas).glow().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), Alignment.TopCenter) {
+    // While the page fades it stays as it was. Then it changes, where nobody sees it.
+    val before = remember { Before() }
+    LaunchedEffect(flying) { if (flying) { delay(150); before.settled = true } }
+    val settled = signedIn && (!flying || before.settled)
+    val title = if (flying && !settled) before.title else if (signedIn) "Almost there" else if (state.linked) "Welcome back" else "Trekk"
+    SideEffect { if (!flying) { before.settled = signedIn; before.title = title } }
+    val visible = animateFloatAsState(if (flying) 0f else 1f, tween(if (flying) 120 else 300), label = "page")
+
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.cover.value }.background(c.canvas).glow())
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = visible.value }.then(if (flying) Modifier.clearAndSetSemantics {} else Modifier).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxSize().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
             val start = step == Step.START
             val slide = animateFloatAsState(if (start) 0f else 1f, tween(moveMs), label = "slide")
@@ -257,12 +300,12 @@ fun Welcome(done: () -> Unit) {
                 if (part != null) last[0] = part
                 androidx.compose.animation.AnimatedVisibility(part != null, Modifier.align(Alignment.Center).padding(horizontal = 56.dp), enter = fadeIn(tween(moveMs)), exit = fadeOut(tween(moveMs))) { SignUpProgress(last[0]) }
             }
-            val wrong = (problem ?: state.error.takeIf { !naming && (tried || signedIn) })?.takeIf { !busy }?.let { if (!signedIn && it == CloudError.Offline().message) offline else it }
+            val wrong = (problem ?: state.error.takeIf { !naming && (tried || settled) })?.takeIf { !busy }?.let { if (!settled && it == CloudError.Offline().message) offline else it }
             // With only the logo and the title, they stand together in the middle.
-            val share = animateFloatAsState(if (!start) 0f else if (signedIn) 0.65f else 1f, tween(moveMs), label = "share")
+            val share = animateFloatAsState(if (!start) 0f else if (settled) 0.65f else 1f, tween(moveMs), label = "share")
             val scroll = rememberScrollState()
             LaunchedEffect(start) { if (start) scroll.animateScrollTo(0) }
-            Stage(Modifier.weight(1f).verticalScroll(scroll), slide, share) {
+            Stage(Modifier.weight(1f).verticalScroll(scroll), slide, share, logo, flying) {
                 AnimatedContent(step, Modifier.fillMaxWidth(), {
                     val side = if (targetState > initialState) 1 else -1
                     (slideInHorizontally(tween(moveMs)) { side * it } + fadeIn(tween(moveMs)) togetherWith slideOutHorizontally(tween(moveMs)) { -side * it } + fadeOut(tween(moveMs))).using(SizeTransform(clip = false) { _, _ -> tween(moveMs) })
@@ -277,63 +320,61 @@ fun Welcome(done: () -> Unit) {
                         Step.RESET -> PasswordStep("New password", password, { typed(); password = it }, again, { typed(); again = it }, ::send, mistake)
                         Step.PASSWORD -> PasswordStep("Create a password", password, { typed(); password = it }, again, { typed(); again = it }, ::send, mistake)
                         Step.NAME -> UsernameStep(name, { typed(); name = it }, ::send, !busy, mistake, null)
-                        Step.START -> LogIn(when { signedIn -> if (!waiting) "Almost there" else if (state.registered) "Setting up your account…" else "Getting your data…"; state.linked -> "Welcome back"; else -> "Trekk" }, waiting,
-                            fields = !signedIn && passwords != false, mistake, news, name, { typed(); name = it }, password, { typed(); password = it }, ::send, !busy) { if ('@' in name) address = name; go(Step.FORGOT) }
+                        Step.START -> LogIn(title,
+                            fields = !settled && passwords != false, mistake, news, name, { typed(); name = it }, password, { typed(); password = it }, ::send, !busy) { if ('@' in name) address = name; go(Step.FORGOT) }
                     }
                 }
-                AnimatedVisibility(!waiting, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(120)) + shrinkVertically(tween(moveMs))) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        // The button that never leaves. Without codes there is nothing to enter while waiting for the reset email.
-                        val resends = step == Step.CHECK && !codes
-                        val wait = secondsLeft(sentAt)
-                        if (form || signedIn || passwords != false) {
-                            val light by animateFloatAsState(if (!busy && (start && signedIn || ready || resends && wait == 0L)) 1f else 0.4f, tween(moveMs / 2), label = "enabled")
-                            Row(Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 56.dp).alpha(light).clip(RoundedCornerShape(16.dp)).background(c.actionFill)
-                                .clickable(!busy && (start && signedIn || ready || resends && wait == 0L), role = Role.Button) { if (resends) sendCode(true) else if (start && signedIn) sync.now() else send() }
-                                .padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                                if (busy && boxes.stage != CodeBoxes.Stage.CHECKING && boxes.stage != CodeBoxes.Stage.RIGHT) Spinner(c.onAction)
-                                AnimatedContent(when (step) {
-                                    Step.START -> if (signedIn) "Try Again" else "Sign In"
-                                    Step.SIGN_UP, Step.PASSWORD, Step.USERNAME -> "Continue"
-                                    Step.CODE -> "Verify Email"
-                                    Step.CHECK -> if (!resends) "Continue" else if (wait > 0) "Send Again in ${countdown(wait)}" else "Send Again"
-                                    Step.FORGOT -> "Send Reset Email"
-                                    Step.RESET -> "Save Password"
-                                    Step.NAME -> "Sign Up"
-                                }, transitionSpec = {
-                                    (fadeIn(tween(moveMs / 2, moveMs / 4)) togetherWith fadeOut(tween(moveMs / 4))).using(SizeTransform(clip = false))
-                                }, contentAlignment = Alignment.Center, label = "label", contentKey = { it.substringBefore(" in ") }) // not a new label every second
-                                    { Text(it, style = F.headline, color = c.onAction, textAlign = TextAlign.Center) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // The button that never leaves. Without codes there is nothing to enter while waiting for the reset email.
+                    val resends = step == Step.CHECK && !codes
+                    val wait = secondsLeft(sentAt)
+                    if (form || settled || passwords != false) {
+                        val light by animateFloatAsState(if (!busy && (start && settled || ready || resends && wait == 0L)) 1f else 0.4f, tween(moveMs / 2), label = "enabled")
+                        Row(Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 56.dp).alpha(light).clip(RoundedCornerShape(16.dp)).background(c.actionFill)
+                            .clickable(!busy && (start && settled || ready || resends && wait == 0L), role = Role.Button) { if (resends) sendCode(true) else if (start && settled) sync.now() else send() }
+                            .padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                            if (busy && boxes.stage != CodeBoxes.Stage.CHECKING && boxes.stage != CodeBoxes.Stage.RIGHT) Spinner(c.onAction)
+                            AnimatedContent(when (step) {
+                                Step.START -> if (settled) "Try Again" else "Sign In"
+                                Step.SIGN_UP, Step.PASSWORD, Step.USERNAME -> "Continue"
+                                Step.CODE -> "Verify Email"
+                                Step.CHECK -> if (!resends) "Continue" else if (wait > 0) "Send Again in ${countdown(wait)}" else "Send Again"
+                                Step.FORGOT -> "Send Reset Email"
+                                Step.RESET -> "Save Password"
+                                Step.NAME -> "Sign Up"
+                            }, transitionSpec = {
+                                (fadeIn(tween(moveMs / 2, moveMs / 4)) togetherWith fadeOut(tween(moveMs / 4))).using(SizeTransform(clip = false))
+                            }, contentAlignment = Alignment.Center, label = "label", contentKey = { it.substringBefore(" in ") }) // not a new label every second
+                                { Text(it, style = F.headline, color = c.onAction, textAlign = TextAlign.Center) }
+                        }
+                    }
+                    AnimatedVisibility(step == Step.CODE || step == Step.CHECK && codes, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 2)) + shrinkVertically(tween(moveMs))) {
+                        Box(Modifier.padding(top = 8.dp)) { ResendLine(sentAt, !busy) { sendCode(step == Step.CHECK) } }
+                    }
+                    val turns = start || step == Step.SIGN_UP
+                    val linked = remember { arrayOf(step) } // while the lines fade, they say what they said
+                    if (turns) linked[0] = step
+                    AnimatedVisibility(turns, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 2)) + shrinkVertically(tween(moveMs))) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (!settled) Column(Modifier.withoutKeyboard(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+                                if (passwords != false) Row(Modifier.padding(top = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f).height(1.dp).background(c.hairline))
+                                    Text("or continue with", style = F.footnote, color = c.muted)
+                                    Box(Modifier.weight(1f).height(1.dp).background(c.hairline))
+                                }
+                                Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
+                                    for ((provider, brand, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { state.options.apple }))
+                                        Box(Modifier.size(60.dp).card(18.dp).clickable(turns && !busy, role = Role.Button) { problem = null; tried = true; sync.startLogin(provider, context::browse) }.semantics { contentDescription = "Sign in with $brand" }, Alignment.Center) {
+                                            if (busy && passwords == false) Spinner(c.text) else Icon(painterResource(logo), null, Modifier.size(24.dp), if (provider == "google") Color.Unspecified else c.text)
+                                        }
+                                }
                             }
-                        }
-                        AnimatedVisibility(step == Step.CODE || step == Step.CHECK && codes, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 2)) + shrinkVertically(tween(moveMs))) {
-                            Box(Modifier.padding(top = 8.dp)) { ResendLine(sentAt, !busy) { sendCode(step == Step.CHECK) } }
-                        }
-                        val turns = start || step == Step.SIGN_UP
-                        val linked = remember { arrayOf(step) } // while the lines fade, they say what they said
-                        if (turns) linked[0] = step
-                        AnimatedVisibility(turns, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 2)) + shrinkVertically(tween(moveMs))) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (!signedIn) Column(Modifier.withoutKeyboard(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-                                    if (passwords != false) Row(Modifier.padding(top = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                                        Box(Modifier.weight(1f).height(1.dp).background(c.hairline))
-                                        Text("or continue with", style = F.footnote, color = c.muted)
-                                        Box(Modifier.weight(1f).height(1.dp).background(c.hairline))
-                                    }
-                                    Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
-                                        for ((provider, brand, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { state.options.apple }))
-                                            Box(Modifier.size(60.dp).card(18.dp).clickable(turns && !busy, role = Role.Button) { problem = null; tried = true; sync.startLogin(provider, context::browse) }.semantics { contentDescription = "Sign in with $brand" }, Alignment.Center) {
-                                                if (busy && passwords == false) Spinner(c.text) else Icon(painterResource(logo), null, Modifier.size(24.dp), if (provider == "google") Color.Unspecified else c.text)
-                                            }
-                                    }
-                                }
-                                val usable = turns && !busy
-                                Box(Modifier.padding(top = 8.dp)) {
-                                    if (linked[0] == Step.SIGN_UP) Turn("Already have an account? ", "Sign in", usable) { go(Step.START) }
-                                    // Leaving without a login is only for those who have an account.
-                                    else if (signedIn || opened) Link(if (signedIn) "Continue, sync later" else "Not now", usable, 44.dp) { if (signedIn) done() else leave() }
-                                    else if (passwords != false) Turn("Don't have an account? ", "Sign up", usable, ::signUp)
-                                }
+                            val usable = turns && !busy
+                            Box(Modifier.padding(top = 8.dp)) {
+                                if (linked[0] == Step.SIGN_UP) Turn("Already have an account? ", "Sign in", usable) { go(Step.START) }
+                                // Leaving without a login is only for those who have an account.
+                                else if (settled || opened) Link(if (settled) "Continue, sync later" else "Not now", usable, 44.dp) { if (settled) leaving = true else leave() }
+                                else if (passwords != false) Turn("Don't have an account? ", "Sign up", usable, ::signUp)
                             }
                         }
                     }
@@ -341,18 +382,20 @@ fun Welcome(done: () -> Unit) {
             }
         }
     }
+    val shown = lastKnown(flight)
+    AnimatedVisibility(flight != null, enter = EnterTransition.None, exit = fadeOut(tween(300))) { if (shown != null) LogoFlight(shown, logo.start) }
 }
 
 /** The logo in the [share] of the room that [content] leaves, and gone when that is too little. [slide] takes it away with the first page. Both are read while measuring, so nothing is built again. */
 @Composable
-private fun Stage(modifier: Modifier, slide: State<Float>, share: State<Float>, content: @Composable ColumnScope.() -> Unit) {
+private fun Stage(modifier: Modifier, slide: State<Float>, share: State<Float>, place: LogoPlace, hidden: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val seen by remember { derivedStateOf { slide.value < 1f } }
-    Layout({ Box { if (seen) MovingLogo() }; Column(content = content) }, modifier.fillMaxWidth()) { (logo, page), limits ->
+    Layout({ Box { if (seen) MovingLogo(place) }; Column(content = content) }, modifier.fillMaxWidth()) { (logo, page), limits ->
         val below = page.measure(Constraints.fixedWidth(limits.maxWidth))
         val high = (maxOf(0, limits.minHeight - below.height) * share.value).toInt()
         val above = logo.measure(Constraints.fixed(limits.maxWidth, high))
         layout(limits.maxWidth, maxOf(limits.minHeight, high + below.height)) {
-            above.placeWithLayer((-limits.maxWidth * slide.value).toInt(), 0) { alpha = (1 - slide.value) * ((high - 60.dp.toPx()) / 60.dp.toPx()).coerceIn(0f, 1f) }
+            above.placeWithLayer((-limits.maxWidth * slide.value).toInt(), 0) { alpha = if (hidden) 0f else (1 - slide.value) * ((high - 60.dp.toPx()) / 60.dp.toPx()).coerceIn(0f, 1f) }
             below.place(0, high)
         }
     }
@@ -379,11 +422,11 @@ private fun Turn(question: String, answer: String, enabled: Boolean, onClick: ()
     withStyle(SpanStyle(c.amber)) { append(answer) }
 }, enabled, 44.dp, onClick)
 
-/** The first page. While someone is signed in and waits, only its title. */
+/** The first page. After a login that couldn't get the data, only its title and why. */
 @Composable
-private fun LogIn(title: String, waiting: Boolean, fields: Boolean, wrong: String?, news: String?, name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, send: () -> Unit, enabled: Boolean, forgot: () -> Unit) =
+private fun LogIn(title: String, fields: Boolean, wrong: String?, news: String?, name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, send: () -> Unit, enabled: Boolean, forgot: () -> Unit) =
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, Modifier.padding(top = 8.dp).semantics { heading(); if (waiting) liveRegion = LiveRegionMode.Polite }, style = F.largeTitle, color = c.text, textAlign = TextAlign.Center)
+        Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = F.largeTitle, color = c.text, textAlign = TextAlign.Center)
         val message = wrong.takeIf { !fields } ?: news
         if (message != null) Text(message, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = if (message == news) c.muted else c.error, textAlign = TextAlign.Center)
         AnimatedVisibility(fields, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(120)) + shrinkVertically(tween(moveMs))) {
@@ -413,11 +456,11 @@ fun Field(label: String, value: String, hint: String, keyboard: KeyboardType, fi
 
 /** Under the field it is about. */
 @Composable
-fun Mistake(text: String?, style: TextStyle = F.footnote, align: TextAlign = TextAlign.Start) {
+fun Mistake(text: String?, style: TextStyle = F.footnote, align: TextAlign = TextAlign.Start, below: Dp = 0.dp) {
     val last = remember { arrayOf("") } // while it closes
     if (text != null) last[0] = text
     AnimatedVisibility(text != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-        Text(last[0], Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = style, color = c.error, textAlign = align)
+        Text(last[0], Modifier.padding(4.dp, 0.dp, 4.dp, below).semantics { liveRegion = LiveRegionMode.Polite }, style = style, color = c.error, textAlign = align)
     }
 }
 
@@ -432,21 +475,75 @@ fun Link(text: AnnotatedString, enabled: Boolean, height: Dp, onClick: () -> Uni
 
 /** Dashes that gather into the logo. The logo by itself when the phone's animations are off. */
 @Composable
-private fun MovingLogo() {
-    val moves = remember { ValueAnimator.areAnimatorsEnabled() }
-    // Read only while drawing, so a frame draws again without building anything.
-    val time = remember { mutableDoubleStateOf(0.0) }
-    if (moves) LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { time.doubleValue = (it - start) / 1e9 }
-    }
+private fun MovingLogo(place: LogoPlace) {
+    val now = frames()
     val color = c.text
-    Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-        val half = minOf(size.width, size.height, 320.dp.toPx()) / 2
-        for (dash in if (moves) LogoDots.shared.dashes(time.doubleValue) else LogoDots.shared.still) {
-            val middle = center + Offset(dash.x.toFloat(), dash.y.toFloat()) * half
-            val arm = Offset(cos(dash.angle).toFloat(), sin(dash.angle).toFloat()) * (dash.length.toFloat() * half / 2)
-            drawLine(color.copy(alpha = dash.alpha.toFloat()), middle - arm, middle + arm, half * 0.013f, StrokeCap.Round)
-        }
+    DisposableEffect(place) { onDispose { place.frame = Rect.Zero } }
+    Canvas(Modifier.fillMaxSize().onGloballyPositioned { place.frame = it.boundsInRoot() }.clearAndSetSemantics {}) {
+        draw(if (now != null) LogoDots.shared.dashes(seconds(place.start, now.longValue)) else LogoDots.shared.still, center, minOf(size.width, size.height, 320.dp.toPx()) / 2, color)
+    }
+}
+
+/** Home is [built] behind the sign-in page, and shows as the page's background, the [cover], fades. */
+class Reveal {
+    var built by mutableStateOf(false)
+    val cover = Animatable(1f)
+}
+
+/** Where the logo of the first page is, and when it began to move. Nothing is built again for it. */
+private class LogoPlace(val start: Long = System.nanoTime(), var frame: Rect = Rect.Zero)
+
+private class Before(var title: String = "") { var settled by mutableStateOf(false) }
+
+/** The logo from the first page to the middle of the screen, where it waits, and from there past the user into Home. [from] is null when there was no logo to start from. */
+private class Flight(val from: Rect?, val since: Long = System.nanoTime()) {
+    var called by mutableStateOf<Long?>(null)
+    var zoomed by mutableStateOf<Long?>(null)
+    companion object { const val ARRIVAL = 0.6 }
+}
+
+private fun seconds(from: Long, to: Long) = maxOf(0L, to - from) / 1e9
+private fun secondsSince(from: Long) = seconds(from, System.nanoTime())
+
+/** The time of each frame. Read it only while drawing, so a frame draws again without building anything. Null when the phone's animations are off. */
+@Composable
+private fun frames(): LongState? {
+    if (!remember { ValueAnimator.areAnimatorsEnabled() }) return null
+    val now = remember { mutableLongStateOf(System.nanoTime()) }
+    LaunchedEffect(Unit) { while (true) withFrameNanos { now.longValue = it } }
+    return now
+}
+
+/** One stroke for each shade: the finished logo has a single one, so it is quick to draw however large. */
+private fun DrawScope.draw(dashes: List<LogoDots.Dash>, middle: Offset, half: Float, color: Color, light: Float = 1f) {
+    val page = Rect(Offset.Zero, size).inflate(half * 0.05f)
+    val shades = HashMap<Double, MutableList<Offset>>()
+    for (dash in dashes) {
+        val at = middle + Offset(dash.x.toFloat(), dash.y.toFloat()) * half
+        if (at !in page) continue
+        val arm = Offset(cos(dash.angle).toFloat(), sin(dash.angle).toFloat()) * (dash.length.toFloat() * half / 2)
+        shades.getOrPut(dash.alpha) { mutableListOf() }.run { add(at - arm); add(at + arm) }
+    }
+    for ((shade, ends) in shades) drawPoints(ends, PointMode.Lines, color.copy(alpha = shade.toFloat() * light), half * 0.013f, StrokeCap.Round)
+}
+
+@Composable
+private fun LogoFlight(flight: Flight, start: Long) {
+    val now = frames()
+    val color = c.text
+    val shape = Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+    Canvas(shape.clearAndSetSemantics { contentDescription = "Getting your data"; liveRegion = LiveRegionMode.Polite }) {
+        val half = minOf(size.width * 0.8f, 320.dp.toPx()) / 2
+        val time = now?.longValue ?: return@Canvas draw(LogoDots.shared.still, center, half, color, if (flight.zoomed == null) 1f else 0f)
+        val clock = seconds(start, time)
+        val way = LogoDots.ease(seconds(flight.since, time) / Flight.ARRIVAL).toFloat()
+        val called = flight.called?.let { LogoDots.ease(seconds(it, time) / LogoDots.callTime) } ?: 0.0
+        val zoomed = flight.zoomed?.let { seconds(it, time) } ?: 0.0
+        // It hovers while it waits, and is still when it leaves.
+        val hover = (sin(clock * 1.7) * (1 - called)).toFloat() * 7.dp.toPx() * way
+        val from = flight.from?.takeIf { it.height > 120.dp.toPx() } // hardly there while the keyboard is open
+        val middle = if (from == null) center else lerp(from.center, center, way)
+        val size = if (from == null) half * (0.8f + 0.2f * way) else minOf(from.width, from.height, 320.dp.toPx()) / 2 * (1 - way) + half * way
+        draw(LogoDots.shared.dashes(clock, called), middle + Offset(0f, hover), size * LogoDots.zoom(zoomed).toFloat(), color, (if (from == null) way else 1f) * LogoDots.zoomAlpha(zoomed).toFloat())
     }
 }

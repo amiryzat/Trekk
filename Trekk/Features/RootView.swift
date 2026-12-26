@@ -15,24 +15,32 @@ struct AppView: View {
     @State private var isSigningIn = false
     /// Counts the times signed out: whoever signs in next starts at Home, not where someone left.
     @State private var visit = 0
+    /// Home is built behind the sign-in page's logo, and shows when the logo flies past.
+    @State private var home = WelcomeView.Home.closed
 
     private var mustSignIn: Bool { [.nobody, .withoutUsername].contains(engine.person) || engine.wantsLogin || engine.resetLink != nil }
 
     var body: some View {
         ZStack {
-            if isSigningIn || mustSignIn {
-                WelcomeView(engine: engine, onDone: finish).transition(.opacity)
-            } else {
+            if !(isSigningIn || mustSignIn) || home != .closed {
                 let repository = engine.repository
                 RootView(repository: repository, appearance: $appearance)
                     .modelContainer(repository.context.container)
                     .defaultAppStorage(repository.defaults)
                     .id([visit, ObjectIdentifier(repository).hashValue])  // nothing of the previous person's screens stays
+                    .scaleEffect(home == .built && !reduceMotion ? 1.06 : 1)
                     .transition(.opacity)
+            }
+            if isSigningIn || mustSignIn {
+                WelcomeView(engine: engine, home: $home, onDone: finish).transition(.opacity).zIndex(1)
             }
         }
         .animation(reduceMotion ? nil : .smooth, value: isSigningIn || mustSignIn)
-        .onChange(of: mustSignIn, initial: true) { _, must in if must { isSigningIn = true } }
+        .onChange(of: mustSignIn, initial: true) { _, must in
+            guard must else { return }
+            isSigningIn = true
+            home = .closed  // only now: while the page leaves, its background would come back over Home
+        }
         .onChange(of: engine.person) { _, person in if person == .nobody { visit += 1 } }
         .onOpenURL { if $0.scheme == CloudConfig.scheme { engine.resetLink = $0 } }
         .font(Theme.font(.body))
@@ -42,7 +50,7 @@ struct AppView: View {
 
     private func finish() {
         engine.wantsLogin = false
-        guard !mustSignIn else { return }
+        guard !mustSignIn else { return home = .closed }
         isSigningIn = false
         TrekkNotification.requestPermission()
     }

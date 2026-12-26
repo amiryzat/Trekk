@@ -25,11 +25,6 @@ struct RemindersView: View {
                 .buttonStyle(.press)
                 .cardListRow()
             }
-            if reminders.isEmpty {
-                ContentUnavailableView("No reminders", systemImage: "bell",
-                                       description: Text("Add a date you don't want to miss."))
-                    .cardListRow()
-            }
             rows(open)
             if !done.isEmpty {
                 Section { rows(done) } header: { Text("Done").cardAlignedHeader() }
@@ -37,6 +32,7 @@ struct RemindersView: View {
         }
         .listStyle(.plain)
         .themedScroll()
+        .emptyPage(reminders.isEmpty, "No reminders", systemImage: "bell", "Add a date you don't want to miss.")
         .navigationTitle("Reminders")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

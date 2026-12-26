@@ -200,6 +200,16 @@ class LoginTest : PretendPhone() {
         assertTrue(run { sync.loginInfo() }.getOrThrow().run { has("google") && has("email") && hasPassword })
         assertNull(run { sync.disconnect("google") }); assertEquals(setOf("email"), user.providers)
 
+        // The address of that Google account belongs to someone else, who never connected Google.
+        user.email = "own@example.com"
+        val other = server.add("google.synthetic@example.com", password, "someone_else")
+        connect()
+        assertEquals("That account is already connected to another Trekk account. Sign in with it instead.", state.error)
+        assertEquals(setOf("email"), user.providers); assertEquals("own@example.com", user.email)
+        server.users -= other
+        connect(); assertNull(state.error); assertEquals("own@example.com", user.email); assertTrue("google" in user.providers)
+        assertNull(run { sync.disconnect("google") })
+
         server.add("g@example.com", null, "owns_google", "google")
         connect()
         assertEquals("That account is already connected to another Trekk account. Sign in with it instead.", state.error)

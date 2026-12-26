@@ -29,7 +29,7 @@ fun RemindersPage() {
     val (done, open) = all.partition { it.done == true }
     Page("Reminders", actions = { IconButton({ ui.push(form = true) { ReminderForm(null) } }) { Icon(painterResource(R.drawable.ic_add), "Add reminder", tint = c.amber) } }) {
         if (open.isNotEmpty()) item { NotifyHint("Without this Trekk can't remind you.") }
-        if (all.isEmpty()) item { Empty("No reminders", R.drawable.ic_notifications, "Add a date you don't want to miss.") }
+        if (all.isEmpty()) emptyPage("No reminders", R.drawable.ic_notifications, "Add a date you don't want to miss.")
         rows(open)
         if (done.isNotEmpty()) item { Heading("Done") }
         rows(done)

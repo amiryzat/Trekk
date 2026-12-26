@@ -8,12 +8,14 @@ enum LoanSettings {
 private enum LoansSheet: Identifiable {
     case addPlan
     case addPostpaid
+    case addAccount
     case budget
 
     var id: String {
         switch self {
         case .addPlan: "add-plan"
         case .addPostpaid: "add-postpaid"
+        case .addAccount: "add-account"
         case .budget: "budget"
         }
     }
@@ -59,6 +61,7 @@ struct LoansCard: View {
                     Menu {
                         Button("Loan or instalment (BNPL)", systemImage: "bag") { sheet = .addPlan }
                         Button("Postpaid plan (Grab PayLater, etc.)", systemImage: "calendar.badge.plus") { sheet = .addPostpaid }
+                        Button("PayLater account", systemImage: "creditcard") { sheet = .addAccount }
                     } label: {
                         Label("Add", systemImage: "plus")
                             .font(Theme.font(.caption, weight: .semibold))
@@ -124,6 +127,8 @@ struct LoansCard: View {
                 case .addPostpaid:
                     PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value),
                                          editing: nil, kind: .runningBalance)
+                case .addAccount:
+                    PayLaterAccountForm(repository: repository, account: nil, profile: nil)
                 case .budget:
                     RepaymentBudgetForm()
                 }

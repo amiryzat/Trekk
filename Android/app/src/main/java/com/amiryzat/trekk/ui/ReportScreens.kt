@@ -294,7 +294,7 @@ fun MonthlyReportPage() {
     }
     Page("Monthly Report") {
         if (month == null || monthly == null) {
-            item { Empty("No finished month yet", R.drawable.ic_calendar_today, "Your first report appears when a month with entries has ended.") }
+            emptyPage("No finished month yet", R.drawable.ic_calendar_today, "Your first report appears when a month with entries has ended.")
             return@Page
         }
         val report = monthly.report
@@ -366,6 +366,7 @@ fun NetWorthPage() {
     }
     fun edit(asset: Asset?) = ui.push(form = true) { AssetForm(asset) }
     Page("Net Worth", actions = { IconButton({ edit(null) }) { Icon(painterResource(R.drawable.ic_add), "Add something you own or owe", tint = c.amber) } }) {
+        if (worth.own.isEmpty() && worth.owe.isEmpty() && worth.leftOut.isEmpty()) return@Page emptyPage("Nothing to add up yet", R.drawable.ic_balance, "Add an account in More → Accounts, or tap + to add something you own or owe.")
         item {
             ReportCard {
                 FigureRow("Net worth", Money.format(worth.totalSen), large = true)
@@ -373,7 +374,7 @@ fun NetWorthPage() {
                 FigureRow("You owe", Money.format(worth.oweSen))
             }
         }
-        if (worth.own.isEmpty() && worth.owe.isEmpty()) item { Empty("Nothing to add up yet", R.drawable.ic_balance, "Add an account in More → Accounts, or tap + to add something you own or owe.") }
+        if (worth.own.isEmpty() && worth.owe.isEmpty()) emptyBelow("Nothing to add up yet", R.drawable.ic_balance, "Add an account in More → Accounts, or tap + to add something you own or owe.")
         else item { WorthLine(worth.points) }
         for ((title, note, lines) in listOf(Triple("You Own", "Tap one you added to change its value.", worth.own), Triple("You Owe", "Credit cards, PayLater, loans, people and what you added.", worth.owe),
             Triple("Not Counted", "Accounts you left out of net worth.", worth.leftOut))) if (lines.isNotEmpty()) item(title) {

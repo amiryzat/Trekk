@@ -29,7 +29,7 @@ fun TripsPage() {
     val today = Ledger.today()
     val trips = remember(book, today) { Trip.sorted(book.items(TripType), today).map { trip -> trip to book.confirmed.sumOf { if (trip.contains(it)) Ledger.spendingSen(it) else 0 } } }
     Page("Trips", actions = { IconButton({ ui.push(form = true) { TripForm(null) } }) { Icon(painterResource(R.drawable.ic_add), "Add trip", tint = c.amber) } }) {
-        if (trips.isEmpty()) item { Empty("No trips yet", R.drawable.ic_flight, "Add a trip's dates to see what it cost.") }
+        if (trips.isEmpty()) emptyPage("No trips yet", R.drawable.ic_flight, "Add a trip's dates to see what it cost.")
         items(trips, { it.first.id }) { (trip, spent) ->
             val phase = trip.phase(today)
             CardRow(R.drawable.ic_flight, trip.name, trip.dates, highlighted = phase == Trip.Phase.RUNNING, amount = Money.format(spent),

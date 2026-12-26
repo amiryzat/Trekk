@@ -8,8 +8,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -78,10 +84,12 @@ class MainActivity : ComponentActivity() {
                     book?.let { current ->
                         LaunchedEffect(current) { withContext(Dispatchers.Default) { Reminders.schedule(this@MainActivity, current); BudgetAlerts.check(this@MainActivity, store) } }
                         CompositionLocalProvider(LocalBook provides current) {
-                            Crossfade(closed, label = "sign in") { signIn ->
-                                if (signIn) Welcome { signingIn = false }
-                                else key(store) { Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this) } }
+                            val reveal = remember { Reveal() }
+                            AnimatedVisibility(!closed || reveal.built, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
+                                val nearer = if (reveal.built) Modifier.graphicsLayer { scaleX = 1 + 0.06f * reveal.cover.value; scaleY = scaleX } else Modifier
+                                key(store) { Box(nearer) { Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this@MainActivity) } } }
                             }
+                            AnimatedVisibility(closed, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) { Welcome(reveal) { reveal.built = false; signingIn = false } }
                             // The first sync only worked after the page was left.
                             if (!closed && sync.email != null && sync.offering) GuestQuestion {}
                         }

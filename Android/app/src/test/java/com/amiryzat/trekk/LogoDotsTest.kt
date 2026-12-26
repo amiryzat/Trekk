@@ -26,4 +26,23 @@ class LogoDotsTest {
         logo.dashes(3.6).zip(logo.still).forEach { (a, b) -> assertEquals(a.x, b.x, 1e-9); assertEquals(a.y, b.y, 1e-9); assertEquals(a.angle, b.angle, 1e-9) }
         assertFalse(logo.dashes(0.0).all(::inLogo))
     }
+
+    @Test fun theLogoIsCalledTogetherAndFliesPast() {
+        // From any moment of a round, and without a jump on the way.
+        var start = 0.0
+        while (start < LogoDots.round) {
+            var last = logo.dashes(start)
+            for (frame in 1..27) {
+                val s = frame / 60.0; val now = logo.dashes(start + s, LogoDots.ease(s / LogoDots.callTime))
+                last.zip(now).forEach { (a, b) -> assertEquals(a.x, b.x, 0.2); assertEquals(a.y, b.y, 0.2) }
+                last = now
+            }
+            last.zip(logo.still).forEach { (a, b) -> assertEquals(a.x, b.x, 1e-9); assertEquals(a.y, b.y, 1e-9); assertEquals(a.angle, b.angle, 1e-9) }
+            start += 0.37
+        }
+        assertTrue(LogoDots.isComplete(3.0) && LogoDots.isComplete(3 + LogoDots.round) && !LogoDots.isComplete(1.0) && !LogoDots.isComplete(5.0))
+        assertTrue(LogoDots.zoom(0.0) == 1.0 && LogoDots.zoomAlpha(0.0) == 1.0 && LogoDots.zoomAlpha(LogoDots.zoomTime) == 0.0)
+        assertTrue(LogoDots.zoom(0.25) in 0.88..0.95 && LogoDots.zoom(LogoDots.zoomTime) > 15)
+        for (frame in 19..57) assertTrue(LogoDots.zoom(frame / 60.0) >= LogoDots.zoom((frame - 1) / 60.0))
+    }
 }

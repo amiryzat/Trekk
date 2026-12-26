@@ -305,6 +305,12 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
     }
 }
 
+/** A page with nothing to show says so in its middle. */
+fun LazyListScope.emptyPage(title: String, icon: Int, text: String) = item { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Empty(title, icon, text) } }
+
+/** The same under a card: in the middle of the room the phone has left there. */
+fun LazyListScope.emptyBelow(title: String, icon: Int, text: String) = item { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon, text) } }
+
 @Composable
 fun Empty(title: String, icon: Int, text: String) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     Icon(painterResource(icon), null, Modifier.size(44.dp), c.muted)

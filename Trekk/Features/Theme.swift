@@ -82,7 +82,7 @@ enum Theme {
     }
 }
 
-private struct AppBackground: View {
+struct AppBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -146,6 +146,14 @@ extension View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background { Theme.canvas.ignoresSafeArea() }
     }
+
+    /// A page with nothing to show says so in its middle.
+    func emptyPage(_ isEmpty: Bool, _ title: String, systemImage: String, _ text: String = "") -> some View {
+        overlay { if isEmpty { ContentUnavailableView(title, systemImage: systemImage, description: Text(text)) } }
+    }
+
+    /// The same under a card: in the middle of the room an iPhone has left there.
+    func belowCards() -> some View { frame(maxWidth: .infinity, minHeight: 330) }
 
     /// The ambient glow belongs to the four main tab screens.
     func mainTabBackground() -> some View {

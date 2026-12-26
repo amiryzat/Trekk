@@ -13,10 +13,6 @@ struct TripsView: View {
         let trips = Trip.sorted(items.values(Trip.self), on: now)
         let rows = transactionModels.map(\.value)
         List {
-            if trips.isEmpty {
-                ContentUnavailableView("No trips yet", systemImage: "airplane", description: Text("Add a trip's dates to see what it cost."))
-                    .cardListRow()
-            }
             ForEach(trips) { trip in
                 let spent = rows.reduce(0) { trip.contains($1) ? $0 + $1.spendingSen : $0 }
                 let phase = trip.phase(on: now)
@@ -32,6 +28,7 @@ struct TripsView: View {
         .navigationTitle("Trips")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
+        .emptyPage(trips.isEmpty, "No trips yet", systemImage: "airplane", "Add a trip's dates to see what it cost.")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add trip", systemImage: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { TripForm(repository: repository, trip: nil) }
     }

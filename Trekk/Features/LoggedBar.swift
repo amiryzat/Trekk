@@ -171,9 +171,7 @@ private struct LoggedPage: View {
         let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
         NavigationStack {
             ScrollView {
-                if models.isEmpty {
-                    ContentUnavailableView("Nothing here any more", systemImage: "checkmark.circle", description: Text("These transactions were deleted."))
-                } else {
+                if !models.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         TransactionDayCard(transactions: models.map(\.value), accounts: accounts, categories: categories, repository: repository,
                                            showDate: true, form: $form, errorMessage: $errorMessage)
@@ -185,6 +183,7 @@ private struct LoggedPage: View {
                 }
             }
             .themedScroll()
+            .emptyPage(models.isEmpty, "Nothing here any more", systemImage: "checkmark.circle", "These transactions were deleted.")
             .navigationTitle("New Transactions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }

@@ -177,7 +177,8 @@ object PretendServer {
                     if (!user.email.endsWith(".invalid")) no("not_needed") else if (other.username != null || other.marked) no("email_exists")
                     else { users -= other; user.email = other.email; user.typed = null; 200 to """{"email":"${user.email}"}""" }
                 }
-                "adopt_google" -> { user.email = "google.synthetic@example.com"; 200 to """{"email":"${user.email}"}""" }
+                "adopt_google" -> if (users.any { it !== user && it.email == "google.synthetic@example.com" }) { user.providers -= "google"; no("identity_already_exists") }
+                else { if (user.email.endsWith(".invalid")) user.email = "google.synthetic@example.com"; 200 to """{"email":"${user.email}"}""" }
                 else -> if (!user.marked) no("no_password") else { user.providers += "email"; 200 to """{"email":"${user.email}"}""" }
             }
             path == "rest/v1/rpc/username_is_free" -> 200 to "${users.none { it !== user && it.username.equals(text("name"), ignoreCase = true) }}"

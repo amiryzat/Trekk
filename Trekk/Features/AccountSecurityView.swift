@@ -10,8 +10,9 @@ struct AccountSecurityView: View {
     @Query private var profiles: [ProfileModel]
     @State private var info: LoginInfo?
     @State private var hasFailed = false
-    @State private var isWorking = false
-    @State private var problem: String?
+    /// Connecting or disconnecting, and what went wrong with it. It stands under the row it is about.
+    @State private var changing: String?
+    @State private var providerProblem: (id: String, text: String)?
     @State private var note: String?
     @State private var settingPassword = false
     @State private var changingEmail = false
@@ -27,7 +28,7 @@ struct AccountSecurityView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if let problem { message(problem, Theme.error) } else if let note { message(note, Theme.muted) }
+                if let note { message(note, Theme.muted) }
                 SettingsGroup("Account") {
                     NavigationLink { EditUsernameView(engine: engine) } label: { row("person", "Username", profiles.first?.username ?? "None") }
                     emailRow
@@ -67,7 +68,6 @@ struct AccountSecurityView: View {
                 }
             }
             .buttonStyle(.press)
-            .disabled(isWorking)
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
@@ -75,7 +75,6 @@ struct AccountSecurityView: View {
         .themedScroll()
         .navigationTitle("Account & Security")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if isWorking { ToolbarItem(placement: .topBarTrailing) { ProgressView() } } }
         .task { await load() }
         .onChange(of: engine.isLoggedIn) { _, isLoggedIn in if !isLoggedIn { dismiss() } }
         .sheet(isPresented: $settingPassword) {
@@ -95,7 +94,7 @@ struct AccountSecurityView: View {
         }
         .confirmationDialog("Disconnect \(disconnecting == "apple" ? "Apple" : "Google")?", isPresented: Binding(
             get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { provider in
-            Button("Disconnect", role: .destructive) { change("disconnect it") { if let info { try await engine.disconnect(provider, from: info) } } }
+            Button("Disconnect", role: .destructive) { change(provider, "disconnect it") { if let info { try await engine.disconnect(provider, from: info) } } }
         } message: { provider in
             Text("If it uses the same email address as this account, signing in with it connects it again.")
         }
@@ -112,15 +111,11 @@ struct AccountSecurityView: View {
                     row("envelope", "Email", value)
                 }
                 if email.isEmpty, typed != nil {
-                    action("Verify", "Verify Email", verify)
-                        .opacity(isAskingForCode ? 0 : 1)
-                        .overlay { if isAskingForCode { ProgressView().padding(.trailing, 14) } }
+                    action("Verify", "Verify Email", isWorking: isAskingForCode, verify)
                 }
             }
             if email.isEmpty, let emailProblem {
-                Text(emailProblem).font(Theme.font(.footnote)).foregroundStyle(Theme.error)
-                    .padding(.leading, 66).padding(.trailing, 14).padding(.bottom, 14)
-                    .transition(.opacity)
+                mistake(emailProblem)
             }
         }
     }
@@ -143,32 +138,44 @@ struct AccountSecurityView: View {
         }
     }
 
-    /// The word at the end of a row.
-    private func action(_ title: String, _ label: String, _ work: @escaping () -> Void) -> some View {
+    private func mistake(_ text: String) -> some View {
+        Text(text).font(Theme.font(.footnote)).foregroundStyle(Theme.error)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 66).padding(.trailing, 14).padding(.bottom, 14)
+            .transition(.opacity)
+    }
+
+    /// The word at the end of a row. While it works, only the word becomes a spinner.
+    private func action(_ title: String, _ label: String, isWorking: Bool, _ work: @escaping () -> Void) -> some View {
         Button(title, action: work)
             .font(Theme.font(.subheadline, weight: .semibold))
             .foregroundStyle(Theme.apricot)
             .frame(minHeight: 44)
             .padding(.trailing, 14)
             .accessibilityLabel(label)
+            .opacity(isWorking ? 0 : 1)
+            .overlay { if isWorking { ProgressView().padding(.trailing, 14) } }
     }
 
     @ViewBuilder private func provider(_ id: String, _ name: String, _ symbol: String, _ info: LoginInfo) -> some View {
         let isConnected = info.has(id)
         let canChange = engine.options.linking && (!isConnected || info.canDisconnect(id, emailCodes: engine.options.emailCodes))
-        HStack(spacing: 0) {
-            row(symbol, name, isConnected ? "Connected" : "Not connected")
-            if canChange {
-                action(isConnected ? "Disconnect" : "Connect", "\(isConnected ? "Disconnect" : "Connect") \(name)") {
-                    if isConnected { disconnecting = id } else {
-                        change("connect it") {
-                            try await engine.connect(id) { url in
-                                try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme), additionalHeaderFields: [:])
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                row(symbol, name, isConnected ? "Connected" : "Not connected")
+                if canChange {
+                    action(isConnected ? "Disconnect" : "Connect", "\(isConnected ? "Disconnect" : "Connect") \(name)", isWorking: changing == id) {
+                        if isConnected { disconnecting = id } else {
+                            change(id, "connect it") {
+                                try await engine.connect(id) { url in
+                                    try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme), additionalHeaderFields: [:])
+                                }
                             }
                         }
                     }
                 }
             }
+            if let providerProblem, providerProblem.id == id { mistake(providerProblem.text) }
         }
     }
 
@@ -186,16 +193,20 @@ struct AccountSecurityView: View {
         do { info = try await engine.loginInfo() } catch { hasFailed = info == nil }
     }
 
-    private func change(_ what: String, _ work: @escaping () async throws -> Void) {
-        problem = nil
+    private func change(_ provider: String, _ what: String, _ work: @escaping () async throws -> Void) {
+        guard changing == nil else { return }
+        changing = provider
         note = nil
         Task {
-            guard await ownerConfirmed("\(what)") else { return problem = "Trekk couldn't confirm it's you, so nothing changed." }
-            isWorking = true
-            do { try await work() } catch CloudError.cancelled {
-            } catch { problem = (error as? CloudError)?.message ?? "That didn't work. Try again." }
-            await load()
-            isWorking = false
+            var words: String?
+            if await ownerConfirmed(what) {
+                do { try await work() } catch CloudError.cancelled {
+                } catch { words = (error as? CloudError)?.message ?? "That didn't work. Try again." }
+                await load()
+            } else { words = "Trekk couldn't confirm it's you, so nothing changed." }
+            withAnimation(.snappy) { providerProblem = words.map { (provider, $0) } }
+            changing = nil
+            if let words { AccessibilityNotification.Announcement(words).post() }
         }
     }
 }
@@ -207,7 +218,16 @@ struct AccountSecurityView: View {
     guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {
         return problem?.code == LAError.passcodeNotSet.rawValue
     }
-    return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirm it's you to \(what).")) == true
+    guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirm it's you to \(what).")) == true else { return false }
+    // The answer comes while Face ID's own screen is still closing. Until Trekk is in front again, iOS refuses to open
+    // Google's page. After two seconds go on in any case.
+    for _ in 0..<40 where !UIApplication.shared.isInFront { try? await Task.sleep(for: .milliseconds(50)) }
+    return true
+}
+
+extension UIApplication {
+    /// False while the system shows something of its own over Trekk.
+    var isInFront: Bool { connectedScenes.contains { $0.activationState == .foregroundActive } }
 }
 
 private struct EditUsernameView: View {

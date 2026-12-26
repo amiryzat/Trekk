@@ -2,7 +2,8 @@
 //   adopt_email {proof}  An account without an address gets a real one. Supabase would also send a code to the old,
 //                        invented address, which nobody can read. The app instead logs in to the new address with a code;
 //                        that login's token is the proof, and the login itself is removed.
-//   adopt_google         The same, with the address of the Google account that was just connected.
+//   adopt_google         Checks the Google account that was just connected. If its address is another account's, Google is
+//                        disconnected again. An account without an address gets this one.
 //   keep_password        Gives an account made with Google an email login, so Google can be disconnected.
 // The caller is whoever the token in Authorization belongs to. Answers {"email"} or {"error_code"}.
 // The secret key is put here by Supabase. It is never in this repository or in an app.
@@ -15,7 +16,7 @@ const owned = ["usernames", "profiles", "accounts", "categories", "transactions"
 type User = {
   id: string; email?: string; created_at: string; email_confirmed_at?: string;
   user_metadata?: Record<string, unknown>;
-  identities?: { provider: string; identity_data?: Record<string, unknown> }[];
+  identities?: { identity_id: string; provider: string; identity_data?: Record<string, unknown> }[];
 };
 
 const reply = (status: number, body: unknown) =>
@@ -69,11 +70,21 @@ async function adoptEmail(user: User, proof: string) {
   return await setEmail(user, other.email);
 }
 
-async function adoptGoogle(user: User) {
-  if (!user.email?.endsWith(noEmail)) return no("not_needed");
-  const google = user.identities?.find((one) => one.provider === "google")?.identity_data;
-  if (typeof google?.email !== "string" || google.email_verified !== true) return no("identity_not_found");
-  return await setEmail(user, google.email);
+async function adoptGoogle(user: User, token: string) {
+  const google = user.identities?.find((one) => one.provider === "google");
+  const email = google?.identity_data?.email;
+  if (!google || typeof email !== "string" || google.identity_data?.email_verified !== true) return no("identity_not_found");
+  if (await json(await ask("POST", "rest/v1/rpc/trekk_email_of_another", { address: email, me: user.id }))) {
+    const gone = await ask("DELETE", `auth/v1/user/identities/${google.identity_id}`, undefined, token);
+    await gone.body?.cancel();
+    if (!gone.ok) throw new Error(`disconnect ${gone.status}`);
+    return no("identity_already_exists");
+  }
+  if (!user.email?.endsWith(noEmail)) return reply(200, { email: user.email });
+  // Fails with 500 when someone once asked for a code to this address and never used it: that login still holds it.
+  // Google is connected all the same, so that is no mistake to show.
+  const adopted = await setEmail(user, email).catch(() => undefined);
+  return adopted?.ok ? adopted : reply(200, {});
 }
 
 async function keepPassword(user: User) {
@@ -88,13 +99,14 @@ Deno.serve(async (request) => {
   try { body = await request.json(); } catch { return reply(400, {}); }
   const { action, proof } = body ?? {};
   try {
-    const user = await whose((request.headers.get("Authorization") ?? "").replace(/^Bearer /i, ""));
+    const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer /i, "");
+    const user = await whose(token);
     if (!user) return reply(401, {});
     if (!await json(await ask("POST", "rest/v1/rpc/trekk_attempt", { keys: [`account ${user.id}`], limits: [10], minutes: 15 }))) {
       return no("too_many_tries");
     }
     if (action === "adopt_email" && typeof proof === "string" && proof.length < 5000) return await adoptEmail(user, proof);
-    if (action === "adopt_google") return await adoptGoogle(user);
+    if (action === "adopt_google") return await adoptGoogle(user, token);
     if (action === "keep_password") return await keepPassword(user);
     return reply(400, {});
   } catch (error) {

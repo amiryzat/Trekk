@@ -28,6 +28,7 @@ struct GoalsView: View {
                 if budgets.isEmpty && goals.isEmpty {
                     ContentUnavailableView("No budgets or goals", systemImage: "target",
                                            description: Text("Add a monthly budget or savings goal."))
+                        .belowCards()
                         .cardListRow()
                 }
                 if !budgets.isEmpty {

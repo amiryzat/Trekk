@@ -12,10 +12,6 @@ struct BillSplitView: View {
         let splits = items.values(BillSplit.self).sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
         let rows = Dictionary(uniqueKeysWithValues: transactionModels.map { ($0.id, $0.value) })
         List {
-            if splits.isEmpty {
-                ContentUnavailableView("No splits yet", systemImage: "divide.circle", description: Text("Share a bill, then tick friends as they pay you back."))
-                    .cardListRow()
-            }
             ForEach(splits) { split in
                 let state = split.state(in: rows)
                 NavigationLink { SplitDetailView(repository: repository, splitID: split.id) } label: {
@@ -32,6 +28,7 @@ struct BillSplitView: View {
         .navigationTitle("Bill Split")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
+        .emptyPage(splits.isEmpty, "No splits yet", systemImage: "divide.circle", "Share a bill, then tick friends as they pay you back.")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Split a bill", systemImage: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { SplitForm(repository: repository, split: nil, expense: nil) }
     }

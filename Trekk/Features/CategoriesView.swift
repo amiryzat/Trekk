@@ -52,11 +52,7 @@ struct CategoriesView: View {
             }
             .listStyle(.plain)
             .themedScroll()
-            .overlay {
-                if categories.isEmpty {
-                    ContentUnavailableView("No categories", systemImage: "tag", description: Text("Tap + to add one."))
-                }
-            }
+            .emptyPage(categories.isEmpty, "No categories", systemImage: "tag", "Tap + to add one.")
             .navigationTitle("Categories")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

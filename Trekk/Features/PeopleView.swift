@@ -16,10 +16,7 @@ struct PeopleView: View {
         let open = people.filter { !$0.isSettled }.sorted { abs($0.netSen) > abs($1.netSen) }
         let settled = people.filter(\.isSettled)
         List {
-            if people.isEmpty {
-                ContentUnavailableView("No debts yet", systemImage: "person.2", description: Text("Add money you lent or borrowed. It never counts as spending or income."))
-                    .cardListRow()
-            } else {
+            if !people.isEmpty {
                 HStack(alignment: .top, spacing: 12) {
                     PeopleFigure(title: "You are owed", sen: ledger.lentSen, color: ledger.lentSen > 0 ? Theme.income : Theme.text)
                     PeopleFigure(title: "You owe", sen: ledger.borrowedSen, color: ledger.borrowedSen > 0 ? Theme.burntOrange : Theme.text)
@@ -37,6 +34,7 @@ struct PeopleView: View {
         .navigationTitle("Who Owes Who")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
+        .emptyPage(people.isEmpty, "No debts yet", systemImage: "person.2", "Add money you lent or borrowed. It never counts as spending or income.")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add debt", systemImage: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { DebtForm(repository: repository, accounts: moneyAccounts(accountModels), debt: nil) }
     }

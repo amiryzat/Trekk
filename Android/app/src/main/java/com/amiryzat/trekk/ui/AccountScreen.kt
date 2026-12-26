@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -54,6 +55,9 @@ fun AccountPage() {
     /** Goes up after a change made here. */
     var turn by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf<String?>(null) }
+    /** The way to sign in that was changed last. What went wrong stands under it. */
+    var changed by rememberSaveable { mutableStateOf<String?>(null) }
+    var refused by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { sync.checkOptions() }
     LaunchedEffect(state.email, state.connected, turn) {
@@ -89,8 +93,11 @@ fun AccountPage() {
             for ((provider, name, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { options.apple })) {
                 val on = info?.has(provider)
                 val action = when { !options.linking || on == null -> null; !on -> "Connect"; info?.canDisconnect(provider, options.emailCodes) == true -> "Disconnect"; else -> null }
-                Method(logo, name, on?.let { if (it) "Connected" else "Not connected" }, if (provider == "google") Color.Unspecified else c.text, action, !busy) {
-                    if (on == true) leaving = provider else unlock("Connect $name") { sync.startConnecting(provider, context::browse) }
+                Column {
+                    Method(logo, name, on?.let { if (it) "Connected" else "Not connected" }, if (provider == "google") Color.Unspecified else c.text, action, !busy, waiting = working && changed == provider) {
+                        if (on == true) leaving = provider else unlock("Connect $name") { changed = provider; refused = null; sync.startConnecting(provider, context::browse) }
+                    }
+                    Box(Modifier.padding(start = 62.dp, end = 10.dp)) { Mistake((refused ?: state.error).takeIf { changed == provider && !busy }, below = 14.dp) }
                 }
             }
             if (options.emailCodes) Method(R.drawable.ic_mail, "Email code", if (email.isEmpty()) "Off" else "On")
@@ -98,7 +105,7 @@ fun AccountPage() {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                (problem ?: state.error)?.let { Problem(it) }
+                (problem ?: state.error.takeIf { changed == null })?.let { Problem(it) }
                 Section {
                     SignOutRow()
                     ActionRow("Delete Account", c.error, enabled = !busy) { deleting = true }
@@ -109,7 +116,7 @@ fun AccountPage() {
     leaving?.let { provider ->
         val name = if (provider == "google") "Google" else "Apple"
         Ask("Disconnect $name?", "If that $name account uses the same email address, signing in with $name opens this account again.", "Disconnect", close = { leaving = null }) {
-            unlock("Disconnect $name") { working = true; scope.launch { val failed = sync.disconnect(provider); working = false; if (failed == null) turn++ else problem = failed } }
+            unlock("Disconnect $name") { changed = provider; refused = null; working = true; scope.launch { refused = sync.disconnect(provider); working = false; if (refused == null) turn++ } }
         }
     }
     if (deleting) Ask("Delete your account and cloud data?", "This removes everything Trekk stored online and can't be undone. The data on this phone stays, and your next account can take it over.", "Delete", close = { deleting = false }) {

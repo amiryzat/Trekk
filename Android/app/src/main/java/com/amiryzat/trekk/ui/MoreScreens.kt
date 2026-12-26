@@ -297,7 +297,7 @@ fun ReviewPage() {
     val items = remember(book) { book.review.sortedByDescending { it.createdAt } }
     val filtered = remember(book) { book.filtered() }
     Page("Review Inbox", actions = { MenuButton(R.drawable.ic_more_vert, "More options", listOf(MenuItem("Export for Claude", R.drawable.ic_ios_share) { export("trekk-review-log.jsonl") })) }) {
-        if (items.isEmpty()) item { Empty("No items to review", R.drawable.ic_check_circle, "Unrecognised notifications will appear here.") }
+        if (items.isEmpty()) { if (filtered.isEmpty()) emptyPage("No items to review", R.drawable.ic_check_circle, "Unrecognised notifications will appear here.") else emptyBelow("No items to review", R.drawable.ic_check_circle, "Unrecognised notifications will appear here.") }
         items(items, { it.id }) { t ->
             CardRow(R.drawable.ic_warning, t.reviewReason ?: "Needs review", listOfNotNull(book.account(t.accountId)?.name, stamp(t.createdAt)).joinToString(" · "), highlighted = true) { ui.push(form = true) { ReviewItem(t.id) } }
         }
@@ -376,7 +376,7 @@ private fun CategoriesPage() {
     val ui = LocalUi.current
     val book = LocalBook.current
     Page("Categories", actions = { IconButton({ ui.push(form = true) { CategoryForm(null) } }) { Icon(painterResource(R.drawable.ic_add), "Add category", tint = c.amber) } }) {
-        if (book.categories.isEmpty()) item { Empty("No categories", R.drawable.ic_sell, "Tap + to add one.") }
+        if (book.categories.isEmpty()) emptyPage("No categories", R.drawable.ic_sell, "Tap + to add one.")
         items(book.categories, { it.id }) { item ->
             val linked = book.uses(item) > 0 || book.budgets.any { it.categoryId == item.id }
             SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }, if (linked) null else "This category will be permanently removed.") {

@@ -1,6 +1,6 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All eight migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All nine migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 
@@ -25,7 +25,7 @@ Supabase's own mail only reaches the project's team, two an hour, and without a 
 
 `login_options` has one row that both apps read: `email_codes` (ask for a code at sign-up, and offer changing the email) and `linking` (connect or disconnect Google). Setting them back to false hides those steps again, without an app update. Never set them before the mail service works.
 
-- The function `account` does what Supabase's own calls can't: `adopt_email` gives a username account a real address (a login to that address is the proof, and only an unused one is accepted; the typed address in `usernames` is cleared then), `adopt_google` the same with a connected Google account, and `keep_password` lets someone disconnect Google. It checks the caller's token itself, so `verify_jwt` is off.
+- The function `account` does what Supabase's own calls can't: `adopt_email` gives a username account a real address (a login to that address is the proof, and only an unused one is accepted; the typed address in `usernames` is cleared then), `adopt_google` runs after connecting Google: it gives an account without an address the Google one, and disconnects Google again when another account has proven that address (`trekk_email_of_another`), and `keep_password` lets someone disconnect Google. It checks the caller's token itself, so `verify_jwt` is off.
 - After a change, run [tests/login_options.sql](tests/login_options.sql) as postgres. It rolls back and must end in PASS.
 
 ## Passwords

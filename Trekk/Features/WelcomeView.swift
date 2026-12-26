@@ -9,7 +9,11 @@ struct WelcomeView: View {
     private enum Step { case start, email, create, code, password, details, newPassword, username }
     private enum Field { case email, name, password, repeated, code }
 
+    /// How far Home is, behind the logo after a login.
+    enum Home { case closed, built, open }
+
     let engine: SyncEngine
+    @Binding var home: Home
     let onDone: () -> Void
     @State private var step = Step.start
     @State private var isForward = true
@@ -39,6 +43,15 @@ struct WelcomeView: View {
     /// Ticks while an email can't be sent again yet.
     @State private var time = Date.now
     @State private var hiding: Task<Void, Never>?
+    /// The logo on the first page, so that the one in the middle can start from there and at the same moment of its movement.
+    @State private var logo = LogoPlace()
+    /// Set while the logo has the page to itself, from the login until Home.
+    @State private var flight: LogoFlight?
+    @State private var isLeaving = false
+    /// Just signed in: the page stays as it is until the logo has taken over.
+    @State private var isArriving = false
+    /// The page has faded behind the logo, so it can change without being seen.
+    @State private var isBehind = false
     @FocusState private var focus: Field?
     @Environment(\.webAuthenticationSession) private var browser
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -57,7 +70,7 @@ struct WelcomeView: View {
     /// A reset email always has a link. The code is in it once the email texts are set up, as for new accounts.
     private var needsCode: Bool { !isRecovering || engine.options.emailCodes }
     private var canGoBack: Bool { step != .start && step != .username }
-    private var hasSignInForm: Bool { !engine.isLoggedIn && engine.passwordLoginIsOn != false }
+    private var hasSignInForm: Bool { !isSignedIn && engine.passwordLoginIsOn != false }
     private var isTyping: Bool { keyboard > 0 }
     /// The field a mistake is about, or nil on a page without fields.
     private var mistaken: Field? {
@@ -81,7 +94,36 @@ struct WelcomeView: View {
         }
     }
 
+    /// Signed in, and nothing to ask or to say: the data is on its way.
+    private var isWaiting: Bool {
+        if isLeaving { return true }
+        guard engine.isLoggedIn, engine.resetLink == nil else { return false }
+        if isArriving, step != .username { return true }
+        if case .failed = engine.status, !isNewAccount { return false }
+        return step == .start
+    }
+    /// Signed in, and the page has something to say about it.
+    private var isSignedIn: Bool { engine.isLoggedIn && (!isWaiting || isBehind || logo.isSignedIn) }
+
     var body: some View {
+        ZStack {
+            AppBackground().opacity(home == .open ? 0 : 1)
+            pages
+                .animation(reduceMotion ? nil : .easeOut(duration: flight == nil ? 0.3 : 0.12)) { $0.opacity(flight == nil ? 1 : 0) }
+                .allowsHitTesting(flight == nil)
+                .accessibilityHidden(flight != nil)
+            if let flight {
+                LogoFlightView(flight: flight).transition(.opacity)
+                    .accessibilityElement()
+                    .accessibilityLabel("Getting your data")
+            }
+        }
+        .onChange(of: isWaiting, initial: true) { _, isWaiting in
+            withAnimation(movement) { flight = isWaiting ? LogoFlight(clock: logo.clock, from: step == .start && !isTyping ? logo.frame : nil) : nil }
+        }
+    }
+
+    private var pages: some View {
         VStack(spacing: 0) {
             Button(action: goBack) {
                 Image(systemName: "chevron.left").font(Theme.font(.title3, weight: .semibold)).frame(width: 44, height: 44, alignment: .leading)
@@ -165,7 +207,7 @@ struct WelcomeView: View {
         }
         .modifier(GuestDataQuestion(engine: engine, isAsking: $isAskingAboutGuestData) {
             engine.offersGuestData = false
-            onDone()
+            leave()
         })
         .onChange(of: engine.status) { _, status in
             if case .failed(let message) = status { withAnimation(movement) { problem = said(message) } }
@@ -177,9 +219,21 @@ struct WelcomeView: View {
             guard isLoggedIn, step != .username else { return }
             WaitingCode.stored = nil
             focus = nil
-            password = ""
-            go(.start, back: true)
+            problem = nil
+            isBehind = false
+            isArriving = true
             AccessibilityNotification.Announcement("Getting your data").post()
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                if engine.isLoggedIn, step != .username {
+                    password = ""
+                    repeated = ""
+                    step = .start
+                    isBehind = true
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+                isArriving = false
+            }
         }
     }
 
@@ -188,7 +242,8 @@ struct WelcomeView: View {
     /// The logo takes the room that is left, and leaves when the keyboard needs it.
     private var start: some View {
         VStack(spacing: 16) {
-            LogoDotsView().frame(minHeight: 0, maxHeight: isTyping ? 0 : 320).opacity(isTyping ? 0 : 1)
+            LogoDotsView(clock: logo.clock).frame(minHeight: 0, maxHeight: isTyping ? 0 : 320).opacity(isTyping || flight != nil ? 0 : 1)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { logo.frame = $0 }
             VStack(spacing: 6) {
                 Text(title)
                     .font(Theme.font(.largeTitle, weight: .bold))
@@ -200,11 +255,14 @@ struct WelcomeView: View {
             if hasSignInForm { signInFields.transition(.opacity) }
         }
         .frame(maxWidth: .infinity)
-        .animation(movement, value: engine.isLoggedIn)
+        .animation(movement, value: isSignedIn)
+        .onChange(of: title, initial: true) { _, title in logo.title = title }
+        .onChange(of: isSignedIn) { _, isSignedIn in logo.isSignedIn = isSignedIn }
     }
 
     private var title: String {
-        if engine.isLoggedIn { return !isBusy ? "Almost there" : isNewAccount ? "Setting up your account…" : "Getting your data…" }
+        if isSignedIn { return "Almost there" }
+        if isWaiting { return logo.title }
         return engine.repository.linkedUserID == nil ? "Trekk" : "Welcome back"
     }
 
@@ -336,9 +394,9 @@ struct WelcomeView: View {
     // MARK: Buttons
 
     @ViewBuilder private var buttons: some View {
-        if !(engine.isLoggedIn && isBusy) {
-            if step != .start || engine.isLoggedIn || hasSignInForm { main }
-            if step == .create || step == .start && !engine.isLoggedIn {
+        if !(isSignedIn && isBusy) {
+            if step != .start || isSignedIn || hasSignInForm { main }
+            if step == .create || step == .start && !isSignedIn {
                 if !isTyping { providers.transition(late) }
             }
             if step == .code, needsCode { ResendLine(secondsLeft: secondsLeft, action: sendCode).disabled(isBusy).transition(late) }
@@ -380,8 +438,8 @@ struct WelcomeView: View {
             link("Already have an account? \(Text("Sign in").foregroundStyle(Theme.apricot).fontWeight(.semibold))") { go(.start, back: true) }
                 .foregroundStyle(Theme.muted)
                 .accessibilityLabel("Sign in")
-        } else if step == .start, engine.isLoggedIn || engine.wantsLogin {
-            link(engine.isLoggedIn ? "Continue, sync later" : "Not now", action: onDone)
+        } else if step == .start, isSignedIn || engine.wantsLogin {
+            link(isSignedIn ? "Continue, sync later" : "Not now", action: isSignedIn ? leave : onDone)
         } else if engine.passwordLoginIsOn != false {
             link("Don't have an account? \(Text("Sign up").foregroundStyle(Theme.apricot).fontWeight(.semibold))", action: startSigningUp)
                 .foregroundStyle(Theme.muted)
@@ -398,7 +456,7 @@ struct WelcomeView: View {
 
     private var mainTitle: String {
         switch step {
-        case .start where engine.isLoggedIn: "Try Again"
+        case .start where isSignedIn: "Try Again"
         case .email: "Send Reset Email"
         case .code where !needsCode: secondsLeft > 0 ? "Send Again in \(clock)" : "Send Again"
         case .start: "Sign In"
@@ -504,7 +562,32 @@ struct WelcomeView: View {
             if let taken = engine.takenUsername {
                 DispatchQueue.main.async { problem = "Someone else already has “\(taken)”. Choose another one." }
             }
-        } else if engine.offersGuestData { isAskingAboutGuestData = true } else { onDone() }
+        } else if engine.offersGuestData { isAskingAboutGuestData = true } else { leave() }
+    }
+
+    /// Home is built behind the finished logo, which then comes closer until it is past. Nothing is built while it moves.
+    private func leave() {
+        guard !isLeaving else { return }
+        isLeaving = true
+        Task {
+            func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+            await wait(0.02)  // the logo may only come now
+            if let flight, !reduceMotion {
+                await wait(LogoFlight.arrival - Date.now.timeIntervalSince(flight.since))
+                self.flight?.called = .now
+                if !LogoDots.isComplete(at: Date.now.timeIntervalSince(flight.clock)) { await wait(LogoDots.callTime) }
+            }
+            // "Save Password?" and Google's page would cover it. Eight seconds at most, so nobody is kept outside.
+            for _ in 0..<80 where !UIApplication.shared.isInFront { await wait(0.1) }
+            home = .built
+            await wait(0.2)
+            flight?.zoomed = .now
+            withAnimation(.easeInOut(duration: 0.4).delay(reduceMotion ? 0 : 0.42)) { home = .open }
+            await wait(reduceMotion ? 0.4 : LogoDots.zoomTime)
+            onDone()
+            await wait(0.5)
+            isLeaving = false  // only seen when the login ended on the way in
+        }
     }
 
     // MARK: Actions
@@ -753,24 +836,85 @@ struct UsernameAnswer: View {
 
 /// Dashes that gather into the logo. The logo by itself with Reduce Motion.
 struct LogoDotsView: View {
+    let clock: Date
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var start = Date.now
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion)) { time in
             Canvas { context, size in
-                let dashes = reduceMotion ? LogoDots.shared.still : LogoDots.shared.dashes(at: time.date.timeIntervalSince(start))
-                let half = min(size.width, size.height) / 2
-                let style = StrokeStyle(lineWidth: half * 0.013, lineCap: .round)
-                for dash in dashes {
-                    let x = size.width / 2 + dash.x * half, y = size.height / 2 + dash.y * half
-                    let dx = cos(dash.angle) * dash.length * half / 2, dy = sin(dash.angle) * dash.length * half / 2
-                    context.stroke(Path { $0.move(to: CGPoint(x: x - dx, y: y - dy)); $0.addLine(to: CGPoint(x: x + dx, y: y + dy)) },
-                                   with: .color(Theme.text.opacity(dash.alpha)), style: style)
-                }
+                let dashes = reduceMotion ? LogoDots.shared.still : LogoDots.shared.dashes(at: time.date.timeIntervalSince(clock))
+                context.draw(dashes, at: CGPoint(x: size.width / 2, y: size.height / 2), half: min(size.width, size.height) / 2)
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+private extension GraphicsContext {
+    func draw(_ dashes: [LogoDots.Dash], at centre: CGPoint, half: Double, alpha: Double = 1) {
+        let style = StrokeStyle(lineWidth: half * 0.013, lineCap: .round), page = clipBoundingRect.insetBy(dx: -half * 0.05, dy: -half * 0.05)
+        var paths: [Double: Path] = [:]  // one for each shade: the finished logo has a single one, so it is quick to draw however large
+        for dash in dashes {
+            let x = centre.x + dash.x * half, y = centre.y + dash.y * half
+            guard page.contains(CGPoint(x: x, y: y)) else { continue }
+            let dx = cos(dash.angle) * dash.length * half / 2, dy = sin(dash.angle) * dash.length * half / 2
+            paths[dash.alpha, default: Path()].move(to: CGPoint(x: x - dx, y: y - dy))
+            paths[dash.alpha]?.addLine(to: CGPoint(x: x + dx, y: y + dy))
+        }
+        for (shade, path) in paths { stroke(path, with: .color(Theme.text.opacity(shade * alpha)), style: style) }
+    }
+}
+
+/// Where the logo of the first page is, and when it began to move. Not observed: nothing is built again for it.
+private final class LogoPlace {
+    let clock = Date.now
+    var frame = CGRect.zero
+    /// What the page showed before the logo took over, so that it fades as it was.
+    var title = ""
+    var isSignedIn = false
+}
+
+/// The logo from the first page to the middle of the screen, where it waits, and from there past the user into Home.
+struct LogoFlight {
+    static let arrival = 0.6
+    let clock: Date
+    /// Nil when there was no logo to start from.
+    let from: CGRect?
+    var since = Date.now
+    var called: Date?
+    var zoomed: Date?
+}
+
+private struct LogoFlightView: View {
+    let flight: LogoFlight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { time in
+            Canvas { context, size in
+                let middle = CGPoint(x: size.width / 2, y: size.height / 2), half = min(size.width * 0.8, 320) / 2
+                guard !reduceMotion else {
+                    return context.draw(LogoDots.shared.still, at: middle, half: half, alpha: flight.zoomed == nil ? 1 : 0)
+                }
+                func seconds(_ since: Date) -> Double { time.date.timeIntervalSince(since) }
+                let clock = seconds(flight.clock), way = LogoDots.ease(seconds(flight.since) / LogoFlight.arrival)
+                let called = flight.called.map { LogoDots.ease(seconds($0) / LogoDots.callTime) } ?? 0
+                let zoomed = flight.zoomed.map { max(0, seconds($0)) } ?? 0
+                // It hovers while it waits, and is still when it leaves.
+                let hover = sin(clock * 1.7) * 7 * way * (1 - called)
+                var centre = middle, size = half * (0.8 + 0.2 * way), alpha = way
+                if let from = flight.from {
+                    centre = CGPoint(x: from.midX + (middle.x - from.midX) * way, y: from.midY + (middle.y - from.midY) * way)
+                    size = min(from.width, from.height) / 2
+                    size += (half - size) * way
+                    alpha = 1
+                }
+                centre.y += hover
+                context.draw(LogoDots.shared.dashes(at: clock, called: called), at: centre, half: size * LogoDots.zoom(at: zoomed),
+                             alpha: alpha * LogoDots.zoomAlpha(at: zoomed))
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 

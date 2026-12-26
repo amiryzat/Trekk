@@ -446,7 +446,7 @@ class Sync private constructor(private val app: Context) {
         if (connecting == null) return@task accept(session)
         if (session.userId != data.userId || cloud.session == null) throw CloudError.BrowserFailed()
         cloud.use(session)
-        try { if (connecting == "google" && session.email.isEmpty()) { cloud.account("adopt_google"); cloud.renew() } }
+        try { if (connecting == "google") { cloud.account("adopt_google"); if (session.email.isEmpty()) cloud.renew() } } // also refuses an address that is someone else's
         finally { state.update { it.copy(connected = it.connected + 1) } }
     }
 
