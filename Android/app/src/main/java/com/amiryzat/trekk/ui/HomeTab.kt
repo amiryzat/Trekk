@@ -56,8 +56,10 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+val tabBarHeight = 66.dp
+
 private enum class Tab(val label: String, val icon: Int) {
-    HOME("Home", R.drawable.ic_home_fill), TRANSACTIONS("Transactions", R.drawable.ic_list_alt), ADD("Add", R.drawable.ic_add), GOALS("Goals", R.drawable.ic_target), MORE("More", R.drawable.ic_more_horiz)
+    HOME("Home", R.drawable.ic_home_fill), STATISTICS("Statistics", R.drawable.ic_bar_chart), ADD("Add", R.drawable.ic_add), GOALS("Goals", R.drawable.ic_target), MORE("More", R.drawable.ic_more_horiz)
 }
 
 @Composable
@@ -65,24 +67,20 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
-    var slide by remember { mutableStateOf(false) }
     val kept = rememberSaveableStateHolder()
-    val go = { to: Tab, sliding: Boolean -> slide = sliding; tab = to }
     val sync = Sync.get(LocalContext.current)
     val cloud by sync.state.collectAsState()
     // Back from another tab goes Home first, as Android apps do.
-    androidx.activity.compose.BackHandler(tab != Tab.HOME) { go(Tab.HOME, false) }
+    androidx.activity.compose.BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
     Stack(ui) {
         Column(Modifier.fillMaxSize().background(c.canvas)) {
             Box(Modifier.weight(1f)) {
-                AnimatedContent(tab, Modifier.fillMaxSize(), {
-                    if (slide) (slideInHorizontally(tween(270)) { it } togetherWith slideOutHorizontally(tween(270)) { -it / 5 }) else (fadeIn(tween(120)) togetherWith fadeOut(tween(90)))
-                }, label = "tab") { shown ->
+                AnimatedContent(tab, Modifier.fillMaxSize(), { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) }, label = "tab") { shown ->
                     kept.SaveableStateProvider(shown.name) {
                         Box(Modifier.fillMaxSize().background(c.canvas).glow()) {
                             when (shown) {
-                                Tab.HOME -> HomeTab({ go(Tab.TRANSACTIONS, true) }, { go(Tab.MORE, false) })
-                                Tab.TRANSACTIONS -> TransactionsTab()
+                                Tab.HOME -> HomeTab { tab = Tab.MORE }
+                                Tab.STATISTICS -> StatisticsTab()
                                 Tab.GOALS -> GoalsTab()
                                 Tab.MORE -> MoreTab(dark, setDark)
                                 Tab.ADD -> {}
@@ -90,13 +88,13 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
                         }
                     }
                 }
-                LoggedBar(Modifier.align(Alignment.BottomCenter))
+                LoggedBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.STATISTICS) panelHeight else 0.dp))
             }
-            Row(Modifier.fillMaxWidth().background(if (c.dark) Color(0xFF0E0E0E) else c.card).topLine(c.hairline).navigationBarsPadding().height(66.dp).padding(horizontal = 8.dp).semantics { selectableGroup() },
+            Row(Modifier.fillMaxWidth().background(if (c.dark) Color(0xFF0E0E0E) else c.card).topLine(c.hairline).navigationBarsPadding().height(tabBarHeight).padding(horizontal = 8.dp).semantics { selectableGroup() },
                 verticalAlignment = Alignment.CenterVertically) {
                 for (item in Tab.entries) Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(role = if (item == Tab.ADD) Role.Button else Role.Tab, onClickLabel = item.label) {
-                    if (item != Tab.ADD) go(item, false)
-                    else if (book.accounts.isEmpty()) go(Tab.HOME, false) // Home says to add an account first
+                    if (item != Tab.ADD) tab = item
+                    else if (book.accounts.isEmpty()) tab = Tab.HOME // Home says to add an account first
                     else ui.push(form = true) { TransactionForm() }
                 }.semantics { if (item != Tab.ADD) selected = item == tab; contentDescription = item.label }, Alignment.Center) {
                     val on = item == tab
@@ -121,10 +119,10 @@ fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, O
 
 /** The scrolling list of a main tab. */
 @Composable
-fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, content: LazyListScope.() -> Unit) {
+fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, room: Dp = 0.dp, content: LazyListScope.() -> Unit) {
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LazyColumn(Modifier.fillMaxSize().softTop(state, bar), state,
-        PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp + room), verticalArrangement = Arrangement.spacedBy(gap), content = content)
 }
 
 @Composable
@@ -141,7 +139,7 @@ private fun Modifier.bleed(side: Dp) = layout { child, limits ->
 }
 
 @Composable
-private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
+private fun HomeTab(onProfile: () -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
@@ -205,7 +203,7 @@ private fun HomeTab(onSeeAll: () -> Unit, onProfile: () -> Unit) {
             Column(Modifier.card(24.dp).padding(20.dp), Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Recent Activity", Modifier.weight(1f).semantics { heading() }, style = F.title3, color = c.text)
-                    Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "View history", onClick = onSeeAll).padding(8.dp, 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                    Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "View history") { ui.push { TransactionsPage() } }.padding(8.dp, 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                         Text("View", style = F.subhead.semi, color = c.apricot)
                         Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp), c.apricot)
                     }

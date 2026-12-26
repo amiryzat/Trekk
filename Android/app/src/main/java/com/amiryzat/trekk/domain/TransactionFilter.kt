@@ -8,7 +8,10 @@ import java.time.temporal.TemporalAdjusters
 
 /** Port of TransactionFilter.swift. A stretch of days that moves along with today. The wire names are stored. */
 enum class DatePeriod(val wire: String, val title: String) {
-    THIS_WEEK("thisWeek", "This week"), THIS_MONTH("thisMonth", "This month"), LAST_MONTH("lastMonth", "Last month"), LAST_90_DAYS("last90Days", "Last 90 days"), THIS_YEAR("thisYear", "This year");
+    THIS_WEEK("thisWeek", "This week"), THIS_MONTH("thisMonth", "This month"), LAST_MONTH("lastMonth", "Last month"), LAST_90_DAYS("last90Days", "Last 90 days"), THIS_YEAR("thisYear", "This year"),
+    /** Since Android 0.11. Older versions skip them. */
+    TODAY("today", "Today"), LAST_7_DAYS("last7Days", "Last 7 days"), LAST_30_DAYS("last30Days", "Last 30 days"), LAST_12_WEEKS("last12Weeks", "Last 12 weeks"),
+    LAST_6_MONTHS("last6Months", "Last 6 months"), LAST_12_MONTHS("last12Months", "Last 12 months");
 
     /** The first and the last day. */
     fun days(today: LocalDate): Pair<LocalDate, LocalDate> = when (this) {
@@ -17,6 +20,17 @@ enum class DatePeriod(val wire: String, val title: String) {
         LAST_MONTH -> today.minusMonths(1).let { it.withDayOfMonth(1) to it.with(TemporalAdjusters.lastDayOfMonth()) }
         LAST_90_DAYS -> today.minusDays(89) to today
         THIS_YEAR -> today.withDayOfYear(1) to today.with(TemporalAdjusters.lastDayOfYear())
+        TODAY -> today to today
+        LAST_7_DAYS -> today.minusDays(6) to today
+        LAST_30_DAYS -> today.minusDays(29) to today
+        LAST_12_WEEKS -> today.minusDays(83) to today
+        LAST_6_MONTHS -> today.minusMonths(6).plusDays(1) to today
+        LAST_12_MONTHS -> today.minusYears(1).plusDays(1) to today
+    }
+
+    companion object {
+        /** The first page of the period bar. They end today. */
+        val rolling = listOf(LAST_7_DAYS, LAST_30_DAYS, LAST_12_WEEKS, LAST_6_MONTHS, LAST_12_MONTHS)
     }
 }
 
@@ -42,7 +56,7 @@ sealed interface FilterPart {
 }
 
 /**
- * What the Transactions tab shows. Several choices of one kind add up ("Food or Transport"); different kinds narrow it down
+ * What Transactions and Statistics show. Several choices of one kind add up ("Food or Transport"); different kinds narrow it down
  * ("and paid with this account"). Saved ones have a name. [period] wins over [from] and [to]. Dates and amounts are both included.
  */
 data class TransactionFilter(override val id: String = newId(), val name: String = "", val query: String? = null, val types: Set<TransactionType> = emptySet(),
@@ -64,7 +78,7 @@ data class TransactionFilter(override val id: String = newId(), val name: String
     }
 
     /**
-     * Every list and total of the Transactions tab and its calendar comes from here, so they always agree.
+     * Every list and total of Transactions, its calendar and Statistics comes from here, so they always agree.
      * A transfer is one row, also when both of its accounts are chosen.
      */
     fun apply(book: Book, today: LocalDate, transactions: List<Transaction> = book.transactions): List<Transaction> {

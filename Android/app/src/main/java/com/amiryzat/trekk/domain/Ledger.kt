@@ -70,23 +70,19 @@ object Ledger {
             .takeWhile { it <= last }.map { DailySpend(it, net[it] ?: 0) }.toList()
     }
 
-    fun balanceSen(account: Account, transactions: Collection<Transaction>): Long {
-        var balance = account.startingSen
-        for (t in transactions) {
-            if (t.status != Status.CONFIRMED) continue
-            val sen = t.amountSen ?: continue
-            if (account.baselineAt != null) {
-                // Already part of the balance the user entered, as is the record of that change itself.
-                if (t.createdAt < account.baselineAt) continue
-                if (t.createdAt == account.baselineAt && t.type?.isAdjustment == true) continue
-            }
-            if (t.accountId == account.id) when (t.type) {
-                TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.BALANCE_DECREASE -> balance -= sen
-                TransactionType.INCOME, TransactionType.REFUND, TransactionType.BALANCE_INCREASE -> balance += sen
-                null -> {}
-            } else if (t.destinationId == account.id && t.type == TransactionType.TRANSFER) balance += sen
-        }
-        return balance
+    fun balanceSen(account: Account, transactions: Collection<Transaction>): Long = account.startingSen + transactions.sumOf { change(account, it) }
+
+    /** What one transaction does to an account's balance. */
+    fun change(account: Account, t: Transaction): Long {
+        val sen = t.amountSen
+        if (t.status != Status.CONFIRMED || sen == null) return 0
+        // Already part of the balance the user entered, as is the record of that change itself.
+        if (account.baselineAt != null && (t.createdAt < account.baselineAt || (t.createdAt == account.baselineAt && t.type?.isAdjustment == true))) return 0
+        return if (t.accountId == account.id) when (t.type) {
+            TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.BALANCE_DECREASE -> -sen
+            TransactionType.INCOME, TransactionType.REFUND, TransactionType.BALANCE_INCREASE -> sen
+            null -> 0
+        } else if (t.destinationId == account.id && t.type == TransactionType.TRANSFER) sen else 0
     }
 
     /** Confirmed transactions inside the dates (both included) that match the search. */
@@ -111,12 +107,11 @@ object Ledger {
         transactions.sortedWith((if (highestFirst) compareByDescending { it.amountSen ?: 0 } else compareBy<Transaction> { it.amountSen ?: 0 }).thenByDescending { it.occurredAt })
 
     /** Net spending, or income, by category, most first, and the net total. One extra category is never hidden behind "Other". */
-    fun categorySpending(transactions: List<Transaction>, categories: List<Category>, month: YearMonth? = null, of: Breakdown = Breakdown.SPENDING): Pair<List<CategorySpend>, Long> {
+    fun categorySpending(transactions: List<Transaction>, categories: List<Category>, of: Breakdown = Breakdown.SPENDING): Pair<List<CategorySpend>, Long> {
         val names = categories.associate { it.id to it.name }
         val totals = mutableMapOf<String, CategorySpend>()
         var net = 0L
         for (t in transactions) {
-            if (month != null && YearMonth.from(day(t.occurredAt)) != month) continue
             val sen = if (of == Breakdown.INCOME) t.incomeSen else spendingSen(t)
             if (sen == 0L) continue
             net += sen

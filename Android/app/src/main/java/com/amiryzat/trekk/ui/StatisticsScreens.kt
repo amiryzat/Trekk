@@ -1,0 +1,232 @@
+package com.amiryzat.trekk.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import com.amiryzat.trekk.domain.Account
+import com.amiryzat.trekk.Book
+import com.amiryzat.trekk.R
+import com.amiryzat.trekk.domain.*
+import java.time.LocalDate
+
+// The Statistics tab: a card for each figure, with its page behind it. The twin of StatisticsView.swift.
+
+private const val HIDDEN = "RM ••••"
+
+/** The figures of a filter. */
+fun reportOf(filter: TransactionFilter, book: Book, today: LocalDate): Report {
+    val found = filter.removing(FilterPart.Dates).apply(book, today)
+    return Report(filter.reportPeriod(found, today), found, book.accounts, book.categories, today)
+}
+
+private fun Report.balance(accounts: List<Account>, book: Book) = BalanceHistory(accounts, book.transactions, bars.map { it.day }, period.end)
+
+private class Statistics(val filter: TransactionFilter, val report: Report, /** What the balance is made of. */ val accounts: List<Account>, val balance: BalanceHistory)
+
+/** What the tab and the pages behind it have in common: the figures, and the panel at the bottom. They share one filter. */
+@Composable
+private fun Filtered(chosen: MutableState<TransactionFilter>, content: @Composable (Statistics) -> Unit) {
+    val book = LocalBook.current
+    val today = Ledger.today()
+    val filter = remember(chosen.value, book) { chosen.value.known(book) }
+    val figures = remember(filter, book, today) {
+        val report = reportOf(filter, book, today)
+        val accounts = BalanceHistory.accounts(book.accounts, filter.accountIds)
+        Statistics(filter, report, accounts, report.balance(accounts, book))
+    }
+    FilterPanel(filter, figures.report.rows.size, onChange = { chosen.value = it }) { content(figures) }
+}
+
+private fun LazyListScope.chips(figures: Statistics, chosen: MutableState<TransactionFilter>) {
+    if (figures.filter.removing(FilterPart.Dates).isOn) item("chips") {
+        FilterChips(figures.filter, figures.filter.parts(LocalBook.current).filter { it.first != FilterPart.Dates && it.first != FilterPart.Sort }) { chosen.value = it }
+    }
+}
+
+@Composable
+fun StatisticsTab() {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val chosen = rememberSaveable(stateSaver = filterSaver) { mutableStateOf(TransactionFilter(period = DatePeriod.THIS_MONTH)) }
+    Filtered(chosen) { figures ->
+        val report = figures.report
+        TabList(gap = 10.dp, room = panelHeight) {
+            item("title") { TabTitle("Statistics") { ShareReport(report) } }
+            chips(figures, chosen)
+            item("balance") {
+                val hidden = ui.balancesHidden
+                FigureCard("Balance", if (hidden) HIDDEN else figures.balance.sen?.let(Money::format) ?: "—", { ui.push { BalancePage(chosen) } }) {
+                    if (!hidden && figures.balance.points.size > 1) SmallLine(figures.balance.points.map { it.amountSen })
+                }
+            }
+            item("spending") {
+                FigureCard("Spending", Money.format(report.totals.spendingSen), { ui.push { SpendingPage(chosen) } }, report, { it.spendingSen }, moreIsGood = false) {
+                    Ring(remember(report) { Ledger.categorySpending(report.rows, book.categories).first }, Modifier.size(42.dp).align(Alignment.CenterEnd))
+                }
+            }
+            item("income") {
+                FigureCard("Income", Money.format(report.totals.incomeSen), { ui.push { IncomePage(chosen) } }, report, { it.incomeSen }, moreIsGood = true) { SmallBars(report.incomeBars.map { it.amountSen }) }
+            }
+            item("flow") {
+                val left = report.leftSen
+                FigureCard("Cash Flow", (if (left > 0) "+" else "") + Money.format(left), { ui.push { CashFlowPage(chosen) } }, color = if (left > 0) c.income else if (left < 0) c.warning else c.text) {
+                    val top = maxOf(report.totals.incomeSen, report.totals.spendingSen, 1)
+                    Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(6.dp)) {
+                        Track(report.totals.incomeSen.toFloat() / top, c.income)
+                        Track(report.totals.spendingSen.toFloat() / top, c.chart[0])
+                    }
+                }
+            }
+            if (report.bars.size > 1 && report.bars.any { it.amountSen != 0L }) item("bars") { BarsCard(report) }
+        }
+    }
+}
+
+// MARK: Cards
+
+/** [of]: the figure that is compared with the period before. */
+@Composable
+private fun FigureCard(label: String, amount: String, onClick: () -> Unit, report: Report? = null, of: (MonthTotals) -> Long = { 0 }, moreIsGood: Boolean = true,
+    color: androidx.compose.ui.graphics.Color = c.text, chart: @Composable BoxScope.() -> Unit) =
+    Row(Modifier.card(20.dp).fillMaxWidth().clickable(onClick = onClick).heightIn(min = 80.dp).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        val before = report?.before?.let(of)
+        val percent = Report.percent(report?.soFar?.let(of) ?: 0, before)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
+            Text(label.uppercase(), style = F.caption2.spaced, color = c.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Fit(amount, F.title3, color, Modifier.weight(1f, false), least = 0.6f)
+                if (report != null && before != null && percent != null) {
+                    val more = of(report.soFar) > before
+                    Tag(percent, if (percent == "0%") c.muted else if (more == moreIsGood) c.income else c.warning)
+                }
+            }
+            if (report != null && percent != null) Text("vs ${report.compared.second.title}", style = F.caption2, color = c.muted)
+        }
+        Box(Modifier.size(64.dp, 42.dp).clearAndSetSemantics {}, content = chart)
+    }
+
+@Composable
+private fun SmallLine(values: List<Long>) {
+    val ink = c.controlAccent
+    Canvas(Modifier.fillMaxSize().padding(vertical = 3.dp)) {
+        val low = values.min()
+        val high = maxOf(values.max(), low + 1)
+        val line = Path().apply {
+            values.forEachIndexed { i, value ->
+                val x = size.width * i / (values.size - 1)
+                val y = size.height * (high - value).toFloat() / (high - low)
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+        }
+        drawPath(Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, Brush.verticalGradient(listOf(ink.copy(alpha = 0.28f), ink.copy(alpha = 0f))))
+        drawPath(line, ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun SmallBars(values: List<Long>) {
+    val ink = c.income
+    val none = c.muted.copy(alpha = 0.35f)
+    Canvas(Modifier.fillMaxSize()) {
+        val top = maxOf(values.max(), 1).toFloat()
+        val step = size.width / values.size
+        val width = maxOf(1.dp.toPx(), step * 0.65f)
+        values.forEachIndexed { i, value ->
+            val height = maxOf(2.dp.toPx(), size.height * maxOf(value, 0) / top)
+            drawRoundRect(if (value > 0) ink else none, Offset(step * (i + 0.5f) - width / 2, size.height - height), Size(width, height), CornerRadius(minOf(2.dp.toPx(), width / 2)))
+        }
+    }
+}
+
+// MARK: The pages behind the cards
+
+@Composable
+private fun DetailPage(title: String, chosen: MutableState<TransactionFilter>, content: LazyListScope.(Statistics) -> Unit) =
+    Filtered(chosen) { figures -> Page(title, room = panelHeight) { chips(figures, chosen); content(figures) } }
+
+/** The total of a page, with the period before. */
+private fun LazyListScope.figure(label: String, report: Report, of: (MonthTotals) -> Long) = item("figure") {
+    ReportCard { FigureRow(label, Money.format(of(report.totals)), report.before?.let { report.change(of(report.soFar), of(it)) }, large = true) }
+}
+
+private fun LazyListScope.nothing(title: String) = emptyBelow(title, R.drawable.ic_bar_chart, "")
+
+@Composable
+private fun SpendingPage(chosen: MutableState<TransactionFilter>) = DetailPage("Spending", chosen) { figures ->
+    val report = figures.report
+    figure("Spent", report) { it.spendingSen }
+    if (report.categories.isEmpty()) return@DetailPage nothing("No spending in this period")
+    if (report.bars.size > 1) item { BarsCard(report) }
+    lines("By Category", report.categories, report, figures.filter)
+    lines("Accounts", report.accounts.filter { it.spendingSen != 0L }, report, figures.filter)
+    lines("Top Shops", report.shops, report, figures.filter)
+    if (report.biggest.isNotEmpty()) item { ReportCard("Biggest Payments", gap = 4) { Rows(inset = 50.dp) { for (t in report.biggest) key(t.id) { TransactionRow(t, true) } } } }
+}
+
+@Composable
+private fun IncomePage(chosen: MutableState<TransactionFilter>) = DetailPage("Income", chosen) { figures ->
+    val report = figures.report
+    figure("Earned", report) { it.incomeSen }
+    if (report.incomeCategories.isEmpty()) return@DetailPage nothing("No income in this period")
+    if (report.bars.size > 1) item { BarsCard(report, income = true) }
+    lines("By Category", report.incomeCategories, report)
+    byDay(report.rows.filter { it.incomeSen != 0L })
+}
+
+@Composable
+private fun CashFlowPage(chosen: MutableState<TransactionFilter>) = DetailPage("Cash Flow", chosen) { figures ->
+    val report = figures.report
+    item("figure") {
+        ReportCard {
+            FigureRow("Left", Money.format(report.leftSen), color = if (report.leftSen < 0) c.warning else c.income, large = true)
+            FigureRow("Earned", Money.format(report.totals.incomeSen))
+            FigureRow("Spent", Money.format(report.totals.spendingSen))
+        }
+    }
+    if (report.categories.isEmpty() && report.incomeCategories.isEmpty()) nothing("Nothing recorded in this period")
+    else if (report.bars.size > 1) item { FlowCard(report) }
+}
+
+@Composable
+private fun BalancePage(chosen: MutableState<TransactionFilter>) = DetailPage("Balance", chosen) { figures ->
+    val report = figures.report
+    val points = figures.balance.points
+    item("figure") {
+        val hidden = LocalUi.current.balancesHidden
+        ReportCard {
+            FigureRow("Balance", if (hidden) HIDDEN else figures.balance.sen?.let(Money::format) ?: "—", large = true)
+            if (!hidden && points.size > 1) {
+                val pattern = if (report.barsAreMonths) "MMM yyyy" else "d MMM"
+                LineChart("Balance chart", points, points.first().day.show(pattern), points.last().day.show(pattern)) { it.day.show(pattern) }
+            }
+        }
+    }
+    if (figures.accounts.isNotEmpty()) item("accounts") {
+        val ui = LocalUi.current
+        val book = LocalBook.current
+        ReportCard("Accounts", gap = 4) {
+            Rows(inset = 50.dp) {
+                for (account in figures.accounts) {
+                    val sen = remember(figures, account) { report.balance(listOf(account), book).sen }
+                    CardRow(R.drawable.ic_account_balance, account.name, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,39 @@
+package com.amiryzat.trekk
+
+import com.amiryzat.trekk.domain.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** The filters at the bottom of Statistics and Transactions, moved with a finger. */
+class PeriodPanelTest : PretendScreen() {
+    /** From the panel's dots, which are always in the same place while it is closed. */
+    private fun drag(x: Int, y: Int) {
+        val at = android.graphics.Rect().also { sees("Kind of period").getBoundsInScreen(it) }
+        phone.uiAutomation.executeShellCommand("input swipe ${at.centerX() - x / 2} ${at.top - 40} ${at.centerX() + x / 2} ${at.top - 40 + y} 200").close()
+        Thread.sleep(1500)
+    }
+
+    @Test fun aSwipeChoosesDaysAndAPullOpensTheFilters() {
+        server.add("a@example.com", password, "person_a"); logIn("a@example.com"); spend(1_000)
+        store.write {
+            val at = Ledger.today().minusMonths(3).startMs
+            saveTransaction(Transaction(newId(), TransactionType.INCOME, 70_000, at, book.accounts.first().id, note = "Synthetic pay", createdAt = at, updatedAt = at))
+        }
+        settle(); open(); tap("Statistics"); sees("This month"); sees("-RM10.00")
+        // Each kind of period keeps its own choice, and swiping to it shows that.
+        drag(-500, 0); sees("From ${Ledger.today().withDayOfMonth(1).short}")
+        drag(500, 0); sees("This month")
+        drag(500, 0); tap("Last 12 months"); sees("+RM690.00")
+        drag(-500, 0); sees("This month"); sees("-RM10.00"); drag(500, 0); sees("+RM690.00")
+
+        drag(0, -900); sees("2 transactions"); assertNull("the page behind isn't read out", find("CASH FLOW"))
+        tap("Income"); sees("1 transaction"); back(); sees("CASH FLOW"); sees("+RM700.00"); assertNull(find("1 transaction"))
+        tap("Clear filters"); sees("+RM690.00")
+        tap("SPENDING"); sees("Spent"); assertNull("no tab bar", find("Goals")); drag(-500, 0); sees("This month"); back(); sees("-RM10.00") // the same filter
+        back(); sees("Spending Trend")
+
+        tap("More"); tap("Transactions"); sees("Synthetic 1000"); assertNull(find("Synthetic pay")); assertNull(find("Goals"))
+        drag(500, 0); tap("Last 12 months"); sees("Synthetic pay")
+        tap("Filters"); sees("2 transactions"); back(); sees("Synthetic pay"); assertNull(find("2 transactions")); back(); sees("Goals")
+    }
+}

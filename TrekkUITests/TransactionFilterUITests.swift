@@ -22,7 +22,7 @@ final class TransactionFilterUITests: XCTestCase {
         add("12.34")
         add("80.00")
         add("500.00", type: "Income")
-        app.tabBars.buttons["Transactions"].tap()
+        app.openTransactions()
         XCTAssertTrue(app.staticTexts["RM92.34"].waitForExistence(timeout: 5))  // spent this month
 
         // Type and amount together. The page counts while choosing, and the ring and the line follow.
@@ -31,19 +31,21 @@ final class TransactionFilterUITests: XCTestCase {
         chip("Expense").tap()
         XCTAssertTrue(app.staticTexts["2 transactions"].waitForExistence(timeout: 5))
         let least = app.textFields["Lowest in ringgit"]
-        for _ in 0..<4 where !(least.exists && least.isHittable) { app.swipeUp() }
+        for _ in 0..<4 where !(least.exists && least.isHittable) { app.swipeUp(velocity: .slow) }
         least.tap()
         least.typeText("50")
         XCTAssertTrue(app.staticTexts["1 transaction"].waitForExistence(timeout: 5))
         shoot("Filters")
-        app.buttons["Done"].tap()
+        app.buttons["Filters"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)  // the panel has slid down
         XCTAssertTrue(app.staticTexts["RM80.00"].waitForExistence(timeout: 5))
         shoot("Two filters")
 
         // Off one by one.
         app.buttons["Remove filter RM50.00 or more"].tap()
         XCTAssertTrue(app.staticTexts["RM92.34"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["2 transactions"].exists)
+        XCTAssertTrue(app.staticTexts["2 transactions"].firstMatch.exists)
         app.buttons["Remove filter Expense"].tap()
         XCTAssertTrue(app.buttons["Clear filters"].waitForNonExistence(timeout: 5))
 
@@ -52,11 +54,13 @@ final class TransactionFilterUITests: XCTestCase {
         XCTAssertTrue(chip("Income").waitForExistence(timeout: 5))
         chip("Income").tap()
         let title = app.textFields["Name (optional)"]
-        for _ in 0..<5 where !(title.exists && title.isHittable) { app.swipeUp() }
+        for _ in 0..<5 where !(title.exists && title.isHittable) { app.swipeUp(velocity: .slow) }
         title.tap()
         title.typeText("My income")
         app.buttons["Save Filter"].tap()
-        app.buttons["Done"].tap()
+        app.buttons["Filters"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
         XCTAssertTrue(app.staticTexts["Income by Category"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["RM500.00"].exists)
         app.buttons["Clear filters"].tap()
@@ -65,22 +69,20 @@ final class TransactionFilterUITests: XCTestCase {
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My income'")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         saved.tap()
+        sleep(1)
         XCTAssertTrue(app.staticTexts["Income by Category"].waitForExistence(timeout: 5))
         app.buttons["Clear filters"].tap()
 
-        // The dates stay when their card closes.
-        app.buttons["Filter by date"].tap()
-        app.buttons["Last month"].tap()
+        // Nothing last month. All time is one tap away.
+        app.buttons["Earlier"].tap()
         XCTAssertTrue(app.staticTexts["No transactions found"].waitForExistence(timeout: 5))
-        app.buttons["Hide date filter"].tap()
-        XCTAssertTrue(app.buttons["Remove filter Last month"].waitForExistence(timeout: 5))
         shoot("Nothing found")
-        app.buttons["Clear All"].tap()
+        app.buttons["Show All Time"].tap()
         XCTAssertTrue(app.staticTexts["RM92.34"].waitForExistence(timeout: 5))
 
-        // A part of the ring opens as this month's payments in it.
+        // A part of the ring opens as the payments in it.
         app.buttons.matching(NSPredicate(format: "label ENDSWITH '%'")).firstMatch.tap()
-        XCTAssertTrue(app.buttons["Remove filter This month"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Clear filters"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["RM92.34"].exists)
         app.buttons["Clear filters"].tap()
 

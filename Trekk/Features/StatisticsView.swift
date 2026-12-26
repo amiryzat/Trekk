@@ -1,0 +1,472 @@
+import Charts
+import SwiftData
+import SwiftUI
+
+/// The figures of a filter: what Statistics and the pages behind its cards show.
+struct Statistics {
+    let report: Report
+    let balance: BalanceHistory
+    let transactions: [Transaction]
+    let accounts: [Account]
+    let categories: [Category]
+    /// The day of the last payment, with or without the filter.
+    let latest: Date
+
+    init(_ filter: TransactionFilter, transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now) {
+        let found = filter.removing(.dates).apply(to: transactions, accounts: accounts, categories: categories, now: now)
+        let known = filter.without(missingFrom: accounts, categories)
+        report = Report(filter.reportPeriod(found, at: now), transactions: found, accounts: accounts, categories: categories, today: now)
+        balance = BalanceHistory(accounts: BalanceHistory.accounts(accounts, chosen: known.accountIDs), transactions: transactions,
+                                 days: report.bars.map(\.day), end: report.period.end, now: now)
+        self.transactions = transactions
+        self.accounts = accounts
+        self.categories = categories
+        latest = transactions.compactMap { $0.status == .confirmed ? $0.occurredAt : nil }.max() ?? now
+    }
+}
+
+private struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// The Statistics tab: a card for each figure, with its page behind it.
+struct StatisticsView: View {
+    let repository: Repository
+    @State private var filter = TransactionFilter.dates(.thisMonth)
+    @State private var file: SharedFile?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            StatisticsPage(repository: repository, title: "Statistics", filter: $filter) { figures, _ in
+                ForEach(StatisticsKind.allCases, id: \.self) { kind in
+                    NavigationLink { StatisticsDetail(repository: repository, kind: kind, filter: $filter) } label: {
+                        StatisticsCard(kind: kind, figures: figures)
+                    }
+                    .buttonStyle(.press)
+                }
+                if figures.report.bars.count > 1, figures.report.bars.contains(where: { $0.amountSen != 0 }) {
+                    ReportBars(report: figures.report).id(figures.report.period)
+                }
+            } share: { type, figures in share(type, figures) }
+            .mainTabBackground()
+        }
+        .sheet(item: $file) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .alert("Couldn't export", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private func share(_ type: String, _ figures: Statistics) {
+        do {
+            // One export at a time: the last one is removed first.
+            let report = figures.report, folder = FileManager.default.temporaryDirectory.appending(path: "Reports")
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: "\(report.fileName).\(type)")
+            let content = type == "pdf" ? ReportPDF.data(report)
+                : Data(try WalletCSV.export(report.rows, accounts: figures.accounts, categories: figures.categories).utf8)
+            try content.write(to: url, options: .completeFileProtection)
+            file = SharedFile(url: url)
+        } catch { errorMessage = (error as? CSVImportError)?.errorDescription ?? "Could not export the file. Please try again." }
+    }
+}
+
+/// What the tab and the pages behind it have in common: the figures, what is filtered, and the panel at the bottom.
+private struct StatisticsPage<Content: View>: View {
+    let repository: Repository
+    let title: String
+    @Binding var filter: TransactionFilter
+    @ViewBuilder let content: (Statistics, _ edit: @escaping (Transaction) -> Void) -> Content
+    var share: ((String, Statistics) -> Void)?
+
+    @Query private var transactionModels: [TransactionModel]
+    @Query private var accountModels: [AccountModel]
+    @Query private var categoryModels: [CategoryModel]
+    @State private var editing: Transaction?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let accounts = accountModels.map(\.value).inOrder
+        let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
+        let figures = Statistics(filter, transactions: transactionModels.map(\.value), accounts: accounts, categories: categories)
+        let parts = filter.without(missingFrom: accounts, categories).parts(accounts: accounts, categories: categories).filter { $0.part != .dates && $0.part != .sort }
+        ScrollView {
+            VStack(spacing: 10) {
+                if !parts.isEmpty {
+                    ActiveFilters(filter: $filter, parts: parts, motion: reduceMotion ? .easeOut(duration: 0.15) : .snappy)
+                        .padding(.horizontal, -20)
+                        .transition(.opacity)
+                }
+                content(figures) { editing = $0 }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+        }
+        .periodPanel(repository: repository, filter: $filter, accounts: accounts, categories: categories, count: figures.report.rows.count, latest: figures.latest)
+        .navigationTitle(title)
+        .toolbar {
+            if let share {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("CSV File", systemImage: "tablecells") { share("csv", figures) }
+                        Button("PDF Summary", systemImage: "doc.richtext") { share("pdf", figures) }
+                    } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .disabled(figures.report.rows.isEmpty)
+                }
+            }
+        }
+        .sheet(item: $editing) { TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: $0) }
+    }
+}
+
+enum StatisticsKind: String, CaseIterable {
+    case balance = "Balance", spending = "Spending", income = "Income", cashFlow = "Cash Flow"
+}
+
+// MARK: Cards
+
+private struct StatisticsCard: View {
+    let kind: StatisticsKind
+    let figures: Statistics
+    @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
+
+    var body: some View {
+        let report = figures.report
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(kind.rawValue.uppercased())
+                    .font(Theme.font(.caption2, weight: .semibold)).tracking(0.7).foregroundStyle(Theme.muted)
+                HStack(spacing: 8) {
+                    Text(amount).font(Theme.font(.title3, weight: .semibold)).foregroundStyle(color).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if let (text, isGood) = change {
+                        let color = text == "0%" ? Theme.muted : isGood ? Theme.income : Theme.warning
+                        Text(text).font(Theme.font(.caption2, weight: .bold)).foregroundStyle(color)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(color.opacity(0.14), in: .capsule)
+                            .fixedSize()
+                    }
+                }
+                if change != nil {
+                    Text("vs \(report.compared.before.title)").font(Theme.font(.caption2)).foregroundStyle(Theme.muted).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            chart.frame(width: 64, height: 38).accessibilityHidden(true)
+        }
+        .padding(16)
+        .frame(minHeight: 76)
+        .card(radius: 20)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var amount: String {
+        switch kind {
+        case .balance: hidden ? "RM ••••" : figures.balance.sen.map(Money.format) ?? "—"
+        case .spending: Money.format(figures.report.totals.spendingSen)
+        case .income: Money.format(figures.report.totals.incomeSen)
+        case .cashFlow: (figures.report.leftSen > 0 ? "+" : "") + Money.format(figures.report.leftSen)
+        }
+    }
+
+    private var color: Color {
+        guard kind == .cashFlow, figures.report.leftSen != 0 else { return Theme.text }
+        return figures.report.leftSen > 0 ? Theme.income : Theme.warning
+    }
+
+    private var change: (String, Bool)? {
+        let now = figures.report.soFar, before = figures.report.before
+        return switch kind {
+        case .spending: Report.percent(now.spendingSen, before?.spendingSen).map { ($0, now.spendingSen <= before!.spendingSen) }
+        case .income: Report.percent(now.incomeSen, before?.incomeSen).map { ($0, now.incomeSen >= before!.incomeSen) }
+        case .balance, .cashFlow: nil
+        }
+    }
+
+    @ViewBuilder private var chart: some View {
+        let report = figures.report
+        switch kind {
+        case .balance:
+            if !hidden, figures.balance.points.count > 1 { SmallLine(values: figures.balance.points.map(\.amountSen)) }
+        case .spending:
+            SmallRing(values: Ledger.categorySpending(for: report.rows, categories: figures.categories).slices.map(\.amountSen))
+        case .income:
+            SmallBars(values: report.incomeBars.map(\.amountSen))
+        case .cashFlow:
+            let top = max(report.totals.incomeSen, report.totals.spendingSen, 1)
+            VStack(alignment: .leading, spacing: 6) {
+                flow(report.totals.incomeSen, of: top, Theme.income)
+                flow(report.totals.spendingSen, of: top, Theme.chartColors[0])
+            }
+        }
+    }
+
+    private func flow(_ sen: Int, of top: Int, _ color: Color) -> some View {
+        Capsule().fill(Theme.raised).frame(height: 8)
+            .overlay(alignment: .leading) { if sen > 0 { Capsule().fill(color).frame(width: max(8, 64 * CGFloat(sen) / CGFloat(top))) } }
+    }
+}
+
+private struct SmallLine: View {
+    let values: [Int]
+
+    var body: some View {
+        Canvas { context, size in
+            let low = values.min()!, high = max(values.max()!, low + 1)
+            var line = Path()
+            for (i, value) in values.enumerated() {
+                let point = CGPoint(x: size.width * CGFloat(i) / CGFloat(values.count - 1), y: 3 + (size.height - 6) * (1 - CGFloat(value - low) / CGFloat(high - low)))
+                if i == 0 { line.move(to: point) } else { line.addLine(to: point) }
+            }
+            var area = line
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: 0, y: size.height))
+            context.fill(area, with: .linearGradient(Gradient(colors: [Theme.controlAccent.opacity(0.28), .clear]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            context.stroke(line, with: .color(Theme.controlAccent), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+private struct SmallRing: View {
+    let values: [Int]
+
+    var body: some View {
+        let total = CGFloat(max(values.reduce(0, +), 1)), gap = values.count > 1 ? 0.012 : 0
+        ZStack {
+            Circle().stroke(Theme.raised, lineWidth: 6)
+            ForEach(Array(values.enumerated()), id: \.offset) { i, value in
+                let from = CGFloat(values[..<i].reduce(0, +)) / total, to = from + CGFloat(value) / total
+                Circle().trim(from: from + gap, to: max(from + gap, to - gap)).stroke(Theme.chartColors[i % Theme.chartColors.count], lineWidth: 6)
+            }
+            .rotationEffect(.degrees(-90))
+        }
+        .padding(3)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+private struct SmallBars: View {
+    let values: [Int]
+
+    var body: some View {
+        Canvas { context, size in
+            let top = CGFloat(max(values.max() ?? 0, 1)), step = size.width / CGFloat(max(values.count, 1)), width = max(1.5, step * 0.65)
+            for (i, value) in values.enumerated() {
+                let height = max(2, size.height * CGFloat(max(value, 0)) / top)
+                let bar = CGRect(x: step * (CGFloat(i) + 0.5) - width / 2, y: size.height - height, width: width, height: height)
+                context.fill(Path(roundedRect: bar, cornerRadius: min(2, width / 2)), with: .color(value > 0 ? Theme.income : Theme.muted.opacity(0.35)))
+            }
+        }
+    }
+}
+
+// MARK: The pages behind the cards
+
+private struct StatisticsDetail: View {
+    let repository: Repository
+    let kind: StatisticsKind
+    @Binding var filter: TransactionFilter
+    @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
+
+    var body: some View {
+        StatisticsPage(repository: repository, title: kind.rawValue, filter: $filter) { figures, edit in
+            let report = figures.report
+            switch kind {
+            case .balance: balance(figures)
+            case .spending:
+                figure("Spent", report.totals.spendingSen, report.before.map { report.change(report.soFar.spendingSen, $0.spendingSen) })
+                if report.categories.isEmpty { nothing("No spending in this period") } else {
+                    if report.bars.count > 1 { ReportBars(report: report).id(report.period) }
+                    lines("By Category", report.categories, figures) { category($0, figures) }
+                    lines("Accounts", report.accounts.filter { $0.spendingSen != 0 }, figures) { account($0, figures) }
+                    lines("Top Shops", report.shops, figures) { _ in ("bag", Theme.accentIcon) }
+                    payments("Biggest Payments", report.biggest, figures, edit)
+                }
+            case .income:
+                figure("Earned", report.totals.incomeSen, report.before.map { report.change(report.soFar.incomeSen, $0.incomeSen) })
+                if report.incomeCategories.isEmpty { nothing("No income in this period") } else {
+                    if report.bars.count > 1 { ReportBars(report: report, bars: report.incomeBars, title: "Income", color: Theme.income).id(report.period) }
+                    ReportCard(title: "By Category") {
+                        VStack(spacing: 0) {
+                            ForEach(report.incomeCategories) { line in
+                                if line.id != report.incomeCategories.first?.id { ReportDivider() }
+                                let (symbol, color) = category(line, figures)
+                                CardRow(symbol: symbol, iconColor: color, title: line.name, subtitle: subtitle(line.incomeSen, of: report.totals.incomeSen, line.count),
+                                        amount: Money.format(line.incomeSen), drawsCard: false, compact: true, smallText: true)
+                            }
+                        }
+                    }
+                    payments("Payments", report.rows.filter { $0.incomeSen != 0 }, figures, edit)
+                }
+            case .cashFlow:
+                VStack(alignment: .leading, spacing: 14) {
+                    FigureRow(label: "Left", value: Money.format(report.leftSen), color: report.leftSen < 0 ? Theme.warning : Theme.income, large: true)
+                    FigureRow(label: "Earned", value: Money.format(report.totals.incomeSen))
+                    FigureRow(label: "Spent", value: Money.format(report.totals.spendingSen))
+                }
+                .padding(18)
+                .card(radius: 22)
+                if report.categories.isEmpty, report.incomeCategories.isEmpty { nothing("Nothing recorded in this period") } else if report.bars.count > 1 {
+                    FlowBars(report: report).id(report.period)
+                }
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .themedScroll()
+    }
+
+    private func figure(_ label: String, _ sen: Int, _ note: String?) -> some View {
+        FigureRow(label: label, value: Money.format(sen), note: note, large: true).padding(18).card(radius: 22)
+    }
+
+    private func nothing(_ title: String) -> some View {
+        ContentUnavailableView(title, systemImage: "chart.bar.xaxis").belowCards()
+    }
+
+    private func category(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {
+        let category = figures.categories.first { .category($0.id) == line.id }
+        return (category?.displaySymbol ?? "tag", category.map { Theme.categoryIcon($0.colorHex) } ?? Theme.accentIcon)
+    }
+
+    private func account(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {
+        (figures.accounts.first { .account($0.id) == line.id }?.provider.symbolName ?? "building.columns", Theme.accentIcon)
+    }
+
+    private func subtitle(_ sen: Int, of total: Int, _ count: Int) -> String {
+        let entries = "\(count) entr\(count == 1 ? "y" : "ies")"
+        return sen > 0 && total > 0 ? "\(sen * 100 / total)% · \(entries)" : entries
+    }
+
+    @ViewBuilder private func lines(_ title: String, _ lines: [ReportLine], _ figures: Statistics, icon: @escaping (ReportLine) -> (String, Color)) -> some View {
+        if !lines.isEmpty {
+            ReportCard(title: title) {
+                VStack(spacing: 0) {
+                    ForEach(lines) { line in
+                        if line.id != lines.first?.id { ReportDivider() }
+                        NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: {
+                            let (symbol, color) = icon(line)
+                            CardRow(symbol: symbol, iconColor: color, title: line.name,
+                                    subtitle: subtitle(line.spendingSen, of: figures.report.totals.spendingSen, line.count),
+                                    amount: Money.format(line.spendingSen), drawsCard: false, compact: true, smallText: true)
+                        }
+                        .buttonStyle(.press)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func payments(_ title: String, _ rows: [Transaction], _ figures: Statistics, _ edit: @escaping (Transaction) -> Void) -> some View {
+        if !rows.isEmpty {
+            ReportCard(title: title) { ReportRows(rows: rows, accounts: figures.accounts, categories: figures.categories, open: edit) }
+        }
+    }
+
+    @ViewBuilder private func balance(_ figures: Statistics) -> some View {
+        let history = figures.balance, chosen = filter.without(missingFrom: figures.accounts, figures.categories).accountIDs
+        VStack(alignment: .leading, spacing: 14) {
+            FigureRow(label: "Balance", value: hidden ? "RM ••••" : history.sen.map(Money.format) ?? "—", large: true)
+            if !hidden, history.points.count > 1 { BalanceLine(points: history.points, isMonths: figures.report.barsAreMonths) }
+        }
+        .padding(18)
+        .card(radius: 22)
+        let accounts = BalanceHistory.accounts(figures.accounts, chosen: chosen)
+        if !accounts.isEmpty {
+            ReportCard(title: "Accounts") {
+                VStack(spacing: 0) {
+                    ForEach(accounts) { account in
+                        if account.id != accounts.first?.id { ReportDivider() }
+                        let sen = BalanceHistory(accounts: [account], transactions: figures.transactions, days: figures.report.bars.map(\.day), end: figures.report.period.end).sen
+                        CardRow(symbol: account.provider.symbolName, title: account.name, amount: hidden ? "RM ••••" : sen.map(Money.format) ?? "—",
+                                drawsCard: false, compact: true, smallText: true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The balance over the period. Touching it shows a day.
+private struct BalanceLine: View {
+    let points: [DailySpend]
+    let isMonths: Bool
+    @State private var touched: Date?
+
+    var body: some View {
+        let first = points[0], last = points[points.count - 1]
+        let picked = touched.flatMap { date in points.min { abs($0.day.timeIntervalSince(date)) < abs($1.day.timeIntervalSince(date)) } }
+        let shown = picked ?? last, pattern = isMonths ? "MMM yyyy" : "d MMM"
+        Text("\(ReportPeriod.text(shown.day, pattern)) · \(Money.format(shown.amountSen))")
+            .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
+        Chart {
+            ForEach(points) { point in
+                LineMark(x: .value("Date", point.day), y: .value("Balance", point.amountSen))
+                    .foregroundStyle(Theme.controlAccent)
+                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .accessibilityLabel(ReportPeriod.text(point.day, isMonths ? "MMMM yyyy" : "d MMMM"))
+                    .accessibilityValue(Money.format(point.amountSen))
+            }
+            PointMark(x: .value("Date", shown.day), y: .value("Balance", shown.amountSen))
+                .symbolSize(70).foregroundStyle(picked == nil ? Theme.apricot : Theme.text)
+        }
+        .chartXSelection(value: $touched)
+        .chartYScale(domain: .automatic(includesZero: false), range: .plotDimension(padding: 8))
+        .chartXScale(domain: first.day...last.day, range: .plotDimension(padding: 8))
+        .chartYAxis(.hidden)
+        .chartXAxis(.hidden)
+        .frame(height: 170)
+        HStack {
+            Text(ReportPeriod.text(first.day, pattern))
+            Spacer()
+            Text(ReportPeriod.text(last.day, pattern))
+        }
+        .font(Theme.font(.caption2)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+    }
+}
+
+/// What came in above the line, and what went out below it. Touching a day shows both.
+private struct FlowBars: View {
+    let report: Report
+    @State private var touched: Date?
+
+    var body: some View {
+        let unit: Calendar.Component = report.barsAreMonths ? .month : .day
+        let picked = touched.flatMap { date in report.bars.lastIndex { $0.day <= date } }
+        let every = max(1, (report.bars.count + 5) / 6)
+        ReportCard(title: report.barsAreMonths ? "By Month" : "By Day") {
+            Text(picked.map { "\(ReportPeriod.text(report.bars[$0].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · +\(Money.format(report.incomeBars[$0].amountSen)) · -\(Money.format(report.bars[$0].amountSen))" } ?? " ")
+                .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot).lineLimit(1).minimumScaleFactor(0.7)
+                .accessibilityHidden(true)
+            Chart {
+                ForEach(Array(report.bars.enumerated()), id: \.element.id) { i, bar in
+                    let faded = picked != nil && picked != i
+                    BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Earned", report.incomeBars[i].amountSen))
+                        .foregroundStyle(Theme.income).opacity(faded ? 0.35 : 1).cornerRadius(3)
+                        .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
+                        .accessibilityValue("Earned \(Money.format(report.incomeBars[i].amountSen))")
+                    BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Spent", -bar.amountSen))
+                        .foregroundStyle(Theme.chartColors[0]).opacity(faded ? 0.35 : 1).cornerRadius(3)
+                        .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
+                        .accessibilityValue("Spent \(Money.format(bar.amountSen))")
+                }
+                RuleMark(y: .value("Zero", 0)).foregroundStyle(Theme.gridline)
+            }
+            .chartXSelection(value: $touched)
+            .chartYAxis(.hidden)
+            .chartXAxis(.hidden)
+            .environment(\.calendar, Ledger.calendar)
+            .environment(\.timeZone, Ledger.timeZone)
+            .frame(height: 180)
+            HStack(spacing: 0) {
+                ForEach(report.bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
+                    Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : report.bars.count <= 7 ? "EEE" : "d")).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .font(Theme.font(.caption2)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+        }
+    }
+}

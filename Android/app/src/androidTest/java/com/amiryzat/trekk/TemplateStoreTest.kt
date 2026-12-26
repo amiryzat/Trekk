@@ -66,6 +66,8 @@ class TemplateStoreTest {
         val old = JSONObject("""{"accountID":"11111111-2222-4333-8444-55555555AAAA","categoryID":"11111111-2222-4333-8444-55555555BBBB","from":819820800,"id":"11111111-2222-4333-8444-555555550000","name":"Old","to":819820800,"type":"expense"}""")
         val day = java.time.LocalDate.of(2026, 12, 25)
         assertEquals(TransactionFilter(id, "Old", null, setOf(TransactionType.EXPENSE), setOf(other("bbbb")), accountIds = setOf(other("aaaa")), from = day, to = day), FilterType.read(old, id))
+        // The periods of Statistics keep their names on both phones.
+        for ((period, wire) in listOf(DatePeriod.TODAY to "today", DatePeriod.LAST_12_WEEKS to "last12Weeks")) assertEquals(period, FilterType.read(JSONObject().apply { FilterType.write(this, TransactionFilter(id, period = period)); assertEquals(wire, getString("period")) }, id).period)
         // Something a later version adds must not lose the whole filter.
         val later = FilterType.read(JSONObject("""{"name":"Later","period":"nextCentury","sort":"random","types":["expense","barter"]}"""), id)
         assertEquals(TransactionFilter(id, "Later", types = setOf(TransactionType.EXPENSE)), later)

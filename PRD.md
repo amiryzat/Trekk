@@ -270,8 +270,10 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Templates, a payment typed as a sentence, subcategories, item lines with price history, and duplicate.
 - Statement import from a PDF or screenshots, read on the phone. The user checks every row before saving, and the file isn't kept.
 
-### FR16: Reports
-- Reports for any week, month, year or dates, with CSV and PDF. A monthly report with a health score, net worth, a calendar and saved filters.
+### FR16: Statistics and reports
+- A Statistics tab with balance, spending, income and cash flow for any period and filter, compared with the period before, with CSV and PDF.
+- Transactions is a page of its own, opened from Home and More. Both have the same panel at the bottom for the period and the filters.
+- A monthly report with a health score, net worth, a calendar and saved filters.
 
 **Accept when:** every figure matches Transactions for the same dates.
 

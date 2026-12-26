@@ -26,7 +26,7 @@ final class TransactionDetailsUITests: XCTestCase {
         name.typeText("Test bank")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["New account"].waitForNonExistence(timeout: 5))
-        app.tabBars.buttons["Transactions"].tap()
+        app.tabBars.buttons["Home"].tap()
 
         let amount = app.textFields["Amount in ringgit"]
         let merchant = app.textFields["Merchant (optional)"]
@@ -44,6 +44,7 @@ final class TransactionDetailsUITests: XCTestCase {
         note.typeText("Synthetic drink")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["New transaction"].waitForNonExistence(timeout: 5))
+        app.openTransactions()
         let both = app.staticTexts["Synthetic drink - Test Restaurant"]
         XCTAssertTrue(both.waitForExistence(timeout: 5))
 
@@ -64,7 +65,7 @@ final class TransactionDetailsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit transaction"].waitForNonExistence(timeout: 5))
 
         // Pick both again: one from the empty field, one while typing.
-        app.tabBars.buttons["Add"].tap()
+        app.buttons["Add transaction"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         amount.tap()
         amount.typeText("7")

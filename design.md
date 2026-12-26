@@ -78,9 +78,9 @@ Use a native-feeling iOS tab bar with five destinations in this order:
 
 1. Home
 2. Statistics
-3. Cards
-4. Transactions
-5. Profile
+3. Add (+)
+4. Goals
+5. More
 
 Use minimalist outline icons and highlight the selected destination with the primary orange accent.
 
@@ -125,10 +125,11 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
 - The account cards can be caught while they move, and a swipe goes where the finger was heading. Going back, the previous card slides in over the stack on both apps. Pages on Android settle on springs without bouncing.
-- Pages added in build 76 (Reports, Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
+- Pages added in build 76 (Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
 - Typography is the system font (SF Pro), not a bundled typeface.
-- The tab bar is icon-only: Home, Transactions, Add (+), Goals, More.
-- Home "Recent Activity" is one card with a `View >` link. It opens the Transactions tab with a full-width slide in from the right while Home shifts left slightly and dims underneath. The Transactions tab shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
+- The tab bar is icon-only: Home, Statistics, Add (+), Goals, More. Transactions and the pages behind the Statistics cards have no tab bar.
+- A panel at the bottom of Transactions and Statistics chooses the period: swipe sideways between last days, calendar and own dates, pull up for the filters. It has the card colour, 26 pt top corners and small dots like the account cards.
+- Home "Recent Activity" is one card with a `View >` link. It opens Transactions like any other page. Transactions shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
 - An empty page says so in its middle, with an icon, a title and one line. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
 - A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.
 - While the merchant or note is being typed, earlier ones appear as chips.

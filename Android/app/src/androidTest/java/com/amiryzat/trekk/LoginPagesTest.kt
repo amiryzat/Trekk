@@ -1,62 +1,11 @@
 package com.amiryzat.trekk
 
-import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.view.accessibility.AccessibilityNodeInfo
-import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.After
 import org.junit.Assert.*
-import org.junit.Before
 import org.junit.Test
 
-/** The sign-in page as the user sees it, read and tapped through Android's accessibility tree. */
-class LoginPagesTest : PretendPhone() {
-    private val phone = InstrumentationRegistry.getInstrumentation()
-    private var app: Activity? = null
-
-    private fun nodes(): List<AccessibilityNodeInfo> {
-        phone.uiAutomation.clearCache() // or it answers with what was there before
-        val all = mutableListOf<AccessibilityNodeInfo>()
-        fun add(node: AccessibilityNodeInfo?) { node ?: return; if (node.isVisibleToUser) all += node; for (i in 0 until node.childCount) add(node.getChild(i)) }
-        for (window in phone.uiAutomation.windows) if (window.root?.packageName == context.packageName) add(window.root)
-        return all
-    }
-    private fun AccessibilityNodeInfo.says(words: String) = text?.toString() == words || contentDescription?.toString() == words
-    private fun find(words: String) = nodes().firstOrNull { it.says(words) }
-    private fun sees(words: String): AccessibilityNodeInfo {
-        repeat(100) { find(words)?.let { return it }; Thread.sleep(100) }
-        throw AssertionError("“$words” isn't on screen. There is: ${nodes().mapNotNull { it.text ?: it.contentDescription }}")
-    }
-    /** Waits for one that can be tapped: while pages slide, the old one is there too. */
-    private fun tap(words: String) {
-        repeat(100) {
-            for (found in nodes()) if (found.says(words)) {
-                var node: AccessibilityNodeInfo? = found
-                while (node != null && !node.isClickable) node = node.parent
-                if (node?.isEnabled == true && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return Thread.sleep(900)
-            }
-            Thread.sleep(100)
-        }
-        throw AssertionError("“$words” can't be tapped. There is: ${nodes().mapNotNull { it.text ?: it.contentDescription }}")
-    }
-    private fun type(field: String, words: String) {
-        var node = sees(field)
-        while (!node.isEditable) node = node.parent
-        assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words) })); Thread.sleep(200)
-    }
-    /** A new activity decides again what to show, from what was saved. */
-    private fun open() { close(); app = phone.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); Thread.sleep(1000) }
-    private fun close() { app?.let { phone.runOnMainSync { it.finish() }; phone.waitForIdleSync() }; app = null }
-    private fun atHome() = find("Transactions") != null && find("Goals") != null
-    private fun back() { phone.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(900) }
-
-    /** As on the day Trekk was installed. */
-    @Before fun installed() {
-        phone.uiAutomation.serviceInfo = phone.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        phone.uiAutomation.grantRuntimePermission(context.packageName, "android.permission.POST_NOTIFICATIONS")
-    }
-    @After fun leave() = close()
+/** The sign-in page as the user sees it. */
+class LoginPagesTest : PretendScreen() {
+    private fun atHome() = find("Statistics") != null && find("Goals") != null
 
     private val signUp = "Don't have an account? Sign up"
     private val newPassword = "Password"
@@ -82,25 +31,25 @@ class LoginPagesTest : PretendPhone() {
         // Back and forth keeps what was typed.
         tap("Back"); sees("Create a password"); tap("Back"); sees("some.one@example.com"); tap("Continue"); sees("Create a password"); tap("Continue"); type("Username", "taken_name"); tap("Sign Up"); sees("That username is taken. Choose another one.")
         server.offline = true; type("Username", "someone_new"); tap("Sign Up"); sees("Can't reach the server. Check your connection."); server.offline = false
-        server.broken = "rest/v1/items"; tap("Sign Up"); sees("Transactions")
+        server.broken = "rest/v1/items"; tap("Sign Up"); sees("Statistics")
         assertTrue(atHome()); assertEquals("someone_new" to "some.one@example.com", server.users.last().run { username to typed }); assertTrue(state.linked && !state.needsSignIn)
         close(); signOut(); server.broken = "rest/v1/items"; open()
         sees("Welcome back"); type("Email or username", "Some.One@example.com"); type("Password", password); tap("Sign In")
-        sees("Continue, sync later"); assertFalse("a login waits for its data", atHome()); server.broken = null; tap("Try Again"); sees("Transactions")
+        sees("Continue, sync later"); assertFalse("a login waits for its data", atHome()); server.broken = null; tap("Try Again"); sees("Statistics")
     }
 
     @Test fun aCodeOnItsWaySurvivesARestart() {
         open(); tap(signUp); type("Email", "coded@example.com"); tap("Continue"); sees("Check your inbox"); sees("Step 1 of 3")
         open(); sees("Check your inbox"); sees("Enter the 6-digit code sent to\ncoded@example.com"); assertFalse(atHome())
         type("Code", PretendServer.code); choosePassword(); sees("Choose a username"); sees("coded"); assertFalse(atHome()); assertNull(state.email)
-        type("Username", "coded_one"); tap("Sign Up"); sees("Transactions")
+        type("Username", "coded_one"); tap("Sign Up"); sees("Statistics")
         assertEquals("coded@example.com", state.email); assertEquals("coded_one", shown); close(); signOut(); assertEquals("coded@example.com", logIn("coded_one").email)
     }
 
     /** The password is never kept, so a new activity asks for it again. */
     @Test fun aRestartBeforeTheUsernameAsksForThePasswordAgain() {
         server.emailCodes = false; sync.checkOptions(); settle(); open(); tap(signUp); type("Email", "some.one@example.com"); tap("Continue"); choosePassword(); sees("Choose a username")
-        phone.runOnMainSync { app!!.recreate() }; Thread.sleep(1500); choosePassword(); sees("Choose a username"); sees("some.one"); tap("Sign Up"); sees("Transactions")
+        phone.runOnMainSync { app!!.recreate() }; Thread.sleep(1500); choosePassword(); sees("Choose a username"); sees("some.one"); tap("Sign Up"); sees("Statistics")
         assertEquals("some.one@example.com", server.users.single().typed)
     }
 
@@ -110,7 +59,7 @@ class LoginPagesTest : PretendPhone() {
         open(); assertTrue(atHome()); tap("More"); tap("person_a"); sees("Your login expired. Sign in again to keep syncing.")
         tap("Sign In"); sees("Forgot password?"); tap("Not now"); assertTrue(state.linked)
         close(); send("coded@example.com"); open(); sees("Check your inbox"); assertFalse(atHome())
-        tap("Back"); tap("Back"); tap("Not now"); sees("Transactions"); open(); assertTrue(atHome())
+        tap("Back"); tap("Back"); tap("Not now"); sees("Statistics"); open(); assertTrue(atHome())
     }
 
     @Test fun aNameIsAskedForBeforeHomeAndAfterARestart() {
@@ -120,7 +69,7 @@ class LoginPagesTest : PretendPhone() {
         sees("Choose a username"); assertFalse(atHome()); assertNull(find("Not now"))
         open(); sees("Choose a username"); back(); assertFalse(atHome())
         open(); type("Username", "taken_name"); tap("Continue"); sees("That username is taken. Choose another one."); sees("Not now")
-        type("Username", "free_name"); tap("Continue"); sees("Transactions"); assertEquals("free_name", user.username)
+        type("Username", "free_name"); tap("Continue"); sees("Statistics"); assertEquals("free_name", user.username)
     }
 
     @Test fun theTypedEmailIsVerifiedInProfile() {
@@ -143,7 +92,7 @@ class LoginPagesTest : PretendPhone() {
         tap("Sign Out"); sees("Sign out of Trekk?"); tap("Cancel"); tap("Delete Account"); sees("Delete your account and cloud data?"); tap("Cancel")
         assertEquals("a@example.com", state.email); assertEquals(1, server.users.size)
         tap("Sign Out"); sees("Sign out of Trekk?"); tap("Sign Out"); sees("Forgot password?"); assertFalse(atHome()); assertEquals(1, server.users.size)
-        type("Email or username", "person_a"); type("Password", password); tap("Sign In"); sees("Transactions"); settle(); assertEquals(listOf(1L), amounts)
+        type("Email or username", "person_a"); type("Password", password); tap("Sign In"); sees("Statistics"); settle(); assertEquals(listOf(1L), amounts)
         tap("More"); tap("person_a"); tap("Delete Account"); tap("Delete"); sees("Forgot password?"); assertFalse(atHome()); assertTrue(server.users.isEmpty())
     }
 
@@ -159,6 +108,6 @@ class LoginPagesTest : PretendPhone() {
         val user = server.add("forgot@example.com", "the old password", "forgot_one")
         send("forgot@example.com", recovering = true); open(); assertFalse(atHome())
         comeBack(server.link(user)); sees("New password"); type(newPassword, password); type("Confirm password", password); tap("Save Password")
-        sees("Password changed."); sees("forgot@example.com"); type("Password", password); tap("Sign In"); sees("Transactions"); assertEquals("forgot@example.com", state.email)
+        sees("Password changed."); sees("forgot@example.com"); type("Password", password); tap("Sign In"); sees("Statistics"); assertEquals("forgot@example.com", state.email)
     }
 }

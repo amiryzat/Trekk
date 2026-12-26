@@ -58,7 +58,7 @@ struct ReportPeriod: Hashable, Sendable {
         switch kind {
         case .month: Self.text(start, "MMMM yyyy")
         case .year: Self.text(start, "yyyy")
-        case .week, .dates: days == 1 ? Self.text(start, "d MMM yyyy") : Self.text(start, "d MMM") + " – " + Self.text(lastDay, "d MMM yyyy")
+        case .week, .dates: days == 1 ? Self.text(start, "d MMM yyyy") : Self.text(start, Self.text(start, "yyyy") == Self.text(lastDay, "yyyy") ? "d MMM" : "d MMM yyyy") + " – " + Self.text(lastDay, "d MMM yyyy")
         }
     }
 
@@ -101,11 +101,15 @@ struct Report: Sendable {
     let before: MonthTotals?
     /// Together they are exactly the spending total.
     let categories: [ReportLine]
+    /// The same for what came in.
+    let incomeCategories: [ReportLine]
     let accounts: [ReportLine]
     let shops: [ReportLine]
     let biggest: [Transaction]
     /// Net spending per day, or per month for a long period. Every day is there, also the empty ones.
     let bars: [DailySpend]
+    /// Income for the same days or months.
+    let incomeBars: [DailySpend]
     let barsAreMonths: Bool
 
     var leftSen: Int { totals.incomeSen - totals.spendingSen }
@@ -128,10 +132,12 @@ struct Report: Sendable {
 
         let categoryNames = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let accountNames = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        self.categories = Self.lines(rows.filter { $0.spendingSen != 0 }) { t in
+        func category(_ t: Transaction) -> (ReportKey, String) {
             let id = t.categoryID.flatMap { categoryNames[$0] == nil ? nil : $0 }
             return (.category(id), id.flatMap { categoryNames[$0] } ?? Self.uncategorised)
         }
+        self.categories = Self.lines(rows.filter { $0.spendingSen != 0 }, by: category)
+        incomeCategories = Self.lines(rows.filter { $0.incomeSen != 0 }, by: category)
         self.accounts = Self.lines(rows.filter { $0.spendingSen != 0 || $0.incomeSen != 0 }) { t in
             let id = t.accountID.flatMap { accountNames[$0] == nil ? nil : $0 }
             return (.account(id), id.flatMap { accountNames[$0] } ?? "Unknown account")
@@ -144,14 +150,20 @@ struct Report: Sendable {
 
         let calendar = Ledger.calendar, step: Calendar.Component = period.days > 62 ? .month : .day
         barsAreMonths = step == .month
-        var net: [Date: Int] = [:]
-        for t in rows where t.spendingSen != 0 { net[calendar.dateInterval(of: step, for: t.occurredAt!)!.start, default: 0] += t.spendingSen }
-        var bars: [DailySpend] = [], day = calendar.dateInterval(of: step, for: period.start)?.start ?? period.start
+        var net: [Date: MonthTotals] = [:]
+        for t in rows where t.spendingSen != 0 || t.incomeSen != 0 {
+            let day = calendar.dateInterval(of: step, for: t.occurredAt!)!.start
+            net[day, default: MonthTotals(spendingSen: 0, incomeSen: 0)].spendingSen += t.spendingSen
+            net[day]!.incomeSen += t.incomeSen
+        }
+        var bars: [DailySpend] = [], incomeBars: [DailySpend] = [], day = calendar.dateInterval(of: step, for: period.start)?.start ?? period.start
         while day < period.end, let next = calendar.date(byAdding: step, value: 1, to: day) {
-            bars.append(DailySpend(day: day, amountSen: net[day] ?? 0))
+            bars.append(DailySpend(day: day, amountSen: net[day]?.spendingSen ?? 0))
+            incomeBars.append(DailySpend(day: day, amountSen: net[day]?.incomeSen ?? 0))
             day = next
         }
         self.bars = bars
+        self.incomeBars = incomeBars
     }
 
     static func totals(_ rows: [Transaction]) -> MonthTotals {
@@ -194,6 +206,13 @@ struct Report: Sendable {
     func change(_ now: Int, _ earlier: Int) -> String {
         if now == earlier { return "The same as \(compared.before.title)" }
         return "\(Money.format(abs(now - earlier))) \(now > earlier ? "more" : "less") than \(compared.before.title)"
+    }
+
+    /// "+12%", or nil when there is nothing to compare with.
+    static func percent(_ now: Int, _ earlier: Int?) -> String? {
+        guard let earlier, earlier > 0 else { return nil }
+        let change = (Double(now - earlier) / Double(earlier) * 100).rounded()
+        return change > 999 ? "+999%" : change > 0 ? "+\(Int(change))%" : change < 0 ? "\(Int(max(change, -999)))%" : "0%"
     }
 
     /// The summary as plain lines, for the PDF. Long lists end in one line for the rest, so it fits on two pages.

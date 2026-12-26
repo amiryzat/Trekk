@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 111); Android 0.10.11
+- **Version:** 1.0 (build 112); Android 0.11.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 112) and Android 0.11.0, Statistics tab and period panel
+
+- **Statistics** replaces Transactions in the tab bar. It has a card for Balance, Spending, Income and Cash Flow, each with a small chart and its own page, compared with the period before. It takes over what More → Reports did, with CSV and PDF in its Share menu.
+- **Transactions** is a page of its own without the tab bar, opened from Home's Recent Activity and from More. Swiping back returns. It opens on This month, and the ring and list always show the same payments.
+- **Period panel** at the bottom of both: swipe between the last days, the calendar and own dates; pull it up for every filter. It replaces the date button, the Date Range card and the Filters button.
+- A period that runs over two years names both.
+- Fixed while testing: VoiceOver could reach the closed filters, and with the keyboard open the Filters button couldn't be used in UI tests.
+- Tests: all 371 iPhone and 103 Android unit tests, seven iPhone UI test classes, and 35 Android emulator tests passed. Looked at in Dark, Light and large text on simulators with made-up data. VoiceOver, TalkBack and a real 120 Hz phone weren't tried.
 
 ### 1.0 (build 111) and Android 0.10.11, equal buttons in Profile
 

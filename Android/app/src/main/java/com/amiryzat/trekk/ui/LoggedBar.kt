@@ -60,12 +60,12 @@ fun LoggedBar(modifier: Modifier = Modifier) {
     val dp = LocalDensity.current.density
     var pull by remember { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }
-    val shown = remember { MutableTransitionState(false) }.apply { targetState = ids.isNotEmpty() }
+    val shown = remember { MutableTransitionState(false) }.apply { targetState = ids.isNotEmpty() && !ui.panelOpen }
     LaunchedEffect(shown.targetState) { if (shown.targetState) pull = 0f }
 
     // Only the time it can really be seen counts, and people who use a screen reader get longer.
     val wait = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(8000, containsText = true, containsControls = true) ?: 8000
-    val visible = ui.stack.isEmpty() && !AppLock.locked && !held
+    val visible = ui.stack.isEmpty() && !ui.panelOpen && !AppLock.locked && !held
     val lifecycle = LocalLifecycleOwner.current
     val leave by rememberUpdatedState(done)
     LaunchedEffect(ids, visible) { if (ids.isNotEmpty() && visible) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(wait); leave() } }
