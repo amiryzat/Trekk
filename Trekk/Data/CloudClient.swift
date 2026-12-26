@@ -66,7 +66,7 @@ enum PasswordProblem: String {
         case .codeTooSoon: "Too many emails for now. Try again in a while."
         case .tooFast: "Too many tries. Wait a few minutes."
         case .emailInvalid: "That email address doesn't work. Check it."
-        case .emailNotAllowed: "Trekk can't send email to that address yet."
+        case .emailNotAllowed: "Trekk can't send emails yet."
         case .emailTaken: "That email already has a Trekk account. Sign in with it instead."
         case .connectedElsewhere: "That account is already connected to another Trekk account. Sign in with it instead."
         case .onlyWay: "That's your only way to sign in."

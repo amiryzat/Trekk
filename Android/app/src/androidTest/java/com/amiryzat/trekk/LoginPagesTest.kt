@@ -127,7 +127,7 @@ class LoginPagesTest : PretendPhone() {
         server.emailCodes = false; sync.checkOptions(); settle()
         sync.signUp("typed_one", password, "Typed.One@example.com"); settle(); val mine = data.userId; spend(1); settle()
         open(); tap("More"); tap("typed_one"); tap("Account & Security"); sees("Typed.One@example.com\nNot verified")
-        tap("Verify Email"); sees("Trekk can't send email to that address yet."); assertFalse("POST auth/v1/otp" in server.asked)
+        tap("Verify Email"); sees("Trekk can't send emails yet."); assertFalse("POST auth/v1/otp" in server.asked)
         // As soon as the owner has set up the mail service, without a restart.
         server.emailCodes = true; tap("Verify Email"); sees("Check your inbox"); sees("Enter the 6-digit code sent to\nTyped.One@example.com")
         type("Code", "000000"); sees("That code is wrong or has expired."); assertEquals("", state.email)

@@ -244,7 +244,7 @@ class LoginTest : PretendPhone() {
         assertEquals("Too many tries. Wait a few minutes.", answer(429, """{"error_code":"over_request_rate_limit"}"""))
         for (unexplained in listOf("", "{}", """{"error_code":"something_new"}""")) assertTrue(answer(429, unexplained)!!.startsWith("Can't reach the server."))
         assertTrue(answer(503, """{"error_code":"otp_expired"}""")!!.startsWith("Can't reach the server."))
-        assertEquals("Trekk can't send email to that address yet.", answer(400, """{"error_code":"email_address_not_authorized"}"""))
+        assertEquals("Trekk can't send emails yet.", answer(400, """{"error_code":"email_address_not_authorized"}"""))
         // While refreshing a login it is not the user's doing, and nobody is signed out.
         server.add("steady@example.com", password, "steady"); sync.logIn("steady@example.com", password); settle()
         server.expireTokens(); server.next["auth/v1/token"] = 429 to """{"error_code":"over_request_rate_limit"}"""
