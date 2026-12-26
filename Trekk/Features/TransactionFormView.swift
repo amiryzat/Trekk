@@ -99,7 +99,7 @@ struct TransactionFormView: View {
                 }
                 // A header, because a row is cut to the rounder corners of the form's cards.
                 Section {} header: {
-                    TypeSelector(type: $type)
+                    SegmentedSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund], onPage: true) { $0.rawValue.capitalized }
                         .listRowInsets(EdgeInsets())
                         .onChange(of: type) { _, new in
                             if new == .transfer {
@@ -445,34 +445,5 @@ struct TransactionFormView: View {
                 errorMessage = userMessage(for: error)
             }
         }
-    }
-}
-
-/// Expense, Income, Transfer or Refund. The chosen one is orange and slides, as in the Statistics period panel. It has no card around it.
-private struct TypeSelector: View {
-    @Binding var type: TransactionType
-    @Namespace private var selection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach([TransactionType.expense, .income, .transfer, .refund], id: \.self) { item in
-                Button { type = item } label: {
-                    Text(item.rawValue.capitalized)
-                        .font(Theme.font(.subheadline, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .foregroundStyle(type == item ? Theme.onAction : Theme.text)
-                        .padding(.horizontal, 4)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background { if type == item { RoundedRectangle(cornerRadius: 9).fill(Theme.actionFill).matchedGeometryEffect(id: "type", in: selection) } }
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.press)
-                .accessibilityAddTraits(type == item ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Theme.card, in: .rect(cornerRadius: 13))
-        .animation(reduceMotion ? nil : .snappy, value: type)
     }
 }

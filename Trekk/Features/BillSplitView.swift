@@ -307,7 +307,7 @@ private struct SplitForm: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    Picker("Split", selection: $method) { ForEach(BillSplit.Method.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+                    SegmentedSelector("Split", selection: $method, options: BillSplit.Method.allCases) { $0.title }
                 }
                 .listRowBackground(Theme.card)
                 peopleSection

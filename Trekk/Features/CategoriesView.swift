@@ -313,12 +313,7 @@ private struct CategoryFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    Picker("Need or want", selection: $isNeed) {
-                        Text("Not set").tag(Bool?.none)
-                        Text("Need").tag(Bool?.some(true))
-                        Text("Want").tag(Bool?.some(false))
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedSelector("Need or want", selection: $isNeed, options: [nil, true, false]) { $0.map { $0 ? "Need" : "Want" } ?? "Not set" }
                 } header: {
                     Text("Need or want").foregroundStyle(Theme.muted)
                 } footer: {

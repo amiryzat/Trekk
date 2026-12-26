@@ -113,12 +113,7 @@ struct TemplateFormView: View {
                 Section("Name") { ClearableTextField(title: "Template name", text: $template.name) }
                     .listRowBackground(Theme.card)
                 Section {
-                    Picker("Type", selection: $template.type) {
-                        ForEach([TransactionType.expense, .income, .transfer, .refund], id: \.self) {
-                            Text($0.rawValue.capitalized).tag($0)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedSelector("Type", selection: $template.type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
                 }
                 .listRowBackground(Theme.card)
                 Section {

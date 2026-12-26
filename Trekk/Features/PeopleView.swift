@@ -291,11 +291,7 @@ private struct DebtForm: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Direction", selection: $direction) {
-                        Text("I lent").tag(Debt.Direction.lent)
-                        Text("I borrowed").tag(Debt.Direction.borrowed)
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedSelector("Direction", selection: $direction, options: [.lent, .borrowed]) { $0 == .lent ? "I lent" : "I borrowed" }
                     MoneyField(text: $amountText, large: true)
                     ClearableTextField(title: direction == .lent ? "Who owes you" : "Who you owe", text: $person)
                 }

@@ -122,7 +122,7 @@ final class BillsUITests: XCTestCase {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        app.segmentedControls.buttons["Debt"].tap()
+        app.buttons["Debt"].tap()
         XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
         XCTAssertFalse(unpaid.exists)
         bills.buttons.element(boundBy: 0).tap()

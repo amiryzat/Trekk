@@ -120,13 +120,13 @@ final class AccountCardsUITests: XCTestCase {
         XCTAssertTrue(card("Test Third").label.contains("balance RM20.00"), card("Test Third").label)
 
         // The list shows the same accounts, and stays chosen.
-        app.segmentedControls.buttons["List"].tap()
+        app.buttons["List"].tap()
         XCTAssertTrue(app.staticTexts["Test Third"].waitForExistence(timeout: 5))
         shoot("List")
         app.navigationBars["Accounts"].buttons.firstMatch.tap()
         app.buttons["See All"].tap()
-        XCTAssertTrue(app.segmentedControls.buttons["List"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.segmentedControls.buttons["List"].isSelected)
+        XCTAssertTrue(app.buttons["List"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["List"].isSelected)
     }
 
     private func row(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }

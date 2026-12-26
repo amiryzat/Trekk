@@ -83,7 +83,6 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val divider = hairline
     val gridline = of(0x000000, 0xFFFFFF, 0.08f, 0.07f)
     val chartGuide = of(0x000000, 0xFFFFFF, 0.28f, 0.28f)
-    val segment = of(0xFFFFFF, 0x4A4A4A)
     /** The bar that says what was logged. Dark in both, so it stands out from the cards. */
     val notice = of(0x242424, 0x3A3A3A)
 

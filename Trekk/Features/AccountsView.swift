@@ -195,13 +195,9 @@ private struct AccountsPage: View {
 
     private var controls: some View {
         HStack(spacing: 12) {
-            Picker("View", selection: Binding(get: { showsList }, set: { list in
+            SegmentedSelector("View", selection: Binding(get: { showsList }, set: { list in
                 withAnimation(.easeOut(duration: 0.2)) { startsWithCard = false; asList = list }
-            })) {
-                Text("Cards").tag(false)
-                Text("List").tag(true)
-            }
-            .pickerStyle(.segmented)
+            }), options: [false, true], onPage: true) { $0 ? "List" : "Cards" }
             .frame(maxWidth: 170)
             Spacer(minLength: 0)
             if accounts.count > 1 {

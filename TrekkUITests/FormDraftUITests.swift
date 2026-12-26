@@ -33,7 +33,7 @@ final class FormDraftUITests: XCTestCase {
         open(); back.tap()  // what a run that broke off left behind
         open(); expect(name, name)
         type("Draft check", name); type("12.9", amount)
-        let yearly = app.segmentedControls.buttons["Yearly"]
+        let yearly = app.buttons["Yearly"]
         for _ in 0..<3 where !yearly.isHittable { app.swipeUp() }
         yearly.tap()
         visitAnotherApp()
@@ -43,7 +43,7 @@ final class FormDraftUITests: XCTestCase {
 
         app.terminate(); app.launch(); open()
         expect(name, "Draft check"); expect(amount, "12.9")
-        XCTAssertTrue(app.segmentedControls.buttons["Yearly"].isSelected)
+        XCTAssertTrue(app.buttons["Yearly"].isSelected)
 
         // Saved once, and the next one starts empty.
         let save = app.buttons.matching(identifier: "Add Subscription").allElementsBoundByIndex.last!

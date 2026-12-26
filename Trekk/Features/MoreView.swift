@@ -125,12 +125,7 @@ private struct SmartAutomationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Automation setup", selection: $applePaySelected) {
-                Text("Apple Pay").tag(true)
-                Text("Bank Login").tag(false)
-            }
-            .pickerStyle(.segmented)
-            .font(Theme.font(.subheadline, weight: .semibold))
+            SegmentedSelector("Automation setup", selection: $applePaySelected, options: [true, false], onPage: true) { $0 ? "Apple Pay" : "Bank Login" }
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 12)

@@ -368,12 +368,7 @@ struct PayLaterAdjustmentForm: View {
             Form {
                 Section {
                     if kind == .feeCorrection {
-                        Picker("Change", selection: $increase) {
-                            Text("Fees went up").tag(true)
-                            Text("Fees went down").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        SegmentedSelector("Change", selection: $increase, options: [true, false]) { $0 ? "Fees went up" : "Fees went down" }
                         LabeledContent("Amount") { MoneyField(text: $feeText) }
                     } else {
                         LabeledContent("Principal refunded") { MoneyField(title: "0.00", text: $principalText) }

@@ -211,7 +211,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             SwitchRow("Track monthly in Bills", d.tracks, "One tap marks the ${if (d.running) "bill" else "instalment"} paid.", R.drawable.ic_calendar_today) { d = d.copy(tracks = it) }
             if (d.tracks) Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                 Text("HOW IS IT PAID?", style = F.caption.spaced, color = c.muted)
-                Segments(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, { it.title }) { d = d.copy(payment = it) }
+                Segments(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, { it.title }, inCard = true) { d = d.copy(payment = it) }
                 Note(when (d.payment) {
                     BillPayment.AUTOMATIC -> if (payerName != null) "Recorded from $payerName on each due day, with nothing to tick." else "Choose Paid from so Trekk can record each instalment on its due day."
                     BillPayment.ON_CHECK -> "Tick it in Bills when you pay. That records the payment${payerName?.let { " from $it" } ?: ""}."
