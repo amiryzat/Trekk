@@ -218,11 +218,7 @@ struct AccountSecurityView: View {
     guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {
         return problem?.code == LAError.passcodeNotSet.rawValue
     }
-    guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirm it's you to \(what).")) == true else { return false }
-    // The answer comes while Face ID's own screen is still closing. Until Trekk is in front again, iOS refuses to open
-    // Google's page. After two seconds go on in any case.
-    for _ in 0..<40 where !UIApplication.shared.isInFront { try? await Task.sleep(for: .milliseconds(50)) }
-    return true
+    return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirm it's you to \(what).")) == true
 }
 
 extension UIApplication {

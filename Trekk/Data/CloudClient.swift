@@ -16,7 +16,7 @@ enum CloudConfig {
 }
 
 enum CloudError: Error, Equatable {
-    case offline, signedOut, notSetUp, cancelled, browserFailed
+    case offline, signedOut, notSetUp, cancelled, browserFailed, pageRefused
     case rejected(Int)
     case password(PasswordProblem)
 
@@ -27,6 +27,7 @@ enum CloudError: Error, Equatable {
         case .notSetUp: "Google login isn't switched on for Trekk yet."
         case .cancelled: "Login cancelled."
         case .browserFailed: "Google couldn't sign you in. Try again."
+        case .pageRefused: "The iPhone didn't open the sign-in page. Close Trekk, open it and try again."
         case .rejected: "The server couldn't save that. Trekk will try again."
         case .password(let problem): problem.message
         }

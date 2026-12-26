@@ -1,4 +1,5 @@
 import AuthenticationServices
+import OSLog
 import Foundation
 import Observation
 import SwiftData
@@ -96,8 +97,7 @@ import UIKit
         do {
             guard try await client.isOn(provider) else { throw CloudError.notSetUp }
             let login = CloudClient.startLogin(provider)
-            let callback: URL
-            do { callback = try await browser(login.url) } catch { throw Self.browserError(error) }
+            let callback = try await answer(from: browser, at: login.url)
             try await accept(try await client.finish(login, callback: callback))
         } catch CloudError.cancelled { status = .idle } catch { fail(error) }
     }
@@ -308,8 +308,7 @@ import UIKit
 
     func connect(_ provider: String, browser: (URL) async throws -> URL) async throws {
         let login = try await client.startConnecting(provider)
-        let callback: URL
-        do { callback = try await browser(login.url) } catch { throw Self.browserError(error) }
+        let callback = try await answer(from: browser, at: login.url)
         let session = try await client.finish(login, callback: callback)
         guard session.userID == repository.linkedUserID else { throw CloudError.browserFailed }
         use(session)
@@ -319,10 +318,23 @@ import UIKit
         if session.email.isEmpty { try await renew() }
     }
 
-    /// Only closing the page is silent. Anything else has to be said, or it looks as if nothing happened.
-    private static func browserError(_ error: Error) -> CloudError {
-        error is CancellationError || (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin ? .cancelled : .browserFailed
+    /// How long iOS may refuse to open the login page.
+    var patience = Duration.seconds(15)
+
+    /// Opens the login page. Right after Face ID, and longer with iPhone Mirroring, iOS refuses because Trekk isn't quite in
+    /// front yet, so this asks again until it may. Only closing the page is silent: anything else has to be said.
+    private func answer(from browser: (URL) async throws -> URL, at page: URL) async throws -> URL {
+        let end = ContinuousClock.now + patience
+        while true {
+            do { return try await browser(page) } catch let error as ASWebAuthenticationSessionError {
+                guard error.code != .canceledLogin else { throw CloudError.cancelled }
+                Self.log.notice("Login page refused: \(error.code.rawValue), scenes \(UIApplication.shared.connectedScenes.map(\.activationState.rawValue), privacy: .public)")
+                guard ContinuousClock.now < end else { throw CloudError.pageRefused }
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { throw CloudError.cancelled }
+            } catch is CancellationError { throw CloudError.cancelled } catch { throw CloudError.browserFailed }
+        }
     }
+    private static let log = Logger(subsystem: "com.amiryzat.trekk", category: "login")
 
     func disconnect(_ provider: String, from info: LoginInfo) async throws {
         guard info.canDisconnect(provider, emailCodes: options.emailCodes),

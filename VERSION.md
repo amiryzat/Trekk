@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 107); Android 0.10.9
+- **Version:** 1.0 (build 108); Android 0.10.9
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 108), Connect Google keeps asking until the page opens
+
+- On the user's iPhone, build 107 still said "Google couldn't sign you in": iOS refused Google's page although Trekk had waited for Face ID to close. Trekk now asks again for up to 15 seconds, also when signing in with Google. If the page never opens, it says that.
+- Tests: all 364 iPhone unit tests. On the simulator, with Notification Center pulled over Trekk after Face ID, iOS refused 35 times and Google's page opened as soon as Trekk was in front. No real Google account was connected. Android wasn't changed.
 
 ### 1.0 (build 107) and Android 0.10.9, the logo leads into Home, Connect Google works, and empty pages are centred
 
