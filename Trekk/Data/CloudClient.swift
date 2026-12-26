@@ -50,6 +50,7 @@ enum PasswordProblem: String {
     case nameTaken = "username_taken", nameInvalid = "username_invalid", tooManyTries = "too_many_tries"
     case codeWrong = "otp_expired", codeTooSoon = "over_email_send_rate_limit", tooFast = "over_request_rate_limit"
     case emailInvalid = "email_address_invalid", emailNotAllowed = "email_address_not_authorized", emailTaken = "email_exists"
+    case emailUnverified = "reset_unverified", emailUnknown = "reset_unknown"
     case connectedElsewhere = "identity_already_exists", onlyWay = "single_identity_not_deletable", linkingOff = "manual_linking_disabled"
 
     var message: String {
@@ -68,6 +69,8 @@ enum PasswordProblem: String {
         case .emailInvalid: "That email address doesn't work. Check it."
         case .emailNotAllowed: "Trekk can't send emails yet."
         case .emailTaken: "That email already has a Trekk account. Sign in with it instead."
+        case .emailUnverified: "This email isn't verified, so it can't reset the password."
+        case .emailUnknown: "No Trekk account has this email."
         case .connectedElsewhere: "That account is already connected to another Trekk account. Sign in with it instead."
         case .onlyWay: "That's your only way to sign in."
         case .linkingOff: "Connecting accounts isn't switched on yet."
@@ -186,8 +189,10 @@ struct LoginInfo: Equatable {
         _ = try await send(try request("auth/v1/otp", "POST", ["email": email.json, "create_user": .bool(true)]))
     }
 
+    /// Supabase says nothing when no email goes out, so Trekk's own function is asked first. Throws the reason.
     /// Never makes an account. The link in the email only works together with the returned verifier, so only on this phone.
     func sendReset(to email: String) async throws -> String {
+        _ = try await send(try request("functions/v1/username", "POST", ["action": "reset".json, "email": email.json]))
         let verifier = Self.newVerifier()
         var request = request("auth/v1/recover", query: [.init(name: "redirect_to", value: CloudConfig.redirect)])
         request.httpMethod = "POST"

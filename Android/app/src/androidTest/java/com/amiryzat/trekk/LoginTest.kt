@@ -75,7 +75,9 @@ class LoginTest : PretendPhone() {
 
     @Test fun aForgottenPasswordIsReplacedByCode() {
         val user = server.add("forgot@example.com", "the old password", "forgot_one")
-        assertNull("the same answer for an address nobody has", send("nobody@example.com", recovering = true)); assertEquals("That code is wrong or has expired.", verify("nobody@example.com", recovering = true))
+        assertEquals("No Trekk account has this email.", send("nobody@example.com", recovering = true)); assertNull("nothing to wait for", sync.sentCode)
+        server.add("made@username.trekk.invalid", "the old password", "typed_one").typed = "typed@example.com"
+        assertEquals("This email isn't verified, so it can't reset the password.", send("typed@example.com", recovering = true)); assertNull(sync.sentCode)
         assertNull(send("forgot@example.com", recovering = true)); assertTrue(sync.sentCode!!.recovering)
         assertNull(verify("forgot@example.com", recovering = true))
         chooseNewPassword(user)
@@ -104,7 +106,8 @@ class LoginTest : PretendPhone() {
         comeBack("?error=access_denied&error_code=otp_expired"); assertEquals(expired, state.reset?.problem); assertNull(sync.unfinished)
         comeBack(server.link(user)); assertNull("that was an older email's link, and this is the newest", state.reset?.problem); assertNotNull(sync.unfinished)
         // Another phone's link, or a second email that made the first one useless.
-        sync.closeReset(); server.aMinuteLater(); send("nobody@example.com", recovering = true); comeBack(server.link(user)); assertEquals(expired, state.reset?.problem)
+        server.add("other@example.com", "the old password", "other_one")
+        sync.closeReset(); server.aMinuteLater(); assertNull(send("other@example.com", recovering = true)); comeBack(server.link(user)); assertEquals(expired, state.reset?.problem)
     }
 
     /** The one who is signed in stays signed in, and Google's answer isn't taken for the link. */

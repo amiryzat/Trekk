@@ -1,6 +1,6 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All seven migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All eight migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 
@@ -32,14 +32,14 @@ Supabase's own mail only reaches the project's team, two an hour, and without a 
 
 - New passwords have at least 8 characters, checked by the apps and by the function `username`. Older, shorter ones keep working. Supabase's own minimum stays at 8.
 - Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
-- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account whose email isn't confirmed can't be reset this way: its password can only be changed on a phone that is still logged in, until the email is confirmed.
+- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account whose email isn't confirmed can't be reset this way: its password can only be changed on a phone that is still logged in, until the email is confirmed. Supabase says nothing about it, so the apps ask `username` first (`reset`), which uses `trekk_can_reset`.
 
 - Signing out ends only that phone's login (`scope=local`). Changing the password ends the others.
 
 ## Usernames
 
 - `usernames` holds one name per login, unique whatever the capitals. A login sees and changes only its own. Saving a taken name fails with 409. Deleting the account frees the name. `profiles.username` is the copy the phones show; this table decides.
-- Supabase can't log in with a username, so the Edge Function `username` does (`{"action": "login", "username" (or an email), "password"}`, `{"action": "signup", "username", "password", "email"}` and `{"action": "email", "email"}`, which says whether an address is free). It answers with the same session as Supabase's own login. It never tells anyone the email behind a name, and an unknown name looks like a wrong password.
+- Supabase can't log in with a username, so the Edge Function `username` does (`{"action": "login", "username" (or an email), "password"}`, `{"action": "signup", "username", "password", "email"}` and `{"action": "email", "email"}`, which says whether an address is free, and `{"action": "reset", "email"}`, which says why a reset email can't reach an address). It answers with the same session as Supabase's own login. It never tells anyone the email behind a name, and an unknown name looks like a wrong password.
 - It gives a new account the address `<random>@username.trekk.invalid`, which can't exist. The apps never show it. Don't switch on automatic email confirmation instead: anyone could then claim someone else's address.
 - The email typed at sign-up is only in `usernames.email` (one account each, whatever the capitals) and in the login's `typed_email`. It signs in with that account's password and does nothing else. If its owner later comes with Google, they get their own account, and at a login with the address the confirmed one is tried first. Never copy it to the login's real address without a code.
 - `email` tells anyone whether an address has an account, as most sign-up pages do. It counts towards the limit of tries.
