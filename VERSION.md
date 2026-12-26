@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 131); Android 0.12.11
+- **Version:** 1.0 (build 132); Android 0.12.12
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 132) and Android 0.12.12, the type selector of a transaction
+
+- Expense, Income, Transfer and Refund stand in one bar with moderately round corners and no card around it. The chosen one is orange and slides to its place, as in the period panel of Statistics.
 
 ### 1.0 (build 131) and Android 0.12.11, forms keep what was typed
 
