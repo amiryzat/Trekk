@@ -19,7 +19,7 @@ struct ProviderBadge: View {
                     .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
                     .foregroundStyle(selected ? Theme.onAction : Theme.accentIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(selected ? Theme.onAction.opacity(0.16) : Theme.badgeFill)
+                    .background(selected ? Color.black.opacity(0.12) : Theme.badgeFill)
             }
         }
         .frame(width: size, height: size)
@@ -429,7 +429,7 @@ struct PayLaterPurchaseForm: View {
                 providerSection
                 Section {
                     ClearableTextField(title: kind == .plan ? "e.g. Atome, iPhone 15" : "e.g. Grab PayLater", text: $item)
-                } header: { Text("Name") } footer: { FormFooterNote(text: "As it appears on your bill or statement.") }
+                } header: { Text("Name").foregroundStyle(Theme.muted) } footer: { FormFooterNote(text: "As it appears on your bill or statement.") }
                 .listRowBackground(Theme.card)
                 paidFromSection
                 if kind == .plan {
@@ -441,7 +441,7 @@ struct PayLaterPurchaseForm: View {
                     Section {
                         DatePicker("Due date", selection: $firstDue, displayedComponents: .date)
                             .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                    } header: { Text("Bill") } footer: {
+                    } header: { Text("Bill").foregroundStyle(Theme.muted) } footer: {
                         FormFooterNote(text: "Each month, add the new bill from the provider's screen. It counts as spending when you pay it.")
                     }
                     .listRowBackground(Theme.card)
@@ -500,7 +500,7 @@ struct PayLaterPurchaseForm: View {
                             .font(Theme.font(.caption, weight: .semibold))
                             .foregroundStyle(charges == 0 ? Theme.income : Theme.apricot)
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background((charges == 0 ? Theme.income : Theme.apricot).opacity(0.14), in: .capsule)
+                            .background(Theme.tint(charges == 0 ? Theme.income : Theme.apricot), in: .capsule)
                     }
                     if plan.method.isEstimate && charges > 0 { AmountKindTag(kind: .estimate) }
                 } else {
@@ -518,7 +518,7 @@ struct PayLaterPurchaseForm: View {
             ProviderChips(provider: $provider)
         } header: {
             HStack {
-                Text("Provider")
+                Text("Provider").foregroundStyle(Theme.muted)
                 Spacer()
                 if kind == .plan {
                     Button { comparing = true } label: {
@@ -539,7 +539,7 @@ struct PayLaterPurchaseForm: View {
             ChoiceChips(items: cashAccounts.map { Optional($0.id) } + [UUID?.none], selection: $paidFromID,
                         title: { id in id.flatMap { id in cashAccounts.first { $0.id == id }?.name } ?? "Not set" },
                         symbol: { id in id == nil ? "minus.circle" : "creditcard" })
-        } header: { Text("Paid from") } footer: {
+        } header: { Text("Paid from").foregroundStyle(Theme.muted) } footer: {
             FormFooterNote(text: "The account each \(kind == .plan ? "instalment" : "bill") leaves from. Prefilled when you record a payment or tick it in Bills.")
         }
         .listRowBackground(Theme.card)
@@ -555,12 +555,12 @@ struct PayLaterPurchaseForm: View {
             }
         } header: {
             HStack {
-                Text("Tenure")
+                Text("Tenure").foregroundStyle(Theme.muted)
                 Spacer()
                 if !free.isEmpty || provider == .spaylater {
                     Text("0% available").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.income)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Theme.income.opacity(0.14), in: .capsule)
+                        .background(Theme.tint(Theme.income), in: .capsule)
                         .textCase(nil)
                 }
             }
@@ -606,7 +606,7 @@ struct PayLaterPurchaseForm: View {
             }
         } header: {
             HStack {
-                Text("Charges")
+                Text("Charges").foregroundStyle(Theme.muted)
                 Spacer()
                 Button(rule != nil && (editingRate || !usesRuleRate) ? "Use default" : "Change rate") {
                     if let rule, editingRate || !usesRuleRate {
@@ -693,7 +693,7 @@ struct PayLaterPurchaseForm: View {
             } else if case .failure(let error) = plan, financedSen != nil {
                 Text(error.text).font(Theme.font(.subheadline)).foregroundStyle(Theme.warning)
             }
-        } header: { Text("Schedule") }
+        } header: { Text("Schedule").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
 
@@ -744,7 +744,7 @@ struct PayLaterPurchaseForm: View {
                     Text(modeExplanation).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                     if kind == .runningBalance {
                         Text("The amount changes every month, so it is ticked by hand.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted.opacity(0.8))
+                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -769,7 +769,7 @@ struct PayLaterPurchaseForm: View {
             if logo != nil {
                 Button("Remove cover image", role: .destructive) { photo = nil; logo = nil }
             }
-        } header: { Text("Options") }
+        } header: { Text("Options").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
 
@@ -982,7 +982,7 @@ struct CompareRatesView: View {
                             Text("No \(tenure)-month plan").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                         }
                     }
-                } header: { Text("Ranked by total cost") } footer: {
+                } header: { Text("Ranked by total cost").foregroundStyle(Theme.muted) } footer: {
                     Text("Estimates from each provider's published rate (\(PayLaterRule.all.map(\.sourceDate).joined(separator: "; "))). Your checkout may differ.")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
@@ -1001,7 +1001,7 @@ struct CompareRatesView: View {
                         }
                         .buttonStyle(.press)
                     }
-                } header: { Text("Check at checkout") } footer: {
+                } header: { Text("Check at checkout").foregroundStyle(Theme.muted) } footer: {
                     Text("Trekk has no published rate for these, so it doesn't rank them. Pick one and enter the charges your checkout shows.")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }

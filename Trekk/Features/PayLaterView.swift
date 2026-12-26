@@ -512,7 +512,7 @@ struct PayLaterBillDetailView: View {
                     .card(radius: 20)
                     .cardListRow()
                 } header: {
-                    Text("In this bill").font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
+                    Text("In this bill").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
                 }
                 if let possible = snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today)
                     .first(where: { $0.bill.id == billID }) {
@@ -575,7 +575,7 @@ struct PayLaterBillDetailView: View {
             }
         } header: {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Payment history").font(Theme.font(.headline, weight: .semibold))
+                Text("Payment history").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold))
                 Text("Payments clear the oldest unpaid instalment first. Tap to edit, hold to reverse.")
                     .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
@@ -925,7 +925,7 @@ struct PayLaterPurchaseDetailView: View {
             }
         } header: {
             HStack {
-                Text("Payment history").font(Theme.font(.headline, weight: .semibold))
+                Text("Payment history").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold))
                 Spacer()
                 Text("\(payments.count) record\(payments.count == 1 ? "" : "s")").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }

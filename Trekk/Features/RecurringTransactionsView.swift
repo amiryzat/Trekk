@@ -18,7 +18,7 @@ struct RecurringTransactionsView: View {
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories)
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories, bills: true)
             if items.isEmpty {
-                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock", description: Text("Add a salary, a transfer or anything else that repeats."))
+                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock", description: Text("Add a salary, a transfer or anything else that repeats.").foregroundStyle(Theme.muted))
                     .belowCards()
                     .cardListRow()
             }
@@ -117,7 +117,7 @@ private struct RecurringFormView: View {
                 Section("Details") { ClearableTextField(title: "Name", text: $merchant); ClearableTextField(title: "Note (optional)", text: $note) }.listRowBackground(Theme.card)
                 if editing {
                     Section { Toggle("Paused", isOn: $paused).tint(Theme.controlAccent) } footer: {
-                        Text("Nothing is recorded while it is paused, or for that time afterwards.")
+                        Text("Nothing is recorded while it is paused, or for that time afterwards.").foregroundStyle(Theme.muted)
                     }.listRowBackground(Theme.card)
                 }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
@@ -146,9 +146,9 @@ private struct RecurringFormView: View {
                     Text(name)
                         .font(Theme.font(.caption, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(on ? Theme.apricot : Theme.muted)
+                        .foregroundStyle(on ? Theme.onAction : Theme.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(on ? Theme.amberWash : Theme.raised, in: .rect(cornerRadius: 10))
+                        .background(on ? Theme.actionFill : Theme.raised, in: .rect(cornerRadius: 10))
                 }
                 .buttonStyle(.press)
                 .accessibilityAddTraits(on ? .isSelected : [])

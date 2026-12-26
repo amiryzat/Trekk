@@ -122,9 +122,9 @@ struct TemplateFormView: View {
                 Section {
                     MoneyField(text: $amountText)
                 } header: {
-                    Text("Amount (optional)")
+                    Text("Amount (optional)").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("Leave it empty if it changes every time.")
+                    Text("Leave it empty if it changes every time.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 Section {

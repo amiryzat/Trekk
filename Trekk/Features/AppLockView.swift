@@ -185,7 +185,7 @@ struct AppLockView: View {
             } footer: {
                 Text(hasPasscode
                      ? "Opens with Face ID or the iPhone's passcode, and hides Trekk in the app switcher. Payments are still logged while it is locked."
-                     : "This iPhone has no passcode, so Trekk can't be locked. Set one in Settings first.")
+                     : "This iPhone has no passcode, so Trekk can't be locked. Set one in Settings first.").foregroundStyle(Theme.muted)
             }
             .listRowBackground(Theme.card)
         }

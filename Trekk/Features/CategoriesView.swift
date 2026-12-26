@@ -266,6 +266,7 @@ private struct CategoryFormView: View {
     @State private var isNeed: Bool?
     @State private var errorMessage: String?
 
+    private let names = [0xFF7938: "Orange", 0x4ADE80: "Green", 0x60A5FA: "Blue", 0xA78BFA: "Violet", 0xF472B6: "Pink", 0xFACC15: "Yellow", 0xFB7185: "Rose", 0x22D3EE: "Cyan"]
     private let colors = [0xFF7938, 0x4ADE80, 0x60A5FA, 0xA78BFA, 0xF472B6, 0xFACC15, 0xFB7185, 0x22D3EE]
 
     init(repository: Repository, category: Category?) {
@@ -294,7 +295,7 @@ private struct CategoryFormView: View {
                                 Image(systemName: item).frame(width: 36, height: 36)
                                     .foregroundStyle(symbol == item ? Theme.onCategorySwatch : Theme.muted)
                                     .background(symbol == item ? Color(hex: UInt32(colorHex)) : Theme.raised, in: .circle)
-                            }.buttonStyle(.press).accessibilityLabel(item)
+                            }.buttonStyle(.press).accessibilityLabel(item.replacing(".", with: " ")).accessibilityAddTraits(symbol == item ? .isSelected : [])
                         }
                     }.padding(.vertical, 6)
                 }.listRowBackground(Theme.card)
@@ -304,7 +305,7 @@ private struct CategoryFormView: View {
                             Button { colorHex = item } label: {
                                 Circle().fill(Color(hex: UInt32(item))).frame(width: 28, height: 28)
                                     .overlay { if colorHex == item { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Theme.onCategorySwatch) } }
-                            }.buttonStyle(.press).accessibilityLabel("Category colour")
+                            }.buttonStyle(.press).accessibilityLabel(names[item] ?? "Colour").accessibilityAddTraits(colorHex == item ? .isSelected : [])
                         }
                     }
                 }.listRowBackground(Theme.card)
@@ -321,9 +322,9 @@ private struct CategoryFormView: View {
                     }
                     Button { details.append(DetailLine()) } label: { Label("Add subcategory", systemImage: "plus") }
                 } header: {
-                    Text("Subcategories")
+                    Text("Subcategories").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text(details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.")
+                    Text(details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 Section {
@@ -334,9 +335,9 @@ private struct CategoryFormView: View {
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("Need or want")
+                    Text("Need or want").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("Used by Money Plan.")
+                    Text("Used by Money Plan.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }

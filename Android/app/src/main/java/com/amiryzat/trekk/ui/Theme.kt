@@ -1,5 +1,7 @@
 package com.amiryzat.trekk.ui
 
+import android.app.UiModeManager
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -7,58 +9,99 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.R
 
-/** The colours of Theme.swift, light and dark. */
-class Palette(val dark: Boolean) {
+/** The brand colour, in the shades each appearance needs. A new brand colour only changes these, here and in Theme.swift. */
+private object Brand {
+    const val DARK = 0xFF8248L; const val DARK_SOFT = 0xFFAA70L; const val DARK_DEEP = 0xF26A2EL
+    const val LIGHT = 0xC9501BL; const val LIGHT_TEXT = 0xB84412L; const val LIGHT_STRONG = 0x8F330BL
+    /** What stands on a surface filled with it. */
+    const val ON_DARK = 0x171717L; const val ON_LIGHT = 0xFFFFFFL
+}
+
+/** The colours of Theme.swift, light and dark. [strong]: with the phone's contrast turned up. `PaletteTest` measures every pair the app uses. */
+class Palette(val dark: Boolean, private val strong: Boolean = false) {
     private fun of(light: Long, night: Long, lightAlpha: Float = 1f, nightAlpha: Float = 1f) =
         Color(0xFF000000 or if (dark) night else light).copy(alpha = if (dark) nightAlpha else lightAlpha)
+    private fun of(light: Long, night: Long, strongLight: Long, strongNight: Long) = if (strong) of(strongLight, strongNight) else of(light, night)
 
-    val canvas = of(0xF5F5F7, 0x000000)
-    val background = of(0xF2F2F7, 0x080808)
-    val card = of(0xFFFFFF, 0x191919)
-    val raised = of(0xEBEBF0, 0x242424)
-    val text = of(0x17171C, 0xFFFFFF)
-    val muted = of(0x565662, 0xA1A1A1)
-    val amber = of(0xB5471D, 0xFF7938)
-    val apricot = of(0xB5471D, 0xFFAA70)
-    val burntOrange = of(0xB5471D, 0xE95D20)
-    val accentIcon = of(0xDA5D25, 0xFFAA70)
-    val expenseIcon = of(0xDA5D25, 0xE95D20)
-    val controlAccent = of(0xDA5D25, 0xFF7938)
+    // Surfaces, from the page up.
+    val canvas = of(0xF5F5F5, 0x181818)
+    /** The page of a form, and fields inside a card. */
+    val background = canvas
+    val card = of(0xFFFFFF, 0x242424)
+    /** Chips, badges and tracks on a card. */
+    val raised = of(0xEDEDED, 0x303030)
+    /** Big charcoal cards, the same in both. */
+    val account = Color(0xFF242424)
+
+    // Text. The second is for lines below, labels and placeholders.
+    val text = of(0x171717, 0xF5F5F5, 0x000000L, 0xFFFFFFL)
+    val muted = of(0x606060, 0xA6A6A6, 0x404040L, 0xD0D0D0L)
+
+    /** Dots of the pages that aren't shown, and the handle of a panel. */
+    val inactive = muted.copy(alpha = 0.75f)
+
+    // Accent.
+    val amber = of(Brand.LIGHT_TEXT, Brand.DARK, Brand.LIGHT_STRONG, Brand.DARK_SOFT)
+    val apricot = of(Brand.LIGHT_TEXT, Brand.DARK_SOFT, Brand.LIGHT_STRONG, Brand.DARK_SOFT)
+    val burntOrange = of(Brand.LIGHT_TEXT, Brand.DARK_DEEP, Brand.LIGHT_STRONG, Brand.DARK_SOFT)
+    val accentIcon = of(Brand.LIGHT, Brand.DARK_SOFT)
+    val expenseIcon = of(Brand.LIGHT, Brand.DARK_DEEP)
+    /** Switches, rings, progress and chart lines. */
+    val controlAccent = of(Brand.LIGHT, Brand.DARK)
+    /** Main buttons and what is selected, with [onAction] on it. */
+    val actionFill = of(Brand.LIGHT, Brand.DARK)
+    val onAction = of(Brand.ON_LIGHT, Brand.ON_DARK)
+    val amberWash = of(Brand.LIGHT, Brand.DARK, 0.06f, 0.14f)
+    val badge = of(0xFFF3EC, 0x303030)
+    val incomeMetric = of(0xFFF3EC, Brand.DARK_SOFT, 1f, 0.14f)
+    val expenseMetric = of(0xFFF3EC, Brand.DARK_DEEP, 1f, 0.14f)
+
+    // Status. Never by colour alone: a sign, a word or an icon says the same.
     val income = of(0x146638, 0x4ADE80)
-    val error = of(0xB42318, 0xFF453A)
-    val warning = of(0xB42318, 0xFFAA70)
-    val actionFill = of(0xFB7A3C, 0xFF7938)
-    val onAction = of(0x17171C, 0xFFFFFF)
-    val onRange = of(0x17171C, 0x080808)
-    val amberWash = of(0xF97316, 0xFF7938, 0.10f, 0.14f)
-    val badge = of(0xFFF3EC, 0x242424)
-    val incomeMetric = of(0xFFF3EC, 0xFFAA70, 1f, 0.14f)
-    val expenseMetric = of(0xFFF3EC, 0xE95D20, 1f, 0.14f)
-    val hairline = of(0x000000, 0xFFFFFF, 0.05f, 0.10f)
-    val divider = of(0x000000, 0xFFFFFF, 0.08f, 0.08f)
-    val gridline = of(0x000000, 0xFFFFFF, 0.08f, 0.05f)
+    val error = of(0xB42318, 0xFF6B60)
+    /** On a surface filled with [error]. */
+    val onError = of(0xFFFFFF, 0x171717)
+    val warning = of(0xB42318, Brand.DARK_SOFT)
+    /** A finished step, with white on it. */
+    val success = Color(0xFF15803D)
+
+    /** Behind a word or an icon in the same colour. */
+    fun tint(color: Color) = color.copy(alpha = 0.12f)
+    /** The link on [notice]. */
+    val noticeLink = Color(0xFF000000 or Brand.DARK)
+
+    // Lines.
+    val hairline = of(0xDADADA, 0x3A3A3A, 0x767676L, 0x8A8A8AL)
+    val divider = hairline
+    val gridline = of(0x000000, 0xFFFFFF, 0.08f, 0.07f)
     val chartGuide = of(0x000000, 0xFFFFFF, 0.28f, 0.28f)
-    val segment = of(0xFFFFFF, 0x48484A)
+    val segment = of(0xFFFFFF, 0x4A4A4A)
     /** The bar that says what was logged. Dark in both, so it stands out from the cards. */
-    val notice = of(0x17171C, 0x303034)
+    val notice = of(0x242424, 0x3A3A3A)
+
+    // Charts.
     val trendStroke = if (dark) listOf(amber, apricot) else List(2) { Color(0xFFEA6A2A) }
     val trendFill = if (dark) listOf(amber.copy(alpha = 0.34f), amber.copy(alpha = 0.02f)) else listOf(Color(0xFFF97316).copy(alpha = 0.14f), Color(0x00F97316))
-    val chart = listOf(of(0xEA6A2A, 0xFFAA70), of(0xCC5337, 0xFF7938, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.78f), of(0xBC5D76, 0xC58E76),
-        of(0x80688B, 0x92736A), of(0x606A77, 0x625955))
+    val chart = listOf(of(0xEA6A2A, Brand.DARK_SOFT), of(0xCC5337, Brand.DARK, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.82f), of(0xBC5D76, 0xC58E76),
+        of(0x80688B, 0x9A7B71), of(0x606A77, 0x877E7A))
 
+    /** A category in the user's own colour. */
     fun category(hex: Int): Color {
         val rgb = hex.toLong() and 0xFFFFFF
-        if (rgb == 0xE8742EL || rgb == 0xFF7938L) return of(0xDA5D25, rgb)
+        if (rgb == 0xE8742EL || rgb == 0xFF7938L) return controlAccent // the default colour, stored with the category
         // Darker on light badges, so pale custom colours stay readable.
         fun dim(shift: Int) = ((rgb shr shift and 255) * 2 / 5) shl shift
         return of(dim(16) or dim(8) or dim(0), rgb)
     }
+    /** On a circle filled with one of them. */
+    val onSwatch = Color(0xFF171717)
 
     val scheme: ColorScheme get() = (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = controlAccent, onPrimary = onAction,
         primaryContainer = actionFill, onPrimaryContainer = onAction, secondaryContainer = amberWash, onSecondaryContainer = apricot, tertiaryContainer = amberWash,
@@ -72,7 +115,9 @@ val c: Palette @Composable @ReadOnlyComposable get() = LocalPalette.current
 
 @Composable
 fun TrekkTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val palette = remember(dark) { Palette(dark) }
+    // The contrast slider of Android 14 and newer: 0 is normal, 0.5 and 1 are more.
+    val strong = Build.VERSION.SDK_INT >= 34 && LocalContext.current.getSystemService(UiModeManager::class.java).contrast >= 0.5f
+    val palette = remember(dark, strong) { Palette(dark, strong) }
     CompositionLocalProvider(LocalPalette provides palette) { MaterialTheme(palette.scheme, content = content) }
 }
 

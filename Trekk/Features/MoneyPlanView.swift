@@ -123,11 +123,11 @@ private struct MoneyPlanForm: View {
                     percent("Wants", $wants)
                     percent("Savings", $savings)
                     LabeledContent("Total", value: "\(total)%").foregroundStyle(total == 100 ? Theme.text : Theme.warning)
-                } header: { Text("Share of income (%)") } footer: { Text("The three must add up to 100%.") }
+                } header: { Text("Share of income (%)").foregroundStyle(Theme.muted) } footer: { Text("The three must add up to 100%.").foregroundStyle(Theme.muted) }
                 .listRowBackground(Theme.card)
                 Section {
                     MoneyField(title: "Optional", text: $income)
-                } header: { Text("Income per month") } footer: { Text("Leave it empty to use the income recorded in each month.") }
+                } header: { Text("Income per month").foregroundStyle(Theme.muted) } footer: { Text("Leave it empty to use the income recorded in each month.").foregroundStyle(Theme.muted) }
                 .listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }

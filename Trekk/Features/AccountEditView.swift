@@ -260,9 +260,9 @@ struct AccountEditView: View {
             Button("Change Opening Balance") { balanceAction = .opening }
             Button("Adjust Balance With Record") { balanceAction = .adjustment }
         } header: {
-            Text("Balance")
+            Text("Balance").foregroundStyle(Theme.muted)
         } footer: {
-            Text("Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.")
+            Text("Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.").foregroundStyle(Theme.muted)
         }
         .listRowBackground(Theme.card)
     }
@@ -281,9 +281,9 @@ struct AccountEditView: View {
                 }
             }
         } header: {
-            Text("Opening balance")
+            Text("Opening balance").foregroundStyle(Theme.muted)
         } footer: {
-            if canSplit, splits { Text("Move money from an existing account into this one. Your total balance stays the same.") }
+            if canSplit, splits { Text("Move money from an existing account into this one. Your total balance stays the same.").foregroundStyle(Theme.muted) }
         }
         .listRowBackground(Theme.card)
         .animation(reduceMotion ? nil : .snappy, value: canSplit)
@@ -366,9 +366,9 @@ private struct OpeningBalanceFormView: View {
                 Section {
                     MoneyField(title: "Amount", text: $amountText, allowsNegative: true)
                 } header: {
-                    Text("Opening balance")
+                    Text("Opening balance").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("This changes the baseline for the account. It does not add a transaction.")
+                    Text("This changes the baseline for the account. It does not add a transaction.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
@@ -435,9 +435,9 @@ private struct BalanceAdjustmentFormView: View {
                     ClearableTextField(title: "Reason (optional)", text: $reason, axis: .vertical)
                         .lineLimit(2...4)
                 } header: {
-                    Text("Note")
+                    Text("Note").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.")
+                    Text("The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {

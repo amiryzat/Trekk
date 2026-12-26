@@ -152,7 +152,7 @@ struct AffordabilityView: View {
                 .foregroundStyle(Theme.text)
                 LabeledContent("Cash now", value: Money.format(snapshot.cashBalanceSen()))
                 LabeledContent("Existing PayLater debt", value: Money.format(snapshot.ledger.outstandingSen))
-            } header: { Text("Your numbers") } footer: {
+            } header: { Text("Your numbers").foregroundStyle(Theme.muted) } footer: {
                 Text("PayLater available limits are never treated as proof that you can afford a purchase.")
                     .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
@@ -168,7 +168,7 @@ struct AffordabilityView: View {
                     }
                 }
                 .padding(.vertical, 6)
-            } header: { Text("Result") }
+            } header: { Text("Result").foregroundStyle(Theme.muted) }
             .listRowBackground(Theme.card)
 
             if proposal.priceSen > 0 {
@@ -182,7 +182,7 @@ struct AffordabilityView: View {
                     ForEach(result.schedule) { line in
                         LabeledContent("\(line.number). \(PayLaterFormat.dayYear(line.dueDate))", value: Money.format(line.amountSen))
                     }
-                } header: { Text("Payment schedule") }
+                } header: { Text("Payment schedule").foregroundStyle(Theme.muted) }
                 .listRowBackground(Theme.card)
 
                 Section {
@@ -197,7 +197,7 @@ struct AffordabilityView: View {
                             Text("Below buffer: \(range)").font(Theme.font(.subheadline)).foregroundStyle(Theme.warning)
                         }
                     }
-                } header: { Text("Cash forecast with this purchase") } footer: {
+                } header: { Text("Cash forecast with this purchase").foregroundStyle(Theme.muted) } footer: {
                     Text("Runs to a month after the last instalment. Possible late fees are not included.")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
@@ -215,7 +215,7 @@ struct AffordabilityView: View {
                         LabeledContent(PayLaterFormat.month(month.month),
                                        value: "\(Money.format(month.existingSen)) → \(Money.format(month.existingSen + month.addedSen))")
                     }
-                } header: { Text("Effect on future months") } footer: {
+                } header: { Text("Effect on future months").foregroundStyle(Theme.muted) } footer: {
                     Text("PayLater instalments due each month: now → with this purchase. Each instalment counts as spending in the month you pay it.")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
@@ -327,7 +327,7 @@ struct SpendingInsightsView: View {
                     .card(radius: 18)
                     .cardListRow()
                 } header: {
-                    Text("Not enough data yet").font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
+                    Text("Not enough data yet").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
                 }
             }
             AIExplanationCard(facts: result.insights.flatMap { [$0.title] + $0.figures + ["Period: \($0.period)"] + $0.assumptions }

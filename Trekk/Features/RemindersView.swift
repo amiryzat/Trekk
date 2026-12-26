@@ -27,7 +27,7 @@ struct RemindersView: View {
             }
             rows(open)
             if !done.isEmpty {
-                Section { rows(done) } header: { Text("Done").cardAlignedHeader() }
+                Section { rows(done) } header: { Text("Done").foregroundStyle(Theme.muted).cardAlignedHeader() }
             }
         }
         .listStyle(.plain)

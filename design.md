@@ -11,7 +11,7 @@ Use both references as visual inspiration and create an original layout.
 
 The Android app uses the same colours, cards and layout (`Android/app/src/main/java/com/amiryzat/trekk/ui/Theme.kt`), with Roboto, Material icons and Android's own dialogs, pickers and back gesture.
 
-**Sign-in page and Profile (both apps).** The tab glow, the logo made of white dashes that gather and drift (black in Light), and a large centred title with nothing under it. Below: Email or username, Password, "Forgot password?" on the right, the orange Sign In button, a hairline with "or continue with", Google's own logo in a 60 pt square with 18 pt corners, and "Don't have an account? Sign up" with the last words in orange. While the keyboard is open the logo, the hairline and Google make room. A field has its name above it in small grey text, a filled box 56 pt high with 16 pt corners and an example inside, and no icon. The button has the same shape, stands right under the fields and is dimmed until they are filled in. Sign up is one thing per page (email, password, username), with the title on the left and a three-part bar, 4 pt high and orange, beside the back arrow; the code page belongs to the first part. A mistake stands on the left right under its field, in red, and the field gets a thin red border until something is typed.
+**Sign-in page and Profile (both apps).** The logo made of white dashes that gather and drift (black in Light), and a large centred title with nothing under it. Below: Email or username, Password, "Forgot password?" on the right, the orange Sign In button, a hairline with "or continue with", Google's own logo in a 60 pt square with 18 pt corners, and "Don't have an account? Sign up" with the last words in orange. While the keyboard is open the logo, the hairline and Google make room. A field has its name above it in small grey text, a filled box 56 pt high with 16 pt corners and an example inside, and no icon. The button has the same shape, stands right under the fields and is dimmed until they are filled in. Sign up is one thing per page (email, password, username), with the title on the left and a three-part bar, 4 pt high and orange, beside the back arrow; the code page belongs to the first part. A mistake stands on the left right under its field, in red, and the field gets a thin red border until something is typed.
 
 After a login the page fades, and the logo moves to the exact middle of the screen, 80% of its width and 320 pt at most, where it hovers by 7 pt. It leaves by a step back to 90%, then grows to 18 times its size in 0.75 s while Home settles from 106%. No words. With Reduce Motion it stands still and fades.
 
@@ -25,22 +25,21 @@ Pages slide sideways in 0.42 s while the button glides to its new place; a mista
 
 | Role | Value |
 | --- | --- |
-| Background | `#080808` |
-| Secondary background | `#111111` |
-| Card surface | `#191919` |
-| Elevated surface | `#242424` |
-| Primary accent | `#FF7938` |
-| Secondary accent | `#FFAA70` |
-| Burnt orange | `#E95D20` |
-| Primary text | `#FFFFFF` |
-| Secondary text | `#A1A1A1` |
-| Subtle borders | `rgba(255,255,255,0.10)` |
+| Background | `#181818` (Light `#F5F5F5`) |
+| Card surface | `#242424` (Light `#FFFFFF`) |
+| Elevated surface | `#303030` (Light `#EDEDED`) |
+| Primary accent | `#FF8248` with `#171717` on it (Light `#C9501B` with white on it) |
+| Accent text and icons | `#FFAA70` (Light `#B84412`) |
+| Burnt orange | `#F26A2E` |
+| Primary text | `#F5F5F5` (Light `#171717`) |
+| Secondary text | `#A6A6A6` (Light `#606060`) |
+| Subtle borders | `#3A3A3A` (Light `#DADADA`) |
 
 Use warm orange and amber gradients selectively, progressing from deep charcoal through dark burnt orange and warm orange to soft light orange. Reserve bright orange for important financial information and interactive elements.
 
 ## 2. Overall Design Language
 
-Use deep black backgrounds, soft ambient orange illumination, frosted-glass materials, subtle translucent overlays, thin reflective borders, and smooth gradients. Create realistic depth with soft shadows and large rounded corners. Use minimalist iconography, generous spacing, and a clear visual hierarchy to give the app a refined fintech aesthetic.
+Use neutral charcoal backgrounds, frosted-glass materials, subtle translucent overlays, thin reflective borders, and smooth gradients. Create realistic depth with soft shadows and large rounded corners. Use minimalist iconography, generous spacing, and a clear visual hierarchy to give the app a refined fintech aesthetic.
 
 ## 3. Bank Cards
 
@@ -112,7 +111,7 @@ Create an elegant, immersive expense tracker with dimensional frosted-glass bank
 
 The brief above is the original direction. What shipped differs in these ways; `CLAUDE.md` ("UI decisions") has the rules.
 
-- Dark uses a black canvas with one orange glow in the top-right corner of Home, Transactions, Goals, and More. Light uses an off-white canvas with flat white cards, hairline borders, and charcoal text. Both use orange accents.
+- Both appearances use a plain neutral canvas on every page, with no glow or other decorative background (the user, 26 December 2026). Cards are one step lighter with a hairline border. Orange is for buttons, links, selected things and charts only.
 - Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - Account cards are near-black with a soft glow in the bottom right corner, in the colour of the bank's logo or of the chosen design, and a thin edge in the same colour. They show the logo, name, kind, balance, and this month's income and spending, and look the same in Dark and Light.

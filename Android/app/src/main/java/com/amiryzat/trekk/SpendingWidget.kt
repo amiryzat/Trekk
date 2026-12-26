@@ -58,8 +58,8 @@ class SpendingWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val dark = context.getSharedPreferences("trekk", Context.MODE_PRIVATE).getString("trekk.appearance", "dark") != "light"
             val (title, amount, note) = words(book, YearMonth.from(Ledger.today()), AppLock.isOn(context) || Sync.isSignedOut(context))
-            val ink = if (dark) 0xFFFFFFFF.toInt() else 0xFF17171C.toInt()
-            val muted = if (dark) 0xFFA1A1A1.toInt() else 0xFF565662.toInt()
+            val ink = if (dark) 0xFFF5F5F5.toInt() else 0xFF171717.toInt()
+            val muted = if (dark) 0xFFA6A6A6.toInt() else 0xFF606060.toInt()
             fun open(code: Int, page: String?) = PendingIntent.getActivity(context, code, Intent(context, MainActivity::class.java).putExtra("open", page), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             manager.updateAppWidget(ids, RemoteViews(context.packageName, R.layout.widget).apply {
                 setInt(android.R.id.background, "setBackgroundResource", if (dark) R.drawable.widget_dark else R.drawable.widget_light)
@@ -67,7 +67,7 @@ class SpendingWidget : AppWidgetProvider() {
                 setTextViewText(R.id.amount, amount); setTextColor(R.id.amount, ink)
                 setTextViewText(R.id.note, note); setTextColor(R.id.note, muted)
                 setViewVisibility(R.id.note, if (note.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
-                setInt(R.id.add, "setColorFilter", ink)
+                setInt(R.id.add, "setColorFilter", 0xFF171717.toInt())
                 setContentDescription(R.id.add, "Add transaction")
                 setOnClickPendingIntent(android.R.id.background, open(10, null))
                 setOnClickPendingIntent(R.id.add, open(11, openAdd))

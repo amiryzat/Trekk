@@ -77,7 +77,7 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
             Box(Modifier.weight(1f)) {
                 AnimatedContent(tab, Modifier.fillMaxSize(), { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) }, label = "tab") { shown ->
                     kept.SaveableStateProvider(shown.name) {
-                        Box(Modifier.fillMaxSize().background(c.canvas).glow()) {
+                        Box(Modifier.fillMaxSize().background(c.canvas)) {
                             when (shown) {
                                 Tab.HOME -> HomeTab { tab = Tab.MORE }
                                 Tab.STATISTICS -> StatisticsTab()
@@ -90,7 +90,7 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
                 }
                 LoggedBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.STATISTICS) panelHeight else 0.dp))
             }
-            Row(Modifier.fillMaxWidth().background(if (c.dark) Color(0xFF0E0E0E) else c.card).topLine(c.hairline).navigationBarsPadding().height(tabBarHeight).padding(horizontal = 8.dp).semantics { selectableGroup() },
+            Row(Modifier.fillMaxWidth().background(c.card).topLine(c.hairline).navigationBarsPadding().height(tabBarHeight).padding(horizontal = 8.dp).semantics { selectableGroup() },
                 verticalAlignment = Alignment.CenterVertically) {
                 for (item in Tab.entries) Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(role = if (item == Tab.ADD) Role.Button else Role.Tab, onClickLabel = item.label) {
                     if (item != Tab.ADD) tab = item
@@ -106,13 +106,6 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
             }
         }
     }
-}
-
-/** The soft orange light in the top right corner, in Dark only. */
-@Composable
-fun Modifier.glow(): Modifier = if (!c.dark) this else drawBehind {
-    drawRect(Brush.radialGradient(0f to Color(0xFFE8742E).copy(alpha = 0.55f), 0.5f to Color(0xFF8A2A0C).copy(alpha = 0.28f), 1f to Color.Transparent,
-        center = Offset(size.width, 0f), radius = 340.dp.toPx()))
 }
 
 fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1f) }
@@ -229,7 +222,7 @@ private fun LinkCard(icon: Int, title: String, text: String, more: String?, warn
 @Composable
 private fun Metric(title: String, sen: Long, icon: Int, color: Color, fill: Color, modifier: Modifier) = Column(modifier.card(18.dp).padding(16.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title.uppercase(), Modifier.weight(1f), style = F.caption2.spaced, color = c.muted)
+        Text(title.uppercase(), Modifier.weight(1f), style = F.caption2.spaced.capped(1.3f), color = c.muted)
         Box(Modifier.size(32.dp).clip(CircleShape).background(fill), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(17.dp), color) }
     }
     Fit(Money.format(sen), F.title3, c.text, least = 0.6f)
@@ -392,11 +385,11 @@ private fun Pager(count: Int, current: Int, onSelect: (Int) -> Unit) {
     }.height(40.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
         repeat(count) { i ->
             val on = i == current
-            if (i == count - 1) return@repeat Box(Modifier.size(13.dp).border(1.dp, if (on) c.text else c.muted.copy(alpha = 0.35f), CircleShape), Alignment.Center) {
+            if (i == count - 1) return@repeat Box(Modifier.size(13.dp).border(1.dp, if (on) c.text else c.inactive, CircleShape), Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_add), null, Modifier.size(12.dp), animateColorAsState(if (on) c.text else c.muted, label = "plus").value)
             }
             val width by animateDpAsState(if (on) 18.dp else 6.dp, label = "dot")
-            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (on) c.text else c.muted.copy(alpha = 0.35f)))
+            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (on) c.text else c.inactive))
         }
     }
 }
@@ -441,7 +434,7 @@ private fun Trend() {
             Row(Modifier.clip(CircleShape).border(1.dp, c.hairline, CircleShape).padding(3.dp).semantics { selectableGroup() }) {
                 for (r in TrendRange.entries) {
                     val fill by animateColorAsState(if (r == range) c.actionFill else c.actionFill.copy(alpha = 0f), label = "range")
-                    val letter by animateColorAsState(if (r == range) c.onRange else c.muted, label = "range letter")
+                    val letter by animateColorAsState(if (r == range) c.onAction else c.muted, label = "range letter")
                     Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).clickable(role = Role.RadioButton) { range = r }
                         .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = letter) }
                 }
@@ -493,7 +486,7 @@ private fun Chart(spans: List<Span>, range: TrendRange) {
     val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val colors = c
-    val labels = F.caption2.copy(color = c.muted)
+    val labels = F.caption2.capped(1.3f).copy(color = c.muted)
     val shown = spans[range.ordinal]
     val titles = F.caption.copy(color = c.muted)
     val amounts = F.subhead.semi.copy(color = c.text)

@@ -7,11 +7,22 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 112); Android 0.11.0
+- **Version:** 1.0 (build 113); Android 0.11.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 113) and Android 0.11.1, neutral colours and accessibility
+
+- **The orange glow in the corner is gone** from every page. Dark is #181818 with #242424 cards, Light #F5F5F5 with white cards. Account cards and charts keep their gradients.
+- **One set of colours per app**, named by their job and with the same values on both. No colours are written in the screens; the account cards, category colours and Google's logo keep their own.
+- **Contrast is measured.** 4.5 for text and 3 for icons, controls and charts. What failed before: white on orange buttons (about 2.5), placeholders (2.5 in Dark, 1.7 in Light), the last chart grey (2.3), burnt orange and red on raised surfaces, white on the green of the code page, ticks on category colours, page dots, tags, and the system's grey for headings, footers and values in Light (about 3.3).
+- **Increase Contrast** on the iPhone and the contrast setting of Android 14 and later give stronger text, accents and borders.
+- **Very large text:** a payment's amount goes under its name, so the name isn't cut to two letters. The trend's day names fit.
+- Category colours have names for screen readers, and chosen icons and colours are marked as chosen.
+- Tests: all 373 iPhone and 106 Android unit tests, lint, seven iPhone UI test classes (both appearances and switching among them) and 11 Android emulator tests passed. The transaction details test failed twice in five runs: once two characters it typed at machine speed were lost while the Mac was overloaded, once its first tap came while Trekk was still opening. The other three passed. Looked at the main pages, forms, login page and panel in Dark, Light, large text and, on the iPhone, Increase Contrast, with made-up data. VoiceOver, TalkBack and Reduce Transparency weren't tried.
+- Known limits: iOS draws its own red Delete button, switches and disabled buttons. A form field is told apart by its label and fill, with a strong border only under Increase Contrast. On account cards with a very bright design the figures near the glowing corner stay below 4.5.
 
 ### 1.0 (build 112) and Android 0.11.0, Statistics tab and period panel
 

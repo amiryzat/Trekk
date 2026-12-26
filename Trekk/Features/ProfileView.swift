@@ -44,7 +44,7 @@ struct ProfileRow: View {
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.muted)
             }
-            .lineLimit(1)
+            .lineLimit(2)
             Spacer(minLength: 8)
         }
         .padding(14)

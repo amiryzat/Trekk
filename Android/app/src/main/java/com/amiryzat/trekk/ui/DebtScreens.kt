@@ -221,7 +221,7 @@ private fun BillPage(id: BillId) {
 
 /** White on charcoal in both appearances, like an account card. */
 @Composable
-private fun Hero(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.card(24.dp, Color(0xFF191919), Color.White.copy(alpha = 0.12f)).fillMaxWidth().padding(22.dp), Arrangement.spacedBy(10.dp), content = content)
+private fun Hero(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.card(24.dp, c.account, Color.White.copy(alpha = 0.12f)).fillMaxWidth().padding(22.dp), Arrangement.spacedBy(10.dp), content = content)
 private val soft = Color.White.copy(alpha = 0.62f)
 
 @Composable

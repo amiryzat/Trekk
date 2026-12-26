@@ -27,7 +27,7 @@ struct GoalsView: View {
                 SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories)
                 if budgets.isEmpty && goals.isEmpty {
                     ContentUnavailableView("No budgets or goals", systemImage: "target",
-                                           description: Text("Add a monthly budget or savings goal."))
+                                           description: Text("Add a monthly budget or savings goal.").foregroundStyle(Theme.muted))
                         .belowCards()
                         .cardListRow()
                 }
@@ -52,7 +52,7 @@ struct GoalsView: View {
                     }
                 }
             }
-            .listStyle(.plain).mainTabBackground().navigationTitle("Goals")
+            .listStyle(.plain).themedScroll().navigationTitle("Goals")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {

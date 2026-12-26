@@ -62,7 +62,7 @@ private struct TripView: View {
             if let trip {
                 summary(trip, spent)
                 let slices = Ledger.categorySpending(for: rows, categories: categoryModels.map(\.value)).slices
-                if !slices.isEmpty { Section { categories(slices) } header: { Text("By category").cardAlignedHeader() } }
+                if !slices.isEmpty { Section { categories(slices) } header: { Text("By category").foregroundStyle(Theme.muted).cardAlignedHeader() } }
                 Button { choosing = true } label: {
                     CardRow(symbol: "checklist", title: "Choose what counts", subtitle: "Leave a payment out, or add one from before or after")
                 }
@@ -75,9 +75,9 @@ private struct TripView: View {
                 ForEach(Ledger.groupedByDay(rows)) { group in
                     Section { day(group, trip) } header: {
                         HStack {
-                            Text(group.day.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.abbreviated).locale(PayLaterFormat.locale)))
+                            Text(group.day.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.abbreviated).locale(PayLaterFormat.locale))).foregroundStyle(Theme.muted)
                             Spacer()
-                            Text(Money.format(group.transactions.reduce(0) { $0 + $1.spendingSen }))
+                            Text(Money.format(group.transactions.reduce(0) { $0 + $1.spendingSen })).foregroundStyle(Theme.muted)
                         }
                         .cardAlignedHeader()
                     }
@@ -213,10 +213,10 @@ struct SpendingPicker: View {
             .padding(14)
             .card(radius: 24)
             .cardListRow()
-            if let first, !top.isEmpty { Section { card(top, accounts, categories) } header: { Text(first.title).cardAlignedHeader() } }
+            if let first, !top.isEmpty { Section { card(top, accounts, categories) } header: { Text(first.title).foregroundStyle(Theme.muted).cardAlignedHeader() } }
             if !rest.isEmpty {
                 Section { card(Array(rest.prefix(Self.limit)), accounts, categories) } header: {
-                    if first != nil { Text("Other payments").cardAlignedHeader() }
+                    if first != nil { Text("Other payments").foregroundStyle(Theme.muted).cardAlignedHeader() }
                 }
             }
             if found.isEmpty { Text("No payments found").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).cardListRow() }

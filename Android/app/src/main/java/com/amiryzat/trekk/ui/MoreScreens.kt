@@ -435,7 +435,7 @@ private fun CategoryForm(item: Category?) {
     // The saved name, or null for a new one, with the name as typed.
     val details = remember { mutableStateListOf(*item?.extra?.details.orEmpty().map { it as String? to it }.toTypedArray()) }
     var need by remember { mutableStateOf(item?.extra?.isNeed) }
-    val on = if (c.dark) Color.White else Color(0xFF17171C)
+    val on = c.onSwatch
     FormPage(if (item == null) "New category" else "Edit category", onSave = {
         val lines = details.map { it.first to it.second.trim() }.filter { it.second.isNotEmpty() }
         val extra = (item?.extra ?: CategoryExtra()).copy(details = lines.map { it.second }.distinct().ifEmpty { null }, isNeed = need)

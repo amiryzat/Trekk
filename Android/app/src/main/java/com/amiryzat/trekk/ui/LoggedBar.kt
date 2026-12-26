@@ -82,7 +82,7 @@ fun LoggedBar(modifier: Modifier = Modifier) {
             .semantics { liveRegion = LiveRegionMode.Polite; dismiss { done(); true } }
             .heightIn(min = 56.dp).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(LoggedNews.title(count), Modifier.weight(1f).padding(vertical = 8.dp), Color.White, style = F.subhead)
-            TextButton({ val open = ids; if (open.isNotEmpty()) { done(); ui.push { LoggedPage(open) } } }) { Text("Review", style = F.subhead.semi, color = Color(0xFFFF7938)) }
+            TextButton({ val open = ids; if (open.isNotEmpty()) { done(); ui.push { LoggedPage(open) } } }) { Text("Review", style = F.subhead.semi, color = c.noticeLink) }
         }
     }
 }

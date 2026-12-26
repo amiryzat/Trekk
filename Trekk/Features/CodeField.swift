@@ -172,7 +172,7 @@ struct CodeField: View {
         .geometryGroup()
         .foregroundStyle(isGreen ? .white : Theme.text)
         .frame(width: max(0, (form == .pill ? width : 88) - 2 * inset), height: boxHeight)
-        .background(isGreen ? Color(hex: 0x168A42) : Self.boxFill, in: .capsule)
+        .background(isGreen ? Theme.success : Self.boxFill, in: .capsule)
         .modifier(Faded(isFaded: form != .pill))
     }
 

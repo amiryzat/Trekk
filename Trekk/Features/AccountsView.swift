@@ -163,7 +163,7 @@ private struct AccountsPage: View {
                     }
 
                     if accounts.isEmpty {
-                        ContentUnavailableView("No accounts", systemImage: "building.columns", description: Text("Add your first account to begin."))
+                        ContentUnavailableView("No accounts", systemImage: "building.columns", description: Text("Add your first account to begin.").foregroundStyle(Theme.muted))
                             .fixedSize(horizontal: false, vertical: true)
                     } else if showsList {
                         list

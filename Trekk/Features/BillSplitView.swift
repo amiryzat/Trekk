@@ -74,7 +74,7 @@ private struct SplitDetailView: View {
                 } else if state.expenseIsGone {
                     notice("The expense of this split was deleted.", action: nil)
                 }
-                Section { people(split, state) } header: { Text("People").cardAlignedHeader() }
+                Section { people(split, state) } header: { Text("People").foregroundStyle(Theme.muted).cardAlignedHeader() }
                 Text(split.expenseID == nil ? "This split has no expense, so ticks don't change your balance or spending."
                      : "A share received in an account is a refund of the expense, so your spending drops to your own part.")
                     .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -88,7 +88,7 @@ private struct SplitDetailView: View {
                         }
                         .buttonStyle(.press)
                         .cardListRow()
-                    } header: { Text("Expense").cardAlignedHeader() }
+                    } header: { Text("Expense").foregroundStyle(Theme.muted).cardAlignedHeader() }
                 }
             }
         }
@@ -341,13 +341,13 @@ private struct SplitForm: View {
             }
             .onDelete { lines.remove(atOffsets: $0) }
             Button("Add item", systemImage: "plus") { lines.append(Item()) }
-        } header: { Text("Items") } footer: { FormFooterNote(text: "Tap who had it. Nobody chosen means everybody.") }
+        } header: { Text("Items").foregroundStyle(Theme.muted) } footer: { FormFooterNote(text: "Tap who had it. Nobody chosen means everybody.") }
         .listRowBackground(Theme.card)
         Section {
             LabeledContent("Service charge") { MoneyField(title: "0.00", text: $serviceText).frame(maxWidth: 150) }
             LabeledContent("Tax") { MoneyField(title: "0.00", text: $taxText).frame(maxWidth: 150) }
             LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText).frame(maxWidth: 150) }
-        } header: { Text("Charges (optional)") } footer: { FormFooterNote(text: "Shared in proportion to what each person had.") }
+        } header: { Text("Charges (optional)").foregroundStyle(Theme.muted) } footer: { FormFooterNote(text: "Shared in proportion to what each person had.") }
         .listRowBackground(Theme.card)
     }
 

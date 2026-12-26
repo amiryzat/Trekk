@@ -243,7 +243,7 @@ private struct EditUsernameView: View {
                 if let problem { Text(problem).foregroundStyle(Theme.error)
                 } else if let draft, draft != stored { UsernameAnswer(name: draft, isFree: $isFree) { await engine.isFree($0) } }
             } footer: {
-                Text("Nobody else can have it. You can sign in with it and your password.")
+                Text("Nobody else can have it. You can sign in with it and your password.").foregroundStyle(Theme.muted)
             }
             .listRowBackground(Theme.card)
         }
@@ -290,7 +290,7 @@ struct NewPasswordView: View {
                         .focused($focus, equals: 1)
                     if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
                 } footer: {
-                    Text("Your other phones will ask you to sign in again.")
+                    Text("Your other phones will ask you to sign in again.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
             }
