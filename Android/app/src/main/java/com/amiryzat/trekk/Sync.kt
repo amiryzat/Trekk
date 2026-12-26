@@ -557,6 +557,27 @@ class Sync private constructor(private val app: Context) {
         cloud.renew()
     }
 
+    /** When the address typed at sign-up got its code, while that still works, or 0. Never the code. Kept with the login it was
+     *  for: after Delete Account the next one can get the same settings. */
+    val verifyCodeSentAt get() = store.settings.getString("trekk.verify.sent", null)?.split(' ')?.takeIf { it[0] == data.userId }?.get(1)?.toLong()
+        ?.takeIf { System.currentTimeMillis() - it in 0..600_000 } ?: 0
+
+    /** Coming back from the mail app only opens the page again: the code that was sent still works. */
+    suspend fun startVerifying() = if (verifyCodeSentAt > 0) null else sendVerifyCode()
+
+    suspend fun sendVerifyCode() = problem {
+        val address = cloud.session?.typedEmail ?: return@problem
+        // Asked now, so it works as soon as the owner has set up the mail service. Without it, a mail wouldn't have a code.
+        if (!cloud.options().emailCodes) throw CloudError.Rejected(400, "email_address_not_authorized")
+        cloud.sendCode(EmailAddress.key(address))
+        store.settings.edit().putString("trekk.verify.sent", "${data.userId} ${System.currentTimeMillis()}").apply()
+    }
+
+    suspend fun verifyEmail(code: String): String? {
+        val space = store
+        return addEmail(state.value.typedEmail ?: return null, code).also { if (it == null) space.settings.edit().remove("trekk.verify.sent").apply() }
+    }
+
     /** False while the other of the two codes is still missing. */
     suspend fun confirmEmailChange(code: String, address: String): Result<Boolean> = ask {
         val session = cloud.verifyChange(code, EmailAddress.key(address)) ?: return@ask false

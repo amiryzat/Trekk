@@ -92,7 +92,7 @@ final class WelcomeUITests: XCTestCase {
         let more = app.tabBars.buttons["More"]
         XCTAssertTrue(more.waitForExistence(timeout: 30))
         openSecurity(app)
-        XCTAssertTrue(app.staticTexts["\(email) · Not confirmed"].exists)
+        XCTAssertTrue(app.staticTexts["\(email)\nNot verified"].exists)
         shoot(app, "security")
         while !app.buttons["Sign Out"].isHittable { app.swipeUp() }
         app.buttons["Sign Out"].tap()

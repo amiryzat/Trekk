@@ -15,6 +15,7 @@ struct AccountSecurityView: View {
     @State private var note: String?
     @State private var settingPassword = false
     @State private var changingEmail = false
+    @State private var verifying = false
     @State private var disconnecting: String?
     @State private var confirmingDelete = false
     @Environment(\.webAuthenticationSession) private var browser
@@ -86,6 +87,9 @@ struct AccountSecurityView: View {
                 Task { await load() }
             }
         }
+        .navigationDestination(isPresented: $verifying) {
+            VerifyEmailView(engine: engine) { Task { await load() } }
+        }
         .confirmationDialog("Disconnect \(disconnecting == "apple" ? "Apple" : "Google")?", isPresented: Binding(
             get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { provider in
             Button("Disconnect", role: .destructive) { change("disconnect it") { if let info { try await engine.disconnect(provider, from: info) } } }
@@ -96,12 +100,38 @@ struct AccountSecurityView: View {
 
     @ViewBuilder private var emailRow: some View {
         let email = engine.email ?? "", typed = engine.typedEmail
-        let value = email.isEmpty ? typed.map { "\($0) · Not confirmed" } ?? "None" : "\(email) · Verified"
-        if engine.options.emailCodes {
-            Button { note = nil; changingEmail = true } label: { row("envelope", !email.isEmpty ? "Email" : typed == nil ? "Add Email" : "Confirm Email", value) }
-        } else {
-            row("envelope", "Email", value)
+        let value = email.isEmpty ? typed.map { "\($0)\nNot verified" } ?? "None" : "\(email) · Verified"
+        HStack(spacing: 0) {
+            if engine.options.emailCodes {
+                Button { note = nil; changingEmail = true } label: { row("envelope", email.isEmpty && typed == nil ? "Add Email" : "Email", value) }
+            } else {
+                row("envelope", "Email", value)
+            }
+            if email.isEmpty, typed != nil { action("Verify", "Verify Email", verify) }
         }
+    }
+
+    private func verify() {
+        problem = nil
+        note = nil
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await engine.startVerifying()
+                verifying = true
+            } catch { problem = (error as? CloudError)?.message ?? "That didn't work. Try again." }
+        }
+    }
+
+    /// The word at the end of a row.
+    private func action(_ title: String, _ label: String, _ work: @escaping () -> Void) -> some View {
+        Button(title, action: work)
+            .font(Theme.font(.subheadline, weight: .semibold))
+            .foregroundStyle(Theme.apricot)
+            .frame(minHeight: 44)
+            .padding(.trailing, 14)
+            .accessibilityLabel(label)
     }
 
     @ViewBuilder private func provider(_ id: String, _ name: String, _ symbol: String, _ info: LoginInfo) -> some View {
@@ -110,7 +140,7 @@ struct AccountSecurityView: View {
         HStack(spacing: 0) {
             row(symbol, name, isConnected ? "Connected" : "Not connected")
             if canChange {
-                Button(isConnected ? "Disconnect" : "Connect") {
+                action(isConnected ? "Disconnect" : "Connect", "\(isConnected ? "Disconnect" : "Connect") \(name)") {
                     if isConnected { disconnecting = id } else {
                         change("connect it") {
                             try await engine.connect(id) { url in
@@ -119,17 +149,12 @@ struct AccountSecurityView: View {
                         }
                     }
                 }
-                .font(Theme.font(.subheadline, weight: .semibold))
-                .foregroundStyle(Theme.apricot)
-                .frame(minHeight: 44)
-                .padding(.trailing, 14)
-                .accessibilityLabel("\(isConnected ? "Disconnect" : "Connect") \(name)")
             }
         }
     }
 
     private func row(_ symbol: String, _ title: String, _ value: String) -> some View {
-        CardRow(symbol: symbol, title: title, subtitle: value, drawsCard: false)
+        CardRow(symbol: symbol, title: title, subtitle: value, subtitleLines: 2, drawsCard: false)
     }
 
     private func message(_ text: String, _ color: Color) -> some View {
@@ -333,7 +358,7 @@ private struct ChangeEmailView: View {
                     .textContentType(.oneTimeCode)
                     .monospacedDigit()
                     .onChange(of: codes[index]) { _, typed in
-                        let digits = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(6))
+                        let digits = WaitingCode.digits(typed)
                         if digits != typed { codes[index] = digits }
                     }
             }
@@ -366,6 +391,103 @@ private struct ChangeEmailView: View {
                 onSaved()
                 dismiss()
             } catch { problem = (error as? CloudError)?.message ?? "That didn't work. Try again." }
+        }
+    }
+}
+
+/// Behind Verify, for the address typed at sign-up. Its code is on the way when this opens. Looks like the code page of signing up.
+private struct VerifyEmailView: View {
+    let engine: SyncEngine
+    let onVerified: () -> Void
+    @State private var address: String
+    @State private var code = ""
+    @State private var problem: String?
+    @State private var isWorking = false
+    @FocusState private var isTyping: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(engine: SyncEngine, onVerified: @escaping () -> Void) {
+        self.engine = engine
+        self.onVerified = onVerified
+        _address = State(initialValue: engine.typedEmail ?? "")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Enter the code").font(Theme.font(.largeTitle, weight: .bold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Text("We sent it to \(address).").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                HStack(spacing: 12) {
+                    Image(systemName: "number").foregroundStyle(Theme.muted).frame(width: 22).accessibilityHidden(true)
+                    TextField("6-digit code", text: $code)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .monospacedDigit()
+                        .focused($isTyping)
+                }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 54)
+                .card(radius: 27)
+                .allowsHitTesting(!isWorking)
+                if let problem { Text(problem).font(Theme.font(.subheadline)).foregroundStyle(Theme.error) }
+                TimelineView(.periodic(from: .now, by: 1)) { time in
+                    let left = engine.verifyCodeSentAt.map { WaitingCode.secondsLeft(since: $0, at: time.date) } ?? 0
+                    Button(left > 0 ? "Send again in \(WaitingCode.clock(left))" : "Send a new code") { run { try await engine.sendVerifyCode() } }
+                        .buttonStyle(.press)
+                        .font(Theme.font(.subheadline))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.muted)
+                        .frame(minHeight: 44)
+                        .disabled(left > 0 || isWorking)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                Button(action: check) {
+                    HStack(spacing: 10) {
+                        if isWorking { ProgressView().tint(Theme.onAction) }
+                        Text("Verify")
+                    }
+                    .font(Theme.font(.headline, weight: .semibold))
+                    .foregroundStyle(Theme.onAction)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Theme.actionFill, in: .capsule)
+                }
+                .buttonStyle(.press)
+                .disabled(code.count < WaitingCode.length || isWorking)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+        }
+        .font(Theme.font(.body))
+        .themedScroll()
+        .navigationTitle("Verify Email")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { isTyping = true }
+        .onChange(of: code) { _, typed in
+            let digits = WaitingCode.digits(typed)
+            if digits != typed { code = digits } else if digits.count == WaitingCode.length { check() }
+        }
+    }
+
+    private func check() {
+        guard code.count == WaitingCode.length else { return }
+        run {
+            try await engine.verifyEmail(code)
+            onVerified()
+            dismiss()
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        guard !isWorking else { return }
+        isWorking = true
+        problem = nil
+        Task {
+            do { try await work() } catch {
+                problem = (error as? CloudError)?.message ?? "That didn't work. Try again."
+                code = ""
+                isTyping = true
+            }
+            isWorking = false
         }
     }
 }

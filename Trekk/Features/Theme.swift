@@ -244,6 +244,7 @@ struct CardRow: View {
     var iconColor = Theme.accentIcon
     let title: String
     var subtitle: String?
+    var subtitleLines = 1
     var amount: String?
     var amountColor = Theme.text
     var caption: String?
@@ -263,7 +264,7 @@ struct CardRow: View {
                 Text(title).font(Theme.font(smallText ? .subheadline : .headline, weight: .semibold)).foregroundStyle(Theme.text)
                     .minimumScaleFactor(titleScale)
                 if let subtitle {
-                    Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted)
+                    Text(subtitle).font(Theme.font(smallText ? .caption2 : .caption)).foregroundStyle(Theme.muted).lineLimit(subtitleLines)
                 }
             }
             .lineLimit(1)

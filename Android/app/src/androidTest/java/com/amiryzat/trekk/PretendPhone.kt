@@ -42,7 +42,7 @@ open class PretendPhone {
                 if (space.id.isNotEmpty()) space.settings.edit().clear().commit()
             }
             Store.open(context, Store.space(context, ""))
-            prefs.edit().remove("trekk.spaces").remove("trekk.space").remove("trekk.signedOut").commit()
+            prefs.edit().remove("trekk.spaces").remove("trekk.space").remove("trekk.signedOut").remove("trekk.verify.sent").commit()
             sync.state.value = Sync.State(options = state.options, passwords = state.passwords)
         }
     }

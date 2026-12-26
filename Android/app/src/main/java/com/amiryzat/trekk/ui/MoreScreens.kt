@@ -95,7 +95,6 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", if (cloud.email == null) "Off" else "On", grouped = true) { ui.push { CloudPage() } }
             CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot", grouped = true) { ui.push { StatementImportPage() } }
             CardRow(R.drawable.ic_csv, "CSV Import & Export", "Wallet-compatible transactions", grouped = true) { ui.push { CsvPage() } }
-            CardRow(R.drawable.ic_lock, "Privacy & Data", "What Trekk keeps, and where", grouped = true) { ui.push { PrivacyPage() } }
         }
     }
 }
@@ -120,15 +119,22 @@ private fun CloudPage() = Page("Backup & Sync") {
             if (state.email == null) Section {
                 FormText("Your login expired. Sign in again to keep syncing.")
                 SignInRows()
-            } else Section {
-                CardRow(R.drawable.ic_verified, "Account & Security", state.account, grouped = true) { ui.push { AccountPage() } }
+            } else Section(footer = "Trekk syncs after each change and when you open it. It also works offline.") {
+                ValueRow("Account", state.account.orEmpty())
+                LocalBook.current.profile?.username?.let { ValueRow("Username", it) }
                 ValueRow("Last synced", state.lastSynced?.let { stamp(it) } ?: "Not yet")
-                ActionRow(if (state.busy) "Syncing…" else "Sync now", icon = R.drawable.ic_cloud_sync, enabled = !state.busy, onClick = sync::now)
+                ActionRow(if (state.busy) "Syncing…" else "Sync Now", enabled = !state.busy, onClick = sync::now)
             }
-            if (state.email != null && state.guest != null) Section { ActionRow("Add Data From Before You Signed In") { adding = true } }
             state.error?.let { Note(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.error) }
-            if (adding) GuestQuestion { adding = false }
             if (state.refused > 0) Note("${plural(state.refused, "item")} couldn't be uploaded. They're safe on this phone.", Modifier.padding(horizontal = 16.dp), c.error)
+            if (state.email != null) Section {
+                FormRow(Modifier.clickable { ui.push { AccountPage() } }.semantics(mergeDescendants = true) {}) {
+                    Text("Account & Security", Modifier.weight(1f), style = F.body, color = c.text)
+                    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+                }
+                if (state.guest != null) ActionRow("Add Data From Before You Signed In") { adding = true }
+            }
+            if (adding) GuestQuestion { adding = false }
         }
     }
 }
@@ -151,15 +157,6 @@ fun GuestQuestion(close: () -> Unit) {
                 problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = c.error) }
             }
         })
-}
-
-@Composable
-private fun PrivacyPage() = Page("Privacy & Data", gap = 20.dp) {
-    for ((title, text) in listOf(
-        "On this phone" to "Everything you record. Each account's data is kept apart.",
-        "In your account" to "A copy of your records, categories, budgets, plans, username and picture. Only your login can open it.",
-        "Bank alerts" to "Read on this phone. The text of an alert is uploaded only while it waits in Review or after you dismiss it, so your other phone can match it. Payments from before December 2026 can still have it. Verification codes are never saved.",
-        "Never" to "No ads, no tracking, and nothing is sent to an AI service.")) item { Section(title) { FormText(text, c.text) } }
 }
 
 /** In Account & Security. MainActivity shows the login page afterwards. */
