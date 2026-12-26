@@ -78,6 +78,7 @@ struct LoggedBar: ViewModifier {
                         bar(ids)
                             .padding(.horizontal, 20)
                             .padding(.bottom, tabBar + 8)
+                            .animation(reduceMotion ? nil : .spring(DeckSettle.spring), value: tabBar)  // with the period panel
                             .transition(reduceMotion ? .opacity : .offset(y: 24).combined(with: .opacity))
                     }
                 }

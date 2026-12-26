@@ -16,13 +16,19 @@ private struct WithPeriodPanel: ViewModifier {
     let latest: Date
     let options: FilterOptions
     @State private var isOpen = false
+    /// No other page lies over this one.
+    @State private var isShown = false
+    @Environment(\.panelIsDown) private var isDown
 
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(isOpen)  // VoiceOver stays in the open panel
             .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: PeriodPanel.height) }
-            .overlay { PeriodPanel(filter: $filter, latest: latest, options: options, onOpen: { isOpen = $0 }) }
+            .overlay { PeriodPanel(filter: $filter, latest: latest, options: options, isDown: isDown, onOpen: { isOpen = $0 }) }
             .preference(key: PanelRoom.self, value: PeriodPanel.height)
+            .preference(key: PanelLook.Key.self, value: isShown ? PanelLook(filter: filter, latest: latest, options: options, isOpen: isOpen) : nil)
+            .onAppear { isShown = true }
+            .onDisappear { isShown = false }
     }
 }
 
@@ -30,6 +36,36 @@ private struct WithPeriodPanel: ViewModifier {
 struct PanelRoom: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// What the panel of a tab shows. When the user goes to another tab, that one draws it once more while it slides away.
+struct PanelLook: Equatable {
+    let filter: TransactionFilter
+    let latest: Date
+    let options: FilterOptions
+    let isOpen: Bool
+
+    struct Key: PreferenceKey {
+        static var defaultValue: PanelLook? { nil }
+        static func reduce(value: inout PanelLook?, nextValue: () -> PanelLook?) { value = nextValue() ?? value }
+    }
+}
+
+/// A picture of the panel the user just left, over the tab they went to. It goes down with `isDown`.
+struct LeavingPanel: View {
+    let look: PanelLook
+    let isDown: Bool
+
+    var body: some View {
+        PeriodPanel(filter: .constant(look.filter), latest: look.latest, options: look.options, isDown: isDown, leaves: look)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+extension EnvironmentValues {
+    /// The tab isn't shown, so its panel waits below and comes up with it.
+    @Entry var panelIsDown = false
 }
 
 /// Moved by a finger or by a spring, and caught where it is on screen.
@@ -60,26 +96,35 @@ private struct PeriodPanel: View {
     @Binding var filter: TransactionFilter
     let latest: Date
     let options: FilterOptions
+    let isDown: Bool
+    let isCopy: Bool
     let onOpen: (Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 0 is closed, 1 is open.
-    @State private var open = Slide(0)
+    @State private var open: Slide
+    /// 0 is in its place, 1 is out of sight below.
+    @State private var away: Slide
     @State private var page: Slide
     /// What each page shows. Swiping to it shows that again.
     @State private var kept: [PeriodPage: TransactionFilter]
     @State private var drag: (isUp: Bool, from: CGFloat)?
     @GestureState private var isHeld = false
     /// The filters are built once the page has arrived, so the first pull doesn't have to.
-    @State private var isBuilt = false
+    @State private var isBuilt: Bool
     @State private var closer = PanelCloser()
     @Namespace private var selection
 
-    init(filter: Binding<TransactionFilter>, latest: Date, options: FilterOptions, onOpen: @escaping (Bool) -> Void) {
+    init(filter: Binding<TransactionFilter>, latest: Date, options: FilterOptions, isDown: Bool, leaves look: PanelLook? = nil, onOpen: @escaping (Bool) -> Void = { _ in }) {
         _filter = filter
         self.latest = latest
         self.options = options
+        self.isDown = isDown
         self.onOpen = onOpen
+        isCopy = look != nil
+        _open = State(initialValue: Slide(look?.isOpen == true ? 1 : 0))
+        _isBuilt = State(initialValue: look?.isOpen == true)
+        _away = State(initialValue: Slide(isDown && look == nil ? 1 : 0))
         let now = filter.wrappedValue, page = now.page()
         _page = State(initialValue: Slide(CGFloat(page.rawValue)))
         var kept: [PeriodPage: TransactionFilter] = [.rolling: .dates(.last30Days), .calendar: .dates(.thisMonth),
@@ -95,10 +140,10 @@ private struct PeriodPanel: View {
     var body: some View {
         GeometryReader { geometry in
             let room = max(120, min(geometry.size.height * 0.62, geometry.size.height - Self.height - 8))
-            TimelineView(.animation(paused: !open.isMoving && !page.isMoving)) { time in
-                let up = open.at(time.date)
+            TimelineView(.animation(paused: !open.isMoving && !page.isMoving && !away.isMoving)) { time in
+                let up = open.at(time.date), gone = away.at(time.date)
                 ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.5 * min(max(up, 0), 1))
+                    Color.black.opacity(0.5 * min(max(up, 0), 1) * min(max(1 - gone, 0), 1))
                         .ignoresSafeArea()
                         .allowsHitTesting(isOpen)
                         .onTapGesture { move(toOpen: false) }
@@ -114,7 +159,7 @@ private struct PeriodPanel: View {
                         .accessibilityHidden(!isOpen)
                     }
                     .background { surface.padding(.bottom, -400) }  // reaches under the tab bar, also when it is pulled too far
-                    .offset(y: room * (1 - up))
+                    .offset(y: room * (1 - up) + gone * (Self.height + room * up + geometry.safeAreaInsets.bottom + 16))
                 }
             }
         }
@@ -122,7 +167,7 @@ private struct PeriodPanel: View {
         .ignoresSafeArea(.keyboard, edges: isOpen ? [] : .bottom)
         .task {
             closer.close = { move(toOpen: false) }
-            guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
+            guard !isCopy, (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
             isBuilt = true
         }
         .task(id: page) {
@@ -134,6 +179,14 @@ private struct PeriodPanel: View {
         .task(id: open) {
             guard open.isMoving, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
             open.stop()
+        }
+        .task(id: away) {
+            guard away.isMoving, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
+            away.stop()
+        }
+        .onChange(of: isDown) {
+            // Its tab is gone already: what slides down is the copy in the other tab.
+            if isDown, !isCopy { away = Slide(1); open = Slide(0) } else { away.go(to: isDown ? 1 : 0, still: reduceMotion) }
         }
         .onChange(of: isOpen) { onOpen(isOpen) }
         .task(id: isOpen) {

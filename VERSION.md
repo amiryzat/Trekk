@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 115); Android 0.11.3
+- **Version:** 1.0 (build 116); Android 0.11.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 116) and Android 0.11.4, the period panel slides at a change of tabs
+
+- **The panel at the bottom of Statistics** slides down behind the tab bar when the user goes to another tab, and comes up again on return. Before, it vanished at once. Transactions does the same on the iPhone.
+- The bar that says what was logged moves with it.
+- No tests were run, at the user's request. Recorded and looked at on both simulators: leaving with the filters closed and open, from a page behind a card, from Transactions and from a page without a panel.
 
 ### 1.0 (build 115) and Android 0.11.3, opening cards and one look for both phones
 

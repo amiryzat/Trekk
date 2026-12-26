@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
     val book = LocalBook.current
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val kept = rememberSaveableStateHolder()
+    val barLift = animateDpAsState(if (tab == Tab.STATISTICS) panelHeight else 0.dp, spring(0.86f, 280f), label = "bar")
     val sync = Sync.get(LocalContext.current)
     val cloud by sync.state.collectAsState()
     // Back from another tab goes Home first, as Android apps do.
@@ -75,20 +77,21 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
     Stack(ui) {
         Column(Modifier.fillMaxSize().background(c.canvas)) {
             Box(Modifier.weight(1f)) {
-                AnimatedContent(tab, Modifier.fillMaxSize(), { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) }, label = "tab") { shown ->
+                // Statistics lies above the others and fades by itself, so its panel can slide away over the next tab.
+                AnimatedContent(tab, Modifier.fillMaxSize(), { ContentTransform(EnterTransition.None, ExitTransition.None, if (targetState == Tab.STATISTICS) 1f else 0f) }, label = "tab") { shown ->
                     kept.SaveableStateProvider(shown.name) {
-                        Box(Modifier.fillMaxSize().background(c.canvas)) {
+                        if (shown == Tab.STATISTICS) CompositionLocalProvider(LocalTabChange provides this@AnimatedContent) { StatisticsTab() }
+                        else Box(Modifier.fillMaxSize().tabFade(this@AnimatedContent).background(c.canvas)) {
                             when (shown) {
                                 Tab.HOME -> HomeTab { tab = Tab.MORE }
-                                Tab.STATISTICS -> StatisticsTab()
                                 Tab.GOALS -> GoalsTab()
                                 Tab.MORE -> MoreTab(dark, setDark)
-                                Tab.ADD -> {}
+                                else -> {}
                             }
                         }
                     }
                 }
-                LoggedBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.STATISTICS) panelHeight else 0.dp))
+                LoggedBar(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, -barLift.value.roundToPx()) })
             }
             Row(Modifier.fillMaxWidth().background(c.card).topLine(c.hairline).navigationBarsPadding().height(tabBarHeight).padding(horizontal = 8.dp).semantics { selectableGroup() },
                 verticalAlignment = Alignment.CenterVertically) {
@@ -107,6 +110,11 @@ fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
         }
     }
 }
+
+/** The change of tabs, for what moves on its own during it. */
+val LocalTabChange = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+fun Modifier.tabFade(change: AnimatedVisibilityScope?) = if (change == null) this else with(change) { this@tabFade.animateEnterExit(fadeIn(tween(120)), fadeOut(tween(90))) }
 
 fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1f) }
 
