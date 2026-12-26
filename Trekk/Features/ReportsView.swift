@@ -90,6 +90,34 @@ extension View {
     }
 }
 
+/// Says which bar a finger is on: a line through it, with its day and amount right above that line. Goes behind the bars.
+struct BarGuide: View {
+    /// The middle of the bar, in the plot.
+    let x: CGFloat
+    let plot: CGRect
+    let day: String
+    let amount: String
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Theme.chartGuide)
+                .frame(width: 1.5, height: plot.height + 6)
+                .offset(x: plot.minX + x - 0.75, y: plot.minY - 6)
+            Text("\(Text(day).foregroundStyle(Theme.muted))  \(Text(amount).foregroundStyle(Theme.text))")
+                .font(Theme.font(.subheadline, weight: .semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)  // or the frame without a height shrinks it
+                // Over the line, but never past the ends of the chart.
+                .alignmentGuide(.leading) { -min(max(x - $0.width / 2, 0), max(plot.width - $0.width, 0)) }
+                .frame(width: plot.width, height: 0, alignment: .bottomLeading)
+                .offset(x: plot.minX, y: plot.minY - 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Net spending, or income, per day or month, in the colours of its categories. Touching a bar shows its amount,
 /// and the category picked in a ring stands out from the rest.
 struct ReportBars: View {
@@ -111,17 +139,10 @@ struct ReportBars: View {
         let high = max(parts.map { $0.values.reduce(0) { $0 + max($1, 0) } }.max() ?? 0, 1), low = parts.map { $0.values.reduce(0) { $0 + min($1, 0) } }.min() ?? 0
         let colors = lines.map { ($0.name, Theme.chartColor(of: $0.name, in: categories)) }
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(chosen ?? (isIncome ? "Income" : "Spending")) by \(report.barsAreMonths ? "Month" : "Day")")
-                    .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if let picked {
-                    Text("\(ReportPeriod.text(bars[picked].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · \(Money.format(bars[picked].amountSen))")
-                        .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
-                        .lineLimit(1).layoutPriority(1)
-                }
-            }
+            Text("\(chosen ?? (isIncome ? "Income" : "Spending")) by \(report.barsAreMonths ? "Month" : "Day")")
+                .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .opacity(picked == nil ? 1 : 0)  // the touched bar's day and amount take its place
             // The marks hold the scale, the touch and what VoiceOver reads. The bars are drawn over them, in one go for every step.
             Chart(bars) { bar in
                 BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Amount", bar.amountSen))
@@ -131,7 +152,16 @@ struct ReportBars: View {
             }
             .chartYScale(domain: low...high)
             .chartXSelection(value: $touched)
+            .sensoryFeedback(.selection, trigger: picked) { $0 != nil && $1 != nil }
             .reportGrid(whole, months: report.barsAreMonths)
+            .chartBackground { proxy in
+                GeometryReader { geometry in
+                    if let picked, let frame = proxy.plotFrame, let x = proxy.position(forX: whole[picked].day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) {
+                        BarGuide(x: x, plot: geometry[frame], day: ReportPeriod.text(whole[picked].day, report.barsAreMonths ? "MMM yyyy" : "EEE d MMM"),
+                                 amount: Money.format(bars[picked].amountSen))
+                    }
+                }
+            }
             .chartOverlay { proxy in
                 GeometryReader { geometry in
                     if let frame = proxy.plotFrame {

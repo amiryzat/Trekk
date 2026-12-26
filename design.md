@@ -63,7 +63,7 @@ Pair the “My Cards” heading with a “See All” action. Show the selected c
 
 ### Spending Overview
 
-Show what was spent as one large amount. Show the trend as a smooth orange line with a soft glow and a subtle orange gradient fill underneath, without grid lines. Provide a Week, Month, and Year period selector.
+Show what was spent as one large amount. Show the trend as a smooth orange line with a soft glow and a subtle orange gradient fill underneath, and a faint dashed grid. Provide a Week, Month, and Year period selector.
 
 ### Recent Transactions
 
@@ -120,6 +120,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The accounts screen is a wallet: cards fan out from one pile, a tapped card springs to the top while the others slide into a pile below, and a held card can be moved. In the editor the glow fades over, the logo pops and one light crosses the card.
 - In the accounts list the balance is the strongest figure of a row; this month's income and spending sit small under it.
 - After payments were logged, a slim glass bar slides in above the tab bar ("Logged 2 new transactions", Review in orange). It follows a finger down and leaves after 8 seconds.
+- Touching a bar chart draws a thin line through the bar, with the day (grey) and the amount right above the line in the title's place. The other bars step back.
 - On the trend chart a line, a dot and a short text glide with the finger along the curve, in one piece.
 - The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
@@ -147,7 +148,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
 - In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
 - Home has one Bills & Debt card: what is left this month, then the debt and its next bill (in the warning colour when overdue). It opens one page with a Bills / Debt switch at the top. Bills has a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills. Unpaid due dates use English ordinals, such as `Due 5th`.
-- Home's spending card: "Spent this week" and the W / M / Y switch in one row, the amount in large bold digits, a small label with the change against the period before, and the chart across the whole card without gridlines. It opens on the current Monday–Sunday week. The line and labels glide to the new range, the amount rolls, and the dot at the end has a thin ring in the card's colour.
+- Home's spending card: "Spent this week" and the W / M / Y switch in one row, the amount in large bold digits, a small label with the change against the period before, and the chart across the whole card with a faint dashed line for each label. It opens on the current Monday–Sunday week. The line and labels glide to the new range, the amount rolls, and the dot at the end has a thin ring in the card's colour.
 - The Light-mode trend uses a 3-point orange line without glow and a fill that fades from 14% orange to clear. Dark keeps its 4-point line, glow, and original gradient.
 - Bills & Debt → Debt → Loans & BNPL follows the competitor's BNPL structure in Trekk's theme: a card grouped by provider with neutral initial badges (no brand logos), a "Loans & BNPL" add sheet with an Instalment plan / Running balance switch, tenure tiles, Compare rates, charcoal hero cards on the provider and plan screens, and solid bottom action bars.
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.

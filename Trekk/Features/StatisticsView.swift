@@ -429,6 +429,7 @@ private struct BalanceLine: View {
             .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
         DrawnIn { at in
             Chart {
+                if let picked { RuleMark(x: .value("Date", picked.day)).foregroundStyle(Theme.chartGuide).lineStyle(StrokeStyle(lineWidth: 1.5)) }
                 ForEach(points) { point in
                     LineMark(x: .value("Date", point.day), y: .value("Balance", point.amountSen))
                         .foregroundStyle(Theme.controlAccent)
@@ -469,9 +470,7 @@ private struct FlowBars: View {
         let both = zip(report.cashIn, report.cashOut).map { ($0.amountSen, -$1.amountSen) }
         let high = max(both.map { max($0, 0) + max($1, 0) }.max() ?? 0, 1), low = both.map { min($0, 0) + min($1, 0) }.min() ?? 0
         ReportCard(title: report.barsAreMonths ? "By Month" : "By Day") {
-            Text(picked.map { "\(ReportPeriod.text(report.cashOut[$0].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · +\(Money.format(report.cashIn[$0].amountSen)) · -\(Money.format(report.cashOut[$0].amountSen))" } ?? " ")
-                .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot).lineLimit(1).minimumScaleFactor(0.7)
-                .accessibilityHidden(true)
+            Text(" ").font(Theme.font(.caption)).accessibilityHidden(true)  // room for the touched day
             DrawnIn { at in
                 Chart {
                     ForEach(Array(report.cashOut.enumerated()), id: \.element.id) { i, bar in
@@ -489,7 +488,16 @@ private struct FlowBars: View {
                 }
                 .chartYScale(domain: low...high)
                 .chartXSelection(value: $touched)
+                .sensoryFeedback(.selection, trigger: picked) { $0 != nil && $1 != nil }
                 .reportGrid(report.cashOut, months: report.barsAreMonths)
+                .chartBackground { proxy in
+                    GeometryReader { geometry in
+                        if let picked, let frame = proxy.plotFrame, let x = proxy.position(forX: report.cashOut[picked].day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) {
+                            BarGuide(x: x, plot: geometry[frame], day: ReportPeriod.text(report.cashOut[picked].day, report.barsAreMonths ? "MMM yyyy" : "EEE d MMM"),
+                                     amount: "+\(Money.format(report.cashIn[picked].amountSen))  -\(Money.format(report.cashOut[picked].amountSen))")
+                        }
+                    }
+                }
                 .environment(\.calendar, Ledger.calendar)
                 .environment(\.timeZone, Ledger.timeZone)
             }
