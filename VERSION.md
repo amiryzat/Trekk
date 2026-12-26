@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 125); Android 0.12.5
+- **Version:** 1.0 (build 126); Android 0.12.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 126) and Android 0.12.6, budget cards
+
+- Budgets are tiles, two in a row, with the overall budget across the page: a ring around the category's icon shows how much is used, then what was spent, what is left and how much that is a day. Over the limit the ring is closed in the warning colour. Delete is in the budget's form; on Android holding a tile offers it too. Looked at on simulators.
 
 ### 1.0 (build 125) and Android 0.12.5, category colours and rings
 

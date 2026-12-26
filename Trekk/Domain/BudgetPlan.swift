@@ -52,7 +52,16 @@ struct BudgetStatus: Equatable, Sendable {
         }
     }
 
-    /// The line under a budget's card.
+    /// The two lines under the amount on a budget's card.
+    var left: String {
+        isRestDay ? "No limit today" : "/ \(Money.format(abs(remainingSen))) \(remainingSen < 0 ? "over" : "left")"
+    }
+    var pace: String? {
+        if isRestDay || remainingSen <= 0 || period == .daily { return nil }
+        return daysLeft == 1 ? "Last day" : "\(Money.format(perDaySen)) a day · \(daysLeft) days"
+    }
+
+    /// The same in one sentence, for screen readers.
     var note: String {
         if isRestDay { return "No limit today" }
         let place = period == .monthly ? "" : when.prefix(1).uppercased() + when.dropFirst() + " · "

@@ -1,6 +1,15 @@
 package com.amiryzat.trekk.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -33,6 +42,7 @@ fun GoalsTab() {
     var adding by remember { mutableStateOf<SavingsGoal?>(null) }
     val title = { b: Budget -> book.category(b.categoryId)?.name ?: "Overall budget" }
     val budgets = remember(book, today) { book.budgets.sortedBy { title(it).lowercase() }.map { Triple(it, title(it), BudgetPlan.status(it, today, book.confirmed)) } }
+    val large = LocalDensity.current.fontScale >= 1.5f
     TabList(gap = 10.dp) {
         item {
             TabTitle("Goals") {
@@ -44,10 +54,13 @@ fun GoalsTab() {
         item { SubscriptionCard() }
         if (budgets.isEmpty() && book.goals.isEmpty()) emptyBelow("No budgets or goals", R.drawable.ic_target)
         if (budgets.isNotEmpty()) item { Heading(if (budgets.all { it.third.period == RepeatCycle.MONTHLY }) "Monthly Budgets" else "Budgets") }
-        items(budgets, { it.first.id }) { (budget, name, status) ->
-            val over = status.remainingSen < 0
-            SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.budgets, budget.id) } }, "This budget will be removed. Your transactions stay.") {
-                ProgressCard(R.drawable.ic_speed, name, status.spentSen, budget.limitSen, "Spent", "Limit", if (over) c.expenseIcon else c.controlAccent, if (over) c.burntOrange else c.apricot, notes = listOf(status.note), noteColor = if (over) c.burntOrange else c.muted) { ui.push(form = true) { BudgetForm(budget) } }
+        // The overall budget is as wide as the page, the others stand two in a row.
+        val (overall, others) = budgets.partition { it.first.categoryId == null }
+        items(overall, { it.first.id }) { (budget, name, status) -> BudgetCard(budget, name, status, wide = true) }
+        items(others.chunked(if (large) 1 else 2), { it.first().first.id }) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((budget, name, status) in row) Box(Modifier.weight(1f)) { BudgetCard(budget, name, status) }
+                if (row.size == 1 && !large) Spacer(Modifier.weight(1f))
             }
         }
         if (book.goals.isNotEmpty()) item { Heading("Savings Goals") }
@@ -72,6 +85,59 @@ fun GoalsTab() {
             }
         })
     }
+}
+
+/** A budget: how much is used around its category's icon, then what was spent and what is left. */
+@Composable
+private fun BudgetCard(budget: Budget, name: String, status: BudgetStatus, wide: Boolean = false) {
+    val ui = LocalUi.current
+    val category = LocalBook.current.category(budget.categoryId)
+    val over = status.remainingSen < 0
+    val percent = maxOf(status.spentSen * 100 / status.limitSen, 0)
+    var asking by remember { mutableStateOf(false) }
+    val ring = @Composable { BudgetRing(category?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_speed, category?.let { c.category(it.color) } ?: c.controlAccent, status.spentSen.toFloat() / status.limitSen) }
+    val corner = @Composable {
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("$percent%", style = F.caption.semi, color = if (over) c.warning else c.muted)
+            if (status.period != RepeatCycle.MONTHLY) Text(status.`when`.replaceFirstChar(Char::uppercase), style = F.caption2, color = c.muted)
+        }
+    }
+    val figures = @Composable {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Fit(Money.format(status.spentSen), F.headline, c.text)
+            Fit(status.left, F.caption, if (over) c.warning else c.muted)
+            // Always there, so that two cards in a row are as tall as each other.
+            if (!wide || status.pace != null) Fit(status.pace ?: " ", F.caption2, c.muted)
+        }
+    }
+    HoldRow(MenuItem("Delete", R.drawable.ic_delete, color = c.error) { asking = true }, { ui.push(form = true) { BudgetForm(budget) } }, Modifier.card(22.dp)) {
+        val spoken = Modifier.clearAndSetSemantics { contentDescription = "$name, $percent%. Spent ${Money.format(status.spentSen)} of ${Money.format(status.limitSen)}. ${status.note}" }
+        if (wide) Row(spoken.padding(16.dp), Arrangement.spacedBy(14.dp)) {
+            ring()
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { Fit(name, F.subhead, c.text); figures() }
+            corner()
+        } else Column(spoken.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { ring(); corner() }
+            Fit(name, F.subhead, c.text, Modifier.padding(top = 12.dp, bottom = 14.dp))
+            figures()
+        }
+    }
+    if (asking) Ask("Delete $name?", "This budget will be removed. Your transactions stay.", "Delete", close = { asking = false }) { ui.write("Couldn't delete") { remove(Kinds.budgets, budget.id) } }
+}
+
+/** A category's icon with what is used up around it. Past the limit the ring is closed, in the colour of a warning. */
+@Composable
+private fun BudgetRing(icon: Int, color: Color, progress: Float) {
+    val ink = if (progress > 1) c.expenseIcon else color
+    val glow = c.dark
+    val shown by animateFloatAsState(progress.coerceIn(0f, 1f), tween(400), label = "budget")
+    Box(Modifier.size(56.dp).drawBehind {
+        if (glow) drawCircle(Brush.radialGradient(0.52f to color.copy(alpha = 0.3f), 1f to Color.Transparent, center = center, radius = 46.dp.toPx()), 46.dp.toPx())
+        drawCircle(color, 21.dp.toPx())
+        val line = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(ink.copy(alpha = 0.22f), size.width / 2 - line.width / 2, style = line)
+        if (shown > 0) drawArc(ink, -90f, 360 * shown, false, Offset(line.width / 2, line.width / 2), Size(size.width - line.width, size.height - line.width), style = line)
+    }, Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(22.dp), c.onAction) }
 }
 
 @Composable
@@ -113,6 +179,8 @@ private fun BudgetForm(budget: Budget?) {
     var days by remember { mutableStateOf(budget?.extra?.days ?: (1..7).toList()) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var alerts by remember { mutableStateOf(BudgetAlerts.isOn(context)) }
+    var asking by remember { mutableStateOf(false) }
+    if (asking && budget != null) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { asking = false }) { ui.save { remove(Kinds.budgets, budget.id) } }
     FormPage(if (budget == null) "New budget" else "Edit budget", onSave = {
         val sen = Money.parse(amount)
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
@@ -130,6 +198,7 @@ private fun BudgetForm(budget: Budget?) {
         Section(footer = "At 80%, 95% and 100%, for all your budgets on this phone.") {
             SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
         }
+        if (budget != null) TextButton({ asking = true }, Modifier.fillMaxWidth()) { Text("Delete Budget", style = F.headline, color = c.error) }
     }
 }
 

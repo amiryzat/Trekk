@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Budgets as tiles with a ring around the category's icon | Build 126, Android 0.12.6. Looked at on simulators, not yet confirmed by the user. |
 | UI | Charts in the categories' colours, and a ring to touch on Spending, Income, Transactions, Trips and Monthly Report | Build 125, Android 0.12.5. Looked at on simulators, not yet confirmed by the user. |
 | UI | Numbers that follow a filter, search or period roll to their new value, digit by digit | Build 124, Android 0.12.4. Looked at on simulators, not yet confirmed by the user, who asked for no tests. |
 | UI | Balance, Spending and Net Worth reuse the account card logo or icon. Statistics bar charts have horizontal and dashed date guides. | Build 123, Android 0.12.3. Phone check pending. |
@@ -98,7 +99,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.12.5 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.12.6 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -271,6 +272,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Form fields:** every money input uses `MoneyField` (Theme.swift): "RM" prefix, two-decimal typing guard, clear (×) button; `allowsNegative` for opening balances and balance targets. Every plain text input in a form uses `ClearableTextField`. Every other number field uses `.numbersOnly(_:whole:)`: a number keyboard alone doesn't stop a paste or a full keyboard (Kotlin `Money.limitDecimals`, `Money.wholeNumber`). Do not use a bare `TextField` in a form. The add-to-goal prompt is an iOS alert and is the one exception.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has one Bills & Debt card (what is left this month, and the debt with its next bill). Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
 - **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
+- **Budget cards (build 126, Android 0.12.6).** After a picture the user sent: `BudgetCard` with `BudgetRing`, two in a row, the overall budget as wide as the page, one column at the accessibility text sizes. Icon and ring have the category's colour with a soft glow in Dark only. `BudgetStatus.left` and `pace` (Domain, ported to Kotlin) are the two small lines, `note` is what screen readers say. On iPhone they are one list row, so there is no context menu (a list makes one for the whole row, and Delete could mean any tile) and the title is part of the row. Savings goals kept their card, because the user asked for budgets.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
 - **Transactions search:** a custom glass search bar (placeholder "Search") as wide as the page. No `.searchable`. Calendar and Sort stay in the toolbar.
 - **One Bills & Debt page (build 80, Android 0.9.7).** The user didn't want two similar cards. Home has one card and More one row; both open `BillsAndDebtView` (Kotlin `BillsPage`), with a Bills / Debt switch at the top. Bills opens first. The chosen month stays while looking at Debt. Don't add a second entry for either half.
@@ -521,6 +523,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
+- Build 126, Android 0.12.6: waiting for the user: the budget cards on both phones. VoiceOver, TalkBack and very large text weren't tried.
 - Build 125, Android 0.12.5: waiting for the user: the ring and the colours on both phones. The ring in Trips, Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 124, Android 0.12.4: waiting for the user: how the rolling numbers feel on both phones. Statistics, its Spending page, and search and filters in Transactions were looked at on simulators. Bills, Money Plan, Monthly Report, Net Worth, Reduce Motion, VoiceOver and TalkBack weren't.
 - Build 119, Android 0.11.7: waiting for the user: the new categories, their colours and the page that chooses them on both phones, and how well the two on-device models sort shops no word covers. VoiceOver and TalkBack weren't tried.
