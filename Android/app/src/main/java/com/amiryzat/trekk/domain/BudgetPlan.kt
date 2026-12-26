@@ -47,8 +47,13 @@ data class BudgetStatus(
         else -> "this month"
     }
 
-    /** The line under a budget's card. */
-    val left get() = if (isRestDay) "No limit today" else "/ ${Money.format(kotlin.math.abs(remainingSen))} ${if (remainingSen < 0) "over" else "left"}"
+    /** Near from the first warning on. */
+    enum class Health { FINE, NEAR, OVER }
+    val health get() = if (remainingSen < 0) Health.OVER else if (!isRestDay && BudgetPlan.level(spentSen, limitSen) > 0) Health.NEAR else Health.FINE
+
+    /** What a budget's card says below the limit: an amount, unless today has no limit, and the words after it. */
+    val leftAmount get() = if (isRestDay) null else Money.format(kotlin.math.abs(remainingSen))
+    val leftWords get() = if (isRestDay) "No limit today" else if (remainingSen < 0) "over budget" else "left"
     val pace: String? get() = when {
         isRestDay || remainingSen <= 0 || period == RepeatCycle.DAILY -> null
         daysLeft == 1 -> "Last day"

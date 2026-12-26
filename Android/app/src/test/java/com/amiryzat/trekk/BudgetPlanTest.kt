@@ -29,9 +29,12 @@ class BudgetPlanTest {
         val week = BudgetPlan.status(budget(10_000, RepeatCycle.WEEKLY), now, rows)
         assertEquals(listOf(3_500L, 6_500L, 5L, 1_300L), listOf(week.spentSen, week.remainingSen, week.daysLeft.toLong(), week.perDaySen))
         assertEquals("This week · RM13.00 a day for 5 days", week.note)
-        assertEquals("/ RM65.00 left" to "RM13.00 a day · 5 days", week.left to week.pace)
+        assertEquals(listOf("RM65.00", "left", BudgetStatus.Health.FINE, "RM13.00 a day · 5 days"), week.run { listOf(leftAmount, leftWords, health, pace) })
         val over = week.copy(spentSen = week.limitSen + 250)
-        assertEquals("/ RM2.50 over" to null, over.left to over.pace)
+        assertEquals(listOf("RM2.50", "over budget", BudgetStatus.Health.OVER, null), over.run { listOf(leftAmount, leftWords, health, pace) })
+        assertEquals(BudgetStatus.Health.NEAR, week.copy(spentSen = week.limitSen * 8 / 10).health)
+        assertEquals(BudgetStatus.Health.NEAR to "RM0.00", week.copy(spentSen = week.limitSen).run { health to leftAmount })
+        assertEquals(listOf(null, "No limit today", BudgetStatus.Health.FINE), week.copy(spentSen = week.limitSen, isRestDay = true).run { listOf(leftAmount, leftWords, health) })
         assertEquals(21_500L, BudgetPlan.status(budget(10_000, RepeatCycle.MONTHLY), now, rows).spentSen)
     }
 

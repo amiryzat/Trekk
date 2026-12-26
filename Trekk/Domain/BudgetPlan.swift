@@ -52,10 +52,15 @@ struct BudgetStatus: Equatable, Sendable {
         }
     }
 
-    /// The two lines under the amount on a budget's card.
-    var left: String {
-        isRestDay ? "No limit today" : "/ \(Money.format(abs(remainingSen))) \(remainingSen < 0 ? "over" : "left")"
+    /// Near from the first warning on.
+    enum Health: Sendable { case fine, near, over }
+    var health: Health {
+        remainingSen < 0 ? .over : !isRestDay && BudgetPlan.level(spentSen, of: limitSen) > 0 ? .near : .fine
     }
+
+    /// What a budget's card says below the limit: an amount, unless today has no limit, and the words after it.
+    var leftAmount: String? { isRestDay ? nil : Money.format(abs(remainingSen)) }
+    var leftWords: String { isRestDay ? "No limit today" : remainingSen < 0 ? "over budget" : "left" }
     var pace: String? {
         if isRestDay || remainingSen <= 0 || period == .daily { return nil }
         return daysLeft == 1 ? "Last day" : "\(Money.format(perDaySen)) a day · \(daysLeft) days"

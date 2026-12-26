@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 132); Android 0.12.12
+- **Version:** 1.0 (build 133); Android 0.12.13
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 133) and Android 0.12.13, budgets that fill their card
+
+- One budget is as wide as the card, two or three share it equally, and more fold away behind Show more and Show less. They glide to their new size when a budget is added, removed, shown or hidden.
+- Each says its name, what was spent (largest), the budget, and what is left or how much is over, without a slash. Green, yellow and red tell how it stands, with a sign and words beside the colour.
 
 ### 1.0 (build 132) and Android 0.12.12, the type selector of a transaction
 

@@ -68,6 +68,8 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     /** On a surface filled with [error]. */
     val onError = of(0xFFFFFF, 0x171717)
     val warning = of(0xB42318, Brand.DARK_SOFT)
+    /** Nearly used up. Apart from [warning], which is as red as [error] in Light. */
+    val caution = of(0x854D0E, 0xFACC15)
     /** A finished step, with white on it. */
     val success = Color(0xFF15803D)
 
