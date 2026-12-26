@@ -370,17 +370,13 @@ private struct SplitLineEditor: View {
             Stepper("Quantity · \(line.quantity)", value: $line.quantity, in: 1...Money.maxSen)
             SplitAmount("Item discount", $line.discountSen)
             if bill.method == .items {
-                Picker("Assign", selection: Binding(get: {
+                SegmentedSelector("Assign", selection: Binding(get: {
                     line.byQuantity ? 1 : custom || line.weights.values.contains(where: { $0 > 1 }) ? 2 : 0
                 }, set: { mode in
                     line.byQuantity = mode == 1
                     custom = mode == 2
                     if mode == 0 { line.weights = line.weights.mapValues { _ in 1 } }
-                })) {
-                    Text("Share").tag(0)
-                    Text("Quantities").tag(1)
-                    Text("Weights").tag(2)
-                }.pickerStyle(.segmented)
+                }), options: [0, 1, 2]) { ["Share", "Quantities", "Weights"][$0] }
                 if line.byQuantity || custom || line.weights.values.contains(where: { $0 > 1 }) {
                     ForEach(bill.people) { p in
                         let key = p.id.uuidString

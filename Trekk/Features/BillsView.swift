@@ -14,12 +14,7 @@ struct BillsAndDebtView: View {
             if showsDebt { PayLaterView(repository: repository) } else { BillsView(repository: repository, month: $month) }
         }
         .safeAreaBar(edge: .top) {
-            Picker("Show", selection: $showsDebt) {
-                Text("Bills").tag(false)
-                Text("Debt").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            SegmentedSelector("Show", selection: $showsDebt, options: [false, true], onPage: true) { $0 ? "Debt" : "Bills" }
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
         }

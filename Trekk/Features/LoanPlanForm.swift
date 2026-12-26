@@ -414,16 +414,10 @@ struct PayLaterPurchaseForm: View {
         NavigationStack {
             Form {
                 if editing == nil {
-                    Section {
-                        Picker("Type", selection: $kind) {
-                            Text("Instalment plan").tag(LoanKind.plan)
-                            Text("Running balance").tag(LoanKind.runningBalance)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                    Section {} header: {
+                        SegmentedSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance], onPage: true) { $0 == .plan ? "Instalment plan" : "Running balance" }
+                            .listRowInsets(EdgeInsets())
                     }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 }
                 heroSection
                 providerSection
@@ -589,11 +583,7 @@ struct PayLaterPurchaseForm: View {
                 Text("Tap Change rate if your checkout shows a fee or profit rate.")
                     .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             } else {
-                Picker("Charges", selection: $chargeMode) {
-                    ForEach(PayLaterChargeMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                SegmentedSelector("Charges", selection: $chargeMode, options: PayLaterChargeMode.allCases) { $0.title }
                 if chargeMode != .none {
                     LabeledContent(chargeMode == .perMonth ? "Rate per month (%)" : "Rate per year (%)") {
                         ClearableTextField(title: "0.00", text: $rateText).keyboardType(.decimalPad).numbersOnly($rateText)
@@ -733,11 +723,7 @@ struct PayLaterPurchaseForm: View {
             if tracksInBills {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("HOW IS IT PAID?").font(Theme.font(.caption, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.muted)
-                    Picker("How is it paid?", selection: $paymentMode) {
-                        ForEach(kind == .plan ? SubscriptionPayment.allCases : [.onCheck, .reminder], id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    SegmentedSelector("How is it paid?", selection: $paymentMode, options: kind == .plan ? SubscriptionPayment.allCases : [.onCheck, .reminder]) { $0.title }
                     Text(modeExplanation).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                     if kind == .runningBalance {
                         Text("The amount changes every month, so it is ticked by hand.")

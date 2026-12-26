@@ -301,7 +301,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         }
         if (scan != null) Section { FormText("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save." +
             if (scan.day == null) "\n\nNo receipt date was recognised. The date below defaults to today; change it if needed." else "") }
-        TypeSelector(type) { type = it }
+        Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.REFUND), type, { it.label }) { type = it }
         Section("Amount") {
             MoneyRow(amount, large = true) { amount = it }
             // Quiet while a decimal is still being typed.
@@ -355,22 +355,4 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         if (editing != null) Section { ActionRow("Delete Transaction", c.error, center = true) { deleting = true } }
     }
     if (deleting && editing != null) Ask("Delete Transaction", "This transaction will be permanently removed.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { deleteTransaction(editing.id) } }
-}
-
-/** Expense, Income, Transfer or Refund. The chosen one is orange and slides, as in the Statistics period panel. */
-@Composable
-private fun TypeSelector(type: TransactionType, onSelect: (TransactionType) -> Unit) {
-    val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.REFUND)
-    val at = animateFloatAsState(types.indexOf(type).coerceAtLeast(0).toFloat(), snappy(), label = "type")
-    val fill = c.actionFill
-    Row(Modifier.fillMaxWidth().card(13.dp).padding(4.dp).drawBehind {
-        val width = size.width / types.size
-        drawRoundRect(fill, Offset(at.value * width, 0f), Size(width, size.height), CornerRadius(9.dp.toPx()))
-    }.semantics { selectableGroup() }) {
-        for (item in types) {
-            val ink by animateColorAsState(if (item == type) c.onAction else c.text, snappy(), label = "type text")
-            Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(9.dp)).clickable(role = Role.RadioButton) { onSelect(item) }
-                .semantics { selected = item == type }.padding(4.dp, 6.dp), Alignment.Center) { Fit(item.label, F.subhead.semi, ink, least = 0.6f) }
-        }
-    }
 }

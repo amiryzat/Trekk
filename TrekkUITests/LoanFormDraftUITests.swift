@@ -45,7 +45,7 @@ final class LoanFormDraftUITests: XCTestCase {
         let card = app.buttons["open-bills"]
         for _ in 0..<4 where !card.isHittable { app.swipeUp() }
         card.tap()
-        app.segmentedControls.buttons["Debt"].tap()
+        app.buttons["Debt"].tap()
         XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
     }
 

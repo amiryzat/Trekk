@@ -490,7 +490,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             if (!isBill) SwitchRow("Show in Bills", s.showsInBills, "Track it in the Bills checklist on Home.") { s = s.copy(showsInBills = it) }
             if (s.showsInBills) {
                 Column(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp)) {
-                    Segments(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, { it.title }) { s = s.copy(payment = it) }
+                    Segments(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, { it.title }, inCard = true) { s = s.copy(payment = it) }
                     Note(when (s.payment) {
                         BillPayment.AUTOMATIC -> "Records an expense on its billing date when Trekk is active."
                         BillPayment.ON_CHECK -> "Tick it in Bills when you pay to record the expense."

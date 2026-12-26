@@ -101,9 +101,7 @@ private struct RecurringFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Type", selection: $item.type) {
-                        Text("Expense").tag(TransactionType.expense); Text("Income").tag(TransactionType.income); Text("Transfer").tag(TransactionType.transfer)
-                    }.pickerStyle(.segmented)
+                    SegmentedSelector("Type", selection: $item.type, options: [.expense, .income, .transfer]) { $0.rawValue.capitalized }
                     MoneyField(title: "Amount", text: $amountText)
                     Picker("Repeat", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }
                     if cycle == .daily { dayPicker }

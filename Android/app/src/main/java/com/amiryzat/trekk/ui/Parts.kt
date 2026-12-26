@@ -1,5 +1,7 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.input.TextFieldValue
@@ -557,15 +559,28 @@ fun <T : Record> RecordPicker(label: String, options: List<T>, selected: String?
     Picker(label, (if (none != null || options.none { it.id == selected }) listOf(null) else emptyList()) + options.map { it.id }, selected?.takeIf { id -> options.any { it.id == id } },
         { id -> options.find { it.id == id }?.let(title) ?: none ?: "Choose…" }, onSelect)
 
+/** One of a few things side by side, the only such control in the app. The chosen one is orange and slides to its place. [inCard]: on a card instead of directly on the page. */
 @Composable
-fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) =
-    Row(modifier.fillMaxWidth().clip(CircleShape).background(c.raised).padding(3.dp).semantics { selectableGroup() }) {
-        for (item in options) Box(Modifier.weight(1f).heightIn(min = 38.dp).clip(CircleShape).background(if (item == selected) c.segment else Color.Transparent)
-            .clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = item == selected }.padding(4.dp, 6.dp), Alignment.Center) {
-            Fit(title(item), F.footnote.semi, if (item == selected) c.text else c.muted, least = 0.75f)
+fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, inCard: Boolean = false, onSelect: (T) -> Unit) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f && options.size > 2
+    // One size for all of them: long or many words take the smaller one.
+    val font = if (options.size * options.maxOf { title(it).length } > 36) F.footnote.semi else F.subhead.semi
+    val at = animateFloatAsState(options.indexOf(selected).coerceAtLeast(0).toFloat(), snappy(), label = "chosen")
+    val fill = if (selected in options) c.actionFill else Color.Transparent
+    val shape = RoundedCornerShape(9.dp)
+    val option = @Composable { item: T, place: Modifier ->
+        val ink by animateColorAsState(if (item == selected) c.onAction else c.text, snappy(), label = "chosen text")
+        Box(place.heightIn(min = 42.dp).clip(shape).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = item == selected }.padding(4.dp, 6.dp), Alignment.Center) {
+            Fit(title(item), font, ink, least = 0.6f)
         }
     }
-@Composable fun <T> SegmentRow(options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) = Segments(options, selected, title, Modifier.padding(12.dp), onSelect)
+    val bar = modifier.fillMaxWidth().then(if (inCard) Modifier.clip(RoundedCornerShape(13.dp)).background(c.raised) else Modifier.card(13.dp)).padding(4.dp).drawBehind {
+        val part = if (stacked) Size(size.width, size.height / options.size) else Size(size.width / options.size, size.height)
+        drawRoundRect(fill, if (stacked) Offset(0f, at.value * part.height) else Offset(at.value * part.width, 0f), part, CornerRadius(9.dp.toPx()))
+    }.semantics { selectableGroup() }
+    if (stacked) Column(bar) { for (item in options) option(item, Modifier.fillMaxWidth()) } else Row(bar) { for (item in options) option(item, Modifier.weight(1f)) }
+}
+@Composable fun <T> SegmentRow(options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) = Segments(options, selected, title, Modifier.padding(12.dp), inCard = true, onSelect)
 
 @Composable
 fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, icon: Int? = null, onChange: (Boolean) -> Unit) =

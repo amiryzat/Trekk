@@ -171,11 +171,7 @@ struct SubscriptionForm: View {
         NavigationStack {
             Form {
                 if !editing {
-                    Picker("Kind", selection: kind) {
-                        Text("Subscription").tag(false)
-                        Text("Bill").tag(true)
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedSelector("Kind", selection: kind, options: [false, true]) { $0 ? "Bill" : "Subscription" }
                     .listRowBackground(Theme.card)
                 }
 
@@ -232,13 +228,7 @@ struct SubscriptionForm: View {
                 .listRowBackground(Theme.card)
 
                 Section("Billing cycle") {
-                    Picker("Billing cycle", selection: $subscription.cycle) {
-                        ForEach(BillingCycle.allCases, id: \.self) { cycle in
-                            Text(cycle.title).tag(cycle)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    SegmentedSelector("Billing cycle", selection: $subscription.cycle, options: BillingCycle.allCases) { $0.title }
                     DatePicker("Next billing date", selection: $subscription.nextBillingDate, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar)
                         .environment(\.timeZone, Ledger.timeZone)
@@ -267,12 +257,7 @@ struct SubscriptionForm: View {
                         .tint(Theme.controlAccent)
                     }
                     if subscription.showsInBills {
-                        Picker("How is it paid?", selection: $subscription.payment) {
-                            ForEach(varies ? [.onCheck, .reminder] : SubscriptionPayment.allCases, id: \.self) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                        SegmentedSelector("How is it paid?", selection: $subscription.payment, options: varies ? [.onCheck, .reminder] : SubscriptionPayment.allCases) { $0.title }
                         Text(paymentDescription)
                             .font(Theme.font(.caption))
                             .foregroundStyle(Theme.muted)

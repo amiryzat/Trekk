@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 133); Android 0.12.13
+- **Version:** 1.0 (build 134); Android 0.12.14
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 134) and Android 0.12.14, one selector everywhere
+
+- Every place that used the grey pill selector now has the orange one that slides, on both phones: subscriptions and bills, loans, Bills & Debt, accounts, recurring items, templates, debts, splits, categories, net worth and Smart Automation.
 
 ### 1.0 (build 133) and Android 0.12.13, budgets that fill their card
 

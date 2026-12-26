@@ -475,6 +475,57 @@ struct HoldRow<Label: View, Items: View>: View {
     }
 }
 
+/// One of a few things side by side, the only such control in the app. The chosen one is orange and slides to its place.
+struct SegmentedSelector<Option: Hashable>: View {
+    let name: String
+    @Binding var selection: Option
+    let options: [Option]
+    /// Directly on the page instead of in a card.
+    let onPage: Bool
+    let title: (Option) -> String
+
+    @Namespace private var chosen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ name: String, selection: Binding<Option>, options: [Option], onPage: Bool = false, title: @escaping (Option) -> String) {
+        self.name = name
+        _selection = selection
+        self.options = options
+        self.onPage = onPage
+        self.title = title
+    }
+
+    var body: some View {
+        let stacked = textSize.isAccessibilitySize && options.count > 2
+        // One size for all of them: long or many words take the smaller one.
+        let isTight = options.count * (options.map { title($0).count }.max() ?? 0) > 36
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            ForEach(options, id: \.self) { option in
+                let isChosen = selection == option
+                Button { selection = option } label: {
+                    Text(title(option))
+                        .font(Theme.font(isTight ? .footnote : .subheadline, weight: .semibold))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(isChosen ? Theme.onAction : Theme.text)
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background { if isChosen { RoundedRectangle(cornerRadius: 9).fill(Theme.actionFill).matchedGeometryEffect(id: "chosen", in: chosen) } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.press)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(onPage ? Theme.card : Theme.raised, in: .rect(cornerRadius: 13))
+        .animation(reduceMotion ? nil : .snappy, value: selection)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+    }
+}
+
 /// Looks like `.plain` until touched. It answers the finger at once, then springs back.
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
