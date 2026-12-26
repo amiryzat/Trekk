@@ -284,10 +284,10 @@ fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIc
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(if (highlighted) c.amberWash else c.badge), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.52f), color) }
 
 /** Badge, title and subtitle, with an optional amount on the right. [small] is for rows inside another card.
- *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. */
+ *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. [rolls]: its numbers follow a filter, so they roll to their new values. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, onClick: (() -> Unit)? = null) =
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, onClick: (() -> Unit)? = null) =
     Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
@@ -296,7 +296,8 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
         val room = with(LocalDensity.current) { 80.sp.toDp() }
         val amounts = @Composable {
             if (amount != null) Column(if (aligned && !stacked) Modifier.widthIn(min = room) else Modifier, horizontalAlignment = if (stacked) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(amount, style = if (small) F.footnote.semi else F.callout, color = amountColor, maxLines = 1)
+                val style = if (small) F.footnote.semi else F.callout
+                if (rolls) RollingText(amount, style, amountColor, maxLines = 1) else Text(amount, style = style, color = amountColor, maxLines = 1)
                 if (caption != null) Text(caption, if (stacked) Modifier else Modifier.widthIn(max = if (aligned) room else 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -305,7 +306,11 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             val style = if (small) F.subhead.semi else F.headline
             if (shrink && !stacked) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = if (stacked) 3 else if (aligned) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrEmpty()) {
+                val below = if (small) F.caption2 else F.caption
+                val lines = if (stacked) 3 else if (aligned) 1 else 2
+                if (rolls) RollingText(subtitle, below, c.muted, maxLines = lines) else Text(subtitle, style = below, color = c.muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            }
             if (stacked) amounts()
         }
         if (!stacked) amounts()
@@ -377,7 +382,7 @@ fun KindTag(kind: AmountKind) {
         drawRoundRect(ink, cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx(), pathEffect = if (kind == AmountKind.CONFIRMED) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
     }.padding(7.dp, 3.dp), style = F.caption2.semi, color = ink, maxLines = 1)
 }
-@Composable fun Tag(text: String, color: Color) = Text(text, Modifier.clip(CircleShape).background(c.tint(color)).padding(8.dp, 3.dp), style = F.caption.semi, color = color, maxLines = 1)
+@Composable fun Tag(text: String, color: Color) = Box(Modifier.clip(CircleShape).background(c.tint(color)).padding(8.dp, 3.dp)) { RollingText(text, F.caption.semi, color, maxLines = 1) }
 
 // MARK: Images
 

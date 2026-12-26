@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Numbers that follow a filter, search or period roll to their new value, digit by digit | Build 124, Android 0.12.4. Looked at on simulators, not yet confirmed by the user, who asked for no tests. |
 | UI | Balance, Spending and Net Worth reuse the account card logo or icon. Statistics bar charts have horizontal and dashed date guides. | Build 123, Android 0.12.3. Phone check pending. |
 | 1 | Manual CRUD for accounts, categories, transactions | Done |
 | 1 | Transaction list grouped by day, monthly spending total | Done |
@@ -96,7 +97,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.12.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.12.4 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -243,6 +244,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **A filter choice stays on one line (build 115, Android 0.11.3).** "Entertainment" broke in two on the Xiaomi (about 394 dp wide). With larger text the choices stand in one column instead of two.
 - **Statistics (build 112, Android 0.11.0).** A card each for Balance, Spending, Income and Cash Flow, and the bars; each card opens its page, which shares the filter. `Statistics` (StatisticsView.swift) makes all figures from one filter with `Report` and `BalanceHistory`. The balance follows only the chosen accounts and is "—" when it isn't known that far back. It respects Hide balances. CSV and PDF are in its Share menu. Don't bring back a Reports page.
 - **A Statistics card opens into its page (build 115, Android 0.11.3).** The user sent a recording of a card that grows. iPhone: the system's zoom (`.matchedTransitionSource`, `.navigationTransition(.zoom)`), which also closes when the page is pulled down at its top. Android: `ui.push(from:)` with an `Opener` (Ui.kt); it waits two frames before moving, or building the page uses up the movement. Going back shrinks into the card. The charts then draw themselves once: `ChartDrawing` (Domain, ported to Kotlin) holds the times, `DrawnIn` (Kotlin `drawnIn`) runs them. The scale is fixed meanwhile, so the bars grow and not the axis. With Reduce Motion the charts are there at once.
+- **Rolling numbers (build 124, Android 0.12.4).** After a recording the user sent: a number that follows a filter, a search or a period uses `RollingText` (both apps), never a plain text, or iOS fades the old and the new number through each other. Each digit is a wheel, up when the number grows and down when it shrinks; words change at once and slide. `NumberRoll` (Domain, ported to Kotlin) has the rules and starts from what is on screen, so typing quickly doesn't jump. In a `CardRow` it is `rolls`, off by default, so transaction rows stay plain. Home's cards and trend don't use it. A text on several lines, or one without a number, just changes; so does everything with Reduce Motion. On Android the drawing must stay before `layout` in the modifier, or a number that gets shorter is drawn too small.
 - **Big figures (build 115, Android 0.11.3).** The top card of a Statistics page has the label, the big amount under it and then the note, all on the left (`FigureRow(large:)`). Smaller rows keep the label left and the amount right. The user found big amounts on the right confusing.
 - **Android page header (build 115, 0.11.3).** A page has a round back button and a centred title, as on the iPhone (`Bar` in Parts.kt). Forms keep theirs.
 - **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is a long-press context menu on a row, or the Delete button in the edit form.
@@ -391,6 +393,7 @@ Trekk/
     Bills.swift                   — monthly bill occurrences, paid totals and account coverage
     ReceiptParsing.swift          — receipt OCR text → draft suggestions (ambiguous totals stay empty)
     Extras.swift                  — the extra JSON fields of stored records, repeat cycles and `SyncedItem`
+    NumberRoll.swift              — how the digits of a number turn into the next one
     ChartDrawing.swift            — when each bar, line and dot of a chart appears while it draws itself
     PeriodBar.swift               — which dates the period panel shows and steps to, and the balance over time
     BudgetPlan, MoneyPlan, NetWorth, Reports, People, Trip, Reminder, Template, TransactionFilter,
@@ -431,6 +434,7 @@ Trekk/
     TrendGeometry.swift           — plain geometry for the trend scrub readout, and `TrendFollow`, which evens out the finger's movement
     AICategorizer.swift           — fills categories for logged expenses after saving: chain list, then the on-device model
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
+    RollingText.swift             — the text whose numbers roll (`NumberRoll`)
     AccountCard.swift             — the account card, the Manage cards page, the eye and the figures on a card
     AccountWallet.swift           — the wallet stack of the accounts screen and its movement
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
@@ -469,6 +473,7 @@ TrekkTests/
   DeclinedPaymentTests.swift      — declined taps in every alert order, and payments that must stay
   FuelHoldTests.swift             — Setel hold and final price in both orders, also across two phones
   RenewReminderTests.swift        — the date inside a signed profile, and when the reminder comes
+  NumberRollTests.swift           — a number ends on its new value, also when interrupted, and turns the right way
   ChartDrawingTests.swift         — a chart starts empty, ends whole and never goes back
   PeriodBarTests.swift            — the panel's dates and steps, and the balance over time
   TransactionFilterTests.swift    — each filter, combined ones, totals, the ring, order and the saved format; Android has the same cases
@@ -511,6 +516,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
+- Build 124, Android 0.12.4: waiting for the user: how the rolling numbers feel on both phones. Statistics, its Spending page, and search and filters in Transactions were looked at on simulators. Bills, Money Plan, Monthly Report, Net Worth, Reduce Motion, VoiceOver and TalkBack weren't.
 - Build 119, Android 0.11.7: waiting for the user: the new categories, their colours and the page that chooses them on both phones, and how well the two on-device models sort shops no word covers. VoiceOver and TalkBack weren't tried.
 - Build 118, Android 0.11.6: waiting for the user: the empty pages without explanations and buttons. Only built, at the user's request; `TransactionFilterUITests` was changed for it but not run.
 - Build 117, Android 0.11.5: waiting for the user: Transactions without the tab bar and its rising panel on both phones. VoiceOver itself and Reduce Motion weren't tried.

@@ -40,8 +40,7 @@ struct TransactionCalendarView: View {
                         VStack(spacing: 2) {
                             Text(month.formatted(Self.zone.month(.wide).year()))
                                 .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-                            Text("Spent \(Money.format(daily.reduce(0) { $0 + $1.amountSen }))")
-                                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                            RollingText("Spent \(Money.format(daily.reduce(0) { $0 + $1.amountSen }))", font: Theme.font(.caption), color: Theme.muted)
                         }
                         .frame(maxWidth: .infinity)
                         step(1, "chevron.right", "Next month")

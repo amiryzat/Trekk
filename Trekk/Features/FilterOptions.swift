@@ -55,7 +55,7 @@ struct FilterOptions: View, Equatable {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Text(count == 1 ? "1 transaction" : "\(count) transactions").foregroundStyle(Theme.muted)
+                        RollingText(count == 1 ? "1 transaction" : "\(count) transactions", font: Theme.font(.subheadline), color: Theme.muted)
                         Spacer()
                         Button("Clear") { filter = TransactionFilter().withDates(of: filter) }
                             .buttonStyle(.press).foregroundStyle(Theme.amber)

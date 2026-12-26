@@ -32,7 +32,7 @@ fun MoneyPlanPage() {
                 plan.incomeSen != null -> "The amount you typed in the plan"
                 result.incomeSen > 0 -> "Income recorded this month"
                 else -> "No income is recorded this month. You can type an amount in the plan."
-            }) { Text(Money.format(result.incomeSen), style = F.title2, color = c.text) }
+            }) { RollingText(Money.format(result.incomeSen), F.title2, c.text) }
         }
         item {
             ReportCard("The Plan") {
@@ -55,7 +55,7 @@ fun MoneyPlanPage() {
 private fun Bucket(title: String, percent: Int, sen: Long, target: Long, over: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     FigureRow("$title · $percent%", Money.format(sen), color = if (over) c.warning else c.text)
     Track(sen.toFloat() / maxOf(target, 1), if (over) c.expenseIcon else if (title == "Savings") c.income else c.controlAccent, Modifier.clearAndSetSemantics {})
-    Note("Plan ${Money.format(target)}")
+    RollingText("Plan ${Money.format(target)}", F.caption, c.muted)
 }
 
 @Composable

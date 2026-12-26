@@ -21,7 +21,7 @@ struct MoneyPlanView: View {
 
             ReportCard(title: "Income", note: plan.incomeSen != nil ? "The amount you typed in the plan"
                        : result.incomeSen > 0 ? "Income recorded this month" : "No income is recorded this month. You can type an amount in the plan.") {
-                Text(Money.format(result.incomeSen)).font(Theme.font(.title2, weight: .semibold)).foregroundStyle(Theme.text)
+                RollingText(Money.format(result.incomeSen), font: Theme.font(.title2, weight: .semibold))
             }
             .cardListRow()
 
@@ -62,7 +62,7 @@ struct MoneyPlanView: View {
             ProgressView(value: Double(min(max(sen, 0), max(target, 1))), total: Double(max(target, 1)))
                 .tint(over ? Theme.expenseIcon : title == "Savings" ? Theme.income : Theme.controlAccent)
                 .accessibilityHidden(true)
-            Text("Plan \(Money.format(target))").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            RollingText("Plan \(Money.format(target))", font: Theme.font(.caption), color: Theme.muted)
         }
     }
 

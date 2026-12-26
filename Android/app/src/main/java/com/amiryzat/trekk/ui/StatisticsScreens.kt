@@ -111,13 +111,13 @@ private fun FigureCard(label: String, amount: String, open: (Opener) -> Unit, re
         Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
             Text(label.uppercase(), style = F.caption2.spaced, color = c.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Fit(amount, F.title3, color, Modifier.weight(1f, false), least = 0.6f)
+                RollingText(amount, F.title3, color, Modifier.weight(1f, false), least = 0.6f)
                 if (report != null && before != null && percent != null) {
                     val more = of(report.soFar) > before
                     Tag(percent, if (percent == "0%") c.muted else if (more == moreIsGood) c.income else c.warning)
                 }
             }
-            if (report != null && percent != null) Text("vs ${report.compared.second.title}", style = F.caption2, color = c.muted)
+            if (report != null && percent != null) RollingText("vs ${report.compared.second.title}", F.caption2, c.muted)
         }
         Box(Modifier.size(64.dp, 42.dp).clearAndSetSemantics {}, content = chart)
     }
@@ -228,7 +228,7 @@ private fun BalancePage(chosen: MutableState<TransactionFilter>) = DetailPage("B
             Rows(inset = 50.dp) {
                 for (account in figures.accounts) {
                     val sen = remember(figures, account) { report.balance(listOf(account), book).sen }
-                    CardRow(R.drawable.ic_account_balance, account.name, accountStyle = account.style, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true)
+                    CardRow(R.drawable.ic_account_balance, account.name, accountStyle = account.style, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true, rolls = true)
                 }
             }
         }

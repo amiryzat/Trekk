@@ -96,7 +96,7 @@ struct MonthlyReportView: View {
                    : "The parts below, weighted. A part without data doesn't count.") {
             if let score = monthly.score {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(score)").font(Theme.font(.largeTitle, weight: .bold)).foregroundStyle(Theme.text)
+                    RollingText("\(score)", font: Theme.font(.largeTitle, weight: .bold))
                     Text("of 100").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                 }
                 .accessibilityElement(children: .combine)
@@ -106,7 +106,7 @@ struct MonthlyReportView: View {
                 Rectangle().fill(Theme.divider).frame(height: 0.5)
                 VStack(alignment: .leading, spacing: 3) {
                     FigureRow(label: part.title, value: part.points.map { "\($0) of 100" } ?? "Not counted", color: part.points == nil ? Theme.muted : Theme.text)
-                    Text(part.figures).font(Theme.font(.caption)).foregroundStyle(Theme.text)
+                    RollingText(part.figures, font: Theme.font(.caption))
                     Text("\(part.rule) Weight \(part.weight).").font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
                 }
             }

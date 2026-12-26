@@ -399,7 +399,7 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
     val narrowed = filter.removing(FilterPart.Dates).isOn || filter.sort != TransactionSort.NEWEST
     Column(Modifier.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp + inset), Arrangement.spacedBy(22.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(TransactionFilter.count(count), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = c.muted)
+            Box(Modifier.weight(1f)) { RollingText(TransactionFilter.count(count), F.subhead, c.muted, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             TextButton({ onChange(TransactionFilter().withDates(filter)) }, enabled = narrowed) { Text("Clear", style = F.subhead, color = if (narrowed) c.amber else c.muted) }
         }
         val large = LocalDensity.current.fontScale >= 1.5f
