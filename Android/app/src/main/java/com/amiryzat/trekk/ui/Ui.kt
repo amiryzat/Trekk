@@ -60,7 +60,7 @@ class Screen(val form: Boolean, val content: @Composable () -> Unit) {
 
 /** Where the user is, and every write made from the screens. */
 class Ui(private val store: Store, private val scope: CoroutineScope, /** The phone's, for everyone. */ val prefs: SharedPreferences,
-    /** Opens the sign-in page. */ val signIn: (SignIn) -> Unit) {
+    /** Opens the sign-in page. */ val signIn: () -> Unit) {
     /** The open space's. */
     val settings get() = store.settings
     val stack = mutableStateListOf<Screen>()

@@ -28,7 +28,7 @@ struct WelcomeView: View {
     /// Google's or Apple's page is open, so the main button has nothing to wait for.
     @State private var isWithProvider = false
     @State private var problem: String?
-    /// Good news under the sign-in fields, such as a changed password.
+    /// Good news under the title, such as a changed password.
     @State private var note: String?
     @State private var isAskingAboutGuestData = false
     /// Opened with an account just made here: a first sync that fails must not keep a new person outside.
@@ -194,7 +194,7 @@ struct WelcomeView: View {
                     .font(Theme.font(.largeTitle, weight: .bold))
                     .foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
-                if let problem, mistaken == nil, !isBusy { Mistake(problem) }
+                if let problem, mistaken == nil, !isBusy { Mistake(problem) } else if let note { line(note) }
             }
             .multilineTextAlignment(.center)
             if hasSignInForm { signInFields.transition(.opacity) }
@@ -279,7 +279,6 @@ struct WelcomeView: View {
                     PasswordField(title: "Password", prompt: "Enter your password", text: typed($password), returnKey: .go, onSubmit: submit)
                         .focused($focus, equals: .password)
                 }
-                if let note { line(note) }
                 smallLink("Forgot password?") {
                     if name.contains("@") { email = name }
                     isRecovering = true
@@ -414,7 +413,7 @@ struct WelcomeView: View {
     private var main: some View {
         Button(action: submit) {
             HStack(spacing: 10) {
-                if isBusy, !isWithProvider, codeStage != .checking { ProgressView().tint(Theme.onAction) }
+                if isBusy, !isWithProvider, ![.checking, .right].contains(codeStage) { ProgressView().tint(Theme.onAction) }
                 Text(mainTitle).contentTransition(.opacity).monospacedDigit()
             }
             .signInButton()

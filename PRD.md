@@ -241,13 +241,14 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 - More → Profile: a username and a picture, and the email. When the login has expired, Sign In is there.
 - A username belongs to one login only, whatever the capitals: 3 to 20 letters A to Z, numbers, dots or underscores. Trekk asks for one once after a Google login. Logged in, it can be changed but not removed.
+- The first page signs in: an email or username and a password, or Google below. A mistake is said right under the field it is about.
 - Sign up is three pages with a progress bar: an email (with a suggestion for a likely typo), a password typed twice, and a username. Home opens only after that. Both the email and the username sign in. Until a mail service is set up the email isn't confirmed; once it is, a code sent to it comes after the first page.
 - Account & Security (in Profile) changes the username, email and password and shows the ways to sign in, after unlocking the phone again. New passwords have at least 8 characters and no other rules, except that very easy ones are refused.
 - Forgot password sends an email. Its link (or code) leads to choosing a new password, and then back to Sign in; nobody is signed in by it. The page never tells whether an address has an account. An account whose email isn't confirmed can't be reset.
 - Password fields: one backspace deletes one character, the cursor can be placed anywhere, and an eye shows the text.
 
 - Each account has its own data and settings on the phone. Signing in, signing out and switching never erase or mix them. Sign Out asks once and uploads what is waiting; what can't go up stays for the same person's next sign-in. Data recorded without an account (possible until build 97) is offered once after signing in, to copy or to keep separate.
-- An email that isn't verified has Verify beside it in Account & Security: a 6-digit code sent to it verifies it.
+- An email that isn't verified has Verify beside it in Account & Security: a 6-digit code sent to it verifies it. The sixth digit checks the code at once.
 
 **Accept when:** signing out and in again loses no record, also without a connection, nobody on a phone sees or uploads another person's data, Home is reached only with an account, no two logins have the same username, and a password is never stored or logged by the app.
 

@@ -9,6 +9,8 @@ struct CodePage: View {
     @Binding var code: String
     @Binding var stage: CodeField.Stage
     let onFull: () -> Void
+    /// Off while the pill still says Verifying: a mistake is said when the boxes turn red.
+    @State private var isOpen = true
 
     var body: some View {
         VStack(spacing: 16) {
@@ -25,8 +27,8 @@ struct CodePage: View {
                     .font(Theme.font(.body))
                     .foregroundStyle(Theme.muted)
             }
-            if words == nil { CodeField(code: $code, stage: $stage, onFull: onFull).padding(.vertical, 8) }
-            if let problem { Text(problem).font(Theme.font(.subheadline)).foregroundStyle(Theme.error).transition(.opacity) }
+            if words == nil { CodeField(code: $code, stage: $stage, isAnswered: $isOpen, onFull: onFull).padding(.vertical, 8) }
+            if let problem, isOpen { Text(problem).font(Theme.font(.subheadline)).foregroundStyle(Theme.error).transition(.opacity) }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -63,13 +65,14 @@ struct CodeField: View {
 
     @Binding var code: String
     @Binding var stage: Stage
+    @Binding var isAnswered: Bool
     let onFull: () -> Void
     /// What the boxes show. The code itself is emptied at once after a mistake, these fall out one by one.
     @State private var digits: [Character] = []
     @State private var form = Form.boxes
     @State private var isRed = false
     @State private var isGreen = false
-    @State private var playing: Task<Void, Error>?
+    @State private var playing: [Task<Void, Error>] = []
     @State private var room: CGFloat = 354
     @ScaledMetric private var pillWidth: CGFloat = 156
     @FocusState private var isTyping: Bool
@@ -187,13 +190,16 @@ struct CodeField: View {
     }
 
     private func play(_ stage: Stage) {
-        let before = playing
         if stage == .typing {
-            before?.cancel()
+            playing.forEach { $0.cancel() }
+            playing = []
+            isAnswered = true
             return move(.smooth(duration: 0.25)) { form = .boxes; isRed = false; isGreen = false; digits = Array(code) }
         }
         // A quick answer waits until the boxes have closed.
-        playing = Task {
+        let before = playing.last
+        if stage == .checking { isAnswered = false }
+        playing.append(Task {
             try await before?.value
             switch stage {
             case .typing: break
@@ -210,7 +216,7 @@ struct CodeField: View {
                 isRed = true
                 move(.smooth(duration: 0.14)) { form = .drop }
                 try await Task.sleep(for: .milliseconds(120))
-                move(.spring(duration: 0.3, bounce: 0.2)) { form = .wide }
+                move(.spring(duration: 0.3, bounce: 0.2)) { form = .wide; isAnswered = true }
                 try await Task.sleep(for: .milliseconds(420))
                 move(.spring(duration: 0.35, bounce: 0.2)) { form = .boxes }
                 while !digits.isEmpty {
@@ -220,7 +226,7 @@ struct CodeField: View {
                 try await Task.sleep(for: .milliseconds(150))
                 move(.smooth(duration: 0.25)) { isRed = false }
             }
-        }
+        })
     }
 
     /// Long enough to see it before the page goes on.

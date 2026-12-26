@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 102); Android 0.10.5
+- **Version:** 1.0 (build 104); Android 0.10.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 104) and Android 0.10.6, a cleaner sign-in page and code boxes
+
+- **The first page is the sign-in form**, with the moving logo above it and Google below. Fields have their name above them. Sign up keeps its three pages and its bar.
+- **Mistakes** stand right under the field they are about, on the left, and go away when something is typed.
+- **The code page** has six boxes: digits rise in, the boxes flow together into "Verifying", and that turns green, or opens again in red and drops the digits. Used for sign up, a reset and Verify Email.
+- Build 103 was on the iPhone for a few minutes before it, without the last fixes to the code boxes.
+- A tap anywhere in a field's box starts typing, and screen readers say the field's name also when an example stands in it.
+- Tests: looked at on simulators, the animation frame by frame. On the iPhone simulator one throwaway account went from sign up through a wrong and a right code, signing out and in, to deletion, against the live server. The test suites were not run, at the user's request.
 
 ### 1.0 (build 102) and Android 0.10.5, Verify for the email
 
