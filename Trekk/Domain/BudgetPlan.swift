@@ -58,12 +58,13 @@ struct BudgetStatus: Equatable, Sendable {
         remainingSen < 0 ? .over : !isRestDay && BudgetPlan.level(spentSen, of: limitSen) > 0 ? .near : .fine
     }
 
-    /// What a budget's card says below the limit: an amount, unless today has no limit, and the words after it.
-    var leftAmount: String? { isRestDay ? nil : Money.format(abs(remainingSen)) }
-    var leftWords: String { isRestDay ? "No limit today" : remainingSen < 0 ? "over budget" : "left" }
-    var pace: String? {
-        if isRestDay || remainingSen <= 0 || period == .daily { return nil }
-        return daysLeft == 1 ? "Last day" : "\(Money.format(perDaySen)) a day · \(daysLeft) days"
+    /// What a budget's card says below the amount spent. The longer one, where there is room, adds the limit or the period.
+    var line: String { isRestDay ? "No limit today" : "\(Money.format(abs(remainingSen))) \(remainingSen < 0 ? "over" : "left")" }
+    var longLine: String {
+        if isRestDay { return line }
+        if period != .monthly { return "\(line) \(when)" }
+        let limit = Money.format(limitSen)
+        return "\(line)\(remainingSen < 0 ? "" : " of") \(limit.hasSuffix(".00") ? String(limit.dropLast(3)) : limit)"
     }
 
     /// The same in one sentence, for screen readers.
@@ -89,6 +90,14 @@ enum BudgetPlan {
     static let levels = [100, 95, 80]
     /// A payment counts as new this long after it was recorded. Older ones came with a sync, and the phone that recorded them warned.
     static let freshFor: TimeInterval = 10 * 60
+    /// More budgets than this fold behind Show more.
+    static let shownFirst = 4
+
+    /// How many stand beside each other in each row, for this many budgets: three share one row, else two. A last single one is as wide as the card.
+    static func rows(_ count: Int, atMost most: Int = 3) -> [Int] {
+        let each = min(count == 3 ? 3 : 2, most)
+        return stride(from: 0, to: count, by: each).map { min(each, count - $0) }
+    }
 
     static func window(_ period: RepeatCycle, containing date: Date) -> DateInterval {
         let calendar = Ledger.calendar

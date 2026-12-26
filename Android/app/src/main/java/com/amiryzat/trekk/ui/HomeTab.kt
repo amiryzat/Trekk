@@ -125,10 +125,13 @@ fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, O
 
 /** The scrolling list of a main tab. */
 @Composable
-fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, content: LazyListScope.() -> Unit) {
+fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true,
+    /** How far the list goes on below the screen. A list drops an item at once that ends up outside it, so without this it can't be seen gliding out or in. */ beyond: Dp = 0.dp, content: LazyListScope.() -> Unit) {
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    LazyColumn(Modifier.fillMaxSize().softTop(state, bar), state,
-        PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
+    LazyColumn(Modifier.fillMaxSize().clipToBounds().softTop(state, bar).layout { child, limits ->
+        val placed = child.measure(limits.copy(minHeight = limits.maxHeight + beyond.roundToPx(), maxHeight = limits.maxHeight + beyond.roundToPx()))
+        layout(placed.width, limits.maxHeight) { placed.place(0, 0) }
+    }, state, PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp + room + beyond), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
 }
 
 @Composable

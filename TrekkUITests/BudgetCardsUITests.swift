@@ -23,6 +23,16 @@ final class BudgetCardsUITests: XCTestCase {
         sleep(1)
     }
 
+    private func delete(_ name: String) {
+        card(name).tap()
+        let buttons = app.buttons.matching(identifier: "Delete Budget")
+        XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 5)); sleep(1)
+        buttons.firstMatch.tap()
+        XCTAssertTrue(buttons.element(boundBy: 1).waitForExistence(timeout: 5))
+        for button in buttons.allElementsBoundByIndex where button.isHittable { button.tap(); break }  // the question lies over the form's own
+        XCTAssertTrue(card(name).waitForNonExistence(timeout: 5)); sleep(1)
+    }
+
     /// Side by side, equally wide and tall, and together as wide as the card.
     private func expectRow(_ names: [String], width: CGFloat, line: UInt = #line) {
         let frames = names.map { card($0).frame }
@@ -71,17 +81,25 @@ final class BudgetCardsUITests: XCTestCase {
         add("Shopping", "1200"); expectRow(["Food", "Shopping", "Transport"], width: width)
         XCTAssertFalse(app.buttons["Show more"].exists)
         shot("3")
-        // The overall one comes first and pushes one out.
-        add(nil, "2000"); expectRow(["Overall budget", "Food", "Shopping"], width: width)
-        XCTAssertFalse(card("Transport").exists)
+        // Four stand two by two, the overall one first. None is hidden.
+        add(nil, "2000"); expectRow(["Overall budget", "Food"], width: width); expectRow(["Shopping", "Transport"], width: width)
+        XCTAssertFalse(app.buttons["Show more"].exists)
         shot("4")
+        add("Health", "50"); expectRow(["Overall budget", "Food"], width: width); expectRow(["Health", "Shopping"], width: width)
+        XCTAssertFalse(card("Transport").exists)
+        shot("5")
         app.buttons["Show more"].tap(); sleep(1)
-        expectRow(["Overall budget", "Food", "Shopping"], width: width); expectRow(["Transport"], width: width)
-        shot("4 open")
-        add("Health", "50"); expectRow(["Overall budget", "Food", "Health"], width: width); expectRow(["Shopping", "Transport"], width: width)
+        expectRow(["Health", "Shopping"], width: width); expectRow(["Transport"], width: width)
         shot("5 open")
         app.buttons["Show less"].tap(); sleep(1)
         XCTAssertFalse(card("Transport").exists)
-        XCTAssertTrue(app.buttons["Show more"].isHittable)
+        // Deleting brings the hidden one back.
+        delete("Shopping")
+        expectRow(["Health", "Transport"], width: width)
+        delete("Health")
+        expectRow(["Overall budget", "Food", "Transport"], width: width)
+        delete("Transport")
+        delete("Overall budget")
+        expectRow(["Food"], width: width)
     }
 }

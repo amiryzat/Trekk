@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 134); Android 0.12.14
+- **Version:** 1.0 (build 135); Android 0.12.15
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 135) and Android 0.12.15, calmer budgets
+
+- Each budget says less: its name, what was spent, and one line with what is left or how much is over.
+- Four budgets stand two by two. More than four fold away behind Show more.
+- Adding, deleting, Show more and Show less are one smooth movement: the words stay inside their card, and what is below moves along.
 
 ### 1.0 (build 134) and Android 0.12.14, one selector everywhere
 
