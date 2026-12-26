@@ -307,9 +307,9 @@ private fun CalendarPeriods(dates: TransactionFilter, today: LocalDate, onChoose
 
 @Composable
 private fun OwnPeriod(days: Pair<LocalDate, LocalDate>, onChoose: (LocalDate, LocalDate) -> Unit) = Row(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-    DateButton(days.first, to = days.second, label = "From") { onChoose(it, days.second) }
+    DateButton(days.first, to = days.second, label = "From", style = F.subhead.semi) { onChoose(it, days.second) }
     Text("–", Modifier.clearAndSetSemantics {}, style = F.subhead, color = c.muted)
-    DateButton(days.second, from = days.first, label = "To") { onChoose(days.first, it) }
+    DateButton(days.second, from = days.first, label = "To", style = F.subhead.semi) { onChoose(days.first, it) }
 }
 
 // MARK: Everything else

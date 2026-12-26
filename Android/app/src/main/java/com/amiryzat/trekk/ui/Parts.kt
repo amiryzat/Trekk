@@ -598,13 +598,13 @@ fun PayerChips(selected: String?, onSelect: (String?) -> Unit) {
     Chips(payable.map { it.id } + null, selected, { id -> payable.find { it.id == id }?.name ?: "Not set" }, icon = { if (it == null) R.drawable.ic_do_not_disturb_on else R.drawable.ic_credit_card }, onSelect = onSelect)
 }
 
-@Composable private fun Value(text: String, label: String? = null, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = F.subhead, color = c.apricot)
+@Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.apricot)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, /** Read out before the date. */ label: String? = null, onChange: (LocalDate) -> Unit) {
+fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, /** Read out before the date. */ label: String? = null, style: TextStyle = F.subhead, onChange: (LocalDate) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Value(date.short, label) { open = true }
+    Value(date.short, label, style) { open = true }
     if (!open) return
     val day = 86_400_000L
     val state = rememberDatePickerState(date.toEpochDay() * day, selectableDates = object : SelectableDates {

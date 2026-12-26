@@ -273,7 +273,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR16: Statistics and reports
 - A Statistics tab with balance, spending, income and cash flow for any period and filter, compared with the period before, with CSV and PDF.
-- Transactions is a page of its own, opened from Home and More. Both have the same panel at the bottom for the period and the filters.
+- Transactions is a page of its own, opened from Home and More. Both have the same panel at the bottom for the period and the filters. Custom dates use the same semibold text as the calendar period.
 - A monthly report with a health score, net worth, a calendar and saved filters.
 
 **Accept when:** every figure matches Transactions for the same dates.

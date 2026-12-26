@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 121); Android 0.12.1
+- **Version:** 1.0 (build 122); Android 0.12.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 122) and Android 0.12.2, custom date labels
+
+- The From and To dates in Statistics and Transactions use the same semibold style as “This month”. The native calendars and date limits are unchanged. UI verification left to the user as requested.
 
 ### 1.0 (build 121) and Android 0.12.1, Bill Splits in More
 
