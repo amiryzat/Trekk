@@ -12,10 +12,19 @@ struct PeopleView: View {
 
     var body: some View {
         let ledger = DebtLedger(items.values(Debt.self), transactions: transactionModels.map(\.value))
+        let shared = NetWorth.sharedBalances(transactionModels.map(\.value))
+        let lent = shared.values.filter { $0 > 0 }.reduce(0, +)
+        let owed = -shared.values.filter { $0 < 0 }.reduce(0, +)
         let people = ledger.people
         let open = people.filter { !$0.isSettled }.sorted { abs($0.netSen) > abs($1.netSen) }
         let settled = people.filter(\.isSettled)
         List {
+            if lent + owed > 0 {
+                NavigationLink { BillSplitView(repository: repository) } label: {
+                    CardRow(symbol: "divide.circle", highlighted: true, title: "Bill Splits", subtitle: "You owe " + Money.format(owed),
+                            amount: Money.format(lent), amountColor: Theme.income, caption: "owed to you")
+                }.buttonStyle(.press).cardListRow()
+            }
             if !people.isEmpty {
                 HStack(alignment: .top, spacing: 12) {
                     PeopleFigure(title: "You are owed", sen: ledger.lentSen, color: ledger.lentSen > 0 ? Theme.income : Theme.text)
@@ -34,7 +43,7 @@ struct PeopleView: View {
         .navigationTitle("Who Owes Who")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
-        .emptyPage(people.isEmpty, "No debts yet", systemImage: "person.2")
+        .emptyPage(people.isEmpty && lent + owed == 0, "No debts yet", systemImage: "person.2")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add debt", systemImage: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { DebtForm(repository: repository, accounts: moneyAccounts(accountModels), debt: nil) }
     }

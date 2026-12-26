@@ -30,7 +30,7 @@ object Ledger {
 
     /** Net effect on spending: expenses add, refunds subtract, nothing else counts. */
     fun spendingSen(t: Transaction): Long = if (!t.counts) 0 else when (t.type) {
-        TransactionType.EXPENSE -> t.amountSen ?: 0
+        TransactionType.EXPENSE -> t.extra.personalSen?.takeIf { t.extra.groupId != null && it in 0..Money.maxSen } ?: t.amountSen ?: 0
         TransactionType.REFUND -> -(t.amountSen ?: 0)
         else -> 0
     }
@@ -140,4 +140,11 @@ object Ledger {
         t.type != TransactionType.TRANSFER && t.destinationId != null -> "Only transfers have a second account."
         else -> null
     }
+}
+
+/** Cash advanced less my spending, reduced by money received back. Positive is a receivable. */
+val Transaction.billPositionSen: Long get() {
+    if (status != Status.CONFIRMED || extra.groupId == null) return 0
+    val cash = if (accountId.isEmpty()) 0 else amountSen ?: 0
+    return (if (type == TransactionType.INCOME) -cash else cash) - (extra.personalSen ?: 0)
 }

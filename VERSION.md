@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 119); Android 0.11.7
+- **Version:** 1.0 (build 120); Android 0.12.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 120) and Android 0.12.0, Bill Splits
+
+- Scan one or more receipt images, enter a bill, or start with an existing expense. Check the extracted text, then allocate quantities and charges or use equal, uneven or percentage shares.
+- Preview, copy or share a breakdown. Record partial payments and refunds, link logged payments, and review changed balances after an edit.
+- Spending, budgets and categories count your own share at purchase. Cash flow and balances follow actual payments. Net worth includes outstanding split claims. Past splits keep their original treatment.
+- See BILL_SPLITS.md for test results and outstanding device checks.
 
 ### 1.0 (build 119) and Android 0.11.7, more categories and a better choice of them
 

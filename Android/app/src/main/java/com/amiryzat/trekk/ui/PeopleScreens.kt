@@ -57,8 +57,10 @@ fun PeoplePage() {
     val ledger = remember(book) { DebtLedger(book.items(DebtType), book.confirmed) }
     val (settled, open) = ledger.people.partition { it.isSettled }
     Page("Who Owes Who", actions = { IconButton({ ui.push(form = true) { DebtForm(null) } }) { Icon(painterResource(R.drawable.ic_add), "Add debt", tint = c.amber) } }) {
-        if (ledger.debts.isEmpty()) emptyPage("No debts yet", R.drawable.ic_account_circle_fill)
-        else item {
+        val hasBills = book.confirmed.any { it.extra.groupId != null }
+        if (hasBills) item { BillLink() }
+        if (!hasBills && ledger.debts.isEmpty()) emptyPage("No debts yet", R.drawable.ic_account_circle_fill)
+        if (ledger.debts.isNotEmpty()) item {
             Row(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                 Figure("You are owed", ledger.lentSen, if (ledger.lentSen > 0) c.income else c.text)
                 Figure("You owe", ledger.borrowedSen, if (ledger.borrowedSen > 0) c.burntOrange else c.text)
@@ -221,11 +223,11 @@ private fun BillSplit.name(expense: Transaction?) = title ?: expense?.merchant ?
 private val SplitPart.label get() = if (isMe) "You" else name
 
 @Composable
-fun BillSplitPage() {
+fun LegacySplits() {
     val ui = LocalUi.current
     val book = LocalBook.current
     val splits = remember(book) { book.items(SplitType).sortedWith(compareByDescending<BillSplit> { it.at }.thenByDescending { it.id }) }
-    Page("Bill Split", actions = { IconButton({ ui.push(form = true) { SplitForm(null, null) } }) { Icon(painterResource(R.drawable.ic_add), "Split a bill", tint = c.amber) } }) {
+    Page("Earlier splits") {
         if (splits.isEmpty()) emptyPage("No splits yet", R.drawable.ic_restaurant)
         items(splits, { it.id }) { split ->
             val state = split.state(book[Kinds.transactions])
@@ -353,7 +355,7 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                 ui.push {
                     val now = LocalBook.current
                     val taken = now.items(SplitType).filter { it.id != split?.id }.mapNotNull { it.expenseId }.toSet()
-                    SpendingPicker("Choose an expense", now.confirmed.filter { it.type == TransactionType.EXPENSE && Ledger.spendingSen(it) > 0 && it.id !in taken }, isOn = { it.id == expense?.id }) { pick(it); ui.back() }
+                    SpendingPicker("Choose an expense", now.confirmed.filter { it.type == TransactionType.EXPENSE && it.extra.groupId == null && Ledger.spendingSen(it) > 0 && it.id !in taken }, isOn = { it.id == expense?.id }) { pick(it); ui.back() }
                 }
             }
             expense?.let { ValueRow("Total", Money.format(it.amountSen ?: 0)); ActionRow("Use another total") { expense = null } } ?: MoneyRow(total, "Total", "Total") { total = it }

@@ -129,7 +129,7 @@ fun Edit.saveSplit(input: BillSplit) {
         part.copy(name = if (part.isMe) part.name else name(part.name), paidOutside = old?.parts?.find { it.id == part.id }?.paidOutside == true)
     })
     if (split.expenseId != null) split = split.copy(totalSen = book[Kinds.transactions][split.expenseId]
-        ?.takeIf { it.status == Status.CONFIRMED && it.type == TransactionType.EXPENSE }?.amountSen ?: throw Problem(noExpense))
+        ?.takeIf { it.status == Status.CONFIRMED && it.type == TransactionType.EXPENSE && it.extra.groupId == null }?.amountSen ?: throw Problem(noExpense))
     split = split.sharedOut()
     if (old != null) {
         val paid = old.state(book[Kinds.transactions]).refunds

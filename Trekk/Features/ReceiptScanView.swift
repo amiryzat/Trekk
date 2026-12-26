@@ -35,9 +35,9 @@ struct ReceiptScanView: View {
         }
         .themedScroll().navigationTitle("Scan Receipt")
         .sheet(isPresented: $showingCamera) {
-            ReceiptCamera { data in
+            ReceiptCamera { pages in
                 showingCamera = false
-                if let data { read(data, source: .receipt) }
+                if let data = pages?.first?.jpegData(compressionQuality: 0.95) { read(data, source: .receipt) }
             } onFailure: {
                 showingCamera = false
                 errorMessage = "The camera could not scan this receipt. Try again or import an image."
@@ -89,6 +89,10 @@ enum ReceiptOCRError: Error { case unreadable }
 
 enum ReceiptOCR {
     static func text(in data: Data) throws -> String {
+        try text(using: VNImageRequestHandler(data: data, options: [:]))
+    }
+
+    static func text(using handler: VNImageRequestHandler) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -96,7 +100,7 @@ enum ReceiptOCR {
         let supported = try request.supportedRecognitionLanguages()
         let preferred = ["en-US", "ms-MY"].filter { supported.contains($0) }
         if !preferred.isEmpty { request.recognitionLanguages = preferred }
-        try VNImageRequestHandler(data: data, options: [:]).perform([request])
+        try handler.perform([request])
         return TextPiece.rows((request.results ?? []).compactMap { found in
             guard let text = found.topCandidates(1).first?.string else { return nil }
             let box = found.boundingBox  // measured from the bottom
@@ -105,8 +109,9 @@ enum ReceiptOCR {
     }
 }
 
-private struct ReceiptCamera: UIViewControllerRepresentable {
-    let onScan: (Data?) -> Void
+struct ReceiptCamera: UIViewControllerRepresentable {
+    var multiple = false
+    let onScan: ([UIImage]?) -> Void
     let onFailure: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -123,10 +128,10 @@ private struct ReceiptCamera: UIViewControllerRepresentable {
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { parent.onScan(nil) }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { parent.onFailure() }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            guard scan.pageCount == 1, let data = scan.imageOfPage(at: 0).jpegData(compressionQuality: 0.95) else {
+            guard scan.pageCount > 0, parent.multiple || scan.pageCount == 1 else {
                 parent.onFailure(); return
             }
-            parent.onScan(data)
+            parent.onScan((0..<scan.pageCount).map { scan.imageOfPage(at: $0) })
         }
     }
 }

@@ -106,7 +106,7 @@ final class Repository {
         let names = Dictionary(uniqueKeysWithValues: try categories().map { ($0.id, $0.name) })
         return try transactions().filter { t in
             guard t.status == .confirmed, t.type == .expense, t.source == .notification || t.source == .wallet,
-                  t.merchant != nil, t.payLaterPurchaseID == nil, t.subscriptionPayment == nil,
+                  t.merchant != nil, t.extra.groupID == nil, t.payLaterPurchaseID == nil, t.subscriptionPayment == nil,
                   t.updatedAt == t.createdAt else { return false }
             guard let id = t.categoryID else { return true }
             return t.categoryIsAutomatic == true && names[id].map(CategoryRules.categoryKey) == otherKey
@@ -116,7 +116,7 @@ final class Repository {
 
     /// Gives a row from `loggedExpensesNeedingCategory` an automatic ("Auto") category, unless it was edited since.
     func setAutomaticCategory(_ categoryID: UUID, for id: UUID) throws {
-        guard let model = try transactionModel(id), model.updatedAt == model.createdAt,
+        guard let model = try transactionModel(id), model.updatedAt == model.createdAt, model.details.groupID == nil,
               model.statusRaw == TransactionStatus.confirmed.rawValue,
               try categoryModel(categoryID) != nil else { return }
         model.categoryID = categoryID
@@ -500,6 +500,10 @@ final class Repository {
                 try replaceReferences([id: newID])
                 if let target = try categoryModel(newID) { moveDetails(of: model, to: target) }
             }
+        }
+        for var bill in try items(SharedBill.self) where bill.categoryID == id {
+            bill.categoryID = nil
+            try put(bill)
         }
         context.delete(model)
         try commit()
@@ -978,6 +982,7 @@ final class Repository {
             draft.type?.isBalanceAdjustment == true {
             throw RepositoryError.adjustmentOnlyViaAccount
         }
+        if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Bill Split.") }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         var draft = draft
         // The expense a refund was for can have been deleted on another phone.
@@ -1013,6 +1018,7 @@ final class Repository {
         let transactions = try allTransactionModels()
         guard let model = transactions.first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         if let refund = transactions.first(where: { $0.linkedTransactionID == id }) { throw try refundProblem(refund) }
+        if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Bill Split.") }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         try releasePeople(model)
         if let payment = model.subscriptionPayment,

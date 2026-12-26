@@ -317,6 +317,7 @@ fun Book.isPlanRecord(id: String) = purchases.any { p -> p.expenseTransactionId 
 /** Adds a transaction, or saves an edit, which confirms it. */
 fun Edit.saveTransaction(t: Transaction) {
     val old = book[Kinds.transactions][t.id]
+    if (old?.extra?.groupId != null || t.extra.groupId != null || t.extra.personalSen != null) throw Problem(editSplitInstead)
     if (t.type?.isAdjustment == true || old?.type?.isAdjustment == true) throw Problem("Change the balance from the account screen.")
     if (book.isPlanRecord(t.id)) throw Problem(PayLaterProblem.LINKED)
     val transfer = t.type == TransactionType.TRANSFER
@@ -334,6 +335,7 @@ fun Edit.saveTransaction(t: Transaction) {
 /** Rows holding notification text are hidden instead of erased: the text is needed to write parsers. */
 fun Edit.deleteTransaction(id: String) {
     val t = book[Kinds.transactions][id] ?: throw Problem(gone)
+    if (t.extra.groupId != null) throw Problem(editSplitInstead)
     book.transactions.find { it.linkedId == id }?.let { throw Problem(book.refundProblem(it)) }
     if (book.isPlanRecord(id)) throw Problem(PayLaterProblem.LINKED)
     releasePeople(t)
@@ -366,7 +368,7 @@ fun Edit.filterReview() {
 /** Automatic logs without a real category that nobody has edited. */
 fun Book.unsorted(): List<Transaction> = confirmed.filter {
     it.type == TransactionType.EXPENSE && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && it.merchant != null &&
-        it.payLaterPurchaseId == null && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
+        it.extra.groupId == null && it.payLaterPurchaseId == null && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
 }
 private fun Book.isOther(id: String?) = category(id)?.let { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(CategoryRules.other) } ?: true
 

@@ -192,6 +192,7 @@ private fun HomeTab(onProfile: () -> Unit) {
             LinkCard(R.drawable.ic_event_available, "Bills & Debt", "${Money.format(left)} remaining of ${Money.format(total)} this month",
                 next?.let { "${Money.format(book.ledger.outstandingSen)} debt · ${Money.format(it.remainingSen)} ${if (late) "overdue" else "due ${it.due.dayText}"}" }, late) { ui.push { BillsPage() } }
         }
+        item("splits") { BillLink() }
         item("trend") { Trend() }
         if (book.confirmed.isEmpty()) item("empty") {
             val none = book.accounts.isEmpty()

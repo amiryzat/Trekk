@@ -247,6 +247,8 @@ private fun PastInputRow(value: String, hint: String, past: List<String>, onChan
 fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source: Source = Source.MANUAL, start: Template? = null, copy: Transaction? = null) {
     val ui = LocalUi.current
     val book = LocalBook.current
+    val current = book[Kinds.transactions][editing?.id]
+    current?.extra?.groupId?.let { return BillSplitPage(it) }
     val now = remember { System.currentTimeMillis() }
     /** What the form starts with: the row being edited, or a copy to save as a new one. */
     val seed = editing ?: copy
@@ -334,6 +336,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                 merchant = merchant, note = note, method = method, extra = extra))
         }
     }) {
+        if (current != null && book.canShare(current)) TransactionSplitActions(current)
         if (seed == null && scan == null) Section {
             Input(sentence, "Type it: lunch 15 at mamak", Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), onChange = ::read)
             val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }

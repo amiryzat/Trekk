@@ -33,7 +33,9 @@ class NetWorth(accounts: List<Account>, transactions: Collection<Transaction>, p
         val debt = PayLaterLedger(purchases, payments)
         fun balance(account: Account) = if (account.id in payLaterIds) (debt.creditSen[account.id] ?: 0) - debt.outstandingSen(account.id) else Ledger.balanceSen(account, transactions)
         val order = compareByDescending<Line> { it.sen }.thenBy { it.name }.thenBy { it.id }
-        val lines = counted.map { Line(it.id, it.name, balance(it)) } +
+        val groups = transactions.filter { it.extra.groupId != null && it.status == Status.CONFIRMED }.groupBy { it.extra.groupId!! }
+        val lines = groups.map { (id, rows) -> Line(id, rows.find { it.extra.personalSen != null }?.title("Bill split") ?: "Bill split", rows.sumOf { it.billPositionSen }) }
+            .filter { it.sen != 0L } + counted.map { Line(it.id, it.name, balance(it)) } +
             assets.map { a -> Line(a.id, a.name, (a.valueSen(today.plusDays(1)) ?: 0) * if (a.isDebt) -1 else 1, true) }
         val debtIds = assets.filter { it.isDebt }.map { it.id }.toSet()
         val (minus, plus) = lines.partition { it.sen < 0 || it.id in debtIds }
@@ -64,7 +66,7 @@ class NetWorth(accounts: List<Account>, transactions: Collection<Transaction>, p
             payLaterIds: Set<String>, assets: List<Asset>, debts: List<Debt>): Long? {
             val debt = PayLaterLedger(purchases.mapNotNull { it.asOf(end) }, payments.filter { it.at < end.startMs })
             val people = people(debts, transactions, end)
-            var total = people.lentSen - people.borrowedSen
+            var total = people.lentSen - people.borrowedSen + transactions.filter { it.occurredAt < end.startMs }.sumOf { it.billPositionSen }
             for (account in accounts) total += if (account.id in payLaterIds) (debt.creditSen[account.id] ?: 0) - debt.outstandingSen(account.id)
                 else balanceSen(account, end, transactions) ?: return null
             for (asset in assets) if (asset.values.isNotEmpty()) total += (asset.valueSen(end) ?: return null) * if (asset.isDebt) -1 else 1

@@ -164,7 +164,18 @@ extension Transaction {
     /// user left out is left out everywhere.
     var spendingSen: Int {
         guard status == .confirmed, extra.leftOut != true, let amountSen else { return 0 }
+        if type == .expense, extra.groupID != nil, let personal = extra.personalSen, (0...Money.maxSen).contains(personal) { return personal }
         return type == .expense ? amountSen : type == .refund ? -amountSen : 0
+    }
+
+    var cashInSen: Int {
+        guard extra.groupID != nil else { return incomeSen }
+        return status == .confirmed && accountID != nil && type == .income ? amountSen ?? 0 : 0
+    }
+
+    var cashOutSen: Int {
+        guard extra.groupID != nil else { return spendingSen }
+        return status == .confirmed && accountID != nil && type == .expense ? amountSen ?? 0 : 0
     }
 
     var incomeSen: Int {

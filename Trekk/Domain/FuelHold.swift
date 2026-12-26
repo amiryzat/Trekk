@@ -42,7 +42,7 @@ enum FuelHold {
                     t.occurredAt.map { abs($0.timeIntervalSince(alert.occurredAt!)) } ?? .infinity
                 }
                 let payment = transactions.filter {
-                    $0.status == .confirmed && isFuel($0) && ($0.source == .notification || $0.source == .wallet)
+                    $0.status == .confirmed && $0.extra.groupID == nil && isFuel($0) && ($0.source == .notification || $0.source == .wallet)
                         // One that is already corrected only matches the same alert from another phone.
                         && ($0.reviewReason == doneReason ? $0.amountSen == sen : ($0.amountSen ?? 0) >= sen) && gap($0) <= window && !used.contains($0.id)
                 }.min { (gap($0), $0.id.uuidString) < (gap($1), $1.id.uuidString) }

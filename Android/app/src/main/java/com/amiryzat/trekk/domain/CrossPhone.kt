@@ -35,7 +35,7 @@ object CrossPhone {
         val here = existing.filter(::isAutomatic)
         val arrived = incoming.filter(::isAutomatic).sortedWith(order)
         val names = OwnTransfers.ownNames(existing + incoming)
-        fun isMove(t: Transaction) = OwnTransfers.isMove(t.type, t.method, t.merchant, names)
+        fun isMove(t: Transaction) = t.extra.groupId == null && OwnTransfers.isMove(t.type, t.method, t.merchant, names)
 
         for (new in arrived) {
             fun other(old: Transaction, window: Long = windowMs) =
@@ -56,7 +56,12 @@ object CrossPhone {
                 .sortedBy { abs(it.occurredAt - new.occurredAt) }.drop(spent).firstOrNull()
             if (old != null) {
                 used += old.id
-                if (old.type != new.type) discard += if (old.type == TransactionType.TRANSFER) new.id else old.id
+                if (old.extra.groupId != null || new.extra.groupId != null) {
+                    if (old.extra.groupId == null || new.extra.groupId == null) {
+                        val copy = if (new.extra.groupId == null) new else old
+                        if (clear(old, new)) discard += copy.id else review += copy.id
+                    }
+                } else if (old.type != new.type) discard += if (old.type == TransactionType.TRANSFER) new.id else old.id
                 else if (old.amountSen != new.amountSen) discard += if (isHold(old)) old.id else new.id
                 else if (clear(old, new)) discard += later(old, new).id
                 else review += later(old, new).id

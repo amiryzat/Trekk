@@ -31,7 +31,7 @@ enum TransferMatcher {
             $0.accountID != nil &&
             $0.accountID != accountID &&
             $0.destinationAccountID == nil &&
-            $0.payLaterPurchaseID == nil &&
+            $0.payLaterPurchaseID == nil && $0.extra.groupID == nil &&
             $0.occurredAt.map { abs($0.timeIntervalSince(occurredAt)) <= window } == true
         }
 

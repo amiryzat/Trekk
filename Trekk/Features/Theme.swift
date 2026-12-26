@@ -308,7 +308,7 @@ struct TransactionRow: View {
     var smallText = false
 
     var body: some View {
-        let account = accounts.first { $0.id == transaction.accountID }?.name ?? "Unknown account"
+        let account = accounts.first { $0.id == transaction.accountID }?.name ?? (transaction.extra.groupID == nil ? "Unknown account" : "Share only")
         let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
         let categoryRecord = categories.first { $0.id == transaction.categoryID }
         let category = categoryRecord?.name
@@ -327,7 +327,8 @@ struct TransactionRow: View {
         let detail = isAdjustment ? (transaction.note ?? account) : isTransfer ? transaction.note : category ?? typeName
         let incoming = transaction.type == .income || transaction.type == .refund || transaction.type == .balanceIncrease
         let automatic = transaction.categoryIsAutomatic == true && category != nil ? "Auto" : nil
-        let subtitle = [detail == title ? nil : detail, automatic, time].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let split = transaction.extra.groupID.map { _ in transaction.extra.personalSen.map { "Share " + Money.format($0) } ?? "Repayment" }
+        let subtitle = [split ?? (detail == title ? nil : detail), automatic, time].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
 
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord),

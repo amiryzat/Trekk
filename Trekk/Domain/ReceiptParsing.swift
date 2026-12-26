@@ -59,7 +59,7 @@ enum ReceiptParser {
                 continue
             }
             guard let match = line.firstMatch(of: /^(.*?)([\-\(]\s?)?(?:RM\s*)?(-)?(\d[\d,]*\.\d{2})([\-\)])?(?:\s*(?:[A-Z]{1,2}|\*))?$/),
-                  case .success(let price) = Money.parse(String(match.4)) else {
+                  case .success(let price) = Money.parseBalance(String(match.4)) else {
                 let text = clean(line)
                 // "2 x" on its own line, without a price, says nothing.
                 name = text.count(where: \.isLetter) > 1 ? text : nil

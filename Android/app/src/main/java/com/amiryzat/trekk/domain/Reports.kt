@@ -96,6 +96,10 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
     val bars: List<DailySpend>
     /** Income for the same days or months. */
     val incomeBars: List<DailySpend>
+    val cashInBars: List<DailySpend>
+    val cashOutBars: List<DailySpend>
+    val cashInSen get() = cashInBars.sumOf { it.amountSen }
+    val cashOutSen get() = cashOutBars.sumOf { it.amountSen }
     val barsAreMonths = period.days > 62
 
     init {
@@ -113,7 +117,7 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         this.categories = lines(spending, category)
         incomeCategories = lines(income, category)
         this.accounts = lines(rows.filter { Ledger.spendingSen(it) != 0L || it.incomeSen != 0L }) { t ->
-            t.accountId.takeIf { it in accountNames }.let { ReportKey.OfAccount(it) to (accountNames[it] ?: "Unknown account") }
+            t.accountId.takeIf { it in accountNames }.let { ReportKey.OfAccount(it) to (accountNames[it] ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account") }
         }
         shops = lines(spending) { t -> CategoryRules.merchantKey(t.merchant)?.let { ReportKey.OfShop(it) to t.merchant!!.trim() } }.filter { it.spendingSen > 0 }.take(shopCount)
         biggest = rows.filter { Ledger.spendingSen(it) > 0 }.sortedWith(compareByDescending<Transaction> { Ledger.spendingSen(it) }.thenByDescending { it.occurredAt }).take(biggestCount)
@@ -123,6 +127,13 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         fun bars(of: List<Transaction>, sen: (Transaction) -> Long) = of.groupBy { bucket(Ledger.day(it.occurredAt)) }.let { days -> steps.map { DailySpend(it, days[it]?.sumOf(sen) ?: 0) } }
         bars = bars(spending, Ledger::spendingSen)
         incomeBars = bars(income) { it.incomeSen }
+        val groups = rows.filter { it.extra.groupId != null }
+        cashInBars = if (groups.isEmpty()) incomeBars else bars(rows) {
+            if (it.extra.groupId != null && it.type == TransactionType.INCOME) it.amountSen ?: 0 else it.incomeSen
+        }
+        cashOutBars = if (groups.isEmpty()) this.bars else bars(rows) {
+            if (it.extra.groupId != null) it.amountSen?.takeIf { _ -> it.type == TransactionType.EXPENSE && it.accountId.isNotEmpty() } ?: 0 else Ledger.spendingSen(it)
+        }
     }
 
     val leftSen get() = totals.incomeSen - totals.spendingSen

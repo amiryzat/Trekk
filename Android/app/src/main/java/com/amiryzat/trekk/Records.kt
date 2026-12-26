@@ -179,7 +179,8 @@ object Kinds {
         set("previous_subscription_payment_id", it.subscription?.previousPaymentId); set("automatic_subscription_payment", it.subscription?.automatic)
         set("pay_later_purchase_id", it.payLaterPurchaseId); set("pay_later_instalment", it.payLaterInstalment)
         set("logged_by", it.loggedBy); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putOpt("leftOut", it.extra.leftOut); putOpt("detail", it.extra.detail); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment) }
+        extra { putOpt("leftOut", it.extra.leftOut); putOpt("detail", it.extra.detail); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment)
+            putId("groupID", it.extra.groupId); putOpt("personalSen", it.extra.personalSen) }
     }, {
         val created = ms("created_at") ?: 0
         val billed = day("subscription_billing_date")
@@ -189,7 +190,7 @@ object Kinds {
             text("linked_transaction_id"), text("logged_by"), text("provider_reference"), text("csv_metadata"), text("csv_import_key"),
             text("subscription_id")?.let { id -> billed?.let { SubscriptionLink(id, it, text("previous_subscription_payment_id"), bool("automatic_subscription_payment") ?: false) } },
             text("pay_later_purchase_id"), int("pay_later_instalment"),
-            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment")) })
+            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen")) })
     })
 
     val settings = Kind<MoneySetting>("money_settings", { set("setting", it.name); set("value_sen", it.sen); set("edited_at", time(it.updatedAt)) },

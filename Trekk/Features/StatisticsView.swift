@@ -174,13 +174,13 @@ private struct StatisticsCard: View {
         case .balance: hidden ? "RM ••••" : figures.balance.sen.map(Money.format) ?? "—"
         case .spending: Money.format(figures.report.totals.spendingSen)
         case .income: Money.format(figures.report.totals.incomeSen)
-        case .cashFlow: (figures.report.leftSen > 0 ? "+" : "") + Money.format(figures.report.leftSen)
+        case .cashFlow: (figures.report.cashFlowSen > 0 ? "+" : "") + Money.format(figures.report.cashFlowSen)
         }
     }
 
     private var color: Color {
-        guard kind == .cashFlow, figures.report.leftSen != 0 else { return Theme.text }
-        return figures.report.leftSen > 0 ? Theme.income : Theme.warning
+        guard kind == .cashFlow, figures.report.cashFlowSen != 0 else { return Theme.text }
+        return figures.report.cashFlowSen > 0 ? Theme.income : Theme.warning
     }
 
     private var change: (String, Bool)? {
@@ -202,10 +202,10 @@ private struct StatisticsCard: View {
         case .income:
             SmallBars(values: report.incomeBars.map(\.amountSen))
         case .cashFlow:
-            let top = max(report.totals.incomeSen, report.totals.spendingSen, 1)
+            let top = max(report.cashInSen, report.cashOutSen, 1)
             VStack(alignment: .leading, spacing: 6) {
-                flow(report.totals.incomeSen, of: top, Theme.income)
-                flow(report.totals.spendingSen, of: top, Theme.chartColors[0])
+                flow(report.cashInSen, of: top, Theme.income)
+                flow(report.cashOutSen, of: top, Theme.chartColors[0])
             }
         }
     }
@@ -310,13 +310,13 @@ private struct StatisticsDetail: View {
                 }
             case .cashFlow:
                 VStack(alignment: .leading, spacing: 14) {
-                    FigureRow(label: "Left", value: Money.format(report.leftSen), color: report.leftSen < 0 ? Theme.warning : Theme.income, large: true)
-                    FigureRow(label: "Earned", value: Money.format(report.totals.incomeSen))
-                    FigureRow(label: "Spent", value: Money.format(report.totals.spendingSen))
+                    FigureRow(label: "Left", value: Money.format(report.cashFlowSen), color: report.cashFlowSen < 0 ? Theme.warning : Theme.income, large: true)
+                    FigureRow(label: "Money in", value: Money.format(report.cashInSen))
+                    FigureRow(label: "Money out", value: Money.format(report.cashOutSen))
                 }
                 .padding(18)
                 .card(radius: 22)
-                if report.categories.isEmpty, report.incomeCategories.isEmpty { nothing("Nothing recorded in this period") } else if report.bars.count > 1 {
+                if report.cashInSen == 0, report.cashOutSen == 0 { nothing("Nothing recorded in this period") } else if report.cashOut.count > 1 {
                     FlowBars(report: report).id(report.period)
                 }
             }
@@ -449,27 +449,27 @@ private struct FlowBars: View {
 
     var body: some View {
         let unit: Calendar.Component = report.barsAreMonths ? .month : .day
-        let picked = touched.flatMap { date in report.bars.lastIndex { $0.day <= date } }
-        let every = max(1, (report.bars.count + 5) / 6)
+        let picked = touched.flatMap { date in report.cashOut.lastIndex { $0.day <= date } }
+        let every = max(1, (report.cashOut.count + 5) / 6)
         // Fixed, so the bars grow and not the scale. A day with more refunds than spending goes up as well.
-        let both = zip(report.incomeBars, report.bars).map { ($0.amountSen, -$1.amountSen) }
+        let both = zip(report.cashIn, report.cashOut).map { ($0.amountSen, -$1.amountSen) }
         let high = max(both.map { max($0, 0) + max($1, 0) }.max() ?? 0, 1), low = both.map { min($0, 0) + min($1, 0) }.min() ?? 0
         ReportCard(title: report.barsAreMonths ? "By Month" : "By Day") {
-            Text(picked.map { "\(ReportPeriod.text(report.bars[$0].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · +\(Money.format(report.incomeBars[$0].amountSen)) · -\(Money.format(report.bars[$0].amountSen))" } ?? " ")
+            Text(picked.map { "\(ReportPeriod.text(report.cashOut[$0].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · +\(Money.format(report.cashIn[$0].amountSen)) · -\(Money.format(report.cashOut[$0].amountSen))" } ?? " ")
                 .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot).lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityHidden(true)
             DrawnIn { at in
                 Chart {
-                    ForEach(Array(report.bars.enumerated()), id: \.element.id) { i, bar in
-                        let faded = picked != nil && picked != i, part = ChartDrawing.bar(i, of: report.bars.count, at: at)
-                        BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Earned", Double(report.incomeBars[i].amountSen) * part))
+                    ForEach(Array(report.cashOut.enumerated()), id: \.element.id) { i, bar in
+                        let faded = picked != nil && picked != i, part = ChartDrawing.bar(i, of: report.cashOut.count, at: at)
+                        BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Money in", Double(report.cashIn[i].amountSen) * part))
                             .foregroundStyle(Theme.income).opacity(faded ? 0.35 : 1).cornerRadius(3)
                             .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
-                            .accessibilityValue("Earned \(Money.format(report.incomeBars[i].amountSen))")
-                        BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Spent", -Double(bar.amountSen) * part))
+                            .accessibilityValue("Money in \(Money.format(report.cashIn[i].amountSen))")
+                        BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Money out", -Double(bar.amountSen) * part))
                             .foregroundStyle(Theme.chartColors[0]).opacity(faded ? 0.35 : 1).cornerRadius(3)
                             .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
-                            .accessibilityValue("Spent \(Money.format(bar.amountSen))")
+                            .accessibilityValue("Money out \(Money.format(bar.amountSen))")
                     }
                     RuleMark(y: .value("Zero", 0)).foregroundStyle(Theme.gridline)
                 }
@@ -482,8 +482,8 @@ private struct FlowBars: View {
             }
             .frame(height: 180)
             HStack(spacing: 0) {
-                ForEach(report.bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
-                    Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : report.bars.count <= 7 ? "EEE" : "d")).frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(report.cashOut.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
+                    Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : report.cashOut.count <= 7 ? "EEE" : "d")).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .font(Theme.font(.caption2)).foregroundStyle(Theme.muted).accessibilityHidden(true)

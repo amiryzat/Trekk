@@ -274,6 +274,32 @@ class StoreTest {
         assertEquals(8_000L, store.book().balances[a.id])
     }
 
+    @Test fun separateRepaymentsSurviveOfflineSync() {
+        val a = phone()
+        val b = phone()
+        val server = Server()
+        val bank = a.account("Synthetic", sen = 10000).id
+        val me = BillPerson(name = "Me", isMe = true, paidSen = 3000)
+        val friend = BillPerson(name = "Friend")
+        val bill = SharedBill(totalSen = 3000, accountId = bank, people = listOf(me, friend, BillPerson(name = "Other")))
+        a.write { saveSharedBill(bill) }
+        a.link(); server.pass(a)
+        b.link(); server.pass(b)
+        for (store in listOf(a, b)) {
+            val start = store.book().sharedBill(bill.id)!!
+            store.write { settleBill(start, BillSettlement(billId = bill.id, from = friend.id, to = me.id, amountSen = if (store === a) 300 else 700), bank) }
+        }
+        repeat(2) { server.pass(a); server.pass(b) }
+        for (store in listOf(a, b)) {
+            val saved = store.book().sharedBill(bill.id)!!
+            assertTrue(store.book().hasLinks(saved))
+            assertEquals(2, saved.payments.size)
+            assertEquals(8000L, store.book().availableSen)
+            assertEquals(1000L, store.book().confirmed.sumOf(Ledger::spendingSen))
+            assertEquals(1000L, saved.calculate().net[me.id])
+        }
+    }
+
     @Test fun everythingRoundTripsToAnotherPhone() {
         val one = plan(BillPayment.REMINDER, down = 1_000)
         one.store.write {
