@@ -62,7 +62,7 @@ struct ProfileView: View {
     @Query private var profiles: [ProfileModel]
     /// Nil while the stored name is shown, so a name from another phone still appears.
     @State private var draft: String?
-    @State private var photo: PhotosPickerItem?
+    @State private var chooser = PictureChooser(.profile)
     @State private var errorMessage: String?
     @State private var savingName = false
 
@@ -110,21 +110,16 @@ struct ProfileView: View {
             }
         }
         .onDisappear { if draft != nil, !engine.isLoggedIn, !engine.signedOut { saveName() } }  // reserving a name can fail, so that needs Save
-        .task(id: photo) { await loadPhoto() }
+        .crops(chooser) { picture in save { try repository.setProfilePicture(picture) } }
     }
 
     private var picture: some View {
         VStack(spacing: 0) {
             ProfileAvatar(size: 80)
-            PhotosPicker(selection: $photo, matching: .images) { [isEmpty = profiles.first?.picture == nil] in
-                Text(isEmpty ? "Choose Picture" : "Change Picture")
+            PictureButton(chooser: chooser, picture: profiles.first?.picture, remove: { save { try repository.setProfilePicture(nil) } }) {
+                Text(profiles.first?.picture == nil ? "Choose Picture" : "Edit Picture")
                     .font(Theme.font(.body, weight: .semibold))
                     .foregroundStyle(Theme.apricot)
-                    .frame(minHeight: 44)
-            }
-            if profiles.first?.picture != nil {
-                Button("Remove Picture", role: .destructive) { save { try repository.setProfilePicture(nil) } }
-                    .foregroundStyle(Theme.error)
                     .frame(minHeight: 44)
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error).multilineTextAlignment(.center) }
@@ -145,46 +140,6 @@ struct ProfileView: View {
 
     private func save(_ change: () throws -> Void) {
         do { try change(); errorMessage = nil } catch { errorMessage = userMessage(for: error) }
-    }
-
-    private func loadPhoto() async {
-        guard let photo else { return }
-        let data = try? await photo.loadTransferable(type: Data.self)
-        let picture = await Task.detached { data.flatMap(ProfilePicture.jpeg) }.value
-        guard !Task.isCancelled else { return }
-        if let picture { save { try repository.setProfilePicture(picture) } }
-        else { errorMessage = "Couldn't load that picture. Try another one." }
-        self.photo = nil
-    }
-}
-
-enum ProfilePicture {
-    static let side = 320
-
-    /// The middle square as a small new JPEG, so nothing from the original file (such as its location) is kept.
-    static func jpeg(_ data: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int,
-              min(width, height) > 0,
-              // Just large enough for the short side, so a big photo is never decoded whole.
-              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: min(4096, side * max(width, height) / min(width, height) + 1),
-              ] as CFDictionary) else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let scale = CGFloat(side) / CGFloat(min(small.width, small.height))
-        let size = CGSize(width: CGFloat(small.width) * scale, height: CGFloat(small.height) * scale)
-        let square = CGRect(x: 0, y: 0, width: side, height: side)
-        return UIGraphicsImageRenderer(bounds: square, format: format).jpegData(withCompressionQuality: 0.8) { context in
-            UIColor.white.setFill()  // behind transparent pictures
-            context.fill(square)
-            UIImage(cgImage: small).draw(in: CGRect(x: (CGFloat(side) - size.width) / 2, y: (CGFloat(side) - size.height) / 2,
-                                                    width: size.width, height: size.height))
-        }
     }
 }
 

@@ -1,4 +1,3 @@
-import ImageIO
 import PhotosUI
 import SwiftData
 import SwiftUI
@@ -203,7 +202,7 @@ struct PayLaterPurchaseForm: View {
     @State private var tracksInBills: Bool
     @State private var paymentMode: SubscriptionPayment
     @State private var logo: Data?
-    @State private var photo: PhotosPickerItem?
+    @State private var chooser = PictureChooser(.logo)
     @State private var showingDetails: Bool
     @State private var comparing = false
     @State private var editingRate = false
@@ -421,9 +420,13 @@ struct PayLaterPurchaseForm: View {
                 }
                 heroSection
                 providerSection
-                Section {
-                    ClearableTextField(title: kind == .plan ? "e.g. Atome, iPhone 15" : "e.g. Grab PayLater", text: $item)
-                } header: { Text("Name").foregroundStyle(Theme.muted) } footer: { FormFooterNote(text: "As it appears on your bill or statement.") }
+                Section("Name") {
+                    HStack(spacing: 14) {
+                        LogoButton(chooser: chooser, logo: $logo)
+                        ClearableTextField(title: kind == .plan ? "e.g. Atome, iPhone 15" : "e.g. Grab PayLater", text: $item)
+                    }
+                    .padding(.vertical, 4)
+                }
                 .listRowBackground(Theme.card)
                 paidFromSection
                 if kind == .plan {
@@ -436,7 +439,7 @@ struct PayLaterPurchaseForm: View {
                         DatePicker("Due date", selection: $firstDue, displayedComponents: .date)
                             .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                     } header: { Text("Bill").foregroundStyle(Theme.muted) } footer: {
-                        FormFooterNote(text: "Each month, add the new bill from the provider's screen. It counts as spending when you pay it.")
+                        FormFooterNote(text: "Add a new bill each month. It counts as spending when you pay it.")
                     }
                     .listRowBackground(Theme.card)
                 }
@@ -461,7 +464,7 @@ struct PayLaterPurchaseForm: View {
                 if new == .runningBalance, paymentMode == .automatic { paymentMode = .onCheck }
                 if new == .runningBalance, item.isEmpty { item = provider.title }
             }
-            .task(id: photo) { await loadLogo() }
+            .crops(chooser) { logo = $0 }
             .onChange(of: draft) { _, value in storeDraft(value) }
             // Typed figures aren't lost to an accidental swipe; Cancel still closes it.
             .interactiveDismissDisabled(!amountText.isEmpty || !item.isEmpty)
@@ -481,9 +484,7 @@ struct PayLaterPurchaseForm: View {
                 MoneyField(text: $amountText, large: true)
                     .fixedSize()
                     .accessibilityLabel(kind == .plan ? "Amount financed" : "Bill amount")
-                if kind == .runningBalance {
-                    Text("This month's bill. It changes every month.").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                } else if case .success(let plan) = plan {
+                if kind == .plan, case .success(let plan) = plan {
                     let monthly = plan.schedule.dropFirst().first?.amountSen ?? plan.schedule.first?.amountSen ?? 0
                     let charges = plan.feeSen + plan.taxSen
                     HStack(spacing: 8) {
@@ -497,8 +498,6 @@ struct PayLaterPurchaseForm: View {
                             .background(Theme.tint(charges == 0 ? Theme.income : Theme.apricot), in: .capsule)
                     }
                     if plan.method.isEstimate && charges > 0 { AmountKindTag(kind: .estimate) }
-                } else {
-                    Text("Type the amount to see the monthly payment").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -522,20 +521,14 @@ struct PayLaterPurchaseForm: View {
                     .textCase(nil)
                 }
             }
-        } footer: {
-            if kind == .plan { FormFooterNote(text: provider.summary) }
         }
         .listRowBackground(Theme.card)
     }
 
     private var paidFromSection: some View {
         Section {
-            ChoiceChips(items: cashAccounts.map { Optional($0.id) } + [UUID?.none], selection: $paidFromID,
-                        title: { id in id.flatMap { id in cashAccounts.first { $0.id == id }?.name } ?? "Not set" },
-                        symbol: { id in id == nil ? "minus.circle" : "creditcard" })
-        } header: { Text("Paid from").foregroundStyle(Theme.muted) } footer: {
-            FormFooterNote(text: "The account each \(kind == .plan ? "instalment" : "bill") leaves from. Prefilled when you record a payment or tick it in Bills.")
-        }
+            AccountChips(accounts: cashAccounts, selection: $paidFromID)
+        } header: { Text("Paid from").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
 
@@ -580,8 +573,6 @@ struct PayLaterPurchaseForm: View {
                 } icon: { Image(systemName: "percent").foregroundStyle(Theme.accentIcon) }
             } else if chargeMode == .none && !editingRate && rule == nil {
                 Label { Text("No charges entered") } icon: { Image(systemName: "checkmark").foregroundStyle(Theme.income) }
-                Text("Tap Change rate if your checkout shows a fee or profit rate.")
-                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             } else {
                 SegmentedSelector("Charges", selection: $chargeMode, options: PayLaterChargeMode.allCases) { $0.title }
                 if chargeMode != .none {
@@ -612,8 +603,7 @@ struct PayLaterPurchaseForm: View {
                 .textCase(nil)
             }
         } footer: {
-            FormFooterNote(text: rule.map { usesRuleRate ? "Default from \($0.id), \($0.sourceDate). An estimate until you enter your lender's figures." : "Your own rate. Still an estimate until you enter your lender's figures." }
-                           ?? "Trekk has no sourced rate for this provider. Enter the charges from your checkout or statement.")
+            FormFooterNote(text: rule == nil ? "Enter the charges from your checkout." : usesRuleRate ? "Estimated from \(provider.title)'s published rate." : "Estimated from your own rate.")
         }
         .listRowBackground(Theme.card)
         .onChange(of: rateText) { _, value in
@@ -648,8 +638,6 @@ struct PayLaterPurchaseForm: View {
                             .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))
                     }
                 }
-                Text("Worked out for you. Type your lender's figures if they differ.")
-                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Instalments already paid").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -658,8 +646,7 @@ struct PayLaterPurchaseForm: View {
                     Text("of \(tenure)").foregroundStyle(Theme.muted)
                 }
                 .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))
-                Text("Paid before you started tracking. Won't create past transactions.")
-                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                if paidBefore > 0 { Text("No past transactions are created.").font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
             }
             DatePicker("First payment date", selection: $firstDue, displayedComponents: .date)
                 .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
@@ -704,65 +691,23 @@ struct PayLaterPurchaseForm: View {
                 }
             }
         } footer: {
-            FormFooterNote(text: "Adding a plan doesn't count as spending. Each instalment becomes an expense when you pay it; a down payment counts on the purchase date.")
+            FormFooterNote(text: "Each instalment counts as spending when you pay it, and a down payment on the purchase date.")
         }
         .listRowBackground(Theme.card)
     }
 
     private var optionsSection: some View {
-        Section {
-            Toggle(isOn: $tracksInBills) {
-                Label {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Track monthly in Bills")
-                        Text("One tap marks the \(kind == .plan ? "instalment" : "bill") paid.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    }
-                } icon: { Image(systemName: "calendar").foregroundStyle(Theme.accentIcon) }
-            }
-            .tint(Theme.controlAccent)
+        Section("Payment") {
+            Toggle("Track monthly in Bills", isOn: $tracksInBills).tint(Theme.controlAccent)
             if tracksInBills {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("HOW IS IT PAID?").font(Theme.font(.caption, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 10) {
                     SegmentedSelector("How is it paid?", selection: $paymentMode, options: kind == .plan ? SubscriptionPayment.allCases : [.onCheck, .reminder]) { $0.title }
-                    Text(modeExplanation).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    if kind == .runningBalance {
-                        Text("The amount changes every month, so it is ticked by hand.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    }
+                    Text(paymentMode.note(hasAccount: paidFromID != nil || paymentMode != .automatic)).font(Theme.font(.footnote)).foregroundStyle(Theme.muted)
                 }
             }
-            PhotosPicker(selection: $photo, matching: .images) { [logo] in
-                HStack(spacing: 12) {
-                    if logo != nil {
-                        SubscriptionLogo(data: logo).frame(width: 36, height: 36).clipShape(.rect(cornerRadius: 10))
-                    } else {
-                        Image(systemName: "photo").foregroundStyle(Theme.accentIcon).frame(width: 36, height: 36)
-                            .background(Theme.badgeFill, in: .rect(cornerRadius: 10))
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Cover image")
-                        Text(logo == nil ? "Optional" : "Tap to change").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.press)
-            if logo != nil {
-                Button("Remove cover image", role: .destructive) { photo = nil; logo = nil }
-            }
-        } header: { Text("Options").foregroundStyle(Theme.muted) }
-        .listRowBackground(Theme.card)
-    }
-
-    private var modeExplanation: String {
-        let from = paidFromID.flatMap { id in cashAccounts.first { $0.id == id }?.name }
-        switch paymentMode {
-        case .automatic: return from.map { "Recorded from \($0) on each due day, with nothing to tick." } ?? "Choose Paid from so Trekk can record each instalment on its due day."
-        case .onCheck: return "Tick it in Bills when you pay. That records the payment\(from.map { " from \($0)" } ?? "")."
-        case .reminder: return "Tick it in Bills to mark it paid. No transaction is recorded (use this if your bank alert already logs the payment)."
         }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Theme.card)
     }
 
     // MARK: Actions
@@ -807,22 +752,6 @@ struct PayLaterPurchaseForm: View {
             return
         }
         rows = worked.schedule.map { Row(date: $0.dueDate, amountText: Money.plain($0.amountSen)) }
-    }
-
-    private func loadLogo() async {
-        guard let photo else { return }
-        guard let data = try? await photo.loadTransferable(type: Data.self),
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 256,
-              ] as CFDictionary),
-              let png = UIImage(cgImage: thumbnail).pngData() else {
-            if !Task.isCancelled { errorMessage = "Couldn't load that image. Try another photo." }
-            return
-        }
-        logo = png
     }
 
     private func save() {
@@ -1080,11 +1009,9 @@ struct PayLaterStatementForm: View {
                 Section {
                     DatePicker("Due date", selection: $dueDate, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                    ChoiceChips(items: cashAccounts.map { Optional($0.id) } + [UUID?.none], selection: $paidFromID,
-                                title: { id in id.flatMap { id in cashAccounts.first { $0.id == id }?.name } ?? "Not set" },
-                                symbol: { id in id == nil ? "minus.circle" : "creditcard" })
+                    AccountChips(accounts: cashAccounts, selection: $paidFromID)
                 } footer: {
-                    FormFooterNote(text: "Copy this month's bill from the provider's app. It shows in Bills and counts as spending when you pay it.")
+                    FormFooterNote(text: "It counts as spending when you pay it.")
                 }
                 .listRowBackground(Theme.card)
             }

@@ -11,6 +11,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | Phase | Feature | Status |
 |-------|---------|--------|
 | UI | One orange, sliding selector everywhere | Build 134, Android 0.12.14. Tested on simulators, not yet confirmed by the user. |
+| UI | Crop, zoom and adjust logos and the profile picture | Build 136, Android 0.12.16. Tested on simulators, not yet confirmed by the user. |
+| UI | Subscription, Bill and Loans & BNPL forms with fewer words and lines, and accounts with their bank's logo | Build 136, Android 0.12.16. Tested on simulators, not yet confirmed by the user. |
 | UI | Calmer budgets: less text, four stand two by two, and they resize in one smooth movement | Build 135, Android 0.12.15. Tested on simulators, not yet confirmed by the user. |
 | UI | Expense, Income, Transfer and Refund in the transaction form: orange, sliding, no card around | Build 132, Android 0.12.12. Looked at on simulators, not yet confirmed by the user. |
 | UI | Forms keep what was typed when the user goes to another app, also when the phone ends Trekk meanwhile | Build 131, Android 0.12.11. Tested on simulators, not yet confirmed by the user. |
@@ -106,7 +108,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.12.15 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.12.16 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -284,7 +286,9 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Forms keep what was typed (build 131, Android 0.12.11).** Never put a `.sheet` on a view inside a list row: iOS builds it anew when Trekk comes back from another app, and the form is empty. The page presents it, and the row gets a binding (`SubscriptionCards`, `LoansCard`). For when the phone ends Trekk, form fields are `@Kept` (FormDraft.swift) instead of `@State`, with `.ends(draft)` on the form; on Android `rememberDraft` and `draft.keep` (FormDraft.kt), and `Ui.close` ends it. A new form does the same. The draft is in the person's own settings and never leaves the phone. It counts only while the record is as it was, or saving an old form of a bill paid meanwhile would undo that. New rows made from something else (receipt, duplicate, template) have none. Neither have small amounts such as Adjust Balance, or passwords.
 - **Selector (build 134, Android 0.12.14).** The user wanted the orange, sliding selector of the transaction form everywhere, from one place: `SegmentedSelector` (Theme.swift) and `Segments` / `SegmentRow` (Parts.kt). Never use `.pickerStyle(.segmented)`. Equal widths, corners of 13 and 9; all its words have one size, the smaller one when there are many or long ones; at very large text they stand below each other. `onPage: true` (Kotlin: without `inCard`) gives it the card's colour when it stands on the page itself. Directly in a form it is a section's header, because a form cuts its rows to rounder corners. UI tests find its options as plain buttons with `.isSelected`. The period panel and Home's W / M / Y keep their own.
 - **Subscriptions and Bills.** Goals and More → Recurring show subscription settings and monthly equivalent costs. Home has one Bills & Debt card (what is left this month, and the debt with its next bill). Show in Bills enables the checklist for a subscription. Automatically logs a dated expense when Trekk is active on or after the due date. When I tick it records a confirmed expense from the checklist. Reminder only tracks payment without writing to Transactions. Modes that record expenses require a paying account before logging.
-- **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below Category inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
+- **Subscription, Bill and loan forms (build 136, Android 0.12.16).** The user found them cluttered. Three cards: what it is (logo beside the name, amount, category), Billing and Payment. Their rows have no lines between them, and the only sentence is `SubscriptionPayment.note`, which says what gets recorded; the loan form uses the same one. Don't bring back explanations under rows. Accounts are chosen with `AccountChips` (in both apps): the bank's own logo at 24 pt and the name, orange when chosen. The logo is `LogoButton`: a tap chooses one, or opens Choose Another, Adjust and Remove.
+- **Cropping pictures (build 136, Android 0.12.16).** `ImageCropper` is the only way a picture gets into Trekk to be shown: logos of subscriptions, bills and loans, and the profile picture. `ImageCrop` (Domain, ported to Kotlin) holds zoom and centre as parts of the picture, so it means the same everywhere. On iPhone the square is a `UIScrollView`, so pinching while dragging and the give at the edges are iOS's own. The page sits on the form (`.crops`), never on a row, and waits until the photo library has closed, or iOS drops it. Only the small square is stored and synced: Adjust shows the whole picture while the form is still open, later only what was stored. A picture is never enlarged. Receipts and statements are read, not shown, so they aren't cropped.
+- **Subscription form actions.** Add Subscription, or Save changes and Delete Subscription when editing, sit below the last card inside the scrollable form. Delete Subscription stays centered and uses a confirmation dialog.
 - **Budgets card (build 135, Android 0.12.15).** One card as wide as the page (`BudgetCards`, Kotlin `BudgetsCard`) with its title and Add, and the budgets inside it, the overall one first. The user asked for this in four steps: never separate cards, no glow around the ring, no row swiped sideways, and little text. `BudgetPlan.rows` (ported to Kotlin) decides how many stand beside each other: one, two or three share a row, four are two by two, more than four fold behind Show more; very large text gets fewer. A budget has only its ring, percentage, name, amount spent (the largest) and one line in the colour of `BudgetStatus.health` ("RM15.00 left of RM100", or `line` where that doesn't fit). Never a slash, and don't bring back "spent", a line for the limit, signs or an amount per day: those are in the form and for screen readers.
 - **How the budgets move (build 135).** The user filmed words flying out of their cards and Savings Goals jumping over them. A card moves as one piece (`.geometryGroup()`) and is clipped to its shape, its ring stays top left at every size, and its words are laid out for the final width: the old ones fade out, the new ones in. No bounce, or neighbours overlap. It starts once the form is gone (`shownBudgets`). On iPhone, Goals is a `ScrollView`, because a `List` gives a row its new height at once and what is below jumps; savings goals keep swipe to delete with iOS 27's `.swipeActionsContainer()`. On Android, `TabList(beyond:)` makes the Goals list longer than the screen, because a list drops what ends up outside it at once.
 - **Savings goals:** a goal card has a `+ Add` button that adds to `savedSen` through `Repository.addToGoal`; tapping the card edits it.
@@ -411,6 +415,7 @@ Trekk/
     Bills.swift                   — monthly bill occurrences, paid totals and account coverage
     ReceiptParsing.swift          — receipt OCR text → draft suggestions (ambiguous totals stay empty)
     Extras.swift                  — the extra JSON fields of stored records, repeat cycles and `SyncedItem`
+    ImageCrop.swift               — which square of a picture is kept, and how zooming and moving change it
     RingMath.swift                — which part of a ring a finger is on, and a category's colour on white
     NumberRoll.swift              — how the digits of a number turn into the next one
     ChartDrawing.swift            — when each bar, line and dot of a chart appears while it draws itself
@@ -455,6 +460,7 @@ Trekk/
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     CategoryRing.swift            — the ring of categories and its card
     RollingText.swift             — the text whose numbers roll (`NumberRoll`)
+    ImageCropper.swift            — the crop page, and the button that chooses, adjusts and removes a picture
     AccountCard.swift             — the account card, the Manage cards page, the eye and the figures on a card
     AccountWallet.swift           — the wallet stack of the accounts screen and its movement
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
@@ -495,6 +501,7 @@ TrekkTests/
   FuelHoldTests.swift             — Setel hold and final price in both orders, also across two phones
   FormDraftTests.swift            — drafts come back for the same record and person only
   RenewReminderTests.swift        — the date inside a signed profile, and when the reminder comes
+  ImageCropTests.swift            — the crop always fills its square, and the files made of it
   RingMathTests.swift             — which part a finger is on, and colours on white
   NumberRollTests.swift           — a number ends on its new value, also when interrupted, and turns the right way
   ChartDrawingTests.swift         — a chart starts empty, ends whole and never goes back
@@ -508,6 +515,7 @@ TrekkTests/
   TransactionScrollDateTests, TrendGeometryTests, WalletCSVTests — one suite per feature named in the file
 TrekkUITests/
   CategoryPickerUITests.swift     — a category from the icons, a subcategory from the search, and None
+  ImageCropUITests.swift          — a logo chosen, cropped, adjusted and removed, also after a relaunch (needs a photo in the library)
   AddTransactionUITests.swift     — types into the transaction form
   BudgetCardsUITests.swift        — one to five budgets, Show more and Show less, and deleting them again (needs a fresh install)
   BillsUITests.swift              — opens Bills from Home and checks payment and Undo across tabs
@@ -541,6 +549,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
+- Build 136, Android 0.12.16: waiting for the user: cropping with real fingers and photos, and the calmer forms on both phones. Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 135, Android 0.12.15: waiting for the user: how the budgets look and move on both phones. Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 134, Android 0.12.14: waiting for the user: the selector on both phones. VoiceOver, TalkBack and very large text weren't tried.
 - Build 132, Android 0.12.12: waiting for the user: the type selector on both phones. No tests were run, at the user's request.

@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 135); Android 0.12.15
+- **Version:** 1.0 (build 136); Android 0.12.16
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 136) and Android 0.12.16, cropping pictures and calmer forms
+
+- A logo for a subscription, bill or loan, and the profile picture, open a crop page: pinch, drag, see how it will look, confirm or cancel. Adjust opens it again later. Pictures now fill their place without bands.
+- The Subscription and Bill forms are three calm cards without lines or explanations, and accounts are chosen by their bank's logo.
+- The Loans & BNPL form uses the same parts and lost most of its explanations.
 
 ### 1.0 (build 135) and Android 0.12.15, calmer budgets
 

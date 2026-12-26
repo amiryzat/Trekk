@@ -75,7 +75,7 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 **Savings goal:** `id: UUID`, `name`, `targetSen`, `savedSen`, `createdAt`, `updatedAt`.
 
-**Profile** (one per user): optional `username` and `picture` (320 px JPEG), `createdAt`, `updatedAt`.
+**Profile** (one per user): optional `username` and `picture` (320 px JPEG, cropped by the user), `createdAt`, `updatedAt`.
 
 **Recurring transaction:** `id: UUID`, transaction fields needed to create an expense or income, `dayOfMonth`, `nextDueDate`, `isActive`, `createdAt`, `updatedAt`. Due items are recorded when the app opens.
 

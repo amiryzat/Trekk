@@ -106,9 +106,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     @Test func picturesBecomeSmallSquaresWithoutLocation() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let wide = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 300), format: format).image { context in
-            UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 900, height: 300))
-            UIColor.blue.setFill(); context.fill(CGRect(x: 300, y: 0, width: 300, height: 300))
+        let wide = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 400), format: format).image { context in
+            UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 1200, height: 400))
+            UIColor.blue.setFill(); context.fill(CGRect(x: 400, y: 0, width: 400, height: 400))
         }
         let original = NSMutableData()
         let file = try #require(CGImageDestinationCreateWithData(original, "public.jpeg" as CFString, 1, nil))
@@ -121,7 +121,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         }
         #expect(try properties(original as Data)[kCGImagePropertyGPSDictionary] != nil)
 
-        let result = try #require(ProfilePicture.jpeg(original as Data))
+        let result = try #require(CropPicture(original as Data)?.data(for: .profile))
         let info = try properties(result)
         #expect(info[kCGImagePropertyPixelWidth] as? Int == 320 && info[kCGImagePropertyPixelHeight] as? Int == 320)
         #expect(info[kCGImagePropertyGPSDictionary] == nil)
@@ -132,7 +132,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(UIImage(data: result)!.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         #expect(pixel[2] > 200 && pixel[0] < 60)
-        #expect(ProfilePicture.jpeg(Data("not a picture".utf8)) == nil)
+        #expect(CropPicture(Data("not a picture".utf8)) == nil)
     }
 
     @Test func passwordRequestsAndErrors() async throws {

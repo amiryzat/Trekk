@@ -199,20 +199,21 @@ struct HideBalancesButton: View {
 struct AccountLogo: View {
     let style: CardStyle
     var ink = Theme.text
+    var size: CGFloat = 40
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
+        let shape = RoundedRectangle(cornerRadius: size / 4)
         let shown = style.logo?.id ?? style.icon.id
         ZStack {
             if let logo = style.logo {
                 Image(logo.imageName).resizable().scaledToFill()
             } else {
                 ink.opacity(0.08)
-                Image(systemName: style.icon.symbolName).font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
+                Image(systemName: style.icon.symbolName).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(ink)
             }
         }
-        .frame(width: 40, height: 40)
+        .frame(width: size, height: size)
         .clipShape(shape)
         .overlay(shape.strokeBorder(ink.opacity(0.12), lineWidth: 0.5))
         .id(shown)
