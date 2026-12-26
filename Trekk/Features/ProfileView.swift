@@ -55,6 +55,7 @@ struct ProfileRow: View {
     }
 }
 
+/// The one page about the user: picture, username, email, ways to sign in, signing out and deleting the account.
 struct ProfileView: View {
     let repository: Repository
     @State var engine = SyncEngine.shared
@@ -68,59 +69,37 @@ struct ProfileView: View {
     private var stored: String { profiles.first?.username ?? "" }
 
     var body: some View {
-        Form {
-            Section {
-                VStack(spacing: 12) {
-                    ProfileAvatar(size: 96)
-                    PhotosPicker(selection: $photo, matching: .images) { [isEmpty = profiles.first?.picture == nil] in
-                        Text(isEmpty ? "Choose Picture" : "Change Picture")
-                            .font(Theme.font(.body, weight: .semibold))
-                            .foregroundStyle(Theme.apricot)
-                            .frame(minHeight: 44)
-                    }
-                    if profiles.first?.picture != nil {
-                        Button("Remove Picture", role: .destructive) { save { try repository.setProfilePicture(nil) } }
-                            .foregroundStyle(Theme.error)
-                            .frame(minHeight: 44)
-                    }
-                }
-                .buttonStyle(.borderless)
-                .frame(maxWidth: .infinity)
-            }
-            .listRowBackground(Color.clear)
-
-            if engine.isLoggedIn {
-                Section {
-                    if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
-                    if !stored.isEmpty { LabeledContent("Username", value: stored) }
-                    if let email = engine.email, !email.isEmpty { LabeledContent("Email", value: "\(email) · Verified")
-                    } else if let typed = engine.typedEmail { LabeledContent("Email", value: typed) }
-                    NavigationLink("Account & Security") { AccountSecurityView(engine: engine) }
-                }
-                .listRowBackground(Theme.card)
-            } else {
-                Section {
+        ScrollView {
+            VStack(spacing: 20) {
+                picture
+                if engine.isLoggedIn {
+                    AccountSection(engine: engine)
+                } else {
                     Text("Your login expired. Sign in again to keep syncing.")
-                        .foregroundStyle(Theme.muted)
-                    Button("Sign In") { engine.wantsLogin = true }
+                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    SettingsGroup("") {
+                        Button { engine.wantsLogin = true } label: {
+                            Text("Sign In").foregroundStyle(Theme.apricot).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                                .padding(.horizontal, 14).contentShape(.rect)
+                        }
+                    }
+                    SettingsGroup("Username") {
+                        ClearableTextField(title: "Username", text: Binding(get: { draft ?? stored }, set: { draft = $0 }))
+                            .usernameKeyboard()
+                            .submitLabel(.done)
+                            .onSubmit(saveName)
+                            .padding(.horizontal, 14).frame(minHeight: 54)
+                    }
                 }
-                .listRowBackground(Theme.card)
-                Section {
-                    ClearableTextField(title: "Username", text: Binding(get: { draft ?? stored }, set: { draft = $0 }))
-                        .usernameKeyboard()
-                        .submitLabel(.done)
-                        .onSubmit(saveName)
-                    if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error) }
-                } header: {
-                    Text("Username")
-                } footer: {
-                    Text("Shown on this phone.")
-                }
-                .listRowBackground(Theme.card)
             }
+            .buttonStyle(.press)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
+        .scrollDismissesKeyboard(.interactively)
         .font(Theme.font(.body))
-        .themedForm()
+        .themedScroll()
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -132,6 +111,25 @@ struct ProfileView: View {
         }
         .onDisappear { if draft != nil, !engine.isLoggedIn, !engine.signedOut { saveName() } }  // reserving a name can fail, so that needs Save
         .task(id: photo) { await loadPhoto() }
+    }
+
+    private var picture: some View {
+        VStack(spacing: 0) {
+            ProfileAvatar(size: 80)
+            PhotosPicker(selection: $photo, matching: .images) { [isEmpty = profiles.first?.picture == nil] in
+                Text(isEmpty ? "Choose Picture" : "Change Picture")
+                    .font(Theme.font(.body, weight: .semibold))
+                    .foregroundStyle(Theme.apricot)
+                    .frame(minHeight: 44)
+            }
+            if profiles.first?.picture != nil {
+                Button("Remove Picture", role: .destructive) { save { try repository.setProfilePicture(nil) } }
+                    .foregroundStyle(Theme.error)
+                    .frame(minHeight: 44)
+            }
+            if let errorMessage { Text(errorMessage).foregroundStyle(Theme.error).multilineTextAlignment(.center) }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func saveName() {

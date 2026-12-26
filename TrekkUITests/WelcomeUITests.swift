@@ -78,8 +78,10 @@ final class WelcomeUITests: XCTestCase {
         continueAfterFailure = false
         let stamp = String(Int(Date.now.timeIntervalSince1970), radix: 36), email = "zz.\(stamp)@example.com"
         let app = XCUIApplication()
+        app.launchArguments = ["-trekk.login.emailCodes", "NO"]  // or the server sends a real one
         app.launch()
-        XCTAssertTrue(app.buttons[signUp].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons[signUp].wait(for: \.isHittable, toEqual: true, timeout: 15))
+        sleep(1)  // the page is still settling
         app.buttons[signUp].tap()
         fill(app, email: email, password: "zz-pass8")
         app.buttons["Continue"].tap()
@@ -91,8 +93,9 @@ final class WelcomeUITests: XCTestCase {
         if system.buttons["Don’t Allow"].waitForExistence(timeout: 30) { system.buttons["Don’t Allow"].tap() }
         let more = app.tabBars.buttons["More"]
         XCTAssertTrue(more.waitForExistence(timeout: 30))
-        openSecurity(app)
+        openProfile(app)
         XCTAssertTrue(app.staticTexts["\(email)\nNot verified"].exists)
+        XCTAssertTrue(app.buttons["Change Password, On"].waitForExistence(timeout: 20))
         shoot(app, "security")
         while !app.buttons["Sign Out"].isHittable { app.swipeUp() }
         app.buttons["Sign Out"].tap()
@@ -106,10 +109,11 @@ final class WelcomeUITests: XCTestCase {
         app.typeText("zz-pass8")
         app.buttons["Sign In"].tap()
         XCTAssertTrue(more.waitForExistence(timeout: 30))
-        openSecurity(app)
+        openProfile(app)
         while !app.buttons["Delete Account"].isHittable { app.swipeUp() }
         app.buttons["Delete Account"].tap()
         XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
+        shoot(app, "delete")
         app.buttons["Delete"].tap()
         // The phone's own unlock comes first. A simulator takes any passcode.
         let passcode = XCUIApplication(bundleIdentifier: "com.apple.springboard").secureTextFields.firstMatch
@@ -118,13 +122,15 @@ final class WelcomeUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
-    @MainActor private func openSecurity(_ app: XCUIApplication) {
-        app.tabBars.buttons["More"].tap()
+    @MainActor private func openProfile(_ app: XCUIApplication) {
+        // "Save Password?" and the logo can still lie over Home. Tapping answers iOS's question.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<15 where !app.buttons["profile-setting"].exists {
+            for host in [app, system] where host.buttons["Not Now"].exists { host.buttons["Not Now"].tap() }
+            if app.tabBars.buttons["More"].isHittable { app.tabBars.buttons["More"].tap() }
+            sleep(1)
+        }
         app.buttons["profile-setting"].tap()
-        let security = app.buttons["Account & Security"]
-        XCTAssertTrue(security.waitForExistence(timeout: 10))
-        while !security.isHittable { app.swipeUp() }
-        security.tap()
         XCTAssertTrue(app.staticTexts["Email"].waitForExistence(timeout: 20))
     }
 

@@ -95,14 +95,14 @@ fun countdown(seconds: Long) = "%d:%02d".format(seconds / 60, seconds % 60)
 fun SendAgain(sentAt: Long, enabled: Boolean, again: () -> Unit) {
     val left = secondsLeft(sentAt)
     if (left > 0) Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp), Alignment.Center) { Text("Send again in ${countdown(left)}", style = F.subhead, color = c.muted) }
-    else Link("Send a new code", enabled, 44.dp, again)
+    else Link("Send a new code", enabled, 44.dp, onClick = again)
 }
 
 /** The last part of signing up, and after a login that has no username. [later] only when choosing one didn't work, so nobody is locked out of their data. */
 @Composable
 fun UsernameStep(name: String, setName: (String) -> Unit, send: () -> Unit, enabled: Boolean, wrong: String?, later: (() -> Unit)?) = StepPage("Choose a username") {
     Field("Username", name, "Your username", KeyboardType.Email, ContentType.NewUsername, Modifier.focusRequester(rememberFirstField()), wrong, onDone = send, below = { NameCheck(name, wrong = wrong) }, onChange = setName)
-    if (later != null) Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Not now", enabled, 44.dp, later) }
+    if (later != null) Box(Modifier.align(Alignment.CenterHorizontally)) { Link("Not now", enabled, 44.dp, onClick = later) }
 }
 
 @Composable

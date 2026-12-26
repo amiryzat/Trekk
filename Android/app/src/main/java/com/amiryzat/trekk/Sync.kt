@@ -547,7 +547,7 @@ class Sync private constructor(private val app: Context) {
         try { cloud.setPassword(password, login) } catch (e: CloudError.Rejected) { if (e.code != "same_password") throw e }
     }
 
-    // MARK: Account & Security
+    // MARK: Profile: the login
 
     suspend fun loginInfo() = ask { cloud.info() }
 

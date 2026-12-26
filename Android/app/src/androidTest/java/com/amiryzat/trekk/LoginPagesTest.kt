@@ -123,10 +123,10 @@ class LoginPagesTest : PretendPhone() {
         type("Username", "free_name"); tap("Continue"); sees("Transactions"); assertEquals("free_name", user.username)
     }
 
-    @Test fun theTypedEmailIsVerifiedInAccountAndSecurity() {
+    @Test fun theTypedEmailIsVerifiedInProfile() {
         server.emailCodes = false; sync.checkOptions(); settle()
         sync.signUp("typed_one", password, "Typed.One@example.com"); settle(); val mine = data.userId; spend(1); settle()
-        open(); tap("More"); tap("typed_one"); tap("Account & Security"); sees("Typed.One@example.com\nNot verified")
+        open(); tap("More"); tap("typed_one"); sees("Typed.One@example.com\nNot verified")
         tap("Verify Email"); sees("Trekk can't send emails yet."); assertFalse("POST auth/v1/otp" in server.asked)
         // As soon as the owner has set up the mail service, without a restart.
         server.emailCodes = true; tap("Verify Email"); sees("Check your inbox"); sees("Enter the 6-digit code sent to\nTyped.One@example.com")
@@ -134,6 +134,17 @@ class LoginPagesTest : PretendPhone() {
         tap("Back"); sees("Typed.One@example.com\nNot verified"); tap("Verify Email"); sees("Check your inbox"); assertEquals("the first code still works", 1, server.asked.count { it == "POST auth/v1/otp" })
         type("Code", PretendServer.code); sees("typed.one@example.com · Verified"); assertNull(find("Verify Email"))
         assertEquals("typed.one@example.com" to null, state.email to state.typedEmail); assertEquals(mine, data.userId); assertEquals(1, server.users.size); assertEquals(listOf(1L), amounts)
+    }
+
+    /** Both buttons at the end of Profile ask first, and Cancel changes nothing. A question lies in front, so [tap] finds its button first. */
+    @Test fun profileSignsOutAndDeletes() {
+        server.add("a@example.com", password, "person_a"); logIn("a@example.com"); spend(1); settle()
+        open(); tap("More"); tap("person_a"); sees("a@example.com · Verified"); sees("Change Password")
+        tap("Sign Out"); sees("Sign out of Trekk?"); tap("Cancel"); tap("Delete Account"); sees("Delete your account and cloud data?"); tap("Cancel")
+        assertEquals("a@example.com", state.email); assertEquals(1, server.users.size)
+        tap("Sign Out"); sees("Sign out of Trekk?"); tap("Sign Out"); sees("Forgot password?"); assertFalse(atHome()); assertEquals(1, server.users.size)
+        type("Email or username", "person_a"); type("Password", password); tap("Sign In"); sees("Transactions"); settle(); assertEquals(listOf(1L), amounts)
+        tap("More"); tap("person_a"); tap("Delete Account"); tap("Delete"); sees("Forgot password?"); assertFalse(atHome()); assertTrue(server.users.isEmpty())
     }
 
     /** Until 0.10.0 Trekk could be used without an account. */

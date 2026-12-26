@@ -128,8 +128,8 @@ private fun CloudPage() = Page("Backup & Sync") {
             state.error?.let { Note(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.error) }
             if (state.refused > 0) Note("${plural(state.refused, "item")} couldn't be uploaded. They're safe on this phone.", Modifier.padding(horizontal = 16.dp), c.error)
             if (state.email != null) Section {
-                FormRow(Modifier.clickable { ui.push { AccountPage() } }.semantics(mergeDescendants = true) {}) {
-                    Text("Account & Security", Modifier.weight(1f), style = F.body, color = c.text)
+                FormRow(Modifier.clickable { ui.push { ProfilePage() } }.semantics(mergeDescendants = true) {}) {
+                    Text("Profile", Modifier.weight(1f), style = F.body, color = c.text)
                     Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
                 }
                 if (state.guest != null) ActionRow("Add Data From Before You Signed In") { adding = true }
@@ -159,15 +159,15 @@ fun GuestQuestion(close: () -> Unit) {
         })
 }
 
-/** In Account & Security. MainActivity shows the login page afterwards. */
+/** In Profile. MainActivity shows the login page afterwards. */
 @Composable
-fun SignOutRow() {
+fun SignOutButton(modifier: Modifier) {
     val sync = Sync.get(LocalContext.current)
     val state by sync.state.collectAsState()
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    ActionRow(if (leaving) "Backing up…" else "Sign Out", c.error, enabled = !leaving) { asking = true }
+    BigButton(if (leaving) "Backing up…" else "Sign Out", modifier, enabled = !leaving, fill = c.amberWash, color = c.apricot) { asking = true }
     if (asking) Ask("Sign out of Trekk?", "Your data stays in your account and opens again when you sign in." +
         if (state.email?.isEmpty() == true) "\n\nMake sure you know your password. It can't be reset by email yet." else "", "Sign Out", close = { asking = false }) { leaving = true; scope.launch { sync.signOut(); leaving = false } }
 }
