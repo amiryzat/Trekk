@@ -126,8 +126,9 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The account cards can be caught while they move, and a swipe goes where the finger was heading. Going back, the previous card slides in over the stack on both apps. Pages on Android settle on springs without bouncing.
 - Pages added in build 76 (Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
 - Typography is the system font (SF Pro), not a bundled typeface.
-- The tab bar is icon-only: Home, Statistics, Add (+), Goals, More. Transactions and the pages behind the Statistics cards have no tab bar.
+- The tab bar is icon-only: Home, Statistics, Add (+), Goals, More. On iPhone it stays on every page. On Android a page covers it, with a round back button and a centred title above.
 - A panel at the bottom of Transactions and Statistics chooses the period: swipe sideways between last days, calendar and own dates, pull up for the filters. It has the card colour, 26 pt top corners and small dots like the account cards.
+- A Statistics card grows into its page and shrinks back into its place. Then the charts draw themselves once in 0.9 s: bars one after another, the line from the left, its dot last. Big amounts stand on the left, under their label.
 - Home "Recent Activity" is one card with a `View >` link. It opens Transactions like any other page. Transactions shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
 - An empty page says so in its middle, with an icon, a title and one line. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
 - A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.
@@ -138,7 +139,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - In the open panel the four types are equally wide pills, filled orange when chosen. Below, one box lists Accounts, Categories, Amount, Sort and Saved filters: name on the left, the choice on the right (grey for all, orange when something is chosen) and a small arrow. A row opens in place into two even columns with a logo or icon, the name and an orange tick on a faint orange. Filters that are on are orange text on a card-coloured capsule with an ×, in one row that scrolls sideways under the search field, with a round × for all of them at the end.
 - The More page groups related settings into shared cards with a small grey title above each. Rows show the icon badge, title and subtitle, and the lines between them start at the text.
 - Content that scrolls under the status bar blurs and fades. There is no hard edge, and the clock stays readable in Dark and Light.
-- The Appearance card in More shows the active mode and has no trailing chevron. The choice persists on the device, with Dark as the default.
+- The Appearance card in More shows the active mode and has no trailing chevron but a small switch: a moon and a sun change places, and the knob slides over while the pill fades (about 0.4 s). The choice persists on the device, with Dark as the default.
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
 - In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
 - Home has one Bills & Debt card: what is left this month, then the debt and its next bill (in the warning colour when overdue). It opens one page with a Bills / Debt switch at the top. Bills has a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills. Unpaid due dates use English ordinals, such as `Due 5th`.

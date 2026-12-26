@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 114); Android 0.11.2
+- **Version:** 1.0 (build 115); Android 0.11.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 115) and Android 0.11.3, opening cards and one look for both phones
+
+- **Statistics cards open into their page** and the page goes back into the card. The charts draw themselves as it opens.
+- **The Statistics pages look the same on both phones.** Android's pages have a round back button and a centred title, and its Income page shows the payments with their dates in one card.
+- **Big amounts** stand on the left under their label, not on the right.
+- **The tab bar stays** on every iPhone page, so it no longer pops in after swiping back. Transactions uses the tab bar's +.
+- **Filter choices stay on one line**, such as "Entertainment" on the Xiaomi.
+- **Appearance has a switch** with a moon and a sun that change places.
+- Tests: the chart drawing test, the UI tests of the period panel, transaction details and Appearance on the iPhone simulator, and all 107 Android unit tests and lint passed. The other iPhone tests and the Android emulator tests weren't run, at the user's request. The movements were recorded on both simulators with made-up data. VoiceOver, TalkBack and Reduce Motion weren't tried.
 
 ### 1.0 (build 114) and Android 0.11.2, tidier filters
 

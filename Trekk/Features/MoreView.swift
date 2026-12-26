@@ -21,8 +21,11 @@ struct MoreView: View {
                                 appearance = appearance == .dark ? .light : .dark
                             }
                         } label: {
-                            CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title, drawsCard: false)
-                                .contentTransition(.identity)
+                            HStack(spacing: 0) {
+                                CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title, drawsCard: false)
+                                    .contentTransition(.identity)
+                                AppearanceSwitch(isLight: appearance == .light).padding(.trailing, 14)
+                            }
                         }
                         .buttonStyle(.press)
                         .accessibilityIdentifier("appearance-setting")
@@ -317,4 +320,43 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+/// A moon and a sun that change places. The knob takes the new look at once, then slides over while the pill fades. The row around it is the button.
+private struct AppearanceSwitch: View {
+    let isLight: Bool
+    /// Where the knob is. It follows by itself, because the rest of the app changes without an animation.
+    @State private var isRight: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(isLight: Bool) {
+        self.isLight = isLight
+        _isRight = State(initialValue: isLight)
+    }
+
+    var body: some View {
+        ZStack {
+            pill(.dark)
+            pill(.light).opacity(isRight ? 1 : 0)
+            icon(isLight ? "moon" : "sun.max", Theme.muted).offset(x: isRight ? -15 : 15)
+            icon(isLight ? "sun.max" : "moon", Theme.text)
+                .background(Theme.raised, in: .circle)
+                .offset(x: isRight ? 15 : -15)
+        }
+        .frame(width: 64, height: 34)
+        .onChange(of: isLight) { withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.1)) { isRight = isLight } }
+        .accessibilityHidden(true)
+    }
+
+    private func icon(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 26, height: 26)
+            // The picture changes at once and moves as one piece; otherwise the old one fades where it stood.
+            .contentTransition(.identity)
+            .animation(nil, value: isLight)
+            .geometryGroup()
+    }
+
+    private func pill(_ look: ColorScheme) -> some View {
+        Capsule().fill(Theme.background).overlay { Capsule().strokeBorder(Theme.hairline, lineWidth: 1) }.environment(\.colorScheme, look)
+    }
 }
