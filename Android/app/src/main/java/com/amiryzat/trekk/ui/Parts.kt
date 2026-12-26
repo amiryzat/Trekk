@@ -341,17 +341,16 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
     }
 }
 
-/** A page with nothing to show says so in its middle. */
-fun LazyListScope.emptyPage(title: String, icon: Int, text: String) = item { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Empty(title, icon, text) } }
+/** A page with nothing to show says so in its middle, in one line: no explanation and no buttons. */
+fun LazyListScope.emptyPage(title: String, icon: Int) = item { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Empty(title, icon) } }
 
 /** The same under a card: in the middle of the room the phone has left there. */
-fun LazyListScope.emptyBelow(title: String, icon: Int, text: String) = item { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon, text) } }
+fun LazyListScope.emptyBelow(title: String, icon: Int) = item { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon) } }
 
 @Composable
-fun Empty(title: String, icon: Int, text: String) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+fun Empty(title: String, icon: Int) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     Icon(painterResource(icon), null, Modifier.size(44.dp), c.muted)
     Text(title, style = F.title3, color = c.text, textAlign = TextAlign.Center)
-    if (text.isNotEmpty()) Text(text, style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
 }
 
 @Composable

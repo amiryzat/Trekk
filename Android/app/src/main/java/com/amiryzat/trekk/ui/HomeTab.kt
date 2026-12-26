@@ -196,8 +196,7 @@ private fun HomeTab(onProfile: () -> Unit) {
         if (book.confirmed.isEmpty()) item("empty") {
             val none = book.accounts.isEmpty()
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Empty(if (none) "Add an account first" else "No transactions yet", if (none) R.drawable.ic_account_balance else R.drawable.ic_inbox,
-                    if (none) "Add the account you pay from, then come back to log a transaction." else "Tap + to log your first one.")
+                Empty(if (none) "Add an account first" else "No transactions yet", if (none) R.drawable.ic_account_balance else R.drawable.ic_inbox)
                 if (none) BigButton("Add account", icon = R.drawable.ic_add) { ui.push(form = true) { AccountForm() } }
             }
         } else item("recent") {
@@ -451,7 +450,7 @@ private fun Trend() {
         // The one that fades out keeps its own range, so it never says something about the new one.
         AnimatedContent(spans[range.ordinal], transitionSpec = { fadeIn() togetherWith fadeOut() }, contentKey = { it.empty }, label = "trend") {
             val noun = when (it.range) { TrendRange.WEEK -> "week"; TrendRange.MONTH -> "month"; TrendRange.YEAR -> "year" }
-            if (it.empty) Empty("No spending this $noun", R.drawable.ic_show_chart, "Your ${noun}ly trend will appear here.")
+            if (it.empty) Empty("No spending this $noun", R.drawable.ic_show_chart)
             else Chart(spans, it.range)
         }
     }

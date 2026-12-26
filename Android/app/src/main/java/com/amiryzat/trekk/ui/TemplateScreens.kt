@@ -19,7 +19,7 @@ fun TemplatesPage() {
     val book = LocalBook.current
     val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
     Page("Templates", actions = { IconButton({ ui.push(form = true) { TemplateForm(remember { Template(newId(), "", TransactionType.EXPENSE) }, isNew = true) } }) { Icon(painterResource(R.drawable.ic_add), "Add template", tint = c.amber) } }) {
-        if (templates.isEmpty()) emptyPage("No templates", R.drawable.ic_list_alt, "Tap + to add one, or choose Save as Template in a transaction.")
+        if (templates.isEmpty()) emptyPage("No templates", R.drawable.ic_list_alt)
         items(templates, { it.id }) { t ->
             val category = book.category(t.categoryId)
             val transfer = t.type == TransactionType.TRANSFER

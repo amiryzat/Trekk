@@ -167,7 +167,7 @@ private fun LazyListScope.figure(label: String, report: Report, of: (MonthTotals
     ReportCard { FigureRow(label, Money.format(of(report.totals)), report.before?.let { report.change(of(report.soFar), of(it)) }, large = true) }
 }
 
-private fun LazyListScope.nothing(title: String) = emptyBelow(title, R.drawable.ic_bar_chart, "")
+private fun LazyListScope.nothing(title: String) = emptyBelow(title, R.drawable.ic_bar_chart)
 
 @Composable
 private fun SpendingPage(chosen: MutableState<TransactionFilter>) = DetailPage("Spending", chosen) { figures ->

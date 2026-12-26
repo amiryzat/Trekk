@@ -255,7 +255,7 @@ fun AccountsPage(open: String? = null) {
                             }
                         }
                     }
-                    if (order.isEmpty()) Empty("No accounts", R.drawable.ic_account_balance, "Add the account you pay from to get started.")
+                    if (order.isEmpty()) Empty("No accounts", R.drawable.ic_account_balance)
                     else if (list) AccountList(cards, ::actions) { deleting = book.account(it) }
                     else Spacer(Modifier.height(height + cardStrip * (order.size - 1)))
                     Column(behind.padding(top = 24.dp, bottom = 24.dp + bars), Arrangement.spacedBy(12.dp)) {

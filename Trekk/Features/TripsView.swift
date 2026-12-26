@@ -28,7 +28,7 @@ struct TripsView: View {
         .navigationTitle("Trips")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
-        .emptyPage(trips.isEmpty, "No trips yet", systemImage: "airplane", "Add a trip's dates to see what it cost.")
+        .emptyPage(trips.isEmpty, "No trips yet", systemImage: "airplane")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add trip", systemImage: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { TripForm(repository: repository, trip: nil) }
     }

@@ -32,7 +32,7 @@ struct RemindersView: View {
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(reminders.isEmpty, "No reminders", systemImage: "bell", "Add a date you don't want to miss.")
+        .emptyPage(reminders.isEmpty, "No reminders", systemImage: "bell")
         .navigationTitle("Reminders")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

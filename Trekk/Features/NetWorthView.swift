@@ -43,7 +43,7 @@ struct NetWorthView: View {
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(isEmpty, "Nothing to add up yet", systemImage: "scalemass", "Add an account in More → Accounts, or tap + to add something you own or owe.")
+        .emptyPage(isEmpty, "Nothing to add up yet", systemImage: "scalemass")
         .navigationTitle("Net Worth")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { editing = Asset() } label: { Label("Add something you own or owe", systemImage: "plus") } } }
         .sheet(item: $editing) { AssetForm(repository: repository, asset: $0, isNew: !assets.contains($0)) }

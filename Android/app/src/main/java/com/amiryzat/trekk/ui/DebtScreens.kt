@@ -179,7 +179,7 @@ private fun BillPage(id: BillId) {
     val today = Ledger.today()
     val bill = book.ledger.bills.find { it.id == id }
     Page("${book.nameOf(id.accountId)} · ${id.month.show("MMM yyyy")}") {
-        if (bill == null) emptyPage("Bill not found", R.drawable.ic_calendar_today, "It may have been changed or deleted.")
+        if (bill == null) emptyPage("Bill not found", R.drawable.ic_calendar_today)
         else {
             item {
                 val status = bill.status(today)
@@ -431,7 +431,6 @@ fun LoansCard() {
         }
         // Providers with nothing owed stay reachable, below the others.
         val groups = book.payLater.map { a -> a to book.purchases.filter { it.accountId == a.id && !it.isCharge && ledger.remainingSen(it.id) > 0 } }.sortedBy { (a, _) -> ledger.outstandingSen(a.id) <= 0 }
-        if (groups.isEmpty()) Note("Add a PayLater plan or loan to see what's left and what's due each month.")
         Rows(inset = 56.dp) {
             for ((account, plans) in groups) key(account.id) {
                 val p = book.profile(account.id)

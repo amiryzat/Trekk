@@ -94,11 +94,6 @@ struct LoansCard: View {
                     }
                     .buttonStyle(.press)
                 }
-                if groups.isEmpty {
-                    Text("Add a PayLater plan or loan to see what's left and what's due each month.")
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.muted)
-                }
 
                 Button { sheet = .budget } label: {
                     HStack {

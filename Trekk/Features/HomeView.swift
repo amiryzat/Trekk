@@ -83,10 +83,7 @@ struct HomeView: View {
                     if confirmedTransactions.isEmpty {
                         ContentUnavailableView(
                             accounts.isEmpty ? "Add an account first" : "No transactions yet",
-                            systemImage: accounts.isEmpty ? "building.columns" : "tray",
-                            description: Text(accounts.isEmpty
-                                ? "Open More → Accounts and add one, then come back to log a transaction."
-                                : "Tap + to log your first one.").foregroundStyle(Theme.muted))
+                            systemImage: accounts.isEmpty ? "building.columns" : "tray")
                         .cardListRow()
                     }
 
@@ -276,8 +273,7 @@ struct HomeView: View {
             if points.allSatisfy({ $0.amountSen == 0 }) {
                 ContentUnavailableView(
                     "No spending this \(trendRangeNoun)",
-                    systemImage: "chart.xyaxis.line",
-                    description: Text("Your \(trendRangeNoun)ly trend will appear here.").foregroundStyle(Theme.muted))
+                    systemImage: "chart.xyaxis.line")
                 .frame(maxWidth: .infinity, minHeight: 160)
             } else {
                 let axisDates = trendAxisDates

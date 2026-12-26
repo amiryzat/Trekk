@@ -188,9 +188,9 @@ extension View {
             .labeledContentStyle(MutedValue())
     }
 
-    /// A page with nothing to show says so in its middle.
-    func emptyPage(_ isEmpty: Bool, _ title: String, systemImage: String, _ text: String = "") -> some View {
-        overlay { if isEmpty { ContentUnavailableView(title, systemImage: systemImage, description: Text(text).foregroundStyle(Theme.muted)) } }
+    /// A page with nothing to show says so in its middle, in one line: no explanation and no buttons.
+    func emptyPage(_ isEmpty: Bool, _ title: String, systemImage: String) -> some View {
+        overlay { if isEmpty { ContentUnavailableView(title, systemImage: systemImage) } }
     }
 
     /// The same under a card: in the middle of the room an iPhone has left there.

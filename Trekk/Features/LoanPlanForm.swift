@@ -1011,8 +1011,6 @@ struct CompareRatesView: View {
                     VStack(spacing: 8) {
                         Image(systemName: "function").font(Theme.font(.title)).foregroundStyle(Theme.muted)
                         Text("Enter an amount above").font(Theme.font(.headline)).foregroundStyle(Theme.muted)
-                        Text("Trekk ranks providers by total cost so you can pick the cheapest plan.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 30)

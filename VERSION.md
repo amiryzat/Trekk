@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 117); Android 0.11.5
+- **Version:** 1.0 (build 118); Android 0.11.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 118) and Android 0.11.6, plain empty pages
+
+- **Clear All and Show All Time are gone** from Transactions when nothing is found. The chips above and the period panel do the same.
+- **Every empty page shows only its icon and title**, without an explanation under it, on both phones. So do Compare rates and the Loans & BNPL card.
+- No tests were run, at the user's request.
 
 ### 1.0 (build 117) and Android 0.11.5, Transactions over the tab bar
 

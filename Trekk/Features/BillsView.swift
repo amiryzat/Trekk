@@ -81,8 +81,7 @@ struct BillsView: View {
                     coverageSection(summary.coverage)
                 }
                 if summary.bills.isEmpty && plans.isEmpty {
-                    ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark",
-                                           description: Text("Add a bill or enable Show in Bills for a subscription.").foregroundStyle(Theme.muted))
+                    ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark")
                         .belowCards()
                 } else if !summary.bills.isEmpty {
                     VStack(spacing: 0) {

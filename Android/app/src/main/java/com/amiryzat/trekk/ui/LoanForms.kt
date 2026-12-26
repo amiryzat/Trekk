@@ -333,7 +333,7 @@ private fun ComparePage(draft: () -> LoanDraft, setAmount: (String) -> Unit, set
         item { HeroAmount("Amount financed", d.amount, setAmount) }
         item { Section("Tenure (months)") { Chips((listOf(3, 6, 12, 24, 36) + d.tenure).distinct(), d.tenure, { "$it" }, onSelect = setTenure) } }
         val sen = d.financedSen
-        if (sen == null) item { Empty("Enter an amount above", R.drawable.ic_function, "Trekk ranks providers by total cost so you can pick the cheapest plan.") }
+        if (sen == null) item { Empty("Enter an amount above", R.drawable.ic_function) }
         else {
             item {
                 val ranked = PayLaterRule.all.filter { d.tenure in it.tenures }.map { rule ->

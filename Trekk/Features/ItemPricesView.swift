@@ -28,8 +28,7 @@ struct ItemPricesView: View {
         }
         .listStyle(.plain)
         .scrollDismissesKeyboard(.immediately)
-        .emptyPage(items.isEmpty, "No item prices yet", systemImage: "barcode",
-                   "Scan a receipt in More → Scan Receipt and save the expense with its items. Each item then shows here with what you paid for it.")
+        .emptyPage(items.isEmpty, "No item prices yet", systemImage: "barcode")
         .navigationTitle("Item Prices")
         .themedScroll()
     }

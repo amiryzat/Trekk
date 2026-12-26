@@ -34,7 +34,7 @@ struct PeopleView: View {
         .navigationTitle("Who Owes Who")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
-        .emptyPage(people.isEmpty, "No debts yet", systemImage: "person.2", "Add money you lent or borrowed. It never counts as spending or income.")
+        .emptyPage(people.isEmpty, "No debts yet", systemImage: "person.2")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add debt", systemImage: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { DebtForm(repository: repository, accounts: moneyAccounts(accountModels), debt: nil) }
     }
