@@ -120,7 +120,7 @@ extension Repository {
         var split = input
         split.title = clean(input.title)
         if let id = split.expenseID {
-            guard let expense = try transactionModel(id)?.value, expense.status == .confirmed, expense.type == .expense, let sen = expense.amountSen else {
+            guard let expense = try transactionModel(id)?.value, expense.status == .confirmed, expense.type == .expense, expense.extra.groupID == nil, let sen = expense.amountSen else {
                 throw PeopleProblem("That expense no longer exists.")
             }
             split.totalSen = sen

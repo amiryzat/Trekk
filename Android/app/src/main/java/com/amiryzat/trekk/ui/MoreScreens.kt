@@ -115,7 +115,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
         }
         group("People") {
             CardRow(R.drawable.ic_swap_horiz, "Who Owes Who", "Money lent and borrowed", grouped = true) { ui.push { PeoplePage() } }
-            CardRow(R.drawable.ic_restaurant, "Bill Split", "Share a bill with friends", grouped = true) { ui.push { BillSplitPage() } }
+            CardRow(R.drawable.ic_restaurant, "Bill Splits", "Scan a receipt or share a payment", grouped = true) { ui.push { BillSplitPage() } }
         }
         group("Insights") {
             CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score", grouped = true) { ui.push { MonthlyReportPage() } }

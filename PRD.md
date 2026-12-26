@@ -109,7 +109,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 **Extra fields:** accounts, categories, budgets, goals, recurring items, subscriptions and transactions carry an optional JSON `extra` (card order, subcategories, need or want, budget length, goal deadline, repeat cycle, item lines, left out of spending).
 
-**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, bill split, trip, reminder, asset, money plan.
+**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, trip, reminder, asset, money plan.
 
 ## 7. Calculation rules
 
@@ -180,9 +180,9 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR5: Scanning (Phase 4)
 - Scan with VisionKit or import an image, then extract text with Vision.
-- Extract merchant, date, total and category using rules, with Foundation Models where available.
+- Bill Splits uses local text recognition and English and Malay rules to suggest merchant, date, prices, quantities, adjustments and total. Review the source, fix uncertain numbers and reconcile the bill before saving. The standard Scan Receipt form remains available for a single transaction.
 - The user must confirm before a scan counts in totals.
-- Everything except AI extraction works when Foundation Models is unavailable.
+- No model download or internet connection is required. Assignment suggestions use local rules, with optional Gemini Nano on supported Android phones. The user confirms assignments.
 
 **Accept when:** per-field accuracy is recorded on 30 to 50 real samples, including BM and faded receipts.
 
@@ -263,7 +263,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A money plan compares needs, wants and savings with income (50/30/20 unless changed).
 
 ### FR14: People
-- Who Owes Who records money lent and borrowed, with part payments. Bill Split shares a bill equally, by amounts, by shares or by items. Trips total the spending between two dates.
+- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification. Trips total the spending between two dates.
 
 **Accept when:** none of it counts as spending or income, except that a friend's repayment of a shared bill lowers it to the user's own share.
 

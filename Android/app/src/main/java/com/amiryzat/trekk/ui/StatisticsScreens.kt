@@ -84,12 +84,12 @@ fun StatisticsTab() {
                 FigureCard("Income", Money.format(report.totals.incomeSen), { card -> ui.push(from = card) { IncomePage(chosen) } }, report, { it.incomeSen }, moreIsGood = true) { SmallBars(report.incomeBars.map { it.amountSen }) }
             }
             item("flow") {
-                val left = report.leftSen
+                val left = report.cashInSen - report.cashOutSen
                 FigureCard("Cash Flow", (if (left > 0) "+" else "") + Money.format(left), { card -> ui.push(from = card) { CashFlowPage(chosen) } }, color = if (left > 0) c.income else if (left < 0) c.warning else c.text) {
-                    val top = maxOf(report.totals.incomeSen, report.totals.spendingSen, 1)
+                    val top = maxOf(report.cashInSen, report.cashOutSen, 1)
                     Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(6.dp)) {
-                        Track(report.totals.incomeSen.toFloat() / top, c.income)
-                        Track(report.totals.spendingSen.toFloat() / top, c.chart[0])
+                        Track(report.cashInSen.toFloat() / top, c.income)
+                        Track(report.cashOutSen.toFloat() / top, c.chart[0])
                     }
                 }
             }
@@ -197,12 +197,13 @@ private fun CashFlowPage(chosen: MutableState<TransactionFilter>) = DetailPage("
     val report = figures.report
     item("figure") {
         ReportCard {
-            FigureRow("Left", Money.format(report.leftSen), color = if (report.leftSen < 0) c.warning else c.income, large = true)
-            FigureRow("Earned", Money.format(report.totals.incomeSen))
-            FigureRow("Spent", Money.format(report.totals.spendingSen))
+            val net = report.cashInSen - report.cashOutSen
+            FigureRow("Net", Money.format(net), color = if (net < 0) c.warning else c.income, large = true)
+            FigureRow("Money in", Money.format(report.cashInSen))
+            FigureRow("Money out", Money.format(report.cashOutSen))
         }
     }
-    if (report.categories.isEmpty() && report.incomeCategories.isEmpty()) nothing("Nothing recorded in this period")
+    if (report.cashInBars.all { it.amountSen == 0L } && report.cashOutBars.all { it.amountSen == 0L }) nothing("Nothing recorded in this period")
     else if (report.bars.size > 1) item { FlowCard(report) }
 }
 

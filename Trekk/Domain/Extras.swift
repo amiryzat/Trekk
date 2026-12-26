@@ -33,6 +33,9 @@ struct TransactionExtra: Extra {
     var debtID: UUID?
     /// The bill split this expense belongs to.
     var splitID: UUID?
+    /// A shared purchase or settlement. Only the purchase carries the user's personal expense.
+    var groupID: UUID?
+    var personalSen: Int?
     var items: [ReceiptLine]?
     /// Already in Transactions when the user linked it to a plan, so undoing the payment keeps it. The instalment it
     /// paid, or 0 for the plan as a whole. It isn't in `payLaterInstalment`, because app versions before this delete

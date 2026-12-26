@@ -111,6 +111,11 @@ struct Report: Sendable {
     /// Income for the same days or months.
     let incomeBars: [DailySpend]
     let barsAreMonths: Bool
+    let cashIn: [DailySpend]
+    let cashOut: [DailySpend]
+    var cashInSen: Int { cashIn.reduce(0) { $0 + $1.amountSen } }
+    var cashOutSen: Int { cashOut.reduce(0) { $0 + $1.amountSen } }
+    var cashFlowSen: Int { cashInSen - cashOutSen }
 
     var leftSen: Int { totals.incomeSen - totals.spendingSen }
 
@@ -164,6 +169,9 @@ struct Report: Sendable {
         }
         self.bars = bars
         self.incomeBars = incomeBars
+        let grouped = Dictionary(grouping: rows) { calendar.dateInterval(of: step, for: $0.occurredAt!)!.start }
+        cashIn = bars.map { DailySpend(day: $0.day, amountSen: grouped[$0.day]?.reduce(0) { $0 + $1.cashInSen } ?? 0) }
+        cashOut = bars.map { DailySpend(day: $0.day, amountSen: grouped[$0.day]?.reduce(0) { $0 + $1.cashOutSen } ?? 0) }
     }
 
     static func totals(_ rows: [Transaction]) -> MonthTotals {

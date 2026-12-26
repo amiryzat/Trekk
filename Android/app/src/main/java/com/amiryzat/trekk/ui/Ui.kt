@@ -183,7 +183,8 @@ fun Stack(ui: Ui, root: @Composable BoxScope.() -> Unit) {
 /** Asked when a payment may already be in Transactions, such as from a bank alert. */
 @Composable
 private fun LoggedPaymentQuestion(payments: List<Transaction>, close: () -> Unit, record: (String) -> Unit) {
-    fun title(t: Transaction) = "${t.merchant ?: t.note ?: "Expense"} · ${Ledger.day(t.occurredAt).dayText}"
+    val book = LocalBook.current
+    @Composable fun title(t: Transaction) = "${t.title(null)} · ${book.account(t.accountId)?.name.orEmpty()} · ${Ledger.day(t.occurredAt).dayText} ${clock(t.occurredAt)}"
     val amount = Money.format(payments[0].amountSen ?: 0)
     val single = payments.size == 1
     AlertDialog(close, {

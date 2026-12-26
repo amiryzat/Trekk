@@ -184,9 +184,9 @@ fun BarsCard(report: Report, income: Boolean = false) {
 @Composable
 fun FlowCard(report: Report) {
     val months = report.barsAreMonths
-    val spoken = report.bars.zip(report.incomeBars).filter { (out, into) -> out.amountSen != 0L || into.amountSen != 0L }
-        .joinToString { (out, into) -> "${out.day.show(if (months) "MMMM yyyy" else "d MMMM")} earned ${Money.format(into.amountSen)}, spent ${Money.format(out.amountSen)}" }
-    Bars(if (months) "By Month" else "By Day", "Cash flow chart. $spoken", report.incomeBars, months, c.income, report.bars) { "+${Money.format(report.incomeBars[it].amountSen)} · -${Money.format(report.bars[it].amountSen)}" }
+    val spoken = report.cashOutBars.zip(report.cashInBars).filter { (out, into) -> out.amountSen != 0L || into.amountSen != 0L }
+        .joinToString { (out, into) -> "${out.day.show(if (months) "MMMM yyyy" else "d MMMM")} received ${Money.format(into.amountSen)}, paid ${Money.format(out.amountSen)}" }
+    Bars(if (months) "By Month" else "By Day", "Cash flow chart. $spoken", report.cashInBars, months, c.income, report.cashOutBars) { "+${Money.format(report.cashInBars[it].amountSen)} · -${Money.format(report.cashOutBars[it].amountSen)}" }
 }
 
 /** From 0 to 1 while a chart draws itself in: once its page has opened, and again for other figures ([key]). */

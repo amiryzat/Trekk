@@ -24,6 +24,9 @@ data class TransactionExtra(
      * with an instalment there when that instalment is undone.
      */
     val matchedPayment: Int? = null,
+    /** A shared bill's purchase or settlement. Only the purchase has a personal share. */
+    val groupId: String? = null,
+    val personalSen: Long? = null,
 )
 
 /** [isNeed]: true a need, false a want, null not decided. For the Money Plan. */

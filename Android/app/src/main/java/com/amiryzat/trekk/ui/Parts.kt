@@ -315,11 +315,13 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
 fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    val account = book.account(t.accountId)?.name ?: "Unknown account"
+    val account = book.account(t.accountId)?.name ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account"
     val category = book.category(t.categoryId)
     val transfer = t.type == TransactionType.TRANSFER
     val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else t.title(category?.name)
     val detail = when {
+        t.extra.groupId != null && t.extra.personalSen == null -> "Bill repayment"
+        t.extra.personalSen != null -> if (hidden) "Bill split" else "Your share ${Money.format(t.extra.personalSen)}"
         t.type?.isAdjustment == true -> t.note ?: account
         transfer -> t.note
         else -> category?.name ?: t.type?.label ?: "Transaction"
@@ -338,7 +340,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
         }, title, listOfNotNull(detail.takeIf { !it.isNullOrBlank() && it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
             highlighted = incoming, iconColor = category?.let { c.category(it.color) } ?: c.accentIcon,
-            amount = when { sen == null -> "—"; hidden || transfer || t.type == null -> sen; incoming -> "+$sen"; else -> "-$sen" },
+            amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     }
 }

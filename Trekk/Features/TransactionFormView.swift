@@ -72,7 +72,14 @@ struct TransactionFormView: View {
         _template = State(initialValue: template)
     }
 
+    @State private var splitting = false
     var body: some View {
+        if let id = editing?.extra.groupID {
+            BillSplitSheet(repository: repository, focus: id)
+        } else { form }
+    }
+
+    private var form: some View {
         NavigationStack {
             Form {
                 if editing == nil && captureDraft == nil { quickSection }
@@ -151,6 +158,13 @@ struct TransactionFormView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
+                if let editing, editing.type == .expense, editing.availableForSplit {
+                    Button("Split this transaction", systemImage: "divide.circle") { splitting = true }
+                        .listRowBackground(Theme.card)
+                        .sheet(isPresented: $splitting) {
+                            SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() }
+                        }
+                }
                 if type != .transfer { itemsSection; leaveOutSection }
                 Section {
                     Button("Save as Template") { newTemplate = asTemplate }

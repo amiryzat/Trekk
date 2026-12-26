@@ -53,6 +53,22 @@ object LocalAi {
         model.generateContent(generateContentRequest(TextPart(prompt)) { temperature = 0f; topK = 1; seed = 1; maxOutputTokens = max })
     }.candidates.firstOrNull()?.text.orEmpty()
 
+    /** One optional, bounded request, with the same foreground quota as categorisation. */
+    suspend fun receipt(prompt: String): String? {
+        if (prompt.length > 4000 || !turn.tryLock()) return null
+        try {
+            if (System.currentTimeMillis() < restUntil) return null
+            check()
+            if (status.value != Status.READY) return null
+            return ask(prompt, 256)
+        } catch (e: GenAiException) {
+            restUntil = System.currentTimeMillis() + maxOf(restMs, e.retryDelay?.toMillis() ?: 0)
+        } catch (_: TimeoutCancellationException) {
+            restUntil = System.currentTimeMillis() + restMs
+        } finally { turn.unlock() }
+        return null
+    }
+
     /** Rewords figures Trekk worked out. Null when the model is busy or its wording can't be trusted. */
     suspend fun explain(facts: List<String>): String? = turn.withLock {
         try { AiReading.explanation(ask(AiReading.explainPrompt(facts), 200), facts) }

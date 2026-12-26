@@ -45,7 +45,7 @@ object ReceiptParser {
     private val spaces = Regex("""\s+""")
 
     /** What was bought: lines above the total that end in a price. Left out when unsure; the user checks them in the form. */
-    private fun items(lines: List<String>): List<ReceiptLine> {
+    fun items(lines: List<String>): List<ReceiptLine> {
         val items = mutableListOf<ReceiptLine>()
         // The line just before, when it was only a name.
         var name: String? = null
@@ -58,7 +58,7 @@ object ReceiptParser {
             name = null
             if (notItems.containsMatchIn(line) || moment.containsMatchIn(line)) { followsItem = false; continue }
             val match = priced.find(line)
-            val price = match?.groupValues?.get(4)?.let(Money::parse)
+            val price = match?.groupValues?.get(4)?.let(Money::parseBalance)
             if (match == null || price == null) {
                 name = clean(line).takeIf { text -> text.count { it.isLetter() } > 1 && !cents.containsMatchIn(line) }
                 followsItem = false

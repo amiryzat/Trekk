@@ -6,12 +6,46 @@ struct BillSplitView: View {
 
     @Query private var items: [ItemModel]
     @Query private var transactionModels: [TransactionModel]
-    @State private var adding = false
+    var focus: UUID?
+    @State private var editing: SharedBill?
+    @State private var scanning = false
+    @State private var picking = false
+    @State private var scan: SplitReceipt?
 
     var body: some View {
         let splits = items.values(BillSplit.self).sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
         let rows = Dictionary(uniqueKeysWithValues: transactionModels.map { ($0.id, $0.value) })
+        let payments = items.values(BillPayment.self)
+        let bills = items.values(SharedBill.self).map { $0.including(payments) }.sorted { $0.date > $1.date }
+        let open = bills.filter { (try? $0.calculate().dues.isEmpty) != true }
+        let done = bills.filter { (try? $0.calculate().dues.isEmpty) == true }
         List {
+            VStack(spacing: 6) {
+                Button { scanning = true } label: {
+                    Label("Scan Receipt", systemImage: "doc.viewfinder")
+                        .font(Theme.font(.headline, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundStyle(Theme.onAction).background(Theme.actionFill, in: .capsule)
+                }
+                Button("New Split", systemImage: "plus.circle") { editing = .start() }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                Divider()
+                Button("Split Existing Transaction", systemImage: "list.bullet.rectangle") { picking = true }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.press).foregroundStyle(Theme.apricot).padding(14).card(radius: 22).cardListRow()
+            if let focus, let bill = bills.first(where: { $0.id == focus }) {
+                SharedBillCard(repository: repository, bill: bill, rows: rows, expanded: true)
+            }
+            ForEach([false, true], id: \.self) { settled in
+                let group = (settled ? done : open).filter { $0.id != focus }
+                if !group.isEmpty {
+                    Section {
+                        ForEach(group) { bill in SharedBillCard(repository: repository, bill: bill, rows: rows) }
+                    } header: { Text(settled ? "Completed" : "Outstanding").foregroundStyle(Theme.muted).cardAlignedHeader() }
+                }
+            }
+            if !splits.isEmpty { Text("Earlier splits").foregroundStyle(Theme.muted).cardListRow() }
             ForEach(splits) { split in
                 let state = split.state(in: rows)
                 NavigationLink { SplitDetailView(repository: repository, splitID: split.id) } label: {
@@ -28,9 +62,20 @@ struct BillSplitView: View {
         .navigationTitle("Bill Split")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
-        .emptyPage(splits.isEmpty, "No splits yet", systemImage: "divide.circle")
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Split a bill", systemImage: "plus") { adding = true } } }
-        .sheet(isPresented: $adding) { SplitForm(repository: repository, split: nil, expense: nil) }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Split a bill", systemImage: "plus") { editing = .start() } } }
+        .sheet(item: $editing) { SharedBillEditor(repository: repository, initial: $0) }
+        .sheet(isPresented: $scanning, onDismiss: {
+            if let scan { editing = .start(scan: scan); self.scan = nil }
+        }) { SplitReceiptScan { scan = $0 } }
+        .sheet(isPresented: $picking) {
+            NavigationStack {
+                SpendingPicker(title: "Choose an expense", rows: rows.values.filter { $0.availableForSplit && $0.type == .expense },
+                               isOn: { _ in false }) { row in
+                    picking = false
+                    editing = .start(row: row)
+                }.toolbar { Button("Cancel") { picking = false } }
+            }
+        }
     }
 }
 
@@ -281,7 +326,7 @@ private struct SplitForm: View {
             .navigationDestination(isPresented: $picking) {
                 let taken = Set(items.values(BillSplit.self).filter { $0.id != split?.id }.compactMap(\.expenseID))
                 SpendingPicker(title: "Choose an expense", rows: transactionModels.map(\.value).filter {
-                    $0.type == .expense && $0.spendingSen > 0 && !taken.contains($0.id)
+                    $0.type == .expense && $0.spendingSen > 0 && $0.extra.groupID == nil && !taken.contains($0.id)
                 }, isOn: { $0.id == expense?.id }) { pick($0); picking = false }
             }
         }

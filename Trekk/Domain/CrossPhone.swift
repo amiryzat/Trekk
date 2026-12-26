@@ -56,7 +56,13 @@ enum CrossPhone {
                 .sorted { gap($0, new) < gap($1, new) }.dropFirst(spent)
             if let old = same.first {
                 used.insert(old.id)
-                if old.type != new.type {
+                if old.extra.groupID != nil || new.extra.groupID != nil {
+                    guard old.extra.groupID == nil || new.extra.groupID == nil else { continue }
+                    let other = old.extra.groupID == nil ? old : new
+                    if old.type == new.type && old.amountSen == new.amountSen && isClear(old, new) {
+                        result.discard.append(other.id)
+                    } else if other.type != .transfer { result.review.append(other.id) }
+                } else if old.type != new.type {
                     result.discard.append(old.type == .transfer ? new.id : old.id)  // one leg of a known transfer
                 } else if old.amountSen != new.amountSen {
                     result.discard.append(isHold(old) ? old.id : new.id)
@@ -67,6 +73,7 @@ enum CrossPhone {
                 }
                 continue
             }
+            guard new.extra.groupID == nil else { continue }
             let draft = TransactionDraft(type: new.type, amountSen: new.amountSen, occurredAt: new.occurredAt,
                                          accountID: new.accountID, merchant: new.merchant, source: new.source,
                                          paymentMethod: new.paymentMethod)
@@ -105,7 +112,7 @@ enum CrossPhone {
         if x != y { return FuelHold.isFuel(a) && FuelHold.isFuel(b) && a.accountID == b.accountID && isHold(a) != isHold(b) }
         if a.type == b.type { return a.accountID == b.accountID && a.destinationAccountID == b.destinationAccountID }
         guard let transfer = [a, b].first(where: { $0.type == .transfer }),
-              let leg = [a, b].first(where: { $0.type != .transfer }), OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.merchant, names) else { return false }
+              let leg = [a, b].first(where: { $0.type != .transfer }), leg.extra.groupID == nil, OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.merchant, names) else { return false }
         return leg.type == .expense ? leg.accountID == transfer.accountID
             : leg.type == .income && leg.accountID == transfer.destinationAccountID
     }

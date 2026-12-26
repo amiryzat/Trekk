@@ -81,6 +81,10 @@ struct NetWorth: Equatable, Sendable {
         let people = DebtLedger(debts, transactions: transactions)
         if people.lentSen > 0 { own.append(Line(id: UUID(stable: "networth|lent"), name: "Lent to people", sen: people.lentSen)) }
         if people.borrowedSen > 0 { owe.append(Line(id: UUID(stable: "networth|borrowed"), name: "Borrowed from people", sen: people.borrowedSen)) }
+        for (id, amount) in Self.sharedBalances(transactions) where amount != 0 {
+            let line = Line(id: id, name: amount > 0 ? "Bill split receivable" : "Bill split payable", sen: abs(amount))
+            if amount > 0 { own.append(line) } else { owe.append(line) }
+        }
         func sorted(_ lines: [Line]) -> [Line] { lines.sorted { ($1.sen, $0.name, $0.id.uuidString) < ($0.sen, $1.name, $1.id.uuidString) } }
         self.own = sorted(own)
         self.owe = sorted(owe)
@@ -100,10 +104,20 @@ struct NetWorth: Equatable, Sendable {
         self.points = points.reversed()
     }
 
+    /// Positive while we are owed money. A repayment changes cash and the claim by opposite amounts.
+    static func sharedBalances(_ rows: [Transaction], before end: Date = .distantFuture) -> [UUID: Int] {
+        var claims: [UUID: Int] = [:]
+        for t in rows where t.status == .confirmed && (t.occurredAt ?? .distantFuture) < end {
+            guard let id = t.extra.groupID else { continue }
+            claims[id, default: 0] += t.cashOutSen - t.cashInSen - t.spendingSen
+        }
+        return claims
+    }
+
     private static func totalSen(before end: Date, accounts: [Account], transactions: [Transaction], purchases: [PayLaterPurchase],
                                  payments: [PayLaterPayment], payLaterIDs: Set<UUID>, assets: [Asset], debts: [Debt]) -> Int? {
         let people = Self.people(debts, transactions, before: end)
-        var total = people.lentSen - people.borrowedSen
+        var total = people.lentSen - people.borrowedSen + sharedBalances(transactions, before: end).values.reduce(0, +)
         let debt = PayLaterLedger(purchases: purchases.compactMap { $0.asOf(end) }, payments: payments.filter { $0.date < end })
         for account in accounts {
             if payLaterIDs.contains(account.id) { total += (debt.creditSen[account.id] ?? 0) - debt.outstandingSen(for: account.id) }
