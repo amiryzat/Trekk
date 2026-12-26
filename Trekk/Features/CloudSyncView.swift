@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct CloudSyncView: View {
+    let repository: Repository
     @State private var engine = SyncEngine.shared
     @Query private var profiles: [ProfileModel]
     @State private var isAsking = false
@@ -29,7 +30,7 @@ struct CloudSyncView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    NavigationLink("Account & Security") { AccountSecurityView(engine: engine) }
+                    NavigationLink("Profile") { ProfileView(repository: repository) }
                     if engine.hasGuestData { Button("Add Data From Before You Signed In") { isAsking = true } }
                 }
                     .listRowBackground(Theme.card)
@@ -59,20 +60,21 @@ struct CloudSyncView: View {
     }
 }
 
-/// In Account & Security. AppView shows the login page afterwards.
+/// In Profile. AppView shows the login page afterwards.
 struct SignOutButton: View {
     let engine: SyncEngine
     @State private var isAsking = false
     @State private var isLeaving = false
 
     var body: some View {
-        Button(role: .destructive) { isAsking = true } label: {
-            HStack {
-                Text(isLeaving ? "Backing up…" : "Sign Out")
-                Spacer()
+        Button { isAsking = true } label: {
+            HStack(spacing: 8) {
                 if isLeaving { ProgressView() }
+                Text(isLeaving ? "Backing up…" : "Sign Out")
             }
-            .contentShape(.rect)
+            .font(Theme.font(.body, weight: .semibold)).foregroundStyle(Theme.apricot)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Theme.amberWash, in: .capsule).contentShape(.capsule)
         }
         .disabled(isLeaving)
         .alert("Sign out of Trekk?", isPresented: $isAsking) {

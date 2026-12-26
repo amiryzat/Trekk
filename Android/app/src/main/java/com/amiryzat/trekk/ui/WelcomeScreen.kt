@@ -420,7 +420,7 @@ private fun Modifier.withoutKeyboard(): Modifier {
 private fun Turn(question: String, answer: String, enabled: Boolean, onClick: () -> Unit) = Link(buildAnnotatedString {
     withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal)) { append(question) }
     withStyle(SpanStyle(c.amber)) { append(answer) }
-}, enabled, 44.dp, onClick)
+}, enabled, 44.dp, onClick = onClick)
 
 /** The first page. After a login that couldn't get the data, only its title and why. */
 @Composable
@@ -438,7 +438,7 @@ private fun LogIn(title: String, fields: Boolean, wrong: String?, news: String?,
                 Field("Email or username", name, "you@example.com", KeyboardType.Email, ContentType.Username, next = true, onChange = setName)
                 Spacer(Modifier.height(16.dp))
                 Field("Password", password, "Enter your password", KeyboardType.Password, ContentType.Password, Modifier.focusRequester(second), wrong, onDone = send, onChange = setPassword)
-                Box(Modifier.align(Alignment.End).offset(x = 12.dp)) { Link("Forgot password?", enabled, 44.dp, forgot) }
+                Box(Modifier.align(Alignment.End).offset(x = 12.dp)) { Link("Forgot password?", enabled, 44.dp, onClick = forgot) }
             }
         }
     }
@@ -466,11 +466,11 @@ fun Mistake(text: String?, style: TextStyle = F.footnote, align: TextAlign = Tex
 
 @Composable private fun Spinner(color: Color) = CircularProgressIndicator(Modifier.size(20.dp), color, 2.dp)
 
-@Composable fun Link(text: String, enabled: Boolean, height: Dp, onClick: () -> Unit) = Link(AnnotatedString(text), enabled, height, onClick)
+@Composable fun Link(text: String, enabled: Boolean, height: Dp, color: Color = c.text, onClick: () -> Unit) = Link(AnnotatedString(text), enabled, height, color, onClick)
 @Composable
-fun Link(text: AnnotatedString, enabled: Boolean, height: Dp, onClick: () -> Unit) =
+fun Link(text: AnnotatedString, enabled: Boolean, height: Dp, color: Color = c.text, onClick: () -> Unit) =
     Box(Modifier.heightIn(min = height).clip(CircleShape).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), Alignment.Center) {
-        Text(text, style = F.subhead.semi, color = c.text, textAlign = TextAlign.Center)
+        Text(text, style = F.subhead.semi, color = color, textAlign = TextAlign.Center)
     }
 
 /** Dashes that gather into the logo. The logo by itself when the phone's animations are off. */

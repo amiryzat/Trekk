@@ -3,10 +3,10 @@ import LocalAuthentication
 import SwiftData
 import SwiftUI
 
-/// Who is signed in and with what. Opened from Profile while logged in. What the server isn't set up for yet stays out
-/// of sight (`LoginOptions`).
-struct AccountSecurityView: View {
-    @State var engine = SyncEngine.shared
+/// The part of Profile about the login: who is signed in and with what. What the server isn't set up for yet stays out of
+/// sight (`LoginOptions`).
+struct AccountSection: View {
+    let engine: SyncEngine
     @Query private var profiles: [ProfileModel]
     @State private var info: LoginInfo?
     @State private var hasFailed = false
@@ -23,60 +23,35 @@ struct AccountSecurityView: View {
     @State private var disconnecting: String?
     @State private var confirmingDelete = false
     @Environment(\.webAuthenticationSession) private var browser
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                if let note { message(note, Theme.muted) }
-                SettingsGroup("Account") {
-                    NavigationLink { EditUsernameView(engine: engine) } label: { row("person", "Username", profiles.first?.username ?? "None") }
-                    emailRow
-                }
-                SettingsGroup("Sign-in methods") {
-                    if let info {
-                        Button { note = nil; settingPassword = true } label: {
-                            row("lock", info.hasPassword ? "Change Password" : "Create Password", info.hasPassword ? "On" : "Off")
-                        }
-                        .disabled(engine.passwordLoginIsOn == false)
-                        provider("google", "Google", "globe", info)
-                        if engine.options.apple { provider("apple", "Apple", "apple.logo", info) }
-                        if engine.options.emailCodes, engine.email?.isEmpty == false { row("envelope.badge", "Email code", "On") }
-                    } else if hasFailed {
-                        Button { Task { await load() } } label: { row("arrow.clockwise", "Try Again", "Couldn't reach the server") }
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity, minHeight: 68)
+        VStack(spacing: 20) {
+            if let note { message(note, Theme.muted) }
+            SettingsGroup("Account") {
+                NavigationLink { EditUsernameView(engine: engine) } label: { row("person", "Username", profiles.first?.username ?? "None") }
+                emailRow
+            }
+            SettingsGroup("Sign-in methods") {
+                if let info {
+                    Button { note = nil; settingPassword = true } label: {
+                        row("lock", info.hasPassword ? "Change Password" : "Create Password", info.hasPassword ? "On" : "Off")
                     }
-                }
-                SettingsGroup("") { SignOutButton(engine: engine).foregroundStyle(Theme.error).padding(.horizontal, 14).frame(minHeight: 54) }
-                VStack(alignment: .leading, spacing: 8) {
-                    SettingsGroup("") {
-                        Button { confirmingDelete = true } label: {
-                            Text("Delete Account").foregroundStyle(Theme.error).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                                .padding(.horizontal, 14).contentShape(.rect)
-                        }
-                        .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                            Button("Delete", role: .destructive) {
-                                Task { if await ownerConfirmed("delete your Trekk account") { await engine.deleteAccount() } }
-                            }
-                        } message: {
-                            Text("This can't be undone. Your other phones stop syncing but keep the data they have.")
-                        }
-                    }
-                    Text("Removes everything Trekk stored online. The data on this phone stays, and your next account can take it over.")
-                        .font(Theme.font(.footnote)).foregroundStyle(Theme.muted).padding(.horizontal, 14)
+                    .disabled(engine.passwordLoginIsOn == false)
+                    provider("google", "Google", "globe", info)
+                    if engine.options.apple { provider("apple", "Apple", "apple.logo", info) }
+                    if engine.options.emailCodes, engine.email?.isEmpty == false { row("envelope.badge", "Email code", "On") }
+                } else if hasFailed {
+                    Button { Task { await load() } } label: { row("arrow.clockwise", "Try Again", "Couldn't reach the server") }
+                } else {
+                    // As tall as the rows that come, so the buttons below never move under a finger.
+                    let rows = [true, true, engine.options.apple, engine.options.emailCodes && engine.email?.isEmpty == false].filter(\.self).count
+                    ProgressView().frame(maxWidth: .infinity, minHeight: CGFloat(rows * 69 - 1))
                 }
             }
-            .buttonStyle(.press)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            leaving
         }
-        .font(Theme.font(.body))
-        .themedScroll()
-        .navigationTitle("Account & Security")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .onChange(of: engine.isLoggedIn) { _, isLoggedIn in if !isLoggedIn { dismiss() } }
         .sheet(isPresented: $settingPassword) {
             NewPasswordView(engine: engine, title: info?.hasPassword == true ? "Change Password" : "Create Password", username: profiles.first?.username ?? "") {
                 info?.hasPassword = true
@@ -97,6 +72,27 @@ struct AccountSecurityView: View {
             Button("Disconnect", role: .destructive) { change(provider, "disconnect it") { if let info { try await engine.disconnect(provider, from: info) } } }
         } message: { provider in
             Text("If it uses the same email address as this account, signing in with it connects it again.")
+        }
+    }
+
+    /// Side by side, but hard to mix up: signing out is the large one in colour. Deleting is smaller, grey and a gap away,
+    /// and asks twice more. Below each other when the text is very large.
+    private var leaving: some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            SignOutButton(engine: engine)
+            Button { confirmingDelete = true } label: {
+                Text("Delete Account").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                    .fixedSize().padding(.horizontal, 18).frame(minHeight: 52)
+                    .background(Theme.card, in: .capsule).contentShape(.capsule)
+            }
+            .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    Task { if await ownerConfirmed("delete your Trekk account") { await engine.deleteAccount() } }
+                }
+            } message: {
+                Text("This removes everything Trekk stored online and can't be undone. Your phones keep their data, and your next account can take it over.")
+            }
         }
     }
 

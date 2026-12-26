@@ -171,7 +171,7 @@ import UIKit
         if !needs { takenUsername = nil }
     }
 
-    /// "Not now", after the name couldn't be saved. It can be chosen later in Account & Security.
+    /// "Not now", after the name couldn't be saved. It can be chosen later in Profile.
     func skipUsername() {
         repository.defaults.set(repository.linkedUserID, forKey: "trekk.username.asked")
         setNeedsUsername(false)
@@ -247,7 +247,7 @@ import UIKit
         try await accept(login)
     }
 
-    // MARK: Account & Security
+    // MARK: Profile: the login
 
     func loginInfo() async throws -> LoginInfo { try await client.info() }
 

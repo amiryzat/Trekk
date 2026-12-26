@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 109); Android 0.10.9
+- **Version:** 1.0 (build 110); Android 0.10.10
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 110) and Android 0.10.10, one Profile page
+
+- **Profile and Account & Security are one page**: picture, username, email, ways to sign in. Backup & Sync leads there too. On the iPhone everything fits without scrolling.
+- **Sign Out and Delete Account** are next to each other. Sign Out is wide and orange, Delete Account smaller and grey, with a gap between them. Both still ask first, and deleting also needs Face ID or the phone's lock.
+- The words about what deleting removes stand in its question, where they are read, and are the same on both apps.
+- Android shows the password once, not twice.
+- Tests: one throwaway account on the iPhone simulator from sign-up through Profile, Sign Out and signing in to Delete Account, against the live server; the expired login; Android's 97 unit tests, lint and 10 page tests, one of them new. Looked at in Dark, Light and with large text on the iPhone, and in Dark on Android.
 
 ### 1.0 (build 109), Google's logo in Account & Security
 

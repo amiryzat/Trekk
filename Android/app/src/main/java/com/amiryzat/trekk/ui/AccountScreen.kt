@@ -36,11 +36,11 @@ import com.amiryzat.trekk.domain.PasswordRules
 import com.amiryzat.trekk.domain.Username
 import kotlinx.coroutines.launch
 
-/** Everything about the login, opened from Profile and Backup & Sync. What isn't switched on at the server doesn't show. */
+/** The one page about the user: picture, username, email, ways to sign in, signing out and deleting the account. What isn't
+ *  switched on at the server doesn't show. */
 @Composable
-fun AccountPage() {
+fun ProfilePage() {
     val ui = LocalUi.current
-    val screen = LocalScreen.current
     val context = LocalContext.current
     val sync = Sync.get(context)
     val state by sync.state.collectAsState()
@@ -61,14 +61,16 @@ fun AccountPage() {
     var deleting by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { sync.checkOptions() }
     LaunchedEffect(state.email, state.connected, turn) {
-        if (state.email == null) return@LaunchedEffect ui.close(screen) // deleted, or the login expired
+        if (state.email == null) return@LaunchedEffect // the login expired: the page stays and offers Sign In
         sync.loginInfo().fold({ info = it; problem = null }, { problem = (it as? CloudError)?.message ?: "Couldn't check your login. Please try again." })
     }
     val email = state.email.orEmpty()
     val options = state.options
     val busy = working || state.busy
 
-    Page("Account & Security", gap = 24.dp) {
+    Page("Profile", gap = 24.dp) {
+        item { ProfileTop() }
+        if (state.email == null) return@Page
         group("Account") {
             CardRow(R.drawable.ic_person, "Username", LocalBook.current.profile?.username ?: "None", grouped = true) { ui.push(form = true) { UsernamePage() } }
             val change = if (options.emailCodes) ({ ui.push(form = true) { EmailPage(email) } }) else null
@@ -84,12 +86,12 @@ fun AccountPage() {
                 emailProblem?.let { Text(it, Modifier.padding(start = 66.dp, end = 14.dp, bottom = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = F.footnote, color = c.error) }
             } else CardRow(R.drawable.ic_mail, if (options.emailCodes && email.isEmpty()) "Add Email" else "Email", if (email.isEmpty()) "None" else "$email · Verified", grouped = true, onClick = change)
         }
-        if (state.passwords != false) group("Password") {
-            val has = info?.hasPassword
-            CardRow(R.drawable.ic_lock, if (has == false) "Create Password" else "Change Password", if (has == null && problem == null) "Checking…" else null, grouped = true,
-                onClick = if (has == null) null else ({ ui.push(form = true) { PasswordForm(has) { turn++ } } }))
-        }
         group("Sign-in methods") {
+            if (state.passwords != false) {
+                val has = info?.hasPassword
+                Method(R.drawable.ic_lock, if (has == false) "Create Password" else "Change Password", has?.let { if (it) "On" else "Off" },
+                    onRow = if (has == null) null else ({ ui.push(form = true) { PasswordForm(has) { turn++ } } }))
+            }
             for ((provider, name, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { options.apple })) {
                 val on = info?.has(provider)
                 val action = when { !options.linking || on == null -> null; !on -> "Connect"; info?.canDisconnect(provider, options.emailCodes) == true -> "Disconnect"; else -> null }
@@ -101,14 +103,15 @@ fun AccountPage() {
                 }
             }
             if (options.emailCodes) Method(R.drawable.ic_mail, "Email code", if (email.isEmpty()) "Off" else "On")
-            if (state.passwords != false) Method(R.drawable.ic_lock, "Password", info?.hasPassword?.let { if (it) "On" else "Off" })
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 (problem ?: state.error.takeIf { changed == null })?.let { Problem(it) }
-                Section {
-                    SignOutRow()
-                    ActionRow("Delete Account", c.error, enabled = !busy) { deleting = true }
+                // Side by side, but hard to mix up: signing out is the large one in colour. Deleting is smaller, grey and a gap
+                // away, and asks twice more.
+                Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
+                    SignOutButton(Modifier.weight(1.3f).fillMaxHeight())
+                    BigButton("Delete Account", Modifier.weight(1f).fillMaxHeight(), enabled = !busy, fill = c.card, color = c.muted, style = F.subhead) { deleting = true }
                 }
             }
         }
@@ -119,7 +122,7 @@ fun AccountPage() {
             unlock("Disconnect $name") { changed = provider; refused = null; working = true; scope.launch { refused = sync.disconnect(provider); working = false; if (refused == null) turn++ } }
         }
     }
-    if (deleting) Ask("Delete your account and cloud data?", "This removes everything Trekk stored online and can't be undone. The data on this phone stays, and your next account can take it over.", "Delete", close = { deleting = false }) {
+    if (deleting) Ask("Delete your account and cloud data?", "This removes everything Trekk stored online and can't be undone. Your phones keep their data, and your next account can take it over.", "Delete", close = { deleting = false }) {
         unlock("Delete Account") { sync.deleteAccount() }
     }
 }

@@ -80,7 +80,7 @@ fun ResendLine(sentAt: Long, enabled: Boolean, again: () -> Unit) = Row(vertical
     Link(buildAnnotatedString {
         if (left > 0) withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum")) { append("Resend in ${countdown(left)}") }
         else withStyle(SpanStyle(c.apricot)) { append("Resend") }
-    }, enabled && left == 0L, 44.dp, again)
+    }, enabled && left == 0L, 44.dp, onClick = again)
 }
 
 /** SwiftUI's spring(duration:bounce:). */

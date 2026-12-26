@@ -80,6 +80,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | UI | The logo leads from the login into Home, empty pages centred, no second Add button | Build 107, Android 0.10.9. Recorded and looked at on simulators, not yet confirmed by the user. |
 | Sync | Connect Google opens Google's page after Face ID; someone else's Google account is refused | Build 107, Android 0.10.9. On the user's iPhone the page was still refused (26 December 2026); build 108 keeps asking, and the user's screenshot shows Google connected. |
 | UI | Sign-in form on the first page, mistakes under their field, animated boxes for the code | Build 104, Android 0.10.6. Looked at on simulators, not yet confirmed by the user, who asked for no tests. |
+| UI | Profile and Account & Security are one page, with Sign Out and Delete Account side by side | Build 110, Android 0.10.10. Tested on simulators and with a throwaway account on the live server, not yet confirmed by the user. |
 | Sync | Verify beside an unverified email in Account & Security (6-digit code) | Build 102, Android 0.10.5. Tested on simulators and once against the live server with a code put there by hand. The mail service is on since 26 December 2026; the user hasn't confirmed it on a phone yet. |
 | Sync | Unique usernames: sign up and log in with one, asked for once after Google | Build 93, Android 0.9.17. Tested on simulators against the live server, not yet confirmed by the user. |
 | UI | Transactions filters: types, accounts, categories, amount, dates with presets, four orders; chips for what is on; the ring and totals follow | Build 91, Android 0.9.15. Tested on simulators, not yet confirmed by the user. |
@@ -87,7 +88,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.10.9 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.10.10 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -124,7 +125,9 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Forgot password.** Supabase answers 200 and sends nothing when no login has the address, so `sendReset` first asks the function `username` (`reset`), and the reason stands under the email (build 106). An address that was only typed never gets a reset: with a typo, a stranger would get someone's account. A link (PKCE, `onOpenURL`) or a code gives a login that is only used to set the password and then ended. A link nobody asked for on this phone is ignored; one that fails doesn't remove the stored verifier, because the newest email must still work.
 - **Password field.** `PasswordField` is the only one, over UIKit: SwiftUI's SecureField empties itself at the first key after it gets the keyboard back. A strong password filled in by iOS is black until the text is set again. New passwords have 8 characters or more, as the user asked, and no other rule; common ones are refused (`PasswordRules`). With an email filled in, iOS offers a strong password instead of the keyboard, so a UI test has to close that sheet first.
 - **Apple login** is prepared and hidden. It needs the paid Apple programme, so a signing change: ask first.
-- **Profile** is a synced record like the others (`profiles`, id `UUID(stable: "profile")`), so a name or picture change needs no login. On an account's first download its own profile wins over the phone's. Pictures are 320 px JPEG. Account & Security asks for the phone's own unlock first. Passwords are never stored or logged.
+- **One Profile page (build 110, Android 0.10.10).** The user didn't want to go through two pages to see their own details. `ProfileView` holds the picture and `AccountSection` (AccountSecurityView.swift) the rest; on Android `ProfilePage` in AccountScreen.kt with `ProfileTop`. Never split it again. An expired login keeps the page open and shows Sign In instead. Everything fits on the iPhone above the tab bar without scrolling, and the space of the sign-in methods is reserved while they load, so the buttons below don't move under a finger.
+- **Sign Out and Delete Account** are side by side, as the user asked, and told apart by size, colour and a 16 pt gap: Sign Out is wide and orange, Delete Account smaller and grey. Keep Delete the quiet one: a destructive button next to a harmless one must not stand out. It asks first, then the phone's own unlock.
+- **Profile** is a synced record like the others (`profiles`, id `UUID(stable: "profile")`), so a name or picture change needs no login. On an account's first download its own profile wins over the phone's. Pictures are 320 px JPEG. Changes to the login ask for the phone's own unlock first. Passwords are never stored or logged.
 - **Password login** is offered only while Supabase's Email provider is on. New accounts are made with Google, an email, or a username through the Edge Function `username` (see `supabase/README.md`).
 - **Usernames (build 93, Android 0.9.17).** The server's table `usernames` decides who has a name; `profiles.username` is the copy every page shows. Logged in, `saveUsername` reserves a name before it is written to the profile. `checkUsername` runs once per start and login, after a good sync: the reserved name wins, a name typed before logging in is reserved, a taken one is removed and asked again, and without any Trekk asks once. Older free-form names stay until the user picks another. A field with "@" is an email, anything else a username. An account without a confirmed email has the email "" in both apps; only `nil` means logged out. The address typed at sign-up is `typedEmail`: it is shown as "Not verified" and signs in, and nothing else may rely on it.
 - **`OwnTransfers`** (Domain, ported to Kotlin) pairs an alert Trekk can't read with the other bank's alert. The second bank is the proof, so nobody confirms it. It never touches shop payments, and two alerts Trekk can read stay with `TransferMatcher` and `CrossPhone`. It runs after every alert, sync and opening. The leftover alert is discarded, not deleted, so its text stays for the parsers.
@@ -390,8 +393,8 @@ Trekk/
     WelcomeView.swift             — the sign-in page with sign-up and password reset, its moving logo, and `TrekkMark` (the logo's shape)
     CodeField.swift               — the code page, its six animated boxes and the Resend line
     PasswordField.swift           — the one password field, with the eye
-    AccountSecurityView.swift     — username, email, password, ways to sign in, Sign Out, Delete Account
-    ProfileView.swift             — picture, username, email, and Sign In when the login has expired
+    AccountSecurityView.swift     — the part of Profile about the login: username, email, password, ways to sign in, Sign Out, Delete Account
+    ProfileView.swift             — the Profile page: picture, the login (AccountSection), and Sign In when it has expired
     CloudSyncView.swift           — More → Backup & Sync
     MoreView.swift                — Appearance, Backup & Sync, CSV, receipt scan, Review Inbox, accounts, categories, recurring and Smart Automation
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
@@ -471,6 +474,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 110, Android 0.10.10: waiting for the user: the single Profile page and its two buttons on both phones. VoiceOver and TalkBack weren't tried.
 - Build 109: Google's logo in Account & Security, looked at on the simulator.
 - Build 108: a real Google account is connected on the iPhone (the user's screenshot, 26 December 2026). The refusal was reproduced on the simulator by pulling Notification Center over Trekk. What kept Trekk from the front on the real phone isn't known; the user's Mac had iPhone Mirroring open.
 - Build 107, Android 0.10.9: waiting for the user: how the way from the login into Home feels on both phones. VoiceOver and TalkBack weren't tried.
