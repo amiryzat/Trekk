@@ -1,5 +1,7 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -105,10 +107,10 @@ fun StatisticsTab() {
 private fun FigureCard(label: String, amount: String, open: (Opener) -> Unit, report: Report? = null, of: (MonthTotals) -> Long = { 0 }, moreIsGood: Boolean = true,
     color: androidx.compose.ui.graphics.Color = c.text, chart: @Composable BoxScope.() -> Unit) {
     val opener = remember { Opener() }
-    Row(Modifier.opener(opener).card(20.dp).fillMaxWidth().clickable { open(opener) }.heightIn(min = 80.dp).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.opener(opener).movingCard(20.dp).clip(RoundedCornerShape(20.dp)).fillMaxWidth().clickable { open(opener) }.heightIn(min = 80.dp).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val before = report?.before?.let(of)
         val percent = Report.percent(report?.soFar?.let(of) ?: 0, before)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.weight(1f).glides(), Arrangement.spacedBy(5.dp)) {
             Text(label.uppercase(), style = F.caption2.spaced, color = c.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RollingText(amount, F.title3, color, Modifier.weight(1f, false), least = 0.6f)
@@ -119,7 +121,7 @@ private fun FigureCard(label: String, amount: String, open: (Opener) -> Unit, re
             }
             if (report != null && percent != null) RollingText("vs ${report.compared.second.title}", F.caption2, c.muted)
         }
-        Box(Modifier.size(64.dp, 42.dp).clearAndSetSemantics {}, content = chart)
+        Box(Modifier.glides().size(64.dp, 42.dp).clearAndSetSemantics {}, content = chart)
     }
 }
 
@@ -177,11 +179,11 @@ private fun SpendingPage(chosen: MutableState<TransactionFilter>) {
         val report = figures.report
         figure("Spent", report) { it.spendingSen }
         if (report.categories.isEmpty()) return@DetailPage nothing("No spending in this period")
-        if (report.bars.size > 1) item { BarsCard(report, choice = choice) }
+        if (report.bars.size > 1) item("bars") { BarsCard(report, choice = choice) }
         lines("By Category", report.categories, report, figures.filter, choice)
         lines("Accounts", report.accounts.filter { it.spendingSen != 0L }, report, figures.filter)
         lines("Top Shops", report.shops, report, figures.filter)
-        if (report.biggest.isNotEmpty()) item { ReportCard("Biggest Payments", gap = 4) { Rows(inset = 50.dp) { for (t in report.biggest) key(t.id) { TransactionRow(t, true) } } } }
+        if (report.biggest.isNotEmpty()) item("payments") { ReportCard("Biggest Payments", gap = 4) { MovingRows(report.biggest, { it.id }) { TransactionRow(it, true) } } }
     }
 }
 
@@ -193,10 +195,10 @@ private fun IncomePage(chosen: MutableState<TransactionFilter>) {
         val report = figures.report
         figure("Earned", report) { it.incomeSen }
         if (report.incomeCategories.isEmpty()) return@DetailPage nothing("No income in this period")
-        if (report.bars.size > 1) item { BarsCard(report, income = true, choice = choice) }
+        if (report.bars.size > 1) item("bars") { BarsCard(report, income = true, choice = choice) }
         lines("By Category", report.incomeCategories, report, choice = choice)
         val rows = report.rows.filter { it.incomeSen != 0L }
-        if (rows.isNotEmpty()) item { ReportCard("Payments", gap = 4) { Rows(inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, true) } } } }
+        if (rows.isNotEmpty()) item("payments") { ReportCard("Payments", gap = 4) { MovingRows(rows, { it.id }) { TransactionRow(it, true) } } }
     }
 }
 
@@ -212,7 +214,7 @@ private fun CashFlowPage(chosen: MutableState<TransactionFilter>) = DetailPage("
         }
     }
     if (report.cashInBars.all { it.amountSen == 0L } && report.cashOutBars.all { it.amountSen == 0L }) nothing("Nothing recorded in this period")
-    else if (report.bars.size > 1) item { FlowCard(report) }
+    else if (report.bars.size > 1) item("bars") { FlowCard(report) }
 }
 
 @Composable
@@ -233,11 +235,9 @@ private fun BalancePage(chosen: MutableState<TransactionFilter>) = DetailPage("B
         val ui = LocalUi.current
         val book = LocalBook.current
         ReportCard("Accounts", gap = 4) {
-            Rows(inset = 50.dp) {
-                for (account in figures.accounts) {
-                    val sen = remember(figures, account) { report.balance(listOf(account), book).sen }
-                    CardRow(R.drawable.ic_account_balance, account.name, accountStyle = account.style, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true, rolls = true)
-                }
+            MovingRows(figures.accounts, { it.id }) { account ->
+                val sen = remember(figures, account) { report.balance(listOf(account), book).sen }
+                CardRow(R.drawable.ic_account_balance, account.name, accountStyle = account.style, amount = if (ui.balancesHidden) HIDDEN else sen?.let(Money::format) ?: "—", small = true, rolls = true)
             }
         }
     }

@@ -55,7 +55,7 @@ import java.io.IOException
 /** A moon and a sun that change places. The knob takes the new look at once, then slides over while the pill fades. The row around it is the button. */
 @Composable
 private fun AppearanceSwitch(dark: Boolean) {
-    val at = animateFloatAsState(if (dark) 0f else 1f, spring(0.9f, 320f), label = "appearance")
+    val at = animateFloatAsState(if (dark) 0f else 1f, springy(0.4f, 0.1f), label = "appearance")
     val (night, day) = remember { Palette(true) to Palette(false) }
     Box(Modifier.padding(end = 14.dp).size(64.dp, 34.dp).drawBehind {
         val round = CornerRadius(size.height / 2)

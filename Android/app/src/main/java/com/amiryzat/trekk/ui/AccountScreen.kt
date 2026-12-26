@@ -68,7 +68,7 @@ fun ProfilePage() {
     val options = state.options
     val busy = working || state.busy
 
-    Page("Profile", gap = 24.dp) {
+    Page("Profile", gap = 24.dp, moves = false) {
         item { ProfileTop() }
         if (state.email == null) return@Page
         group("Account") {
@@ -248,7 +248,7 @@ private fun VerifyEmailPage(address: String) {
         busy = true; problem = null
         scope.launch { problem = sync.sendVerifyCode(); sentAt = sync.verifyCodeSentAt; busy = false }
     }
-    Page("Verify Email") {
+    Page("Verify Email", moves = false) {
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CodePage(address, boxes, problem) { problem = null; check() }

@@ -61,7 +61,7 @@ fun TransactionsPage() {
     val state = rememberLazyListState()
     val focus = LocalFocusManager.current
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) focus.clearFocus() }
-    val above = if (breakdown == null && found.isEmpty()) 1 else 2 // the search row and the card
+    val above = 1 + (if (parts.isNotEmpty()) 1 else 0) + (if (breakdown != null || narrowed && found.isNotEmpty()) 1 else 0) // the search row, the chips and the card
     val onTop by remember(days, above) { derivedStateOf { days.getOrNull(state.firstVisibleItemIndex - above)?.first } }
 
     FilterPanel(filter, found.size, sorts = true, rises = true, { all = it }) {
@@ -72,20 +72,18 @@ fun TransactionsPage() {
             if (book.accounts.isNotEmpty()) IconButton({ ui.push(form = true) { TransactionForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add transaction", tint = c.amber) }
         }, state = state, room = panelHeight) {
             item("search") {
-                Column {
-                    Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
-                        Input(all.query.orEmpty(), "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { all = all.copy(query = it.ifEmpty { null }) }
-                    }
-                    AnimatedVisibility(parts.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { FilterChips(filter, parts, Modifier.padding(top = 10.dp)) { all = it } }
+                Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
+                    Input(all.query.orEmpty(), "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { all = all.copy(query = it.ifEmpty { null }) }
                 }
             }
+            if (parts.isNotEmpty()) item("chips") { FilterChips(filter, parts) { all = it } }
             val result = if (narrowed && found.isNotEmpty()) filter.result(found) else null
             if (breakdown != null) item("spending") {
                 CategoryRingCard(if (breakdown == Breakdown.INCOME) "Income by Category" else "Spending by Category", listOfNotNull(filter.span(today)?.title ?: "All time", result), slices, net, breakdown == Breakdown.INCOME) { slice ->
                     all = filter.copy(categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds)
                 }
-            } else if (result != null) item("result") { Box(Modifier.fillMaxWidth().card(22.dp).padding(18.dp)) { RollingText(result, F.caption, c.muted) } }
+            } else if (result != null) item("result") { Box(Modifier.fillMaxWidth().movingCard(22.dp).padding(18.dp)) { RollingText(result, F.caption, c.muted) } }
             items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows) }
             itemsIndexed(ranked, { i, _ -> "ranked $i" }) { i, rows -> DayCard(if (rows.size == 1) "${i * 20 + 1}" else "${i * 20 + 1} – ${i * 20 + rows.size}", rows, showDate = true) }
             if (found.isEmpty()) emptyBelow("No transactions found", R.drawable.ic_search)
@@ -96,7 +94,7 @@ fun TransactionsPage() {
 @Composable
 private fun DayCard(title: String, rows: List<Transaction>, hidden: Boolean = false, showDate: Boolean = false) = Column {
     Text(title, Modifier.padding(top = 8.dp, bottom = 10.dp).semantics { heading() }, style = F.headline, color = c.text)
-    Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = showDate, duplicates = true, hidden = hidden) } }
+    MovingRows(rows, { it.id }, Modifier.movingCard(24.dp).padding(horizontal = 18.dp, vertical = 6.dp)) { TransactionRow(it, showDate = showDate, duplicates = true, hidden = hidden) }
 }
 
 /** Everything that went in or out of one account, transfers included. */

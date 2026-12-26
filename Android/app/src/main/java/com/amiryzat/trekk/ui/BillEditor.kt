@@ -265,7 +265,7 @@ private fun BillItems(bill: SharedBill, result: BillResult?, total: (Long) -> Un
             CardRow(if (open) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right, "${line.name.ifBlank { "New item" }} ×${line.quantity}",
                 allocation, grouped = true, amount = Money.format(line.amountSen), highlighted = open,
                 iconColor = if (byItem && incomplete) c.warning else c.accentIcon) { expanded = if (open) null else line.id }
-            if (open) {
+            Unfold(open) { Rows {
                 fun update(item: BillLine) = change(bill.with(item))
                 InputRow(line.name, "Item name") { update(line.copy(name = it)) }
                 Amount("Unit price", line.unitSen) { update(line.copy(unitSen = it)) }
@@ -293,7 +293,7 @@ private fun BillItems(bill: SharedBill, result: BillResult?, total: (Long) -> Un
                 ActionRow("Remove item", c.error) {
                     change(bill.copy(lines = bill.lines - line, charges = bill.charges.map { it.copy(lines = it.lines - line.id) }))
                 }
-            }
+            } }
         }
         ActionRow("Add item", icon = R.drawable.ic_add) {
             val line = BillLine()
@@ -307,7 +307,7 @@ private fun BillItems(bill: SharedBill, result: BillResult?, total: (Long) -> Un
             ValueRow(fee.name.ifBlank { "Adjustment" } + if (open) "  ▴" else "  ▾",
                 (if (fee.basisPoints != 0) Money.plain(fee.basisPoints.toLong()) + "%" else Money.format(fee.amountSen)) +
                     if (fee.included) " included" else "", true) { expanded = if (open) null else fee.id }
-            if (open) ChargeEditor(fee, bill, change)
+            Unfold(open) { Rows { ChargeEditor(fee, bill, change) } }
         }
         ActionRow("Add adjustment", icon = R.drawable.ic_add) {
             val fee = BillCharge()

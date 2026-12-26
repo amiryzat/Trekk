@@ -72,8 +72,8 @@ fun CategoryRing(parts: List<CategorySpend>, title: String, totalSen: Long, choi
     val total = parts.sumOf { it.amountSen }.coerceAtLeast(1)
     val colors = parts.map { c.chart(it, book.categories) }
     val none = c.divider
-    val lifts = parts.map { part -> key(part.name) { animateFloatAsState(if (part.name == chosen?.name) 1f else 0f, spring(stiffness = 500f), label = "lift") } }
-    val faded = animateFloatAsState(if (chosen != null) 1f else 0f, spring(stiffness = 500f), label = "faded")
+    val lifts = parts.map { part -> key(part.name) { animateFloatAsState(if (part.name == chosen?.name) 1f else 0f, springy(0.3f, 0.15f), label = "lift") } }
+    val faded = animateFloatAsState(if (chosen != null) 1f else 0f, springy(0.3f, 0.15f), label = "faded")
     val drawn = if (large) drawnIn("ring") else ({ 1f })
     fun pick(name: String?) { if (name != choice.name) { choice.name = name; haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) } }
     Box(modifier.size(if (large) 220.dp else 130.dp).pointerInput(parts) {
@@ -113,22 +113,23 @@ fun CategoryRing(parts: List<CategorySpend>, title: String, totalSen: Long, choi
 /** A small ring with its categories beside it. [notes]: lines under the title. [show] narrows the page to a category; without it, a tap on a name picks its part of the ring. */
 @Composable
 fun CategoryRingCard(title: String, notes: List<String>, slices: List<CategorySpend>, net: Long, income: Boolean = false, show: ((CategorySpend) -> Unit)? = null) =
-    Column(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.movingCard(22.dp).padding(18.dp), Arrangement.spacedBy(16.dp)) {
         val book = LocalBook.current
         val choice = remember { RingChoice() }
         val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
         Column { Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text); for (note in notes) RollingText(note, F.caption, c.muted) }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            CategoryRing(slices, if (income) "Received" else "Spent", net, choice)
-            Column(Modifier.weight(1f)) {
+            CategoryRing(slices, if (income) "Received" else "Spent", net, choice, Modifier.glides())
+            Column(Modifier.weight(1f).glides()) {
                 if (slices.isEmpty()) Note(if (income) "No income to show" else "No spending to show")
-                for (slice in slices) Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (show != null) "Show only these" else null, role = Role.Button) {
+                // "Other" can stand for several categories and also be one of the user's own.
+                MovingRows(slices, { "${it.name} ${it.categoryIds.size > 1}" }, inset = null) { slice -> Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (show != null) "Show only these" else null, role = Role.Button) {
                     if (show != null) show(slice) else choice.name = slice.name.takeIf { it != choice.name }
                 }.padding(vertical = 5.5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.chart(slice, book.categories)))
                     Fit(slice.name, F.caption, c.text, Modifier.weight(1f))
                     RollingText("${(100.0 * slice.amountSen / total).roundToInt()}%", F.caption.semi, c.muted)
-                }
+                } }
             }
         }
     }

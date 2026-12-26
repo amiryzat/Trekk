@@ -1,5 +1,7 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -101,10 +103,10 @@ fun BillSplitPage(focus: String? = null) {
                     mine > 0 -> "Awaiting ${Money.format(mine)}"
                     else -> "You owe ${Money.format(-mine)}"
                 }
-                Column(Modifier.card(20.dp)) {
-                    CardRow(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_restaurant, bill.label, "${Ledger.day(bill.at).dayText} · ${bill.method.label}",
+                MovingRows(listOfNotNull(false, true.takeIf { open }), { it }, Modifier.movingCard(20.dp).clip(RoundedCornerShape(20.dp)), inset = null) { details ->
+                    if (!details) CardRow(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_restaurant, bill.label, "${Ledger.day(bill.at).dayText} · ${bill.method.label}",
                         amount = Money.format(bill.totalSen), caption = status, highlighted = open, grouped = true) { expanded = if (open) null else bill.id }
-                    if (open) {
+                    else Column {
                         if (result == null || !book.hasLinks(bill)) Box(Modifier.padding(14.dp)) { Notice("A linked payment is missing or changed. Sync to check this split before editing.") }
                         else BillDetails(bill, result)
                     }

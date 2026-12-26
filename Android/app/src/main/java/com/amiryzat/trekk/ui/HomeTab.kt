@@ -125,10 +125,10 @@ fun Modifier.topLine(color: Color) = drawBehind { drawLine(color, Offset.Zero, O
 
 /** The scrolling list of a main tab. */
 @Composable
-fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, room: Dp = 0.dp, content: LazyListScope.() -> Unit) {
+fun TabList(state: LazyListState = rememberLazyListState(), gap: Dp = 20.dp, room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, content: LazyListScope.() -> Unit) {
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LazyColumn(Modifier.fillMaxSize().softTop(state, bar), state,
-        PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp + room), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        PaddingValues(start = 20.dp, end = 20.dp, top = bar + 8.dp, bottom = 28.dp + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
 }
 
 @Composable
@@ -150,7 +150,7 @@ private fun HomeTab(onProfile: () -> Unit) {
     val book = LocalBook.current
     val today = Ledger.today()
     val month = YearMonth.from(today)
-    TabList {
+    TabList(moves = false) { // nothing around the account cards may slow them down
         item("header") {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

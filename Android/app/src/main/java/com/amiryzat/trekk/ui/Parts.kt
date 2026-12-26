@@ -180,11 +180,11 @@ private fun BackButton(back: () -> Unit) =
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
     }
 
@@ -312,7 +312,7 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
                 if (rolls) RollingText(subtitle, below, c.muted, maxLines = lines) else Text(subtitle, style = below, color = c.muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
             }
             if (share != null) {
-                val long by androidx.compose.animation.core.animateFloatAsState(share.coerceIn(0f, 1f), androidx.compose.animation.core.tween(400), label = "share")
+                val long by androidx.compose.animation.core.animateFloatAsState(share.coerceIn(0f, 1f), snappy(), label = "share")
                 Spacer(Modifier.padding(top = 3.dp, bottom = 2.dp).fillMaxWidth().height(4.dp).drawBehind { drawRoundRect(shareColor, size = Size(maxOf(size.width * long, size.height), size.height), cornerRadius = CornerRadius(size.height / 2)) })
             }
             if (stacked) amounts()
@@ -356,10 +356,10 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
 }
 
 /** A page with nothing to show says so in its middle, in one line: no explanation and no buttons. */
-fun LazyListScope.emptyPage(title: String, icon: Int) = item { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Empty(title, icon) } }
+fun LazyListScope.emptyPage(title: String, icon: Int) = item("empty") { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Empty(title, icon) } }
 
 /** The same under a card: in the middle of the room the phone has left there. */
-fun LazyListScope.emptyBelow(title: String, icon: Int) = item { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon) } }
+fun LazyListScope.emptyBelow(title: String, icon: Int) = item("empty") { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon) } }
 
 @Composable
 fun Empty(title: String, icon: Int) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {

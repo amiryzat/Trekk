@@ -243,7 +243,7 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, r
                         setProgress { turn(PeriodPage.entries[it.roundToInt().coerceIn(0, 2)]); true }
                     }, Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                         for (kind in PeriodPage.entries) {
-                            val width by animateDpAsState(if (kind == page) 18.dp else 6.dp, label = "dot")
+                            val width by animateDpAsState(if (kind == page) 18.dp else 6.dp, spring(0.86f, 280f), label = "dot")
                             Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (kind == page) c.text else c.inactive))
                         }
                     }
@@ -264,7 +264,7 @@ private fun LimitedText(most: Float, content: @Composable () -> Unit) =
 
 @Composable
 private fun RollingPeriods(chosen: DatePeriod?, onChoose: (DatePeriod) -> Unit) {
-    val at = animateFloatAsState(DatePeriod.rolling.indexOf(chosen).coerceAtLeast(0).toFloat(), spring(0.86f, 400f), label = "period")
+    val at = animateFloatAsState(DatePeriod.rolling.indexOf(chosen).coerceAtLeast(0).toFloat(), snappy(), label = "period")
     val fill = c.actionFill
     Row(Modifier.fillMaxSize().padding(4.dp).drawBehind {
         val width = size.width / DatePeriod.rolling.size
@@ -272,7 +272,7 @@ private fun RollingPeriods(chosen: DatePeriod?, onChoose: (DatePeriod) -> Unit) 
     }.semantics { selectableGroup() }) {
         for (period in DatePeriod.rolling) {
             val on = period == chosen
-            val ink by animateColorAsState(if (on) c.onAction else c.text, label = "period text")
+            val ink by animateColorAsState(if (on) c.onAction else c.text, snappy(), label = "period text")
             Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(role = Role.RadioButton) { onChoose(period) }
                 .semantics { selected = on; contentDescription = period.title }.padding(horizontal = 3.dp), Alignment.Center) {
                 Fit(when (period) { DatePeriod.LAST_7_DAYS -> "7 days"; DatePeriod.LAST_30_DAYS -> "30 days"; DatePeriod.LAST_12_WEEKS -> "12 weeks"; DatePeriod.LAST_6_MONTHS -> "6 months"; else -> "1 year" },
@@ -348,17 +348,18 @@ private fun Cell(title: String, on: Boolean, role: Role, modifier: Modifier, ico
         Box(Modifier.size(16.dp)) { if (on) Icon(painterResource(R.drawable.ic_check), null, tint = c.amber) }
     }
 
-private const val foldMs = 220
+/** By then something that unfolds has as good as its full height. */
+private const val foldMs = 380L
 
 /** One kind of filter: its name and what is chosen. A tap shows the choices under it and closes the kind that was open. [below]: what they stay clear of at the bottom. */
 @Composable
 private fun Fold(title: String, choice: String, on: Boolean, unfolded: MutableState<String?>, below: Dp, content: @Composable () -> Unit) {
     val open = unfolded.value == title
-    val turn by animateFloatAsState(if (open) 180f else 0f, tween(foldMs), label = "arrow")
+    val turn by animateFloatAsState(if (open) 180f else 0f, snappy(), label = "arrow")
     val view = remember { BringIntoViewRequester() }
     // Only once it has its full height: before that there is nothing to scroll to.
     var size by remember { mutableStateOf(Size.Zero) }
-    LaunchedEffect(open) { if (open) { delay(foldMs + 40L); view.bringIntoView(size.toRect()) } }
+    LaunchedEffect(open) { if (open) { delay(foldMs); view.bringIntoView(size.toRect()) } }
     // Saved filters can go away while it is open.
     DisposableEffect(Unit) { onDispose { if (unfolded.value == title) unfolded.value = null } }
     val under = with(LocalDensity.current) { below.toPx() }
@@ -375,7 +376,7 @@ private fun Fold(title: String, choice: String, on: Boolean, unfolded: MutableSt
             }
             Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, c.muted)
         }
-        AnimatedVisibility(open, enter = fadeIn(tween(foldMs)) + expandVertically(tween(foldMs)), exit = fadeOut(tween(foldMs)) + shrinkVertically(tween(foldMs))) { content() }
+        Unfold(open, content)
     }
 }
 
