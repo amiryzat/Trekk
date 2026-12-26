@@ -315,7 +315,6 @@ private struct StatisticsDetail: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .themedScroll()
     }
 

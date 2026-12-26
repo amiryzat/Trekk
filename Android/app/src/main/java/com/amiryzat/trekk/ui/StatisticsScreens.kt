@@ -186,7 +186,8 @@ private fun IncomePage(chosen: MutableState<TransactionFilter>) = DetailPage("In
     if (report.incomeCategories.isEmpty()) return@DetailPage nothing("No income in this period")
     if (report.bars.size > 1) item { BarsCard(report, income = true) }
     lines("By Category", report.incomeCategories, report)
-    byDay(report.rows.filter { it.incomeSen != 0L })
+    val rows = report.rows.filter { it.incomeSen != 0L }
+    if (rows.isNotEmpty()) item { ReportCard("Payments", gap = 4) { Rows(inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, true) } } } }
 }
 
 @Composable

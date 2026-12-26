@@ -40,7 +40,6 @@ struct ReportRowsView: View {
         .listStyle(.plain)
         .themedScroll()
         .navigationTitle(title)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .sheet(item: $editing) { TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: $0) }
     }
 }
@@ -200,7 +199,8 @@ struct ReportCard<Content: View>: View {
     }
 }
 
-/// A label and its amount, with an optional line under them.
+/// A label and its amount, with an optional line under them. `large` is what a page is about:
+/// the label, the amount in big under it, then the line, all from the left like the Statistics cards.
 struct FigureRow: View {
     let label: String
     let value: String
@@ -210,14 +210,21 @@ struct FigureRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            if large {
                 Text(label).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                Spacer(minLength: 8)
-                Text(value).font(Theme.font(large ? .title2 : .callout, weight: .semibold)).foregroundStyle(color)
-                    .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                Text(value).font(Theme.font(.title, weight: .bold)).foregroundStyle(color).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(label).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 8)
+                    Text(value).font(Theme.font(.callout, weight: .semibold)).foregroundStyle(color)
+                        .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                }
             }
             if let note { Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }

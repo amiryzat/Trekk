@@ -143,7 +143,6 @@ struct TransactionsView: View {
         .themedScroll()
         .navigationTitle("Transactions")
         .navigationBarTitleDisplayMode(.large)
-        .toolbarVisibility(.hidden, for: .tabBar)
         .periodPanel(repository: repository, filter: $filter, accounts: accounts, categories: categories, count: filtered.count,
                      latest: transactions.compactMap { $0.status == .confirmed ? $0.occurredAt : nil }.max() ?? now, showsSort: true)
         .toolbar {
@@ -165,9 +164,6 @@ struct TransactionsView: View {
             }
             .sharedBackgroundVisibility(.hidden)
 
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add transaction", systemImage: "plus") { form = TxFormTarget() }.disabled(accounts.isEmpty)
-            }
             ToolbarItem(placement: .secondaryAction) {
                 Button("Calendar", systemImage: "calendar") { showCalendar = true }
             }

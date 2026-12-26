@@ -47,9 +47,9 @@ final class PeriodPanelUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["New transaction"].waitForNonExistence(timeout: 5))
 
-        // Transactions stands by itself: no tab bar, and a swipe goes back to Home.
+        // The tab bar stays on every page, so nothing jumps on the way back.
         app.openTransactions()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Home"].exists)
         XCTAssertTrue(app.staticTexts["RM12.34"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.period.label, "Period, This month")
         XCTAssertFalse(app.buttons["Later"].isEnabled)
@@ -100,7 +100,7 @@ final class PeriodPanelUITests: XCTestCase {
         app.tabBars.buttons["Statistics"].tap()
         card("SPENDING").tap()
         XCTAssertTrue(app.navigationBars["Spending"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Statistics"].exists)
         app.buttons["Earlier"].tap()
         XCTAssertTrue(app.staticTexts["No spending in this period"].waitForExistence(timeout: 5))
         let before = app.period.label

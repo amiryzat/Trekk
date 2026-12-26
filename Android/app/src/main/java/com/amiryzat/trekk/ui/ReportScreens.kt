@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -64,13 +66,16 @@ fun ReportCard(title: String? = null, note: String? = null, gap: Int = 14, conte
         content()
     }
 
-/** A label and its amount, with an optional line under them. */
+/** A label and its amount, with an optional line under them. [large] is what a page is about: the label, the amount in big under it, then the line, all from the left. */
 @Composable
 fun FigureRow(label: String, value: String, note: String? = null, color: Color = c.text, large: Boolean = false) =
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (large) {
+            Text(label, style = F.subhead, color = c.muted)
+            Fit(value, F.title, color, least = 0.6f)
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(label, Modifier.weight(1f).alignByBaseline(), style = F.subhead, color = c.muted)
-            Text(value, Modifier.alignByBaseline(), style = if (large) F.title2 else F.callout, color = color, maxLines = 1)
+            Text(value, Modifier.alignByBaseline(), style = F.callout, color = color, maxLines = 1)
         }
         if (note != null) Note(note)
     }
@@ -135,7 +140,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
     }
 }
 
-fun LazyListScope.byDay(rows: List<Transaction>) {
+private fun LazyListScope.byDay(rows: List<Transaction>) {
     for ((day, list) in rows.groupBy { Ledger.day(it.occurredAt) }) item(day.toString()) {
         ReportCard(day.show("EEEE d MMMM"), gap = 4) { Rows(inset = 50.dp) { for (t in list) key(t.id) { TransactionRow(t, false) } } }
     }
@@ -202,10 +207,15 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
             val every = maxOf(1, (bars.size + 5) / 6)
             fun bar(i: Int, sen: Long, color: Color) {
                 val height = Math.abs(y(sen.toFloat()) - y(0f))
-                if (height > 0) drawRoundRect(color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f), Offset(step * (i + 0.15f), minOf(y(0f), y(sen.toFloat()))),
-                    Size(step * 0.7f, height), CornerRadius(minOf(3.dp.toPx(), step * 0.35f, height / 2)))
+                if (height == 0f) return
+                // Round at its end and flat where it stands.
+                val round = CornerRadius(minOf(3.dp.toPx(), step * 0.35f, height))
+                val flat = CornerRadius.Zero
+                val place = Rect(Offset(step * (i + 0.15f), minOf(y(0f), y(sen.toFloat()))), Size(step * 0.7f, height))
+                val shape = if (sen > 0) RoundRect(place, round, round, flat, flat) else RoundRect(place, flat, flat, round, round)
+                drawPath(Path().apply { addRoundRect(shape) }, color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f))
             }
-            drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
+            if (under != null) drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
             for ((i, one) in bars.withIndex()) {
                 bar(i, one.amountSen, color)
                 if (under != null) bar(i, -under[i].amountSen, colors.chart[0])
