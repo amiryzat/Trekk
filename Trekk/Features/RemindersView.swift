@@ -116,17 +116,20 @@ private struct ReminderForm: View {
     let editing: Bool
     private let start: Reminder
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var reminder: Reminder
-    @State private var note: String
+    @Kept private var reminder: Reminder
+    @Kept private var note: String
     @State private var errorMessage: String?
 
     init(repository: Repository, reminder: Reminder, editing: Bool) {
         self.repository = repository
         self.editing = editing
         start = reminder
-        _reminder = State(initialValue: reminder)
-        _note = State(initialValue: reminder.note ?? "")
+        let draft = FormDraft("reminder", editing ? reminder.id.uuidString : nil, of: editing ? reminder : nil, in: repository.defaults)
+        self.draft = draft
+        _reminder = Kept(reminder, "reminder", draft)
+        _note = Kept(reminder.note ?? "", "note", draft)
     }
 
     var body: some View {
@@ -157,6 +160,7 @@ private struct ReminderForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
+        .ends(draft)
     }
 
     private func save() {

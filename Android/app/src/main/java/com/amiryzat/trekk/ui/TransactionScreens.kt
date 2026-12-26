@@ -167,7 +167,7 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
 }
 
 /** One line of the Items editor. The amount is for the whole line. */
-private data class ItemLine(val name: String = "", val amount: String = "", val quantity: Int = 1)
+private data class ItemLine(val name: String = "", val amount: String = "", val quantity: Int = 1) : java.io.Serializable
 
 /** Null when an amount can't be read. An empty one is RM0.00, and a line with nothing in it isn't kept. */
 private fun List<ItemLine>.receipt(): List<ReceiptLine>? = filter { it.name.isNotBlank() || it.amount.isNotBlank() }.map {
@@ -205,24 +205,25 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     val now = remember { System.currentTimeMillis() }
     /** What the form starts with: the row being edited, or a copy to save as a new one. */
     val seed = editing ?: copy
-    var type by remember { mutableStateOf(seed?.type ?: start?.type ?: TransactionType.EXPENSE) }
-    var amount by remember { mutableStateOf((seed?.amountSen ?: scan?.amountSen)?.let(Money::plain).orEmpty()) }
-    var at by remember { mutableLongStateOf(seed?.occurredAt ?: scan?.day?.let { kl(now).with(it).toInstant().toEpochMilli() } ?: now) }
-    var account by remember { mutableStateOf(if (seed != null) seed.accountId else if (scan != null) null else book.accounts.firstOrNull()?.id) }
-    var destination by remember { mutableStateOf(seed?.destinationId) }
-    var category by remember { mutableStateOf(seed?.categoryId) }
-    var automatic by remember { mutableStateOf(seed?.autoCategory == true) }
-    var picked by remember { mutableStateOf(false) }
-    var merchant by remember { mutableStateOf((seed?.merchant ?: scan?.merchant).orEmpty()) }
-    var note by remember { mutableStateOf(seed?.note.orEmpty()) }
-    var method by remember { mutableStateOf(seed?.method) }
-    var detail by remember { mutableStateOf(seed?.extra?.detail) }
-    var leftOut by remember { mutableStateOf(seed?.extra?.leftOut == true) }
-    val lines = remember { mutableStateListOf(*(seed?.extra?.items ?: scan?.items).orEmpty().map { ItemLine(it.name, Money.plain(it.amountSen), it.quantity ?: 1) }.toTypedArray()) }
+    val draft = if (scan == null && copy == null && start == null) rememberDraft("transaction", editing?.id, editing) else null
+    var type by draft.keep("type") { seed?.type ?: start?.type ?: TransactionType.EXPENSE }
+    var amount by draft.keep("amount") { (seed?.amountSen ?: scan?.amountSen)?.let(Money::plain).orEmpty() }
+    var at by draft.keep("at") { seed?.occurredAt ?: scan?.day?.let { kl(now).with(it).toInstant().toEpochMilli() } ?: now }
+    var account by draft.keep("account") { if (seed != null) seed.accountId else if (scan != null) null else book.accounts.firstOrNull()?.id }
+    var destination by draft.keep("destination") { seed?.destinationId }
+    var category by draft.keep("category") { seed?.categoryId }
+    var automatic by draft.keep("automatic") { seed?.autoCategory == true }
+    var picked by draft.keep("picked") { false }
+    var merchant by draft.keep("merchant") { (seed?.merchant ?: scan?.merchant).orEmpty() }
+    var note by draft.keep("note") { seed?.note.orEmpty() }
+    var method by draft.keep("method") { seed?.method }
+    var detail by draft.keep("detail") { seed?.extra?.detail }
+    var leftOut by draft.keep("leftOut") { seed?.extra?.leftOut == true }
+    val lines = draft.keepList("lines") { (seed?.extra?.items ?: scan?.items).orEmpty().map { ItemLine(it.name, Money.plain(it.amountSen), it.quantity ?: 1) } }
     var showItems by remember { mutableStateOf(false) }
-    var sentence by remember { mutableStateOf("") }
+    var sentence by draft.keep("sentence") { "" }
     /** What the sentence said last. */
-    var entry by remember { mutableStateOf(QuickDraft()) }
+    var entry by draft.keep("entry") { QuickDraft() }
     var deleting by remember { mutableStateOf(false) }
     val transfer = type == TransactionType.TRANSFER
 

@@ -255,20 +255,23 @@ private struct TripForm: View {
     let repository: Repository
     let trip: Trip?
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var start: Date
-    @State private var end: Date
-    @State private var budgetText: String
+    @Kept private var name: String
+    @Kept private var start: Date
+    @Kept private var end: Date
+    @Kept private var budgetText: String
     @State private var errorMessage: String?
 
     init(repository: Repository, trip: Trip?) {
         self.repository = repository
         self.trip = trip
-        _name = State(initialValue: trip?.name ?? "")
-        _start = State(initialValue: trip?.start ?? Ledger.calendar.startOfDay(for: .now))
-        _end = State(initialValue: trip?.end ?? Ledger.calendar.startOfDay(for: .now))
-        _budgetText = State(initialValue: moneyText(trip?.budgetSen))
+        let draft = FormDraft("trip", trip?.id.uuidString, of: trip, in: repository.defaults)
+        self.draft = draft
+        _name = Kept(trip?.name ?? "", "name", draft)
+        _start = Kept(trip?.start ?? Ledger.calendar.startOfDay(for: .now), "start", draft)
+        _end = Kept(trip?.end ?? Ledger.calendar.startOfDay(for: .now), "end", draft)
+        _budgetText = Kept(moneyText(trip?.budgetSen), "budgetText", draft)
     }
 
     var body: some View {
@@ -295,6 +298,7 @@ private struct TripForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
+        .ends(draft)
     }
 
     private func save() {

@@ -60,10 +60,11 @@ private fun LazyListScope.rows(reminders: List<Reminder>) = items(reminders, { i
 @Composable
 private fun ReminderForm(start: Reminder?) {
     val ui = LocalUi.current
-    var title by remember { mutableStateOf(start?.title.orEmpty()) }
-    var at by remember { mutableLongStateOf(start?.at ?: (System.currentTimeMillis() / 3_600_000 + 1) * 3_600_000) }
-    var cycle by remember { mutableStateOf(start?.cycle) }
-    var note by remember { mutableStateOf(start?.note.orEmpty()) }
+    val draft = rememberDraft("reminder", start?.id, start)
+    var title by draft.keep("title") { start?.title.orEmpty() }
+    var at by draft.keep("at") { start?.at ?: (System.currentTimeMillis() / 3_600_000 + 1) * 3_600_000 }
+    var cycle by draft.keep("cycle") { start?.cycle }
+    var note by draft.keep("note") { start?.note.orEmpty() }
     FormPage(if (start == null) "New reminder" else "Edit reminder", onSave = {
         if (title.isBlank()) ui.problem = "Couldn't save" to "Enter what to remember."
         else ui.save { saveItem(ReminderType, Reminder(start?.id ?: newId(), title.trim(), at, cycle, start?.day?.takeIf { at == start.at } ?: Ledger.day(at).dayOfMonth, note.trim().ifEmpty { null }, start?.done)) }

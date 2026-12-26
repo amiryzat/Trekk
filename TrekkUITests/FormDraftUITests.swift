@@ -1,0 +1,108 @@
+import XCTest
+
+/// Synthetic data only. Looking something up in another app must not lose what was typed into a form, also when iOS ends Trekk meanwhile.
+@MainActor
+final class FormDraftUITests: XCTestCase {
+    private let app = XCUIApplication()
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app.launchArguments = ["-trekk.tests.home", "YES"]
+        app.launch()
+    }
+
+    private func visitAnotherApp() {
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+        sleep(3)  // long enough for iOS to put Trekk aside
+        app.activate()
+    }
+    private func expect(_ field: String, _ text: String, line: UInt = #line) {
+        XCTAssertTrue(app.textFields[field].waitForExistence(timeout: 5), "form closed", line: line)
+        XCTAssertEqual(app.textFields[field].value as? String, text, line: line)
+    }
+    private func type(_ text: String, _ field: String) {
+        let field = app.textFields[field]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        field.tap(); field.typeText(text)
+    }
+
+    func testSubscription() {
+        let name = "e.g. Netflix, Spotify, Gym", amount = "Amount in ringgit"
+        func open() { app.tabBars.buttons["Goals"].tap(); app.buttons["Add Subscription"].firstMatch.tap() }
+        let back = app.navigationBars["Add Subscription"].buttons["Back"]
+        open(); back.tap()  // what a run that broke off left behind
+        open(); expect(name, name)
+        type("Draft check", name); type("12.9", amount)
+        let yearly = app.segmentedControls.buttons["Yearly"]
+        for _ in 0..<3 where !yearly.isHittable { app.swipeUp() }
+        yearly.tap()
+        visitAnotherApp()
+        XCTAssertTrue(yearly.waitForExistence(timeout: 5) && yearly.isSelected)
+        app.swipeDown()
+        expect(name, "Draft check"); expect(amount, "12.9")
+
+        app.terminate(); app.launch(); open()
+        expect(name, "Draft check"); expect(amount, "12.9")
+        XCTAssertTrue(app.segmentedControls.buttons["Yearly"].isSelected)
+
+        // Saved once, and the next one starts empty.
+        let save = app.buttons.matching(identifier: "Add Subscription").allElementsBoundByIndex.last!
+        for _ in 0..<5 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.textFields[name].waitForNonExistence(timeout: 5))
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Draft check'"))
+        XCTAssertEqual(saved.count, 1)
+        open(); expect(name, name)
+        back.tap()
+
+        saved.firstMatch.tap()
+        let delete = app.buttons["Delete Subscription"].firstMatch
+        for _ in 0..<5 where !delete.isHittable { app.swipeUp() }
+        delete.tap()
+        app.sheets.buttons["Delete Subscription"].firstMatch.tap()
+        XCTAssertTrue(saved.firstMatch.waitForNonExistence(timeout: 5))
+    }
+
+    func testTransactionAndDiscard() {
+        let shop = "Merchant (optional)", amount = "Amount in ringgit"
+        app.tabBars.buttons["Add"].tap()
+        type("8.5", amount); type("Draft shop", shop)
+        visitAnotherApp()
+        expect(shop, "Draft shop"); expect(amount, "8.5")
+        app.terminate(); app.launch()
+        app.tabBars.buttons["Add"].tap()
+        expect(shop, "Draft shop"); expect(amount, "8.5")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.textFields[shop].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Add"].tap()
+        expect(shop, shop)
+        // Pulled down counts as closed too.
+        type("Pulled", shop)
+        app.navigationBars["New transaction"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(app.textFields[shop].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Add"].tap()
+        expect(shop, shop)
+        app.buttons["Cancel"].tap()
+    }
+
+    func testAccountAndGoal() {
+        app.tabBars.buttons["More"].tap()
+        app.buttons["Accounts, Manage your accounts"].tap()
+        app.buttons["Add account"].firstMatch.tap()
+        type("Draft bank", "Name")
+        visitAnotherApp()
+        expect("Name", "Draft bank")
+        app.buttons["Cancel"].tap()
+
+        app.tabBars.buttons["Goals"].tap()
+        app.navigationBars["Goals"].buttons["Add"].tap()
+        app.buttons["Add Savings Goal"].tap()
+        let goal = app.textFields.firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        goal.tap(); goal.typeText("Draft goal")
+        visitAnotherApp()
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, "Draft goal")
+        app.buttons["Cancel"].tap()
+    }
+}

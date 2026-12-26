@@ -177,10 +177,11 @@ private fun deadlineNote(target: Long, saved: Long, deadline: LocalDate, today: 
 private fun BudgetForm(budget: Budget?) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    var category by remember { mutableStateOf(budget?.categoryId) }
-    var amount by remember { mutableStateOf(budget?.limitSen?.let(Money::plain).orEmpty()) }
-    var period by remember { mutableStateOf(budget?.extra?.period ?: RepeatCycle.MONTHLY) }
-    var days by remember { mutableStateOf(budget?.extra?.days ?: (1..7).toList()) }
+    val draft = rememberDraft("budget", budget?.id, budget)
+    var category by draft.keep("category") { budget?.categoryId }
+    var amount by draft.keep("amount") { budget?.limitSen?.let(Money::plain).orEmpty() }
+    var period by draft.keep("period") { budget?.extra?.period ?: RepeatCycle.MONTHLY }
+    var days by draft.keep("days") { budget?.extra?.days ?: (1..7).toList() }
     val context = androidx.compose.ui.platform.LocalContext.current
     var alerts by remember { mutableStateOf(BudgetAlerts.isOn(context)) }
     var asking by remember { mutableStateOf(false) }
@@ -223,17 +224,18 @@ fun WeekdayRow(days: List<Int>, onChange: (List<Int>) -> Unit) = Row(Modifier.fi
 @Composable
 private fun GoalForm(goal: SavingsGoal?) {
     val ui = LocalUi.current
-    var name by remember { mutableStateOf(goal?.name.orEmpty()) }
-    var target by remember { mutableStateOf(goal?.targetSen?.let(Money::plain).orEmpty()) }
-    var saved by remember { mutableStateOf(goal?.savedSen?.let(Money::plain).orEmpty()) }
+    val draft = rememberDraft("goal", goal?.id, goal)
+    var name by draft.keep("name") { goal?.name.orEmpty() }
+    var target by draft.keep("target") { goal?.targetSen?.let(Money::plain).orEmpty() }
+    var saved by draft.keep("saved") { goal?.savedSen?.let(Money::plain).orEmpty() }
     val today = Ledger.today()
     val old = goal?.extra ?: GoalExtra()
-    var hasDeadline by remember { mutableStateOf(old.deadline != null) }
-    var deadline by remember { mutableStateOf(old.deadline ?: today.plusYears(1)) }
-    var savesItself by remember { mutableStateOf(old.autoSen != null) }
-    var auto by remember { mutableStateOf(old.autoSen?.let(Money::plain).orEmpty()) }
-    var cycle by remember { mutableStateOf(old.autoCycle ?: RepeatCycle.MONTHLY) }
-    var next by remember { mutableStateOf(old.autoNext ?: today) }
+    var hasDeadline by draft.keep("hasDeadline") { old.deadline != null }
+    var deadline by draft.keep("deadline") { old.deadline ?: today.plusYears(1) }
+    var savesItself by draft.keep("savesItself") { old.autoSen != null }
+    var auto by draft.keep("auto") { old.autoSen?.let(Money::plain).orEmpty() }
+    var cycle by draft.keep("cycle") { old.autoCycle ?: RepeatCycle.MONTHLY }
+    var next by draft.keep("next") { old.autoNext ?: today }
     FormPage(if (goal == null) "New goal" else "Edit goal", onSave = {
         val to = Money.parse(target)
         val have = optionalSen(saved)
@@ -307,9 +309,10 @@ private fun usualCategory(book: Book, isBill: Boolean) = book.categories.find { 
 private fun SubscriptionForm(start: Subscription, editing: Boolean) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    var s by remember { mutableStateOf(start) }
-    var amount by remember { mutableStateOf(if (editing) moneyText(start.amountSen) else "") }
-    var date by remember { mutableStateOf(start.nextDate) }
+    val draft = rememberDraft(if (start.extra.isBill == true) "bill" else "subscription", start.id.takeIf { editing }, start.takeIf { editing })
+    var s by draft.keep("s") { start }
+    var amount by draft.keep("amount") { if (editing) moneyText(start.amountSen) else "" }
+    var date by draft.keep("date") { start.nextDate }
     var deleting by remember { mutableStateOf(false) }
     val pick = rememberLogoPicker { s = s.copy(logo = it) }
     val isBill = s.extra.isBill == true
@@ -571,18 +574,19 @@ private fun RecurringForm(start: RecurringItem?) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
-    var type by remember { mutableStateOf(start?.type ?: TransactionType.EXPENSE) }
-    var amount by remember { mutableStateOf(moneyText(start?.amountSen)) }
-    var cycle by remember { mutableStateOf(start?.extra?.cycle ?: RepeatCycle.MONTHLY) }
+    val draft = rememberDraft("recurring", start?.id, start)
+    var type by draft.keep("type") { start?.type ?: TransactionType.EXPENSE }
+    var amount by draft.keep("amount") { moneyText(start?.amountSen) }
+    var cycle by draft.keep("cycle") { start?.extra?.cycle ?: RepeatCycle.MONTHLY }
     /** 1 = Monday to 7 = Sunday. */
-    var skipped by remember { mutableStateOf(start?.extra?.skipDays.orEmpty().toSet()) }
-    var account by remember { mutableStateOf(if (start == null) book.accounts.firstOrNull()?.id else start.accountId) }
-    var destination by remember { mutableStateOf(start?.extra?.destinationId) }
-    var category by remember { mutableStateOf(start?.categoryId) }
-    var name by remember { mutableStateOf(start?.merchant.orEmpty()) }
-    var note by remember { mutableStateOf(start?.note.orEmpty()) }
-    var next by remember { mutableStateOf(start?.nextDue ?: today) }
-    var paused by remember { mutableStateOf(start?.isRunning == false) }
+    var skipped by draft.keep("skipped") { start?.extra?.skipDays.orEmpty().toSet() }
+    var account by draft.keep("account") { if (start == null) book.accounts.firstOrNull()?.id else start.accountId }
+    var destination by draft.keep("destination") { start?.extra?.destinationId }
+    var category by draft.keep("category") { start?.categoryId }
+    var name by draft.keep("name") { start?.merchant.orEmpty() }
+    var note by draft.keep("note") { start?.note.orEmpty() }
+    var next by draft.keep("next") { start?.nextDue ?: today }
+    var paused by draft.keep("paused") { start?.isRunning == false }
     val transfer = type == TransactionType.TRANSFER
     FormPage(if (start == null) "New recurring" else "Edit recurring", onSave = {
         val sen = Money.parse(amount)

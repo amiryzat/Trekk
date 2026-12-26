@@ -141,10 +141,11 @@ fun SpendingPicker(title: String, rows: List<Transaction>, firstTitle: String? =
 private fun TripForm(trip: Trip?) {
     val ui = LocalUi.current
     val today = remember { Ledger.today() }
-    var name by remember { mutableStateOf(trip?.name.orEmpty()) }
-    var start by remember { mutableStateOf(trip?.start ?: today) }
-    var end by remember { mutableStateOf(trip?.end ?: today) }
-    var budget by remember { mutableStateOf(moneyText(trip?.budgetSen)) }
+    val draft = rememberDraft("trip", trip?.id, trip)
+    var name by draft.keep("name") { trip?.name.orEmpty() }
+    var start by draft.keep("start") { trip?.start ?: today }
+    var end by draft.keep("end") { trip?.end ?: today }
+    var budget by draft.keep("budget") { moneyText(trip?.budgetSen) }
     FormPage(if (trip == null) "New trip" else "Edit trip", onSave = {
         val sen = optionalSen(budget)
         if (sen == null) ui.problem = "Couldn't save" to "Enter a valid budget."

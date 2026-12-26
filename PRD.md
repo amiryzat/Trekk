@@ -213,7 +213,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
 - Provider screen (due this month, plans in the bill, Pay) and plan screen (outstanding, monthly, total payable, financed, next due, Settle in full, payment history, late-charge warning, how it works).
 - Settle in full records the lender's quote; a difference becomes a rebate or fee correction.
-- The add/edit sheet keeps a draft when the user leaves the app.
+- The add/edit sheet, like every other form, keeps a draft when the user leaves the app, until it is saved or closed.
 
 **Accept when:** adding a plan adds nothing to spending; ticking one instalment adds exactly that instalment as an expense and lowers the bank balance and the debt once; instalments already paid create no transactions; editing a plan never changes recorded payments.
 

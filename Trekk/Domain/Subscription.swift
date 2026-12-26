@@ -1,6 +1,6 @@
 import Foundation
 
-enum BillingCycle: String, CaseIterable, Sendable {
+enum BillingCycle: String, CaseIterable, Codable, Sendable {
     case weekly, monthly, quarterly, semiannual, yearly
 
     var title: String {
@@ -33,7 +33,7 @@ enum BillingCycle: String, CaseIterable, Sendable {
     }
 }
 
-enum SubscriptionPayment: String, CaseIterable, Sendable {
+enum SubscriptionPayment: String, CaseIterable, Codable, Sendable {
     case automatic, onCheck, reminder
 
     var title: String {
@@ -52,7 +52,7 @@ struct SubscriptionPaymentLink: Equatable, Sendable {
     var automatic: Bool = false
 }
 
-struct Subscription: Identifiable, Equatable, Sendable {
+struct Subscription: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     var name = ""
     var amountSen = 0

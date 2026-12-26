@@ -110,7 +110,7 @@ struct SavingsGoal: Identifiable, Equatable, Sendable {
     var extra = GoalExtra()
 }
 
-struct RecurringTransaction: Identifiable, Equatable, Sendable {
+struct RecurringTransaction: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var type: TransactionType
     var amountSen: Int
@@ -199,7 +199,7 @@ extension Transaction {
 }
 
 /// Output of any capture source (Phase 1: the manual form). Fields may be missing.
-struct TransactionDraft: Equatable, Sendable {
+struct TransactionDraft: Codable, Equatable, Sendable {
     var type: TransactionType?
     var amountSen: Int?
     var occurredAt: Date?

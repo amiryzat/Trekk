@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 
 /// One line of the Items editor. The amount is for the whole line.
-private struct ItemLine: Identifiable {
-    let id = UUID()
+private struct ItemLine: Identifiable, Codable, Equatable {
+    var id = UUID()
     var name = ""
     var amount = ""
     var quantity = 1
@@ -16,28 +16,29 @@ struct TransactionFormView: View {
     let editing: Transaction?
     private let captureDraft: TransactionDraft?
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var type: TransactionType
-    @State private var amountText: String
-    @State private var date: Date
-    @State private var accountID: UUID?
-    @State private var destinationID: UUID?
-    @State private var categoryID: UUID?
-    @State private var manuallyPickedCategory = false
-    @State private var showsAutomaticCategory: Bool
-    @State private var merchant: String
-    @State private var paymentMethod: PaymentMethod?
-    @State private var note: String
+    @Kept private var type: TransactionType
+    @Kept private var amountText: String
+    @Kept private var date: Date
+    @Kept private var accountID: UUID?
+    @Kept private var destinationID: UUID?
+    @Kept private var categoryID: UUID?
+    @Kept private var manuallyPickedCategory: Bool
+    @Kept private var showsAutomaticCategory: Bool
+    @Kept private var merchant: String
+    @Kept private var paymentMethod: PaymentMethod?
+    @Kept private var note: String
     private enum PastField { case merchant, note }
     @FocusState private var typing: PastField?
     @State private var pastMerchants: [String] = []
     @State private var pastNotes: [String] = []
-    @State private var detail: String?
-    @State private var leftOut: Bool
-    @State private var lines: [ItemLine]
-    @State private var sentence = ""
+    @Kept private var detail: String?
+    @Kept private var leftOut: Bool
+    @Kept private var lines: [ItemLine]
+    @Kept private var sentence: String
     /// What the sentence said last.
-    @State private var entry = TransactionDraft()
+    @Kept private var entry: TransactionDraft
     @State private var opened = Date.now
     /// Fills in the form once, when it opens.
     @State private var template: Template?
@@ -53,22 +54,27 @@ struct TransactionFormView: View {
         self.categories = categories
         self.editing = editing
         self.captureDraft = captureDraft
-        _type = State(initialValue: editing?.type ?? captureDraft?.type ?? type)
-        _amountText = State(initialValue: (editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "")
-        _date = State(initialValue: editing?.occurredAt ?? captureDraft?.occurredAt ?? .now)
-        _accountID = State(initialValue: editing?.accountID ?? (captureDraft == nil ? accountID ?? accounts.first?.id : captureDraft?.accountID))
-        _destinationID = State(initialValue: editing?.destinationAccountID ?? captureDraft?.destinationAccountID)
-        _categoryID = State(initialValue: editing?.categoryID ?? captureDraft?.categoryID)
-        _showsAutomaticCategory = State(initialValue: editing?.categoryIsAutomatic == true)
-        _merchant = State(initialValue: editing?.merchant ?? captureDraft?.merchant ?? "")
-        _note = State(initialValue: editing?.note ?? captureDraft?.note ?? "")
-        _paymentMethod = State(initialValue: editing?.paymentMethod ?? captureDraft?.paymentMethod)
+        let draft = captureDraft == nil && template == nil ? FormDraft("transaction", editing?.id.uuidString, of: editing, in: repository.defaults) : nil
+        self.draft = draft
+        _manuallyPickedCategory = Kept(false, "manuallyPickedCategory", draft)
+        _sentence = Kept("", "sentence", draft)
+        _entry = Kept(TransactionDraft(), "entry", draft)
+        _type = Kept(editing?.type ?? captureDraft?.type ?? type, "type", draft)
+        _amountText = Kept((editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "", "amountText", draft)
+        _date = Kept(editing?.occurredAt ?? captureDraft?.occurredAt ?? .now, "date", draft)
+        _accountID = Kept(editing?.accountID ?? (captureDraft == nil ? accountID ?? accounts.first?.id : captureDraft?.accountID), "accountID", draft)
+        _destinationID = Kept(editing?.destinationAccountID ?? captureDraft?.destinationAccountID, "destinationID", draft)
+        _categoryID = Kept(editing?.categoryID ?? captureDraft?.categoryID, "categoryID", draft)
+        _showsAutomaticCategory = Kept(editing?.categoryIsAutomatic == true, "showsAutomaticCategory", draft)
+        _merchant = Kept(editing?.merchant ?? captureDraft?.merchant ?? "", "merchant", draft)
+        _note = Kept(editing?.note ?? captureDraft?.note ?? "", "note", draft)
+        _paymentMethod = Kept(editing?.paymentMethod ?? captureDraft?.paymentMethod, "paymentMethod", draft)
         let extra = editing?.extra ?? captureDraft?.extra ?? TransactionExtra()
-        _detail = State(initialValue: extra.detail)
-        _leftOut = State(initialValue: extra.leftOut == true)
-        _lines = State(initialValue: (extra.items ?? []).map {
+        _detail = Kept(extra.detail, "detail", draft)
+        _leftOut = Kept(extra.leftOut == true, "leftOut", draft)
+        _lines = Kept((extra.items ?? []).map {
             ItemLine(name: $0.name, amount: Money.plain($0.amountSen), quantity: $0.quantity ?? 1)
-        })
+        }, "lines", draft)
         _template = State(initialValue: template)
     }
 
@@ -161,9 +167,6 @@ struct TransactionFormView: View {
                 if let editing, editing.type == .expense, editing.availableForSplit {
                     Button("Split this transaction", systemImage: "divide.circle") { splitting = true }
                         .listRowBackground(Theme.card)
-                        .sheet(isPresented: $splitting) {
-                            SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() }
-                        }
                 }
                 if type != .transfer { itemsSection; leaveOutSection }
                 Section {
@@ -195,6 +198,9 @@ struct TransactionFormView: View {
             .onAppear {
                 if let start = template { template = nil; use(start) }
             }
+            .sheet(isPresented: $splitting) {
+                if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() } }
+            }
             .sheet(item: $newTemplate) {
                 TemplateFormView(repository: repository, accounts: accounts, categories: categories, template: $0, isNew: true)
             }
@@ -214,6 +220,7 @@ struct TransactionFormView: View {
                 Text("This transaction will be permanently removed.")
             }
         }
+        .ends(draft)
     }
 
     // MARK: Merchants and notes used before

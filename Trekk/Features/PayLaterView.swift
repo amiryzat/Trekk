@@ -138,7 +138,9 @@ struct PayLaterView: View {
     @Query private var subscriptionModels: [SubscriptionModel]
     @AppStorage(CashSettings.bufferKey) private var bufferSen = 0
     @AppStorage(CashSettings.essentialKey) private var essentialMonthlySen = 0
+    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var sheet: PayLaterSheet?
+    @State private var loans: LoansSheet?
     @State private var route: PayLaterRoute?
     @State private var errorMessage: String?
 
@@ -156,7 +158,7 @@ struct PayLaterView: View {
                 if !possible.isEmpty { possibleFeesCard(possible, snapshot: snapshot).cardListRow() }
             }
 
-            LoansCard(repository: repository) { target in
+            LoansCard(repository: repository, sheet: $loans) { target in
                 if case .provider(let id) = target, snapshot.profile(id) == nil, let account = snapshot.accounts.first(where: { $0.id == id }) {
                     sheet = .editAccount(account)
                 } else { route = target }
@@ -215,6 +217,19 @@ struct PayLaterView: View {
                         sheet = .payment(accountID: snapshot.ledger.nextBill()?.accountID ?? first.id, amountSen: nil)
                     }
                 }
+            }
+        }
+        .sheet(item: $loans) { sheet in
+            switch sheet {
+            case .addPlan:
+                PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: nil)
+            case .addPostpaid:
+                PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value),
+                                     editing: nil, kind: .runningBalance)
+            case .addAccount:
+                PayLaterAccountForm(repository: repository, account: nil, profile: nil)
+            case .budget:
+                RepaymentBudgetForm()
             }
         }
         .sheet(item: $sheet) { sheet in
@@ -827,6 +842,10 @@ struct PayLaterPurchaseDetailView: View {
                                        remainingSen: snapshot.ledger.remainingSen(for: purchase.id))
             }
         }
+        .sheet(item: $editingPayment) { payment in
+            TransactionFormView(repository: repository, accounts: snapshot.accounts,
+                                categories: categoryModels.map(\.value), editing: payment)
+        }
         .sheet(isPresented: $payingEarly) {
             if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
                 PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: purchase.accountID,
@@ -915,10 +934,6 @@ struct PayLaterPurchaseDetailView: View {
             .padding(.horizontal, 14)
             .card(radius: 20)
             .cardListRow()
-            .sheet(item: $editingPayment) { payment in
-                TransactionFormView(repository: repository, accounts: snapshot.accounts,
-                                    categories: categoryModels.map(\.value), editing: payment)
-            }
         } header: {
             HStack {
                 Text("Payment history").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold))

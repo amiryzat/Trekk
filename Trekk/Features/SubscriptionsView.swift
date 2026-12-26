@@ -9,9 +9,10 @@ struct SubscriptionCards: View {
     let categories: [Category]
     /// Electricity, water, rent and so on, listed apart from subscriptions.
     var bills = false
+    /// The page presents the form, never a row: iOS builds a sheet that hangs on a list row anew when Trekk comes back.
+    @Binding var form: SubscriptionForm.Presentation?
 
     @Query(sort: \SubscriptionModel.nextBillingDate) private var models: [SubscriptionModel]
-    @State private var form: SubscriptionForm.Presentation?
 
     var body: some View {
         let subscriptions = models.map(\.value).filter { ($0.extra.isBill == true) == bills }
@@ -50,10 +51,6 @@ struct SubscriptionCards: View {
             .padding(16)
             .card(radius: 18)
             .cardListRow()
-            .sheet(item: $form) { presentation in
-                SubscriptionForm(repository: repository, accounts: accounts, categories: categories,
-                                 presentation: presentation)
-            }
         }
     }
 
@@ -137,9 +134,10 @@ struct SubscriptionForm: View {
     let editing: Bool
     private let originalBillingDate: Date
 
+    private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @State private var subscription: Subscription
-    @State private var amountText: String
+    @Kept private var subscription: Subscription
+    @Kept private var amountText: String
     @State private var photo: PhotosPickerItem?
     @State private var loadingPhoto = false
     @State private var errorMessage: String?
@@ -163,8 +161,10 @@ struct SubscriptionForm: View {
         self.categories = categories
         editing = presentation.editing
         originalBillingDate = subscription.nextBillingDate
-        _subscription = State(initialValue: subscription)
-        _amountText = State(initialValue: editing && subscription.amountSen > 0 ? Money.plain(subscription.amountSen) : "")
+        let draft = FormDraft(subscription.extra.isBill == true ? "bill" : "subscription", editing ? subscription.id.uuidString : nil, of: editing ? subscription : nil, in: repository.defaults)
+        self.draft = draft
+        _subscription = Kept(subscription, "subscription", draft)
+        _amountText = Kept(editing && subscription.amountSen > 0 ? Money.plain(subscription.amountSen) : "", "amountText", draft)
     }
 
     var body: some View {
@@ -364,6 +364,7 @@ struct SubscriptionForm: View {
                 Text("Previously recorded expenses stay in Transactions.")
             }
         }
+        .ends(draft)
     }
 
     private var isBill: Bool { subscription.extra.isBill == true }

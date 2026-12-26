@@ -192,7 +192,7 @@ extension Repository {
     private func empty() throws {
         for type in Self.syncModels { try eraseAll(type) }
         try context.save()
-        let drafts = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(LoanFormDraft.prefix) }
+        let drafts = defaults.dictionaryRepresentation().keys.filter { key in FormDraft.prefixes.contains { key.hasPrefix($0) } }
         for key in Self.moneySettings + drafts { defaults.removeObject(forKey: key) }
         try restoreStarterCategories()
     }

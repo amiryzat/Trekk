@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 130); Android 0.12.10
+- **Version:** 1.0 (build 131); Android 0.12.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 131) and Android 0.12.11, forms keep what was typed
+
+- Going to another app and back no longer empties the Add Subscription form. iOS built the form again because it was opened from a row of a list. Adding or editing a loan, editing a loan payment, splitting a transaction and adding an account inside a bill split had the same mistake.
+- Forms also survive the phone closing Trekk in the background: transactions, subscriptions, bills, recurring items, accounts, budgets, goals, categories, templates, reminders, trips, debts, PayLater, net worth items and Money Plan, on both phones. What was typed goes when the form is saved, cancelled or swiped away.
+- It stays with the person who typed it, and is dropped when the record was changed or paid meanwhile, so an old form can't undo that.
 
 ### 1.0 (build 130) and Android 0.12.10, all budgets in one card
 

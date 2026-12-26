@@ -82,8 +82,9 @@ private fun NeedRow(category: Category) {
 @Composable
 private fun MoneyPlanForm(plan: MoneyPlan) {
     val ui = LocalUi.current
-    var shares by remember { mutableStateOf(listOf(plan.needsPercent, plan.wantsPercent, plan.savingsPercent).map(Int::toString)) }
-    var income by remember { mutableStateOf(moneyText(plan.incomeSen)) }
+    val draft = rememberDraft("moneyPlan", record = plan)
+    var shares by draft.keep("shares") { listOf(plan.needsPercent, plan.wantsPercent, plan.savingsPercent).map(Int::toString) }
+    var income by draft.keep("income") { moneyText(plan.incomeSen) }
     val percents = shares.map { it.toIntOrNull() ?: 0 }
     val total = percents.sumOf { minOf(it, 1_000) }
     FormPage("Edit plan", onSave = {

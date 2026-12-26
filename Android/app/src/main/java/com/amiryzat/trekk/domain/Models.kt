@@ -54,7 +54,7 @@ enum class Provider(val label: String) {
 }
 
 /** Records are kept by id. */
-interface Record { val id: String }
+interface Record : java.io.Serializable { val id: String }
 
 /** [baselineAt]: when the balance was last set directly. Only what was recorded from then on counts towards it. */
 data class Account(override val id: String, val name: String, val provider: Provider, val startingSen: Long, val createdAt: Long,

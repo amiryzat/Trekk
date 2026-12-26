@@ -34,7 +34,7 @@ data class CategoryExtra(val details: List<String>? = null, val isNeed: Boolean?
 
 /** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. [logo], [design], [icon]: how the card looks, ids from CardStyle.kt; null follows the provider. */
 data class AccountExtra(val leftOutOfNetWorth: Boolean? = null, val note: String? = null, val order: Int? = null,
-    val logo: String? = null, val design: String? = null, val icon: String? = null)
+    val logo: String? = null, val design: String? = null, val icon: String? = null) : java.io.Serializable
 
 /** No [cycle] is monthly. [perDay]: the limit is for one spending day. [days] count for a daily limit, 1 = Monday to 7 = Sunday; null is every day. */
 data class BudgetExtra(val cycle: RepeatCycle? = null, val perDay: Boolean? = null, val days: List<Int>? = null)
@@ -54,7 +54,7 @@ data class RecurringExtra(val cycle: RepeatCycle? = null, val skipDays: List<Int
  * [automatic]: it records itself, though its payment is stored as "when I tick it": app versions without end dates would go on
  * recording after the last one. Only read and written together with the payment, in Records.kt.
  */
-data class SubscriptionExtra(val isBill: Boolean? = null, val varies: Boolean? = null, val endsOn: LocalDate? = null, val automatic: Boolean? = null)
+data class SubscriptionExtra(val isBill: Boolean? = null, val varies: Boolean? = null, val endsOn: LocalDate? = null, val automatic: Boolean? = null) : java.io.Serializable
 
 /** How often something repeats. */
 enum class RepeatCycle(val label: String) {

@@ -120,6 +120,7 @@ struct SharedBillEditor: View {
                 }
             }
             .interactiveDismissDisabled(changed)
+            .sheet(isPresented: $addingAccount) { AccountEditView(repository: repository, account: nil) }
             .onAppear {
                 if let data = repository.defaults.data(forKey: draftKey),
                    let draft = try? JSONDecoder().decode(SplitDraft.self, from: data), draft.original?.including(original?.payments ?? []) == original {
@@ -229,7 +230,6 @@ struct SharedBillEditor: View {
                 BillAccountPicker(accounts: accounts, account: $bill.accountID)
                 if accounts.isEmpty {
                     Button("Add account") { addingAccount = true }
-                        .sheet(isPresented: $addingAccount) { AccountEditView(repository: repository, account: nil) }
                 }
             }
         }.listRowBackground(Theme.card)

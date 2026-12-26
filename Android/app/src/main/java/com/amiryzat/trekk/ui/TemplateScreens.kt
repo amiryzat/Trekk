@@ -42,9 +42,10 @@ fun TemplateForm(template: Template, isNew: Boolean) {
     val ui = LocalUi.current
     val book = LocalBook.current
     // An account or category that is gone counts as none.
-    var t by remember { mutableStateOf(template.copy(accountId = book.account(template.accountId)?.id, destinationId = book.account(template.destinationId)?.id,
-        categoryId = book.category(template.categoryId)?.id, detail = template.detail.takeIf { book.category(template.categoryId) != null })) }
-    var amount by remember { mutableStateOf(template.amountSen?.let(Money::plain).orEmpty()) }
+    val draft = if (isNew && template.name.isNotEmpty()) null else rememberDraft("template", template.id.takeIf { !isNew }, template.takeIf { !isNew })
+    var t by draft.keep("t") { template.copy(accountId = book.account(template.accountId)?.id, destinationId = book.account(template.destinationId)?.id,
+        categoryId = book.category(template.categoryId)?.id, detail = template.detail.takeIf { book.category(template.categoryId) != null }) }
+    var amount by draft.keep("amount") { template.amountSen?.let(Money::plain).orEmpty() }
     val transfer = t.type == TransactionType.TRANSFER
     FormPage(if (isNew) "New template" else "Edit template", onSave = {
         val sen = Money.parse(amount)
