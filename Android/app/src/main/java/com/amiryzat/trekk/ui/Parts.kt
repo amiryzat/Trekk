@@ -148,11 +148,11 @@ fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: 
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, content: LazyListScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) =
+    Column(Modifier.fillMaxSize().background(c.canvas).then(modifier).displaySides().imePadding()) {
         Bar(title, false, header, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap), content = content)
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
     }
 
@@ -315,7 +315,7 @@ fun LazyListScope.emptyBelow(title: String, icon: Int, text: String) = item { Bo
 fun Empty(title: String, icon: Int, text: String) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     Icon(painterResource(icon), null, Modifier.size(44.dp), c.muted)
     Text(title, style = F.title3, color = c.text, textAlign = TextAlign.Center)
-    Text(text, style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
+    if (text.isNotEmpty()) Text(text, style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -563,13 +563,13 @@ fun PayerChips(selected: String?, onSelect: (String?) -> Unit) {
     Chips(payable.map { it.id } + null, selected, { id -> payable.find { it.id == id }?.name ?: "Not set" }, icon = { if (it == null) R.drawable.ic_do_not_disturb_on else R.drawable.ic_credit_card }, onSelect = onSelect)
 }
 
-@Composable private fun Value(text: String, onClick: () -> Unit) = Text(text, Modifier.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = F.subhead, color = c.apricot)
+@Composable private fun Value(text: String, label: String? = null, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = F.subhead, color = c.apricot)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, onChange: (LocalDate) -> Unit) {
+fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, /** Read out before the date. */ label: String? = null, onChange: (LocalDate) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Value(date.short) { open = true }
+    Value(date.short, label) { open = true }
     if (!open) return
     val day = 86_400_000L
     val state = rememberDatePickerState(date.toEpochDay() * day, selectableDates = object : SelectableDates {
@@ -582,7 +582,7 @@ fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, 
 }
 @Composable
 fun DateRow(label: String, date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, onChange: (LocalDate) -> Unit) =
-    FormRow { Text(label, Modifier.weight(1f), style = F.body, color = c.text); DateButton(date, from, to, onChange) }
+    FormRow { Text(label, Modifier.weight(1f), style = F.body, color = c.text); DateButton(date, from, to, onChange = onChange) }
 
 /** Date and time, in Kuala Lumpur. */
 @OptIn(ExperimentalMaterial3Api::class)

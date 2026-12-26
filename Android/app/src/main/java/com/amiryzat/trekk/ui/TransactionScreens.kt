@@ -35,127 +35,67 @@ import com.amiryzat.trekk.R
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
 
+/** Every payment, on a page of its own without the tab bar. Opened from Home and More. */
 @Composable
-fun TransactionsTab() {
+fun TransactionsPage() {
+    val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
-    var open by rememberSaveable { mutableStateOf(false) }
     /** Everything the list is narrowed by, with the search, the dates and the order. */
-    var all by rememberSaveable(stateSaver = filterSaver) { mutableStateOf(TransactionFilter()) }
-    val ui = LocalUi.current
-    val filter = all.known(book)
-    val parts = filter.parts(book).filter { it.first != FilterPart.Query && !(it.first == FilterPart.Dates && open) } // the search field and the open card show those
+    var all by rememberSaveable(stateSaver = filterSaver) { mutableStateOf(TransactionFilter(period = DatePeriod.THIS_MONTH)) }
+    val filter = remember(all, book) { all.known(book) }
+    val parts = filter.parts(book).filter { it.first != FilterPart.Query && it.first != FilterPart.Dates } // the search field and the panel show those
+    val narrowed = filter.removing(FilterPart.Dates).isOn
     val found = remember(book, filter, today) { filter.apply(book, today) }
     val breakdown = filter.breakdown
-    // Without a filter the list goes back to the start, and the ring shows this month.
-    val (slices, net) = remember(found, filter, today) { Ledger.categorySpending(found, book.categories, if (filter.isOn) null else YearMonth.from(today), breakdown ?: Breakdown.SPENDING) }
+    val (slices, net) = remember(found, filter) { Ledger.categorySpending(found, book.categories, breakdown ?: Breakdown.SPENDING) }
     val days = remember(found, filter.sort) {
         if (filter.sort.isByAmount) emptyList() else found.groupBy { Ledger.day(it.occurredAt) }.toList().sortedBy { it.first }.let { if (filter.sort == TransactionSort.NEWEST) it.reversed() else it.map { (d, rows) -> d to rows.reversed() } }
     }
     // In portions, so a long list still builds only what is on screen.
     val ranked = remember(found, filter.sort) { if (filter.sort.isByAmount) Ledger.byAmount(found, filter.sort == TransactionSort.HIGHEST).chunked(20) else emptyList() }
-    fun openFilters() { val start = all; ui.push(form = true) { FilterPage(start) { all = it } } }
-    fun clear() { all = TransactionFilter(); open = false }
     val state = rememberLazyListState()
     val focus = LocalFocusManager.current
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) focus.clearFocus() }
     val above = if (breakdown == null && found.isEmpty()) 1 else 2 // the search row and the card
     val onTop by remember(days, above) { derivedStateOf { days.getOrNull(state.firstVisibleItemIndex - above)?.first } }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
-            TabTitle("Transactions") {
-                Text(onTop?.dayText.orEmpty(), Modifier.semantics { onTop?.let { contentDescription = it.show("EEEE d MMMM yyyy") } }, style = F.caption.semi, color = c.muted)
-                MenuButton(R.drawable.ic_swap_vert, "Sort and calendar", listOf(MenuItem("Calendar", R.drawable.ic_calendar_today) { val start = all; ui.push { TransactionCalendarPage(start) } }) +
-                    TransactionSort.entries.map { MenuItem(it.title, if (it == filter.sort) R.drawable.ic_check else R.drawable.ic_swap_vert) { all = all.copy(sort = it) } })
-            }
-        }
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).softTop(state, 0.dp), state, PaddingValues(20.dp, 4.dp, 20.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    FilterPanel(filter, found.size, sorts = true, { all = it }) {
+        Page("Transactions", actions = {
+            Text(onTop?.dayText.orEmpty(), Modifier.semantics { onTop?.let { contentDescription = it.show("EEEE d MMMM yyyy") } }, style = F.caption.semi, color = c.muted)
+            MenuButton(R.drawable.ic_swap_vert, "Sort and calendar", listOf(MenuItem("Calendar", R.drawable.ic_calendar_today) { val start = all; ui.push { TransactionCalendarPage(start) } }) +
+                TransactionSort.entries.map { MenuItem(it.title, if (it == filter.sort) R.drawable.ic_check else R.drawable.ic_swap_vert) { all = all.copy(sort = it) } })
+            if (book.accounts.isNotEmpty()) IconButton({ ui.push(form = true) { TransactionForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add transaction", tint = c.amber) }
+        }, state = state, room = panelHeight, modifier = Modifier.glow()) {
             item("search") {
                 Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
-                            Input(all.query.orEmpty(), "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { all = all.copy(query = it.ifEmpty { null }) }
-                        }
-                        // Closing the card keeps the dates; they are a chip then.
-                        RoundButton(if (open) R.drawable.ic_event_available else R.drawable.ic_calendar_today, if (open) "Hide date filter" else "Filter by date", open || filter.days(today) != null) { open = !open }
-                        RoundButton(R.drawable.ic_tune, "Filters", filter.removing(FilterPart.Query).removing(FilterPart.Dates).isOn) { openFilters() }
+                    Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
+                        Input(all.query.orEmpty(), "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { all = all.copy(query = it.ifEmpty { null }) }
                     }
-                    AnimatedVisibility(parts.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                                for ((part, label) in parts) key(part) {
-                                    Row(Modifier.clip(CircleShape).background(c.card).clickable(onClickLabel = "Remove filter", role = Role.Button) { all = filter.removing(part) }.heightIn(min = 40.dp).padding(start = 14.dp, end = 10.dp),
-                                        Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                                        Text(label, style = F.subhead, color = c.amber, maxLines = 1)
-                                        Icon(painterResource(R.drawable.ic_close), null, Modifier.size(14.dp), c.muted)
-                                    }
-                                }
-                            }
-                            IconButton(::clear) { Icon(painterResource(R.drawable.ic_cancel_fill), "Clear filters", Modifier.size(20.dp), c.muted) }
-                        }
-                    }
-                    AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                        Column(Modifier.padding(top = 10.dp).card(22.dp).padding(horizontal = 2.dp, vertical = 8.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Date Range", Modifier.weight(1f), style = F.headline, color = c.text)
-                                TextButton({ all = all.removing(FilterPart.Dates); open = false }) { Text("Clear", style = F.subhead, color = c.amber) }
-                            }
-                            DateRangeRows(all) { all = it }
-                        }
-                    }
+                    AnimatedVisibility(parts.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { FilterChips(filter, parts, Modifier.padding(top = 10.dp)) { all = it } }
                 }
             }
-            val result = if (filter.isOn && found.isNotEmpty()) filter.result(found) else null
+            val result = if (narrowed && found.isNotEmpty()) filter.result(found) else null
             if (breakdown != null) item("spending") {
-                SpendingCard(slices, net, breakdown, filter.days(today)?.let(TransactionFilter::words) ?: if (filter.isOn) "All time" else today.show("MMMM yyyy"), result) { slice ->
-                    // The ring without a filter is this month, so the list becomes that too.
-                    all = filter.copy(period = if (filter.isOn) filter.period else DatePeriod.THIS_MONTH, categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds)
+                SpendingCard(slices, net, breakdown, filter.span(today)?.title ?: "All time", result) { slice ->
+                    all = filter.copy(categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds)
                 }
             } else if (result != null) item("result") { Note(result, Modifier.fillMaxWidth().card(22.dp).padding(18.dp)) }
             items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows) }
             itemsIndexed(ranked, { i, _ -> "ranked $i" }) { i, rows -> DayCard(if (rows.size == 1) "${i * 20 + 1}" else "${i * 20 + 1} – ${i * 20 + rows.size}", rows, showDate = true) }
             if (found.isEmpty()) item("none") {
                 Column(Modifier.fillMaxWidth().heightIn(min = 330.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                    Empty("No transactions found", R.drawable.ic_search, if (filter.isOn) "Nothing matches all of your filters." else "No confirmed transactions yet.")
-                    if (filter.isOn) TextButton(::clear) { Text("Clear All", style = F.subhead.semi, color = c.amber) }
+                    Empty("No transactions found", R.drawable.ic_search, if (narrowed) "Nothing matches all of your filters." else "")
+                    if (narrowed) TextButton({ all = TransactionFilter().withDates(filter) }) { Text("Clear All", style = F.subhead.semi, color = c.amber) }
+                    if (filter.span(today) != null) TextButton({ all = filter.removing(FilterPart.Dates) }) { Text("Show All Time", style = F.subhead.semi, color = c.amber) }
                 }
             }
         }
-    }
-}
-
-/** Kept as the text it would be saved as, so it survives Android closing the app. */
-private val filterSaver = androidx.compose.runtime.saveable.Saver<TransactionFilter, String>({ JSONObject().apply { FilterType.write(this, it) }.toString() }, { FilterType.read(JSONObject(it), newId()) })
-
-@Composable
-private fun RoundButton(icon: Int, label: String, on: Boolean, onClick: () -> Unit) =
-    Box(Modifier.size(48.dp).clip(CircleShape).background(c.card).clickable(role = Role.Button, onClick = onClick).semantics { if (on) stateDescription = "On" }, Alignment.Center) {
-        Icon(painterResource(icon), label, Modifier.size(22.dp), if (on) c.amber else c.text)
-    }
-
-/** The common periods, and from which day to which. The rows show once dates are chosen, and changing one makes them the user's own. */
-@Composable
-private fun DateRangeRows(filter: TransactionFilter, onChange: (TransactionFilter) -> Unit) = Column {
-    val today = Ledger.today()
-    val days = filter.days(today)
-    val custom = filter.period == null && days != null
-    fun choose(from: LocalDate, to: LocalDate) = onChange(filter.copy(period = null, from = from, to = to))
-    ToggleChips(DatePeriod.entries + null, { if (it == null) custom else filter.period == it }, { it?.title ?: "Custom" }) {
-        if (if (it == null) custom else filter.period == it) onChange(filter.removing(FilterPart.Dates))
-        else if (it != null) onChange(filter.copy(period = it, from = null, to = null))
-        else choose(days?.first ?: today.withDayOfMonth(1), days?.second ?: today)
-    }
-    if (days != null) {
-        DateRow("From", days.first, to = days.second) { choose(it, days.second) }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.divider)
-        DateRow("To", days.second, from = days.first) { choose(days.first, it) }
     }
 }
 
@@ -173,63 +113,6 @@ fun AccountTransactionsPage(id: String) {
     Page(lastKnown(book.account(id))?.name.orEmpty()) {
         items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows, LocalUi.current.balancesHidden) }
         if (days.isEmpty()) emptyPage("No transactions yet", R.drawable.ic_inbox, "What you pay or receive with this account shows here.")
-    }
-}
-
-/** Every filter of the Transactions tab, and the ones saved with a name. [onChange] hears every change, so the list behind follows. */
-@Composable
-private fun FilterPage(start: TransactionFilter, onChange: (TransactionFilter) -> Unit) {
-    val ui = LocalUi.current
-    val book = LocalBook.current
-    var filter by remember { mutableStateOf(start) }
-    var name by remember { mutableStateOf("") }
-    var least by remember { mutableStateOf(start.minSen?.let(Money::plain).orEmpty()) }
-    var most by remember { mutableStateOf(start.maxSen?.let(Money::plain).orEmpty()) }
-    val today = Ledger.today()
-    val count = remember(book, filter, today) { filter.apply(book, today).size }
-    /** "12." on the way to "12.50" is 12. */
-    fun sen(text: String) = Money.parse(text.removeSuffix("."))
-    fun <T> Set<T>.toggled(item: T) = if (item in this) this - item else this + item
-    fun use(new: TransactionFilter) { filter = new; onChange(new) }
-    val saved = book.items(FilterType).sortedBy { it.name.lowercase() }
-    val summary = filter.summary(book)
-    FormPage("Filters", save = "Done", onSave = { ui.back() }) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(TransactionFilter.count(count), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = F.subhead, color = c.muted)
-            TextButton({ use(TransactionFilter()); least = ""; most = "" }, enabled = summary.isNotEmpty()) { Text("Clear", style = F.subhead, color = if (summary.isNotEmpty()) c.amber else c.muted) }
-        }
-        if (saved.isNotEmpty()) Section("Saved filters") {
-            for (item in saved) key(item.id) {
-                val usable = item.known(book)
-                SwipeDelete(item.name, { ui.write("Couldn't delete") { deleteItem(item.id) } }) {
-                    Column(Modifier.fillMaxWidth().background(c.card).clickable(role = Role.Button) { use(usable); ui.back() }.padding(16.dp, 10.dp), Arrangement.spacedBy(3.dp)) {
-                        Text(item.name, style = F.body, color = c.text)
-                        Note(usable.summary(book))
-                    }
-                }
-            }
-        }
-        Section("Type") { ToggleChips(TransactionFilter.types, { it in filter.types }, { it.label }) { use(filter.copy(types = filter.types.toggled(it))) } }
-        Section("Dates") { DateRangeRows(filter, ::use) }
-        if (book.accounts.isNotEmpty()) Section("Accounts") { ToggleChips(book.accounts, { it.id in filter.accountIds }, { it.name }) { use(filter.copy(accountIds = filter.accountIds.toggled(it.id))) } }
-        Section("Categories") {
-            ToggleChips(book.categories + null, { if (it == null) filter.noCategory else it.id in filter.categoryIds }, { it?.name ?: "No category" }, icon = { if (it == null) R.drawable.ic_help else symbolIcon(it.symbol) }) {
-                use(if (it == null) filter.copy(noCategory = !filter.noCategory) else filter.copy(categoryIds = filter.categoryIds.toggled(it.id)))
-            }
-        }
-        Section("Amount") {
-            MoneyRow(least, "Lowest", "Lowest") { least = it; use(filter.copy(minSen = sen(it))) }
-            MoneyRow(most, "Highest", "Highest") { most = it; use(filter.copy(maxSen = sen(it))) }
-        }
-        Section("Sort") { ToggleChips(TransactionSort.entries, { it == filter.sort }, { it.title }) { use(filter.copy(sort = it)) } }
-        if (summary.isNotEmpty()) Section("Save for later", "Keeps $summary. Using a name again replaces that filter.") {
-            InputRow(name, "Name (optional)") { name = it }
-            ActionRow("Save Filter") {
-                val title = name.trim().ifEmpty { summary }
-                val item = filter.copy(id = saved.firstOrNull { it.name.equals(title, ignoreCase = true) }?.id ?: newId(), name = title)
-                ui.write("Couldn't save", { _: Unit -> name = "" }) { saveItem(FilterType, item) }
-            }
-        }
     }
 }
 
@@ -291,26 +174,33 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
     }
 }
 
+/** The parts of a whole, each in its chart colour. */
+@Composable
+fun Ring(slices: List<CategorySpend>, modifier: Modifier = Modifier) {
+    val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
+    val colors = c
+    Canvas(modifier) {
+        val thick = size.width / 2 * 0.26f
+        val box = Size(size.width - thick, size.height - thick)
+        fun ring(color: androidx.compose.ui.graphics.Color, from: Float, sweep: Float) = drawArc(color, from, sweep, false, Offset(thick / 2, thick / 2), box, style = Stroke(thick))
+        if (slices.isEmpty()) ring(colors.divider, 0f, 360f)
+        var at = -90f
+        slices.forEachIndexed { i, slice ->
+            val sweep = 360f * slice.amountSen / total
+            val gap = if (slices.size > 1) minOf(2.4f, sweep / 2) else 0f
+            ring(colors.chart[i % colors.chart.size], at + gap / 2, sweep - gap)
+            at += sweep
+        }
+    }
+}
+
 @Composable
 private fun SpendingCard(slices: List<CategorySpend>, net: Long, of: Breakdown, period: String, result: String?, onTap: (CategorySpend) -> Unit) = Column(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(16.dp)) {
     val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
-    val colors = c
     Column { Text(if (of == Breakdown.INCOME) "Income by Category" else "Spending by Category", Modifier.semantics { heading() }, style = F.headline, color = c.text); Note(period); if (result != null) Note(result) }
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(126.dp), Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val thick = size.width / 2 * 0.26f
-                val box = Size(size.width - thick, size.height - thick)
-                fun ring(color: androidx.compose.ui.graphics.Color, from: Float, sweep: Float) = drawArc(color, from, sweep, false, Offset(thick / 2, thick / 2), box, style = Stroke(thick))
-                if (slices.isEmpty()) ring(colors.divider, 0f, 360f)
-                var at = -90f
-                slices.forEachIndexed { i, slice ->
-                    val sweep = 360f * slice.amountSen / total
-                    val gap = if (slices.size > 1) minOf(2.4f, sweep / 2) else 0f
-                    ring(colors.chart[i % colors.chart.size], at + gap / 2, sweep - gap)
-                    at += sweep
-                }
-            }
+            Ring(slices, Modifier.fillMaxSize())
             Column(Modifier.width(88.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (of == Breakdown.INCOME) "Received" else "Spent", style = F.caption2, color = c.muted)
                 Fit(Money.format(net), F.caption.bold, c.text, least = 0.65f)

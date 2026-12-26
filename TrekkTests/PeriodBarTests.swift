@@ -30,6 +30,7 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
         #expect(TransactionFilter(period: .today).moved(by: -1, latest: now, at: now)?.spanTitle(at: now) == "24 Dec 2026")
         #expect(TransactionFilter(period: .thisWeek).moved(by: -1, latest: now, at: now)?.spanTitle(at: now) == "14 Dec – 20 Dec 2026")
         #expect(TransactionFilter(period: .thisYear).moved(by: -1, latest: now, at: now)?.spanTitle(at: now) == "2025")
+        #expect(ReportPeriod(from: day(2025, 12, 26), to: day(2026, 6, 25)).title == "26 Dec 2025 – 25 Jun 2026")
         #expect(TransactionFilter().spanTitle(at: now) == "All time" && TransactionFilter().page(at: now) == .calendar)
         #expect(TransactionFilter().moved(by: -1, latest: now, at: now) == nil)
         #expect(TransactionFilter(from: day(2026, 12, 3), to: day(2026, 12, 9)).page(at: now) == .custom)

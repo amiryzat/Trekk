@@ -32,6 +32,7 @@ struct MoreView: View {
                         row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
                     }
                     SettingsGroup("Money") {
+                        row("Transactions", "Everything you've logged", "list.bullet.rectangle") { TransactionsView(repository: repository) }
                         row("Accounts", "Manage your accounts", "building.columns") { AccountsView(repository: repository) }
                         row("Categories", "Manage icons and colours", "tag") { CategoriesView(repository: repository) }
                         row("Bills & Debt", "Monthly checklist, PayLater and instalments", "calendar.badge.clock") { BillsAndDebtView(repository: repository) }
@@ -53,7 +54,6 @@ struct MoreView: View {
                         row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }
                     }
                     SettingsGroup("Insights") {
-                        row("Reports", "Any week, month or year", "chart.bar.xaxis") { ReportsView(repository: repository) }
                         row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
                         row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
                         row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }

@@ -48,14 +48,18 @@ final class AppearanceUITests: XCTestCase {
                 navigation.buttons.firstMatch.tap()
             }
 
-            selectTab("Transactions", in: app)
-            let calendar = app.buttons["Filter by date"]
-            XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-            calendar.tap()
-            XCTAssertTrue(app.staticTexts["Date Range"].exists)
+            selectTab("Statistics", in: app)
+            let filters = app.buttons["Filters"], expense = app.buttons["Expense"].firstMatch
+            XCTAssertTrue(filters.waitForExistence(timeout: 5))
+            filters.tap()
+            XCTAssertTrue(expense.waitForExistence(timeout: 5))
+            capture("Statistics · \(mode)", in: app)
+            filters.tap()
+            XCTAssertTrue(expense.waitForNonExistence(timeout: 5))
+            app.openTransactions()
             capture("Transactions · \(mode)", in: app)
-            app.buttons["Hide date filter"].tap()
-            XCTAssertTrue(app.staticTexts["Date Range"].waitForNonExistence(timeout: 5))
+            app.swipeBack()
+            XCTAssertTrue(app.tabBars.buttons["Goals"].waitForExistence(timeout: 5))
 
             selectTab("Goals", in: app)
             let addGoal = app.navigationBars["Goals"].buttons["Add"]

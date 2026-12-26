@@ -58,7 +58,7 @@ struct ReportPeriod: Hashable, Sendable {
         switch kind {
         case .month: Self.text(start, "MMMM yyyy")
         case .year: Self.text(start, "yyyy")
-        case .week, .dates: days == 1 ? Self.text(start, "d MMM yyyy") : Self.text(start, "d MMM") + " – " + Self.text(lastDay, "d MMM yyyy")
+        case .week, .dates: days == 1 ? Self.text(start, "d MMM yyyy") : Self.text(start, Self.text(start, "yyyy") == Self.text(lastDay, "yyyy") ? "d MMM" : "d MMM yyyy") + " – " + Self.text(lastDay, "d MMM yyyy")
         }
     }
 

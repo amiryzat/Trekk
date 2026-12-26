@@ -50,7 +50,7 @@ struct AccountsView: View {
             .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(item: $history) { TransactionsView(repository: repository, accountID: $0) }
+            .navigationDestination(item: $history) { TransactionsView(repository: repository, filter: TransactionFilter(accountIDs: [$0])) }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .add: AccountEditView(repository: repository, account: nil)

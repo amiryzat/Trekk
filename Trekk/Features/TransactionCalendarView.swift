@@ -4,7 +4,7 @@ import SwiftUI
 /// A month of days with what was spent on each. Tapping a day shows its transactions.
 struct TransactionCalendarView: View {
     let repository: Repository
-    /// The Transactions tab's filters and search. Its dates don't apply: the month does.
+    /// The filters of Transactions and search. Its dates don't apply: the month does.
     let filter: TransactionFilter
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
@@ -68,6 +68,7 @@ struct TransactionCalendarView: View {
         }
         .themedScroll()
         .navigationTitle("Calendar")
+        .toolbarVisibility(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(TransactionForms(repository: repository, accounts: accounts, categories: categories, form: $form, errorMessage: $errorMessage))
     }

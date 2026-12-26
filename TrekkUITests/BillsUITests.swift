@@ -96,8 +96,11 @@ final class BillsUITests: XCTestCase {
         let undo = app.buttons["Undo payment for \(service)"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         bills.buttons["Done"].tap()
-        app.tabBars.buttons["Transactions"].tap()
+        app.openTransactions()
         XCTAssertTrue(app.staticTexts[service].waitForExistence(timeout: 5))
+        app.swipeBack()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
+        app.swipeDown(velocity: .fast)
 
         app.tabBars.buttons["Home"].tap()
         openBills.tap()
@@ -105,7 +108,7 @@ final class BillsUITests: XCTestCase {
         undo.tap()
         XCTAssertTrue(unpaid.waitForExistence(timeout: 5))
         bills.buttons["Done"].tap()
-        app.tabBars.buttons["Transactions"].tap()
+        // With no payments left, Home has no Recent Activity either.
         XCTAssertTrue(app.staticTexts[service].waitForNonExistence(timeout: 5))
 
         // More opens the same page, with both halves.

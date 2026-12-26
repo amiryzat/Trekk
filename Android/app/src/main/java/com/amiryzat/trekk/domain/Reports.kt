@@ -48,7 +48,7 @@ data class ReportPeriod private constructor(val kind: Kind, val start: LocalDate
         kind == Kind.MONTH -> start.text("MMMM yyyy")
         kind == Kind.YEAR -> start.text("yyyy")
         days == 1 -> start.text("d MMM yyyy")
-        else -> "${start.text("d MMM")} – ${lastDay.text("d MMM yyyy")}"
+        else -> "${start.text(if (start.year == lastDay.year) "d MMM" else "d MMM yyyy")} – ${lastDay.text("d MMM yyyy")}"
     }
 
     companion object {
@@ -87,11 +87,15 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
     val before: MonthTotals?
     /** Together they are exactly the spending total. */
     val categories: List<ReportLine>
+    /** The same for what came in. */
+    val incomeCategories: List<ReportLine>
     val accounts: List<ReportLine>
     val shops: List<ReportLine>
     val biggest: List<Transaction>
     /** Net spending per day, or per month for a long period. Every day is there, also the empty ones. */
     val bars: List<DailySpend>
+    /** Income for the same days or months. */
+    val incomeBars: List<DailySpend>
     val barsAreMonths = period.days > 62
 
     init {
@@ -104,7 +108,10 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         val categoryNames = categories.associate { it.id to it.name }
         val accountNames = accounts.associate { it.id to it.name }
         val spending = rows.filter { Ledger.spendingSen(it) != 0L }
-        this.categories = lines(spending) { t -> t.categoryId.takeIf { it in categoryNames }.let { ReportKey.OfCategory(it) to (categoryNames[it] ?: uncategorised) } }
+        val income = rows.filter { it.incomeSen != 0L }
+        val category = { t: Transaction -> t.categoryId.takeIf { it in categoryNames }.let { ReportKey.OfCategory(it) to (categoryNames[it] ?: uncategorised) } }
+        this.categories = lines(spending, category)
+        incomeCategories = lines(income, category)
         this.accounts = lines(rows.filter { Ledger.spendingSen(it) != 0L || it.incomeSen != 0L }) { t ->
             t.accountId.takeIf { it in accountNames }.let { ReportKey.OfAccount(it) to (accountNames[it] ?: "Unknown account") }
         }
@@ -112,8 +119,10 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         biggest = rows.filter { Ledger.spendingSen(it) > 0 }.sortedWith(compareByDescending<Transaction> { Ledger.spendingSen(it) }.thenByDescending { it.occurredAt }).take(biggestCount)
 
         val bucket = { day: LocalDate -> if (barsAreMonths) day.withDayOfMonth(1) else day }
-        val net = spending.groupBy { bucket(Ledger.day(it.occurredAt)) }.mapValues { (_, all) -> all.sumOf(Ledger::spendingSen) }
-        bars = generateSequence(bucket(period.start)) { if (barsAreMonths) it.plusMonths(1) else it.plusDays(1) }.takeWhile { it < period.end }.map { DailySpend(it, net[it] ?: 0) }.toList()
+        val steps = generateSequence(bucket(period.start)) { if (barsAreMonths) it.plusMonths(1) else it.plusDays(1) }.takeWhile { it < period.end }.toList()
+        fun bars(of: List<Transaction>, sen: (Transaction) -> Long) = of.groupBy { bucket(Ledger.day(it.occurredAt)) }.let { days -> steps.map { DailySpend(it, days[it]?.sumOf(sen) ?: 0) } }
+        bars = bars(spending, Ledger::spendingSen)
+        incomeBars = bars(income) { it.incomeSen }
     }
 
     val leftSen get() = totals.incomeSen - totals.spendingSen
@@ -153,6 +162,13 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         const val shopCount = 10
         const val biggestCount = 5
         const val uncategorised = "Uncategorised"
+
+        /** "+12%", or null when there is nothing to compare with. */
+        fun percent(now: Long, earlier: Long?): String? {
+            if (earlier == null || earlier <= 0) return null
+            val change = Math.round(Math.abs(now - earlier) * 100.0 / earlier).coerceAtMost(999)
+            return if (change == 0L) "0%" else "${if (now > earlier) "+" else "-"}$change%"
+        }
 
         fun totals(rows: List<Transaction>) = MonthTotals(rows.sumOf(Ledger::spendingSen), rows.sumOf { it.incomeSen })
 

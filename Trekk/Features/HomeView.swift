@@ -9,7 +9,6 @@ private struct AccountsTarget: Hashable {
 
 struct HomeView: View {
     let repository: Repository
-    let onSeeAll: () -> Void
     let onProfile: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @Query private var txModels: [TransactionModel]
@@ -23,6 +22,7 @@ struct HomeView: View {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var showingBills = false
+    @State private var showingTransactions = false
     @State private var accountsPage: AccountsTarget?
     @State private var trendRange: TrendRange = .week
     @State private var trendScrub = TrendScrub()
@@ -101,6 +101,7 @@ struct HomeView: View {
             .listSectionSpacing(20)
             .mainTabBackground()
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showingTransactions) { TransactionsView(repository: repository) }
             .navigationDestination(item: $accountsPage) { AccountsView(repository: repository, opened: $0.card) }
             .sheet(isPresented: $showingReviewInbox) {
                 NavigationStack {
@@ -432,7 +433,7 @@ struct HomeView: View {
                     .font(Theme.font(.title3, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Spacer()
-                Button(action: onSeeAll) {
+                Button { showingTransactions = true } label: {
                     HStack(spacing: 4) {
                         Text("View")
                         Image(systemName: "chevron.right")

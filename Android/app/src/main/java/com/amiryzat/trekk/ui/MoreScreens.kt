@@ -65,6 +65,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_verified, "App Lock", "Fingerprint or face when Trekk opens", grouped = true) { ui.push { AppLockPage() } }
         }
         group("Money") {
+            CardRow(R.drawable.ic_list_alt, "Transactions", "Everything you've logged", grouped = true) { ui.push { TransactionsPage() } }
             CardRow(R.drawable.ic_account_balance, "Accounts", "Manage your accounts", grouped = true) { ui.push { AccountsPage() } }
             CardRow(R.drawable.ic_sell, "Categories", "Manage icons and colours", grouped = true) { ui.push { CategoriesPage() } }
             CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "Monthly checklist, PayLater and instalments", grouped = true) { ui.push { BillsPage() } }
@@ -86,7 +87,6 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_restaurant, "Bill Split", "Share a bill with friends", grouped = true) { ui.push { BillSplitPage() } }
         }
         group("Insights") {
-            CardRow(R.drawable.ic_show_chart, "Reports", "Any week, month or year", grouped = true) { ui.push { ReportsPage() } }
             CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score", grouped = true) { ui.push { MonthlyReportPage() } }
             CardRow(R.drawable.ic_balance, "Net Worth", "What you own minus what you owe", grouped = true) { ui.push { NetWorthPage() } }
             CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before", grouped = true) { ui.push { ItemPricesPage() } }

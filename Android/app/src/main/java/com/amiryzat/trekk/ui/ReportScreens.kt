@@ -11,6 +11,7 @@ import android.text.TextUtils
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -26,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,7 +42,7 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 
-// Reports, Monthly Report and Net Worth: the twins of ReportsView, MonthlyReportView and NetWorthView.
+// What Statistics is made of, Monthly Report and Net Worth: the twins of ReportsView, MonthlyReportView and NetWorthView.
 
 // MARK: Shared by these pages and the Money Plan
 
@@ -85,18 +85,16 @@ private suspend fun PointerInputScope.follow(set: (Float?) -> Unit) = awaitEachG
     } finally { set(null) }
 }
 
-// MARK: Reports
+// MARK: What Statistics is made of
 
+/** The period as a CSV file or a PDF. Nothing to share is no button. */
 @Composable
-fun ReportsPage() {
+fun ShareReport(report: Report) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val today = Ledger.today()
-    var period by remember { mutableStateOf(ReportPeriod.of(ReportPeriod.Kind.MONTH, today)) }
-    val report = remember(book, period, today) { Report(period, book.transactions, book.accounts, book.categories, today) }
-    val latest = remember(book, today) { maxOf(book.confirmed.maxOfOrNull { Ledger.day(it.occurredAt) } ?: today, today) }
+    if (report.rows.isEmpty()) return
 
     fun share(type: String, mime: String, content: () -> ByteArray) {
         scope.launch {
@@ -111,71 +109,43 @@ fun ReportsPage() {
             }
         }
     }
-
-    Page("Reports", actions = {
-        if (report.rows.isNotEmpty()) MenuButton(R.drawable.ic_ios_share, "Share", listOf(
-            MenuItem("CSV File", R.drawable.ic_csv) { share("csv", "text/csv") { WalletCsv.export(report.rows, book.accounts, book.categories, ::csvFields).toByteArray() } },
-            MenuItem("PDF Summary", R.drawable.ic_description) { share("pdf", "application/pdf") { reportPdf(report) } }))
-    }) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Segments(ReportPeriod.Kind.entries, period.kind, { it.label }) { kind ->
-                    // Stays around the same days: the current period when today was in view, else the one the last day is in.
-                    val day = if (today in period) today else period.lastDay
-                    if (kind != period.kind) period = if (kind == ReportPeriod.Kind.DATES) ReportPeriod.of(period.start, day) else ReportPeriod.of(kind, day)
-                }
-                PeriodStepper(period.title, { period = period.moved(-1) }, if (period.end <= latest) ({ period = period.moved(1) }) else null)
-                if (period.kind == ReportPeriod.Kind.DATES) Rows(Modifier.card(22.dp)) {
-                    DateRow("From", period.start, to = period.lastDay) { period = ReportPeriod.of(it, period.lastDay) }
-                    DateRow("To", period.lastDay, from = period.start) { period = ReportPeriod.of(period.start, it) }
-                }
-            }
-        }
-        item {
-            ReportCard {
-                val before = report.before
-                FigureRow("Spent", Money.format(report.totals.spendingSen), before?.let { report.change(report.soFar.spendingSen, it.spendingSen) }, large = true)
-                FigureRow("Earned", Money.format(report.totals.incomeSen), before?.let { report.change(report.soFar.incomeSen, it.incomeSen) })
-                FigureRow("Left", Money.format(report.leftSen), color = if (report.leftSen < 0) c.warning else c.income)
-                if (before == null) Note("Nothing was recorded for ${report.compared.second.title}, so there is nothing to compare with.")
-            }
-        }
-        if (report.accounts.isEmpty()) item { Empty("Nothing recorded", R.drawable.ic_show_chart, "There is no spending or income in this period.") }
-        else {
-            if (report.bars.size > 1) item { BarsCard(report) }
-            lines(ui, "Spending by Category", report.categories, report) { line ->
-                val category = book.category((line.key as ReportKey.OfCategory).id)
-                symbolIcon(category?.symbol ?: "tag") to category?.colorHex
-            }
-            lines(ui, "Accounts", report.accounts, report) { R.drawable.ic_account_balance to null }
-            lines(ui, "Top Shops", report.shops, report) { R.drawable.ic_shopping_bag to null }
-            if (report.biggest.isNotEmpty()) item { ReportCard("Biggest Payments", gap = 4) { Rows(inset = 50.dp) { for (t in report.biggest) TransactionRow(t, true) } } }
-        }
-        item { Note("Transfers and entries you left out of reports aren't counted. The CSV file holds them too.", Modifier.padding(horizontal = 4.dp)) }
-    }
+    MenuButton(R.drawable.ic_ios_share, "Share", listOf(
+        MenuItem("CSV File", R.drawable.ic_csv) { share("csv", "text/csv") { WalletCsv.export(report.rows, book.accounts, book.categories, ::csvFields).toByteArray() } },
+        MenuItem("PDF Summary", R.drawable.ic_description) { share("pdf", "application/pdf") { reportPdf(report) } }))
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.lines(ui: Ui, title: String, lines: List<ReportLine>, report: Report, icon: (ReportLine) -> Pair<Int, Int?>) {
-    if (lines.isNotEmpty()) item {
+/** With a [filter], tapping a line shows its entries. Without one the lines are income, whose entries are on the same page. */
+fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, filter: TransactionFilter? = null) {
+    if (lines.isNotEmpty()) item(title) {
+        val ui = LocalUi.current
+        val book = LocalBook.current
+        val whole = if (filter != null) report.totals.spendingSen else report.totals.incomeSen
         ReportCard(title, gap = 4) {
             Rows(inset = 50.dp) {
                 for (line in lines) {
-                    val (symbol, color) = icon(line)
-                    val count = plural(line.count, "entry", "entries")
-                    val share = if (line.spendingSen > 0 && report.totals.spendingSen > 0) "${line.spendingSen * 100 / report.totals.spendingSen}% · " else ""
-                    CardRow(symbol, line.name, share + count, iconColor = color?.let { c.category(it) } ?: c.accentIcon, amount = Money.format(line.spendingSen),
-                        caption = if (line.incomeSen > 0) "+" + Money.format(line.incomeSen) else null, small = true) { ui.push { ReportRowsPage(line, report.period) } }
+                    val category = (line.key as? ReportKey.OfCategory)?.let { book.category(it.id) }
+                    val icon = when (line.key) { is ReportKey.OfCategory -> symbolIcon(category?.symbol ?: "tag"); is ReportKey.OfAccount -> R.drawable.ic_account_balance; is ReportKey.OfShop -> R.drawable.ic_shopping_bag }
+                    val sen = if (filter != null) line.spendingSen else line.incomeSen
+                    val share = if (sen > 0 && whole > 0) "${sen * 100 / whole}% · " else ""
+                    CardRow(icon, line.name, share + plural(line.count, "entry", "entries"), iconColor = category?.let { c.category(it.colorHex) } ?: c.accentIcon, amount = Money.format(sen), small = true,
+                        onClick = filter?.let { { ui.push { ReportRowsPage(line, it) } } })
                 }
             }
         }
+    }
+}
+
+fun LazyListScope.byDay(rows: List<Transaction>) {
+    for ((day, list) in rows.groupBy { Ledger.day(it.occurredAt) }) item(day.toString()) {
+        ReportCard(day.show("EEEE d MMMM"), gap = 4) { Rows(inset = 50.dp) { for (t in list) key(t.id) { TransactionRow(t, false) } } }
     }
 }
 
 /** The entries behind one line of a report, with the finer labels of a category. */
 @Composable
-private fun ReportRowsPage(line: ReportLine, period: ReportPeriod) {
+private fun ReportRowsPage(line: ReportLine, filter: TransactionFilter) {
     val book = LocalBook.current
-    val rows = remember(book) { Report(period, book.transactions, book.accounts, book.categories, Ledger.today()).rows(line.key, book.accounts, book.categories) }
+    val (rows, period) = remember(book) { reportOf(filter, book, Ledger.today()).let { it.rows(line.key, book.accounts, book.categories) to it.period } }
     val totals = Report.totals(rows)
     Page(line.name) {
         item {
@@ -185,43 +155,62 @@ private fun ReportRowsPage(line: ReportLine, period: ReportPeriod) {
                 if (line.key is ReportKey.OfCategory) for (part in Report.details(rows)) FigureRow(part.name, Money.format(part.amountSen))
             }
         }
-        for ((day, list) in rows.groupBy { Ledger.day(it.occurredAt) }) item(day.toString()) {
-            ReportCard(day.show("EEEE d MMMM"), gap = 4) { Rows(inset = 50.dp) { for (t in list) TransactionRow(t, false) } }
-        }
+        byDay(rows)
     }
 }
 
-/** Net spending per day or month. Touching a bar shows its amount. */
+/** Net spending, or income, per day or month. Touching a bar shows its amount. */
 @Composable
-private fun BarsCard(report: Report) {
-    val bars = report.bars
+fun BarsCard(report: Report, income: Boolean = false) {
+    val bars = if (income) report.incomeBars else report.bars
     val months = report.barsAreMonths
-    var touched by remember(report) { mutableStateOf<Int?>(null) }
+    val noun = if (income) "Income" else "Spending"
+    val spoken = bars.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (months) "MMMM yyyy" else "d MMMM")} ${Money.format(it.amountSen)}" }
+    Bars("$noun by ${if (months) "Month" else "Day"}", "$noun chart. $spoken", bars, months, if (income) c.income else c.chart[0]) { Money.format(bars[it].amountSen) }
+}
+
+/** What came in above the line, and what went out below it. */
+@Composable
+fun FlowCard(report: Report) {
+    val months = report.barsAreMonths
+    val spoken = report.bars.zip(report.incomeBars).filter { (out, into) -> out.amountSen != 0L || into.amountSen != 0L }
+        .joinToString { (out, into) -> "${out.day.show(if (months) "MMMM yyyy" else "d MMMM")} earned ${Money.format(into.amountSen)}, spent ${Money.format(out.amountSen)}" }
+    Bars(if (months) "By Month" else "By Day", "Cash flow chart. $spoken", report.incomeBars, months, c.income, report.bars) { "+${Money.format(report.incomeBars[it].amountSen)} · -${Money.format(report.bars[it].amountSen)}" }
+}
+
+/** [under]: bars that go down from the line, in the colour of spending. */
+@Composable
+private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: Boolean, color: Color, under: List<DailySpend>? = null, say: (Int) -> String) {
+    var touched by remember(bars) { mutableStateOf<Int?>(null) }
     val measurer = rememberTextMeasurer()
     val colors = c
     val labels = F.caption2.copy(color = c.muted)
-    val spoken = bars.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (months) "MMMM yyyy" else "d MMMM")} ${Money.format(it.amountSen)}" }
     ReportCard {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (months) "Spending by Month" else "Spending by Day", Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = F.headline, color = c.text)
-            touched?.let { bars[it] }?.let { Text("${it.day.show(if (months) "MMM yyyy" else "d MMM")} · ${Money.format(it.amountSen)}", Modifier.alignByBaseline(), style = F.caption.semi, color = c.apricot, maxLines = 1) }
+            Text(title, Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = F.headline, color = c.text)
+            touched?.let { Text("${bars[it].day.show(if (months) "MMM yyyy" else "d MMM")} · ${say(it)}", Modifier.alignByBaseline(), style = F.caption.semi, color = c.apricot, maxLines = 1) }
         }
-        Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(report) {
+        Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = spoken }.pointerInput(bars) {
             follow { x -> touched = x?.let { (it / size.width * bars.size).toInt().coerceIn(bars.indices) } }
         }) {
             val plot = size.height - 20.dp.toPx()
-            val top = maxOf(bars.maxOf { it.amountSen }, 1).toFloat()
-            val bottom = minOf(bars.minOf { it.amountSen }, 0).toFloat()
+            val all = bars.map { it.amountSen } + under.orEmpty().map { -it.amountSen }
+            val top = maxOf(all.max(), if (all.min() < 0) 0 else 1).toFloat()
+            val bottom = minOf(all.min(), 0).toFloat()
             fun y(sen: Float) = (top - sen) / (top - bottom) * plot
             val step = size.width / bars.size
             val every = maxOf(1, (bars.size + 5) / 6)
-            drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
-            for ((i, bar) in bars.withIndex()) {
-                val height = Math.abs(y(bar.amountSen.toFloat()) - y(0f))
-                if (height > 0) drawRoundRect(colors.chart[0].copy(alpha = if (touched == null || touched == i) 1f else 0.35f), Offset(step * (i + 0.15f), minOf(y(0f), y(bar.amountSen.toFloat()))),
+            fun bar(i: Int, sen: Long, color: Color) {
+                val height = Math.abs(y(sen.toFloat()) - y(0f))
+                if (height > 0) drawRoundRect(color.copy(alpha = color.alpha * if (touched == null || touched == i) 1f else 0.35f), Offset(step * (i + 0.15f), minOf(y(0f), y(sen.toFloat()))),
                     Size(step * 0.7f, height), CornerRadius(minOf(3.dp.toPx(), step * 0.35f, height / 2)))
+            }
+            drawLine(colors.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
+            for ((i, one) in bars.withIndex()) {
+                bar(i, one.amountSen, color)
+                if (under != null) bar(i, -under[i].amountSen, colors.chart[0])
                 if (i % every == 0) {
-                    val text = measurer.measure(bar.day.show(if (months) "MMM" else if (bars.size <= 7) "EEE" else "d"), labels)
+                    val text = measurer.measure(one.day.show(if (months) "MMM" else if (bars.size <= 7) "EEE" else "d"), labels)
                     drawText(text, topLeft = Offset((step * (i + 0.5f) - text.size.width / 2).coerceIn(0f, maxOf(0f, size.width - text.size.width)), plot + 3.dp.toPx()))
                 }
             }
@@ -396,32 +385,34 @@ fun NetWorthPage() {
 
 /** Net worth at each month's end, and today. */
 @Composable
-private fun WorthLine(points: List<NetWorth.Point>) {
+private fun WorthLine(points: List<NetWorth.Point>) = ReportCard("Over Time", if (points.size > 1) "At the end of each month, and today"
+    else "The line starts after the first month's end where every balance is known. A balance you set yourself says nothing about the time before it, so Trekk doesn't guess.") {
+    if (points.size > 1) LineChart("Net worth chart", points.map { DailySpend(it.day, it.sen) }, points.first().day.show("MMM yyyy"), "Today") { if (it.day == points.last().day) "Today" else it.day.short }
+}
+
+/** An amount over time. Touching it shows a point. */
+@Composable
+fun LineChart(name: String, points: List<DailySpend>, start: String, end: String, title: (DailySpend) -> String) {
     var finger by remember(points) { mutableStateOf<Float?>(null) }
     val colors = c
     val first = points.first().day
     val span = maxOf(points.last().day.toEpochDay() - first.toEpochDay(), 1).toFloat()
     fun at(day: LocalDate) = (day.toEpochDay() - first.toEpochDay()) / span
-    ReportCard("Over Time", if (points.size > 1) "At the end of each month, and today"
-        else "The line starts after the first month's end where every balance is known. A balance you set yourself says nothing about the time before it, so Trekk doesn't guess.") {
-        if (points.size > 1) {
-            val shown = finger?.let { f -> points.minBy { Math.abs(at(it.day) - f) } } ?: points.last()
-            Text("${if (shown == points.last()) "Today" else shown.day.short} · ${Money.format(shown.sen)}", style = F.caption.semi, color = c.apricot)
-            val spoken = points.joinToString { "${it.day.show("d MMMM yyyy")} ${Money.format(it.sen)}" }
-            Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = "Net worth chart. $spoken" }.pointerInput(points) { follow { x -> finger = x?.let { it / size.width } } }) {
-                val pad = 8.dp.toPx()
-                val top = points.maxOf { it.sen }
-                val bottom = points.minOf { it.sen }
-                fun x(day: LocalDate) = pad + at(day) * (size.width - 2 * pad)
-                fun y(sen: Long) = if (top == bottom) size.height / 2 else pad + (top - sen).toFloat() / (top - bottom) * (size.height - 2 * pad)
-                if (bottom < 0 && top >= 0) drawLine(colors.chartGuide, Offset(0f, y(0)), Offset(size.width, y(0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
-                val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.day), y(p.sen)) else lineTo(x(p.day), y(p.sen)) } }
-                drawPath(line, colors.trendStroke.first(), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx(), Offset(x(shown.day), y(shown.sen)))
-            }
-            Row { Text(first.show("MMM yyyy"), Modifier.weight(1f), style = F.caption2, color = c.muted); Text("Today", style = F.caption2, color = c.muted) }
-        }
+    val shown = finger?.let { f -> points.minBy { Math.abs(at(it.day) - f) } } ?: points.last()
+    Text("${title(shown)} · ${Money.format(shown.amountSen)}", style = F.caption.semi, color = c.apricot)
+    val spoken = points.joinToString { "${it.day.show("d MMMM yyyy")} ${Money.format(it.amountSen)}" }
+    Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = "$name. $spoken" }.pointerInput(points) { follow { x -> finger = x?.let { it / size.width } } }) {
+        val pad = 8.dp.toPx()
+        val top = points.maxOf { it.amountSen }
+        val bottom = points.minOf { it.amountSen }
+        fun x(day: LocalDate) = pad + at(day) * (size.width - 2 * pad)
+        fun y(sen: Long) = if (top == bottom) size.height / 2 else pad + (top - sen).toFloat() / (top - bottom) * (size.height - 2 * pad)
+        if (bottom < 0 && top >= 0) drawLine(colors.chartGuide, Offset(0f, y(0)), Offset(size.width, y(0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+        val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.day), y(p.amountSen)) else lineTo(x(p.day), y(p.amountSen)) } }
+        drawPath(line, colors.trendStroke.first(), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx(), Offset(x(shown.day), y(shown.amountSen)))
     }
+    Row { Text(start, Modifier.weight(1f), style = F.caption2, color = c.muted); Text(end, style = F.caption2, color = c.muted) }
 }
 
 @Composable

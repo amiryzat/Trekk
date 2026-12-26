@@ -71,6 +71,8 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
     var problem by mutableStateOf<Pair<String, String>?>(null)
     /** A payment that may already be in Transactions, and what to do with the user's answer. */
     var loggedPayment by mutableStateOf<Pair<List<Transaction>, (String) -> Unit>?>(null)
+    /** The filters of the Statistics tab are pulled up, over the place of the bar that says what was logged. */
+    var panelOpen by mutableStateOf(false)
     var busy by mutableStateOf(false)
         private set
 
