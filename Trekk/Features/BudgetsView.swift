@@ -31,13 +31,9 @@ struct GoalsView: View {
                         .cardListRow()
                 }
                 if !budgets.isEmpty {
-                    Section(budgets.allSatisfy { $0.extra.period == .monthly } ? "Monthly Budgets" : "Budgets") {
-                        ForEach(budgets) { budget in
-                            Button { editingBudget = budget } label: {
-                                BudgetProgressCard(title: title(for: budget), status: BudgetPlan.status(of: budget, on: .now, transactions: transactions))
-                            }.buttonStyle(.press).cardListRow()
-                        }.onDelete(perform: deleteBudgets)
-                    }
+                    BudgetCards(title: budgets.allSatisfy { $0.extra.period == .monthly } ? "Monthly Budgets" : "Budgets",
+                                budgets: budgets, categories: categories, transactions: transactions) { editingBudget = $0 }
+                        .cardListRow()
                 }
                 if !goals.isEmpty {
                     Section("Savings Goals") {
@@ -89,43 +85,117 @@ struct GoalsView: View {
         }
     }
 
-    private func deleteBudgets(_ offsets: IndexSet) {
-        for index in offsets { do { try repository.deleteBudget(id: budgets[index].id) } catch { errorMessage = userMessage(for: error) } }
-    }
-
     private func deleteGoals(_ offsets: IndexSet) {
         for index in offsets { do { try repository.deleteGoal(id: goals[index].id) } catch { errorMessage = userMessage(for: error) } }
     }
 }
 
-private struct BudgetProgressCard: View {
+/// All budgets as tiles: the overall one as wide as the page, the others two in a row. They are one list row, so the
+/// title is part of it: a section's title would stay on top of them while they scroll. No context menu, because a list
+/// makes one menu for the whole row. Delete is in the form.
+private struct BudgetCards: View {
     let title: String
-    let status: BudgetStatus
-    private var spentSen: Int { status.spentSen }
-    private var limitSen: Int { status.limitSen }
-    private var percentage: Int { max(0, spentSen * 100 / limitSen) }
-    private var progress: CGFloat { min(max(CGFloat(spentSen) / CGFloat(limitSen), 0), 1) }
-    private var overBudget: Bool { spentSen > limitSen }
+    let budgets: [Budget]
+    let categories: [Category]
+    let transactions: [Transaction]
+    let edit: (Budget) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(title, systemImage: "gauge")
-                    .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-                Spacer()
-                Text("\(percentage)%")
-                    .font(Theme.font(.caption, weight: .semibold))
-                    .foregroundStyle(overBudget ? Theme.burntOrange : Theme.apricot)
+        let rows = budgets.filter { $0.categoryID != nil }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(Theme.font(.body)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
+                .padding(.leading, -4)  // in line with the titles of the other sections
+            ForEach(budgets.filter { $0.categoryID == nil }) { tile($0, isWide: true) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+                ForEach(rows) { tile($0, isWide: false) }
             }
-            ProgressTrack(progress: progress, color: overBudget ? Theme.expenseIcon : Theme.controlAccent)
-                .animation(.easeOut(duration: 0.4), value: spentSen)
-            HStack {
-                Text("Spent \(Money.format(spentSen))")
-                Spacer()
-                Text("Limit \(Money.format(limitSen))")
-            }.font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            Text(status.note).font(Theme.font(.caption)).foregroundStyle(overBudget ? Theme.burntOrange : Theme.muted)
-        }.padding(16).card(radius: 18)
+        }
+    }
+
+    private func tile(_ budget: Budget, isWide: Bool) -> some View {
+        Button { edit(budget) } label: {
+            BudgetCard(category: categories.first { $0.id == budget.categoryID }, status: BudgetPlan.status(of: budget, on: .now, transactions: transactions), isWide: isWide)
+        }
+        .buttonStyle(.press)
+    }
+}
+
+private struct BudgetCard: View {
+    let category: Category?
+    let status: BudgetStatus
+    let isWide: Bool
+
+    var body: some View {
+        let isOver = status.remainingSen < 0
+        let percent = max(0, status.spentSen * 100 / status.limitSen)
+        let name = category?.name ?? "Overall budget"
+        let ring = BudgetRing(symbol: category?.displaySymbol ?? "gauge", color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.controlAccent,
+                              progress: Double(status.spentSen) / Double(status.limitSen))
+        let corner = VStack(alignment: .trailing, spacing: 2) {
+            Text("\(percent)%").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(isOver ? Theme.warning : Theme.muted)
+            if status.period != .monthly { Text(status.when.prefix(1).uppercased() + status.when.dropFirst()).font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
+        }
+        let figures = VStack(alignment: .leading, spacing: 2) {
+            Text(Money.format(status.spentSen)).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(status.left).font(Theme.font(.caption)).foregroundStyle(isOver ? Theme.warning : Theme.muted)
+            // Always there, so that two cards in a row are as tall as each other.
+            if !isWide || status.pace != nil { Text(status.pace ?? " ").font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
+        }
+        let title = Text(name).font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
+        Group {
+            if isWide {
+                HStack(alignment: .top, spacing: 14) {
+                    ring
+                    VStack(alignment: .leading, spacing: 6) { title; figures }
+                    Spacer(minLength: 0)
+                    corner
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top) { ring; Spacer(minLength: 4); corner }
+                    title.padding(.top, 12)
+                    figures.padding(.top, 14)
+                }
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .card(radius: 22)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(percent)%")
+        .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.note)")
+    }
+}
+
+/// A category's icon with what is used up around it. Past the limit the ring is closed, in the colour of a warning.
+private struct BudgetRing: View {
+    let symbol: String
+    let color: Color
+    let progress: Double
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let ink = progress > 1 ? Theme.expenseIcon : color
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(Theme.onAction)
+            .frame(width: 42, height: 42)
+            .background(color, in: .circle)
+            .padding(7)
+            .overlay {
+                Circle().inset(by: 2).stroke(ink.opacity(0.22), lineWidth: 4)
+                Circle().inset(by: 2).trim(from: 0, to: min(max(progress, 0), 1))
+                    .stroke(ink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: progress)
+            }
+            .background {
+                if scheme == .dark { RadialGradient(colors: [color.opacity(0.3), .clear], center: .center, startRadius: 24, endRadius: 46).frame(width: 92, height: 92) }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -200,6 +270,7 @@ private struct BudgetFormView: View {
     @State private var days: Set<Int>
     @AppStorage(BudgetAlerts.enabledKey) private var alerts = true
     @State private var errorMessage: String?
+    @State private var confirmingDelete = false
 
     init(repository: Repository, categories: [Category], budget: Budget?) {
         self.repository = repository; self.categories = categories; self.budget = budget
@@ -227,14 +298,25 @@ private struct BudgetFormView: View {
                 } footer: {
                     Text("At 80%, 95% and 100%, for all your budgets on this phone.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }.listRowBackground(Theme.card)
+                if budget != nil {
+                    Section { Button("Delete Budget", role: .destructive) { confirmingDelete = true }.frame(maxWidth: .infinity) }.listRowBackground(Theme.card)
+                }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
+                .confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                    Button("Delete Budget", role: .destructive) { delete() }
+                } message: { Text("Your transactions stay.") }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }
+    }
+
+    private func delete() {
+        guard let budget else { return }
+        do { try repository.deleteBudget(id: budget.id); dismiss() } catch { errorMessage = userMessage(for: error) }
     }
 
     private func save() {

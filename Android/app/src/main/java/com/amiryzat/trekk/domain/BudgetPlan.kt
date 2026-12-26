@@ -48,6 +48,14 @@ data class BudgetStatus(
     }
 
     /** The line under a budget's card. */
+    val left get() = if (isRestDay) "No limit today" else "/ ${Money.format(kotlin.math.abs(remainingSen))} ${if (remainingSen < 0) "over" else "left"}"
+    val pace: String? get() = when {
+        isRestDay || remainingSen <= 0 || period == RepeatCycle.DAILY -> null
+        daysLeft == 1 -> "Last day"
+        else -> "${Money.format(perDaySen)} a day · $daysLeft days"
+    }
+
+    /** The same in one sentence, for screen readers. */
     val note: String get() {
         if (isRestDay) return "No limit today"
         val place = if (period == RepeatCycle.MONTHLY) "" else `when`.replaceFirstChar(Char::uppercase) + " · "
