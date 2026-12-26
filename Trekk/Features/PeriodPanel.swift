@@ -392,7 +392,21 @@ struct PeriodPanel: View {
     }
 
     private func day(_ title: String, _ date: Date, in range: ClosedRange<Date>, set: @escaping (Date) -> Void) -> some View {
-        DatePicker(title, selection: Binding { date } set: { set($0) }, in: range, displayedComponents: .date).labelsHidden().fixedSize()
+        DatePicker(title, selection: Binding { date } set: { set($0) }, in: range, displayedComponents: .date)
+            .datePickerStyle(.compact)
+            .labelsHidden()
+            // The compact picker draws its own font. Keep its calendar, hit area and VoiceOver control.
+            .overlay {
+                Text(PayLaterFormat.dayYear(date))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(Theme.apricot)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.card, in: .capsule)
+                    .background(Theme.raised)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
     }
 
     private func set(_ from: Date, _ to: Date) {
