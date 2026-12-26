@@ -101,7 +101,7 @@ class LoginPagesTest : PretendScreen() {
         server.add("a@example.com", password, "person_a"); spend(1); open(); sees("Forgot password?"); assertFalse(atHome())
         type("Email or username", "person_a"); type("Password", password); tap("Sign In")
         sees("Add the data on this phone?"); sees("You recorded 1 payment before signing in. They can be copied to your account and backed up online, or stay on this phone, separate from your account.")
-        back(); sees("Add the data on this phone?"); tap("Add to My Account"); sees("Spending Trend"); settle(); assertEquals(listOf(1L), amounts)
+        back(); sees("Add the data on this phone?"); tap("Add to My Account"); sees("Spent this week"); settle(); assertEquals(listOf(1L), amounts)
     }
 
     @Test fun theLinkInAResetEmailOpensItsPage() {

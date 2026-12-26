@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 127); Android 0.12.6
+- **Version:** 1.0 (build 128); Android 0.12.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 128) and Android 0.12.7, spending card on Home
+
+- The Spending Trend card starts with what was spent this week, month or year. The amount rolls when the period changes, and a small label compares it with the same days of the period before. The dates and the vertical lines are gone, and the chart is as wide as the card. It draws itself once when it is first seen.
+- Android: the glow around the line is a real blur, like on the iPhone, instead of a wide band with hard edges.
+- Total Income and Expenses are gone from Home. Budget Remaining stays when there is an overall budget. Income is on the Statistics tab.
 
 ### 1.0 (build 127), smoother filter panel and the right payment deleted (iPhone only)
 

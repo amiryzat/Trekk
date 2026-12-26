@@ -57,8 +57,6 @@ enum Theme {
     static let onAction = adaptive(light: Brand.onLight, dark: Brand.onDark)
     static let amberWash = adaptive(light: Brand.light, dark: Brand.dark, lightAlpha: 0.06, darkAlpha: 0.14)
     static let badgeFill = adaptive(light: 0xFFF3EC, dark: 0x303030)
-    static let incomeMetricFill = adaptive(light: 0xFFF3EC, dark: Brand.darkSoft, darkAlpha: 0.14)
-    static let expenseMetricFill = adaptive(light: 0xFFF3EC, dark: Brand.darkDeep, darkAlpha: 0.14)
     /// On `accountSurface`.
     static let accountAccent = Color(hex: Brand.darkSoft)
 

@@ -61,9 +61,9 @@ Place a large balance amount under the “Total Balance” label and provide a s
 
 Pair the “My Cards” heading with a “See All” action. Show the selected card prominently in a horizontal carousel, using the layered gradients and lighting described above.
 
-### Income and Expenses Overview
+### Spending Overview
 
-Display “Total Income” and “Total Expenses” as distinct values with small orange and neutral indicators. Show the trend as a smooth orange line with a soft glow, a subtle orange gradient fill underneath, and minimal grid lines. Provide a Week, Month, and Year period selector.
+Show what was spent as one large amount. Show the trend as a smooth orange line with a soft glow and a subtle orange gradient fill underneath, without grid lines. Provide a Week, Month, and Year period selector.
 
 ### Recent Transactions
 
@@ -147,7 +147,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
 - In Edit Subscription, Save changes and the centered Delete Subscription action scroll below Category with the rest of the form.
 - Home has one Bills & Debt card: what is left this month, then the debt and its next bill (in the warning colour when overdue). It opens one page with a Bills / Debt switch at the top. Bills has a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills. Unpaid due dates use English ordinals, such as `Due 5th`.
-- Home Spending Trend opens on the current Monday–Sunday week. Month and year are still available in the range picker. On both apps the line, gridlines and labels glide to the new range.
+- Home's spending card: "Spent this week" and the W / M / Y switch in one row, the amount in large bold digits, a small label with the change against the period before, and the chart across the whole card without gridlines. It opens on the current Monday–Sunday week. The line and labels glide to the new range, the amount rolls, and the dot at the end has a thin ring in the card's colour.
 - The Light-mode trend uses a 3-point orange line without glow and a fill that fades from 14% orange to clear. Dark keeps its 4-point line, glow, and original gradient.
 - Bills & Debt → Debt → Loans & BNPL follows the competitor's BNPL structure in Trekk's theme: a card grouped by provider with neutral initial badges (no brand logos), a "Loans & BNPL" add sheet with an Instalment plan / Running balance switch, tenure tiles, Compare rates, charcoal hero cards on the provider and plan screens, and solid bottom action bars.
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.

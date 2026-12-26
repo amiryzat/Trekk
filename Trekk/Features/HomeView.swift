@@ -11,6 +11,7 @@ struct HomeView: View {
     let repository: Repository
     let onProfile: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
@@ -26,14 +27,14 @@ struct HomeView: View {
     @State private var accountsPage: AccountsTarget?
     @State private var trendRange: TrendRange = .week
     @State private var trendScrub = TrendScrub()
+    /// The chart draws itself and the amount rolls up once, when the card is first seen.
+    @State private var trendIsDrawn = false
 
     private var transactions: [Transaction] { txModels.map(\.value) }
     private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
     private var reviewItems: [Transaction] { transactions.filter { $0.status == .needsReview } }
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
-    private var monthTotals: MonthTotals { Ledger.totals(for: confirmedTransactions, inMonthOf: .now) }
-    private var trend: [DailySpend] { Ledger.spendingTrend(for: confirmedTransactions, range: trendRange, containing: .now) }
     private var overallBudget: Budget? { budgetModels.map(\.value).first { $0.categoryID == nil } }
 
     private var recentTransactions: [Transaction] {
@@ -70,10 +71,7 @@ struct HomeView: View {
                 .listSectionMargins(.bottom, 0)
 
                 Section {
-                    overview
-                        .listRowInsets(.top, 0)
-                        .cardListRow()
-
+                    budgetLeft
                     billsCard
                         .cardListRow()
 
@@ -173,28 +171,11 @@ struct HomeView: View {
         }
     }
 
-    private var overview: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                MetricCard(
-                    title: "Total Income",
-                    amount: monthTotals.incomeSen,
-                    symbol: "arrow.down",
-                    color: Theme.accentIcon,
-                    badgeFill: Theme.incomeMetricFill
-                )
-                MetricCard(
-                    title: "Expenses",
-                    amount: monthTotals.spendingSen,
-                    symbol: "arrow.up",
-                    color: Theme.expenseIcon,
-                    badgeFill: Theme.expenseMetricFill
-                )
-            }
-            if let budget = overallBudget.map({ BudgetPlan.status(of: $0, on: .now, transactions: confirmedTransactions) }), !budget.isRestDay {
-                MetricCard(title: budget.period == .monthly ? "Budget Remaining" : "Budget Left \(budget.when.capitalized)", amount: budget.remainingSen,
-                           symbol: "gauge", color: Theme.income, badgeFill: Theme.tint(Theme.income))
-            }
+    @ViewBuilder private var budgetLeft: some View {
+        if let budget = overallBudget.map({ BudgetPlan.status(of: $0, on: .now, transactions: confirmedTransactions) }), !budget.isRestDay {
+            MetricCard(title: budget.period == .monthly ? "Budget Remaining" : "Budget Left \(budget.when.capitalized)", amount: budget.remainingSen,
+                       symbol: "gauge", color: Theme.income, badgeFill: Theme.tint(Theme.income))
+                .cardListRow()
         }
     }
 
@@ -253,92 +234,112 @@ struct HomeView: View {
                               names: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
     }
 
-    @ViewBuilder private var spendingTrend: some View {
-        let points = trend
+    private var spendingTrend: some View {
+        let confirmed = confirmedTransactions
+        let points = Ledger.spendingTrend(for: confirmed, range: trendRange, containing: .now), amounts = points.map(\.amountSen)
         let light = colorScheme == .light
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Spending Trend")
-                        .font(Theme.font(.title2, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                    Text(trendSubtitle)
-                        .font(Theme.font(.caption))
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Spent this \(trendRangeNoun)")
+                        .font(Theme.font(.subheadline))
                         .foregroundStyle(Theme.muted)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    TrendRangePicker(selection: $trendRange)
                 }
-                Spacer()
-                TrendRangePicker(selection: $trendRange)
+                RollingText(Money.format(trendIsDrawn ? amounts.reduce(0, +) : 0), font: Theme.font(.largeTitle, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                trendChange(confirmed)
             }
+            .padding(.horizontal, 20)
 
-            if points.allSatisfy({ $0.amountSen == 0 }) {
-                ContentUnavailableView(
-                    "No spending this \(trendRangeNoun)",
-                    systemImage: "chart.xyaxis.line")
-                .frame(maxWidth: .infinity, minHeight: 160)
-            } else {
-                let axisDates = trendAxisDates
-                Chart {
-                    ForEach(axisDates, id: \.self) { date in
-                        RuleMark(x: .value("Day", date))
-                            .foregroundStyle(Theme.gridline)
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                            .accessibilityHidden(true)
-                    }
-                    ForEach(points) { point in
-                        AreaMark(
-                            x: .value("Day", center(point.day)),
-                            y: .value("Spent", point.amountSen)
+            Chart {
+                ForEach(points) { point in
+                    AreaMark(
+                        x: .value("Day", center(point.day)),
+                        y: .value("Spent", point.amountSen)
+                    )
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: light ? [Theme.lightTrendFill.opacity(0.14), Theme.lightTrendFill.opacity(0)]
+                                : [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: light ? [Theme.lightTrendFill.opacity(0.14), Theme.lightTrendFill.opacity(0)]
-                                    : [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                    )
 
-                        LineMark(
-                            x: .value("Day", center(point.day)),
-                            y: .value("Spent", point.amountSen)
+                    LineMark(
+                        x: .value("Day", center(point.day)),
+                        y: .value("Spent", point.amountSen)
+                    )
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: light ? [Theme.lightTrendStroke, Theme.lightTrendStroke] : [Theme.amber, Theme.apricot],
+                            startPoint: .leading,
+                            endPoint: .trailing
                         )
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: light ? [Theme.lightTrendStroke, Theme.lightTrendStroke] : [Theme.amber, Theme.apricot],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .lineStyle(StrokeStyle(lineWidth: light ? 3 : 4, lineCap: .round, lineJoin: .round))
-                        .shadow(color: light ? .clear : Theme.amber.opacity(0.45), radius: 6)
-                    }
-                    // Marks "now"; also draws something when only one bucket exists.
-                    if let last = points.last {
-                        PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
-                            .symbolSize(70)
-                            .foregroundStyle(light ? Theme.lightTrendStroke : Theme.apricot)
-                    }
+                    )
+                    .lineStyle(StrokeStyle(lineWidth: light ? 3 : 4, lineCap: .round, lineJoin: .round))
+                    .shadow(color: light ? .clear : Theme.amber.opacity(0.45), radius: 6)
                 }
-                .chartXSelection(value: Binding { trendScrub.date } set: { trendScrub.date = $0 })
-                .onChange(of: trendRange) { _, _ in trendScrub.date = nil }
-                .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(padding: 8))
-                .chartXScale(domain: trendDomain, range: .plotDimension(padding: trendRange == .week ? 16 : 8))
-                .chartYAxis(.hidden)
-                .chartXAxis(.hidden)
-                .chartOverlay { proxy in
-                    trendLabels(proxy: proxy, dates: axisDates)
-                    TrendScrubber(scrub: trendScrub, proxy: proxy, points: points.map { (center($0.day), $0) }, byMonth: trendRange == .year)
+                // Marks "now"; also draws something when only one bucket exists. In a ForEach, so it stays on its own line while the
+                // range changes.
+                ForEach(points.suffix(1)) { last in
+                    PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
+                        .symbolSize(trendIsDrawn ? 190 : 0)
+                        .foregroundStyle(Theme.card)
+                        .accessibilityHidden(true)
+                    PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
+                        .symbolSize(trendIsDrawn ? 80 : 0)
+                        .foregroundStyle(light ? Theme.lightTrendStroke : Theme.apricot)
                 }
-                .padding(.bottom, 20)
-                .frame(height: 190)
-                .clipped()  // marks and labels fly across while the range changes; keep them in the chart
+            }
+            .chartXSelection(value: Binding { trendScrub.date } set: { trendScrub.date = $0 })
+            .onChange(of: trendRange) { _, _ in trendScrub.date = nil }
+            // Room for the glow, and for half a label at each end.
+            .chartYScale(domain: min(amounts.min() ?? 0, 0)...max(amounts.max() ?? 0, 1), range: .plotDimension(padding: 14))
+            .chartXScale(domain: trendDomain, range: .plotDimension(padding: trendRange == .week ? 34 : 22))
+            .chartYAxis(.hidden)
+            .chartXAxis(.hidden)
+            .mask(alignment: .leading) { Rectangle().scaleEffect(x: trendIsDrawn ? 1 : 0, anchor: .leading) }
+            .chartOverlay { proxy in
+                trendLabels(proxy: proxy, dates: trendAxisDates)
+                TrendScrubber(scrub: trendScrub, proxy: proxy, points: points.map { (center($0.day), $0) }, byMonth: trendRange == .year)
+            }
+            .padding(.bottom, 20)
+            .frame(height: 200)
+            .clipped()  // marks and labels fly across while the range changes; keep them in the chart
+            .onScrollVisibilityChange(threshold: 0.4) { isSeen in
+                guard isSeen, !trendIsDrawn else { return }
+                Task {
+                    // Work at the start of the app would swallow the movement.
+                    try? await Task.sleep(for: .seconds(reduceMotion ? 0 : ChartDrawing.wait))
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: ChartDrawing.time)) { trendIsDrawn = true }
+                }
             }
         }
-        .padding(20)
+        .padding(.vertical, 20)
         .clipShape(.rect(cornerRadius: 24))  // ...and never outside the card
         .card(radius: 24)
+    }
+
+    /// Against the same days of the period before, as in Statistics. It keeps its room when there is nothing to compare with.
+    private func trendChange(_ confirmed: [Transaction]) -> some View {
+        let kind: ReportPeriod.Kind = switch trendRange { case .week: .week; case .month: .month; case .year: .year }
+        let compared = ReportPeriod(kind, containing: .now).comparison(today: .now)
+        func spent(_ period: ReportPeriod) -> Int { confirmed.reduce(0) { period.contains($1.occurredAt) ? $0 + $1.spendingSen : $0 } }
+        let now = spent(compared.now), before = spent(compared.before)
+        let percent = Report.percent(now, before)
+        let color = percent == "0%" ? Theme.muted : now < before ? Theme.income : Theme.warning
+        return RollingText("\(percent ?? "0%") vs last \(trendRangeNoun)", font: Theme.font(.caption, weight: .semibold), color: color)
+            .lineLimit(1)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Theme.tint(color), in: .capsule)
+            .opacity(percent != nil && trendIsDrawn ? 1 : 0)
+            .accessibilityHidden(percent == nil)
     }
 
     private var trendRangeNoun: String {
@@ -408,18 +409,6 @@ struct HomeView: View {
             return center(period.start)...center(period.end.addingTimeInterval(-1))
         }
         return period.start...period.end
-    }
-
-    private var trendSubtitle: String {
-        let style = Date.FormatStyle(timeZone: Ledger.timeZone)
-        guard let period = Ledger.period(for: trendRange, containing: .now) else { return "" }
-        switch trendRange {
-        case .week:
-            let last = period.end.addingTimeInterval(-1)
-            return "\(period.start.formatted(style.day().month(.abbreviated))) – \(last.formatted(style.day().month(.abbreviated).year()))"
-        case .month: return period.start.formatted(style.month(.wide).year())
-        case .year: return period.start.formatted(style.year())
-        }
     }
 
     private var recentActivityCard: some View {
