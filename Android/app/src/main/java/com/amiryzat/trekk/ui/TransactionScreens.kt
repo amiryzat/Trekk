@@ -317,6 +317,9 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         }
         Section("Details") {
             PastInputRow(merchant, "Merchant (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
+            editing?.extra?.detected?.takeIf { it != merchant }?.let { detected ->
+                FormRow(Modifier.clickable(onClickLabel = "Use this name") { merchant = detected }) { Note("Original", Modifier.weight(1f)); Note(detected, Modifier.widthIn(max = 230.dp)) }
+            }
             PastInputRow(note, "Note (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }) { note = it }
             Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
             editing?.csvMetadata?.let { csvFields(it)["labels"] }?.takeIf { it.isNotEmpty() }?.let { ValueRow("Imported labels", it) }

@@ -177,12 +177,12 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
                 is Outcome.Review -> Transaction(newId(), null, null, occurredAt, account.id, source = Source.NOTIFICATION,
                     status = if (outcome.reason.startsWith(AlertNoise.prefix)) Status.DISCARDED else Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device).let {
                     // Filled in, so it can be confirmed by hand if the bank's alert never comes.
-                    if (outcome.reason == FuelHold.waitingReason) it.copy(type = TransactionType.EXPENSE, amountSen = FuelHold.charged(it.rawText!!), merchant = "Setel") else it
+                    if (outcome.reason == FuelHold.waitingReason) it.copy(type = TransactionType.EXPENSE, amountSen = FuelHold.charged(it.rawText!!)).let { row -> book.named(row, "Setel") } else it
                 }
                 is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, occurredAt, account.id, null,
-                    outcome.categoryId, outcome.merchant, source = Source.NOTIFICATION, method = outcome.method,
-                    autoCategory = outcome.categoryId?.let { true }, createdAt = now, updatedAt = now, loggedBy = device)
-                is Outcome.Pair -> outcome.transfer.copy(updatedAt = now)
+                    outcome.categoryId, source = Source.NOTIFICATION, method = outcome.method,
+                    autoCategory = outcome.categoryId?.let { true }, createdAt = now, updatedAt = now, loggedBy = device).let { book.named(it, outcome.merchant) }
+                is Outcome.Pair -> book.takeName(outcome.transfer, outcome.transfer).copy(updatedAt = now)
             }
             if (result == null) return@write null
             put(Kinds.transactions, result)
@@ -226,6 +226,9 @@ class Edit(val db: SQLiteDatabase, private val before: Book, val now: Long) {
         change(kind) { put(record.id, saved) }
         queue(kind, record.id, edited)
     }
+
+    /** Saves what every phone works out by itself, without an upload. */
+    fun <T : Record> putQuietly(kind: Kind<T>, record: T) = receive(kind, kind.patch(db.record(kind, record.id)!!, kind.encode(record)))
 
     fun remove(kind: Kind<*>, id: String) {
         // Newer than the row it removes, also when that came from a phone whose clock is ahead.

@@ -206,6 +206,7 @@ class SyncStore(private val store: Store) {
                 mergeAccounts()
                 tidyGoals()
                 resolveCrossPhone(book[Kinds.transactions].keys - before)
+                tidyNames()
             }
         } catch (_: Held) { return false }
         return true
@@ -294,8 +295,8 @@ class SyncStore(private val store: Store) {
         for (id in result.discard) put(Kinds.transactions, all.getValue(id).copy(status = Status.DISCARDED, reviewReason = CrossPhone.duplicateReason, updatedAt = now))
         for (id in result.review) put(Kinds.transactions, all.getValue(id).copy(status = Status.NEEDS_REVIEW, reviewReason = CrossPhone.possibleReason, updatedAt = now))
         for (pair in result.pairs) {
-            put(Kinds.transactions, all.getValue(pair.keep).copy(type = TransactionType.TRANSFER, occurredAt = pair.outgoing.occurredAt, accountId = pair.outgoing.accountId,
-                destinationId = pair.incoming.accountId, categoryId = null, autoCategory = null, merchant = pair.outgoing.merchant, method = PaymentMethod.BANK_TRANSFER, updatedAt = now))
+            put(Kinds.transactions, book.takeName(pair.outgoing, all.getValue(pair.keep)).copy(type = TransactionType.TRANSFER, occurredAt = pair.outgoing.occurredAt, accountId = pair.outgoing.accountId,
+                destinationId = pair.incoming.accountId, categoryId = null, autoCategory = null, method = PaymentMethod.BANK_TRANSFER, updatedAt = now))
             remove(Kinds.transactions, pair.remove)
         }
         pairOwnTransfers()

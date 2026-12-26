@@ -74,9 +74,17 @@ final class Repository {
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]
         ))
         let keyword = CategoryRules.categoryName(forMerchant: merchant)
+        var asked: [String: Bool] = [:]
+        func isSame(_ name: String?) -> Bool {
+            guard let name else { return false }
+            if let known = asked[name] { return known }
+            let same = CategoryRules.merchantKey(name) == merchantKey
+            asked[name] = same
+            return same
+        }
         for transaction in history {
             guard transaction.categoryIsAutomatic != true,
-                  CategoryRules.merchantKey(transaction.merchant) == merchantKey,
+                  isSame(transaction.merchant) || isSame(transaction.details.detected),
                   let id = transaction.categoryID, let category = categoriesByID[id] else { continue }
             // Older Wallet and bank logs only auto-assigned Subscriptions.
             let source = TransactionSource(rawValue: transaction.sourceRaw)
@@ -832,8 +840,8 @@ final class Repository {
         if needsSuggestion {
             draft.categoryID = try suggestedCategoryID(for: draft.merchant, type: draft.type)
         }
-        // Logged by an automation, not typed: keep the shop's main name. The category above used the full one.
-        if automaticallyCategorize { draft.merchant = draft.merchant.map(CategoryRules.shortName) }
+        // Logged by an automation, not typed. The category above used the full name.
+        if automaticallyCategorize { (draft.merchant, draft.extra) = try named(draft.merchant, draft.extra) }
         let tx = insertConfirmedTransaction(draft, autoCategory: needsSuggestion)
         try commit()
         return tx
@@ -889,7 +897,7 @@ final class Repository {
                 type: .transfer, amountSen: draft.amountSen,
                 occurredAt: outgoing ? draft.occurredAt : existing.occurredAt,
                 accountID: sourceID, destinationAccountID: destinationID,
-                merchant: outgoing ? clean(draft.merchant) : existing.merchant,
+                merchant: outgoing ? clean(draft.merchant) : existing.detectedName,
                 source: .notification, paymentMethod: .bankTransfer)
             try checkDraft(transfer, editing: existing.id)
             model.typeRaw = TransactionType.transfer.rawValue
@@ -898,7 +906,9 @@ final class Repository {
             model.destinationAccountID = destinationID
             model.categoryID = nil
             model.categoryIsAutomatic = nil
-            model.merchant = transfer.merchant
+            var out = existing
+            if outgoing { out.merchant = transfer.merchant; out.extra.detected = transfer.merchant; out.extra.renamed = nil }
+            try takeName(of: out, for: model)
             model.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
             model.updatedAt = now()
             try commit()
@@ -922,7 +932,7 @@ final class Repository {
             keep.destinationAccountID = pair.incoming.accountID
             keep.categoryID = nil
             keep.categoryIsAutomatic = nil
-            keep.merchant = pair.outgoing.merchant
+            try takeName(of: pair.outgoing, for: keep)
             keep.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
             keep.reviewReason = nil
             keep.updatedAt = now()
@@ -996,7 +1006,11 @@ final class Repository {
         model.destinationAccountID = draft.destinationAccountID
         model.categoryID = draft.categoryID
         model.categoryIsAutomatic = draft.categoryID.map { _ in false }
-        model.merchant = clean(draft.merchant)
+        if var extra = draft.extra {
+            (extra.detected, extra.renamed) = (model.details.detected, model.details.renamed)
+            model.extraData = extra.stored
+        }
+        let hasLearned = try rename(model, to: draft.merchant)
         model.note = clean(draft.note)
         model.linkedTransactionID = draft.linkedTransactionID
         if model.paymentMethodRaw != draft.paymentMethod?.rawValue,
@@ -1007,11 +1021,11 @@ final class Repository {
             model.csvMetadata = String(decoding: try JSONEncoder().encode(fields), as: UTF8.self)
         }
         model.paymentMethodRaw = draft.paymentMethod?.rawValue
-        if let extra = draft.extra { model.extraData = extra.stored }
         model.statusRaw = TransactionStatus.confirmed.rawValue
         model.reviewReason = nil
         model.updatedAt = now()
         try commit()
+        if hasLearned { try tidyNames() }
     }
 
     func deleteTransaction(id: UUID) throws {
@@ -1102,12 +1116,13 @@ final class Repository {
                        status: TransactionStatus = .needsReview) throws -> Transaction {
         guard try accountModel(accountID) != nil else { throw RepositoryError.missingReference }
         let t = now()
+        let (merchant, extra) = try named(merchant)
         let tx = Transaction(
             id: UUID(), type: type, amountSen: amountSen, occurredAt: t,
             accountID: accountID, destinationAccountID: nil, categoryID: nil,
             merchant: merchant, note: nil, source: source, status: status, paymentMethod: nil,
             rawNotificationText: rawText,
-            reviewReason: reason, createdAt: t, updatedAt: t, loggedBy: deviceID)
+            reviewReason: reason, createdAt: t, updatedAt: t, loggedBy: deviceID, extra: extra)
         context.insert(TransactionModel(tx))
         try commit()
         return tx
@@ -1253,8 +1268,10 @@ extension Repository {
             if let key = t.csvImportKey { keys.insert(key) }
             if t.status == .confirmed, let id = t.accountID, let name = names[id],
                let date = t.occurredAt, let amount = t.amountSen, let type = t.type {
-                keys.insert(WalletCSV.key(account: name, date: date, amount: amount, type: type,
-                                          note: t.note, payee: t.merchant))
+                // Also as the bank wrote it: a file from before Trekk changed how it shows names has that.
+                for payee in [t.merchant] + (t.extra.detected.map { [$0, CategoryRules.shortName($0)] } ?? []) {
+                    keys.insert(WalletCSV.key(account: name, date: date, amount: amount, type: type, note: t.note, payee: payee))
+                }
             }
         }
         var fresh: [WalletCSVRow] = []
@@ -1307,14 +1324,16 @@ extension Repository {
                     categoryID: row.type == .transfer ? nil : categories[CategoryRules.categoryKey(row.category)],
                     merchant: row.fields["payee"], note: row.fields["note"], source: .csv, paymentMethod: row.paymentMethod)
                 try checkDraft(draft)
+                // Names typed in the other app stay as they are.
+                let (merchant, extra) = SmartName.looksDetected(draft.merchant ?? "") ? try named(draft.merchant) : (clean(draft.merchant), TransactionExtra())
                 let metadata = String(decoding: try JSONEncoder().encode(row.fields), as: UTF8.self)
                 let recorded = recordedAt(row.date, in: [account, destination], now: t)
                 let transaction = Transaction(id: UUID(), type: draft.type, amountSen: draft.amountSen,
                     occurredAt: draft.occurredAt, accountID: draft.accountID,
                     destinationAccountID: draft.destinationAccountID, categoryID: draft.categoryID,
-                    merchant: draft.merchant, note: draft.note, source: .csv, status: .confirmed,
+                    merchant: merchant, note: draft.note, source: .csv, status: .confirmed,
                     paymentMethod: draft.paymentMethod, createdAt: recorded, updatedAt: t,
-                    csvMetadata: metadata, csvImportKey: row.key)
+                    csvMetadata: metadata, csvImportKey: row.key, extra: extra)
                 context.insert(TransactionModel(transaction))
             }
             try commit()
@@ -1344,13 +1363,14 @@ extension Repository {
                 let type: TransactionType = row.isIncoming ? .income : .expense
                 let key = "\(type)|\(row.text)"
                 if categories[key] == nil { categories[key] = .some(try suggestedCategoryID(for: row.text, type: type)) }
+                let (merchant, extra) = try named(row.text)
                 let draft = TransactionDraft(type: type, amountSen: row.amountSen, occurredAt: row.date, accountID: accountID,
-                                             categoryID: categories[key] ?? nil, merchant: CategoryRules.shortName(row.text), source: .csv)
+                                             categoryID: categories[key] ?? nil, merchant: merchant, source: .csv)
                 try checkDraft(draft)
                 context.insert(TransactionModel(Transaction(id: UUID(), type: type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
                     accountID: accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant), source: .csv, status: .confirmed,
                     createdAt: recordedAt(row.date, in: [account], now: t), updatedAt: t,
-                    categoryIsAutomatic: draft.categoryID.map { _ in true })))
+                    categoryIsAutomatic: draft.categoryID.map { _ in true }, extra: extra)))
             }
             try commit()
         } catch {

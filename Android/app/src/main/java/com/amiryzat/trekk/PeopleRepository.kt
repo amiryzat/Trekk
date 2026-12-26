@@ -72,8 +72,9 @@ fun Edit.saveDebt(input: Debt, accountId: String?) {
     val was = old ?: debt
     if (was.person != debt.person || was.direction != debt.direction) for (row in book.debtRows(debt.id)) {
         val start = row.type == was.direction.start
-        put(Kinds.transactions, row.copy(type = if (start) debt.direction.start else if (row.type == was.direction.back) debt.direction.back else row.type,
-            merchant = if (row.merchant == was.person) debt.person else row.merchant, note = if (start && row.note == was.direction.label) debt.direction.label else row.note, updatedAt = now))
+        val called = if (row.merchant == was.person) renamed(row, debt.person, learning = false).first else row
+        put(Kinds.transactions, called.copy(type = if (start) debt.direction.start else if (row.type == was.direction.back) debt.direction.back else row.type,
+            note = if (start && row.note == was.direction.label) debt.direction.label else row.note, updatedAt = now))
     }
     var start = book.debtRows(debt.id).filter { it.type == debt.direction.start }
     if (accountId != null) {

@@ -23,8 +23,8 @@ enum TransferMatcher {
         let candidates = transactions.filter {
             $0.status == .confirmed &&
             $0.source == .notification &&
-            OwnTransfers.isMove($0.type, $0.paymentMethod, $0.merchant, names) &&
-            (draft.type == .expense ? OwnTransfers.fits(draft.paymentMethod, sender: $0.merchant, names)
+            OwnTransfers.isMove($0.type, $0.paymentMethod, $0.detectedName, names) &&
+            (draft.type == .expense ? OwnTransfers.fits(draft.paymentMethod, sender: $0.detectedName, names)
                 : OwnTransfers.fits($0.paymentMethod, sender: draft.merchant, names)) &&
             $0.type == opposite &&
             $0.amountSen == amount &&
@@ -38,7 +38,7 @@ enum TransferMatcher {
         if candidates.count == 1 { return .matched(candidates[0]) }
         guard candidates.count > 1 else { return .none }
 
-        let sameName = candidates.filter { namesMatch($0.merchant, draft.merchant) }
+        let sameName = candidates.filter { namesMatch($0.detectedName, draft.merchant) }
         return sameName.count == 1 ? .matched(sameName[0]) : .ambiguous
     }
 

@@ -323,13 +323,16 @@ fun Edit.saveTransaction(t: Transaction) {
     val transfer = t.type == TransactionType.TRANSFER
     var csv = t.csvMetadata
     if (old != null && old.method != t.method && csv != null) csv = JSONObject(csv).put("payment_type", "").put("payment_type_local", "").toString()
-    val saved = t.copy(merchant = t.merchant.clean(), note = t.note.clean(), destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
+    val base = if (old == null) t.copy(merchant = t.merchant.clean()) else t.copy(merchant = old.merchant, extra = t.extra.copy(detected = old.extra.detected, renamed = old.extra.renamed))
+    val (named, hasLearned) = if (old == null) base to false else renamed(base, t.merchant)
+    val saved = named.copy(note = t.note.clean(), destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
         // The expense a refund was for can have been deleted on another phone.
         linkedId = t.linkedId.takeIf { t.type == TransactionType.REFUND && (it != old?.linkedId || it in book[Kinds.transactions]) }, autoCategory = false.takeIf { !transfer && t.categoryId != null },
         csvMetadata = csv, status = Status.CONFIRMED, reviewReason = null, updatedAt = now, createdAt = old?.createdAt ?: now)
     check(saved)
     if (old != null) checkPeople(old, saved)
     put(Kinds.transactions, saved)
+    if (hasLearned) tidyNames()
 }
 
 /** Rows holding notification text are hidden instead of erased: the text is needed to write parsers. */
@@ -374,7 +377,7 @@ private fun Book.isOther(id: String?) = category(id)?.let { CategoryRules.catego
 
 /** Tries history and the shop list again, which may know more by now. [LocalAi] takes the rest. */
 fun Edit.categorizeLogged() {
-    for (t in book.unsorted()) sortLogged(t.id, AlertPipeline.suggestCategory(t.merchant, book.transactions, book.categories) ?: continue)
+    for (t in book.unsorted()) sortLogged(t.id, AlertPipeline.suggestCategory(t.detectedName, book.transactions, book.categories) ?: continue)
 }
 
 /** Marked automatic, so it never teaches the shop's history. Does nothing if the row has changed meanwhile. */
@@ -391,7 +394,7 @@ fun Book.unread(): List<Transaction> = review.filter {
 /** Fills in a review item. It stays in Review until the user confirms it. */
 fun Edit.fillReview(id: String, read: AiRead) {
     val t = book.unread().find { it.id == id } ?: return
-    put(Kinds.transactions, t.copy(type = read.type, amountSen = read.amountSen, merchant = read.who, reviewReason = AiReading.reason, updatedAt = now))
+    put(Kinds.transactions, book.named(t, read.who).copy(type = read.type, amountSen = read.amountSen, reviewReason = AiReading.reason, updatedAt = now))
 }
 
 /**
@@ -400,8 +403,8 @@ fun Edit.fillReview(id: String, read: AiRead) {
  */
 fun Edit.pairOwnTransfers(): List<OwnTransfers.Pair> = OwnTransfers.find(book.transactions).onEach { pair ->
     val all = book[Kinds.transactions]
-    put(Kinds.transactions, all.getValue(pair.keep).copy(type = TransactionType.TRANSFER, status = Status.CONFIRMED, amountSen = pair.outgoing.amountSen, occurredAt = pair.outgoing.occurredAt,
-        accountId = pair.outgoing.accountId, destinationId = pair.incoming.accountId, categoryId = null, autoCategory = null, merchant = pair.outgoing.merchant,
+    put(Kinds.transactions, book.takeName(pair.outgoing, all.getValue(pair.keep)).copy(type = TransactionType.TRANSFER, status = Status.CONFIRMED, amountSen = pair.outgoing.amountSen, occurredAt = pair.outgoing.occurredAt,
+        accountId = pair.outgoing.accountId, destinationId = pair.incoming.accountId, categoryId = null, autoCategory = null,
         method = PaymentMethod.BANK_TRANSFER, reviewReason = null, updatedAt = now))
     put(Kinds.transactions, all.getValue(pair.remove).copy(status = Status.DISCARDED, reviewReason = OwnTransfers.halfReason, updatedAt = now))
 }
@@ -442,7 +445,8 @@ fun Book.previewCsv(rows: List<CsvRow>): CsvPreview {
         t.csvImportKey?.let(known::add)
         val account = account(t.accountId)
         if (t.status == Status.CONFIRMED && t.type != null && t.amountSen != null && account != null)
-            known += WalletCsv.key(account.name, t.occurredAt, t.amountSen, t.type, t.note, t.merchant)
+            // Also as the bank wrote it: a file from before Trekk changed how it shows names has that.
+            for (payee in setOf(t.merchant) + listOfNotNull(t.extra.detected, t.extra.detected?.let(CategoryRules::shortName))) known += WalletCsv.key(account.name, t.occurredAt, t.amountSen, t.type, t.note, payee)
     }
     val fresh = rows.filter { row ->
         val here = csvAccount(row.account)?.let { row.copy(fields = row.fields + ("account" to it.name)) } ?: row
@@ -469,7 +473,7 @@ fun Edit.importCsv(rows: List<CsvRow>): CsvPreview {
         val destination = if (row.type == transfer) book.csvAccount(row.destination) else null
         val t = Transaction(newId(), row.type, row.amountSen, row.at, account?.id.orEmpty(), destination?.id, if (row.type == transfer) null else categories[CategoryRules.categoryKey(row.category)],
             row.fields["payee"], row.fields["note"], Source.CSV, method = row.method, createdAt = recordedAt(row.at, account, destination), updatedAt = now,
-            csvMetadata = JSONObject(row.fields).toString(), csvImportKey = row.key)
+            csvMetadata = JSONObject(row.fields).toString(), csvImportKey = row.key).let { if (SmartName.looksDetected(it.merchant.orEmpty())) book.named(it, it.merchant) else it }
         check(t)
         put(Kinds.transactions, t)
     }
@@ -487,8 +491,8 @@ fun Edit.importStatement(rows: List<StatementRow>, accountId: String) {
     for (row in rows) {
         val category = categories.getOrPut(row.text) { AlertPipeline.suggestCategory(row.text, history, book.categories) }
         val t = Transaction(newId(), if (row.incoming) TransactionType.INCOME else TransactionType.EXPENSE, row.amountSen, row.day.startMs, accountId, categoryId = category,
-            merchant = CategoryRules.shortName(row.text).clean(), source = Source.CSV, autoCategory = true.takeIf { category != null },
-            createdAt = recordedAt(row.day.startMs, account), updatedAt = now)
+            source = Source.CSV, autoCategory = true.takeIf { category != null },
+            createdAt = recordedAt(row.day.startMs, account), updatedAt = now).let { book.named(it, row.text) }
         check(t)
         put(Kinds.transactions, t)
     }

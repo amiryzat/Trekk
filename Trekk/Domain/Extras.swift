@@ -41,6 +41,10 @@ struct TransactionExtra: Extra {
     /// paid, or 0 for the plan as a whole. It isn't in `payLaterInstalment`, because app versions before this delete
     /// a payment with an instalment there when that instalment is undone.
     var matchedPayment: Int?
+    /// The merchant or person as the bank, Apple Pay or a file wrote it. `merchant` is what Trekk shows (`SmartName`). Nil on rows typed in.
+    var detected: String?
+    /// The user named this row, or removed its name: it no longer follows `detected`.
+    var renamed: Bool?
 }
 
 struct CategoryExtra: Extra {

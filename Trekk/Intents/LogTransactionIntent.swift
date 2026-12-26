@@ -131,7 +131,7 @@ enum LogTransactionHandler {
     private static func fuel(_ text: String, _ repository: Repository) throws -> String {
         guard let sen = FuelHold.charged(text) else { return "Skipped: not a transaction" }
         // Which card Setel charged isn't in the alert. The bank's row knows; until then, the account used last time.
-        let last = try repository.transactions().filter { CategoryRules.merchantKey($0.merchant) == CategoryRules.merchantKey("Setel") && $0.accountID != nil }
+        let last = try repository.transactions().filter { CategoryRules.merchantKey($0.detectedName) == CategoryRules.merchantKey("Setel") && $0.accountID != nil }
             .max { $0.createdAt < $1.createdAt }?.accountID
         guard let accountID = try last ?? repository.accounts().first?.id else { return "No account in Trekk. Create one first." }
         let item = try repository.addReviewItem(accountID: accountID, source: .notification, reason: FuelHold.waitingReason,

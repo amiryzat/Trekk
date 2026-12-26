@@ -21,7 +21,7 @@ enum OwnTransfers {
     /// Who past moves between the user's own accounts were sent to: the user, as each bank spells them.
     static func ownNames(_ transactions: [Transaction]) -> Set<String> {
         Set(transactions.filter { $0.type == .transfer && $0.status == .confirmed && $0.source == .notification }
-            .compactMap { letters($0.merchant) })
+            .compactMap { letters($0.detectedName) })
     }
 
     /// Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name:
@@ -64,7 +64,7 @@ enum OwnTransfers {
         func others(_ a: Transaction) -> [Transaction] {
             legs.filter {
                 let (out, into) = a.type == .expense ? (a, $0) : ($0, a)
-                return $0.type != a.type && fits(out.paymentMethod, sender: into.merchant, names) && $0.amountSen == a.amountSen && $0.accountID != a.accountID
+                return $0.type != a.type && fits(out.paymentMethod, sender: into.detectedName, names) && $0.amountSen == a.amountSen && $0.accountID != a.accountID
                     && abs($0.occurredAt!.timeIntervalSince(a.occurredAt!)) <= TransferMatcher.window
             }
         }
@@ -85,7 +85,7 @@ enum OwnTransfers {
         guard t.extra.groupID == nil, t.source == .notification, t.accountID != nil, t.occurredAt != nil, t.destinationAccountID == nil,
               t.payLaterPurchaseID == nil, t.subscriptionPayment == nil else { return nil }
         if t.status == .confirmed {
-            return isMove(t.type, t.paymentMethod, t.merchant, names) && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil
+            return isMove(t.type, t.paymentMethod, t.detectedName, names) && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil
         }
         guard t.status == .needsReview, let text = t.rawNotificationText,
               t.reviewReason?.hasPrefix("Unrecognised") == true || t.reviewReason == aiReason, mayHoldPayment(text) else { return nil }
@@ -95,6 +95,7 @@ enum OwnTransfers {
             guard case .parsed(let read) = NotificationParser.parse(provider: provider, text: text) else { continue }
             guard isMove(read.type, read.paymentMethod, read.merchant, names) else { return nil }
             (leg.type, leg.amountSen, leg.merchant, leg.paymentMethod) = (read.type, read.amountSen, read.merchant, read.paymentMethod)
+            (leg.extra.detected, leg.extra.renamed) = (read.merchant, nil)
             return leg
         }
         guard let digits = first(money, in: text), case .success(let sen) = Money.parse(digits), sen > 0,

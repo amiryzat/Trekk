@@ -75,7 +75,7 @@ enum CrossPhone {
             }
             guard new.extra.groupID == nil else { continue }
             let draft = TransactionDraft(type: new.type, amountSen: new.amountSen, occurredAt: new.occurredAt,
-                                         accountID: new.accountID, merchant: new.merchant, source: new.source,
+                                         accountID: new.accountID, merchant: new.detectedName, source: new.source,
                                          paymentMethod: new.paymentMethod)
             switch TransferMatcher.match(draft, against: existing.filter { isOther($0, new, used, within: TransferMatcher.window) }, ownNames: names) {
             case .none: break
@@ -112,7 +112,7 @@ enum CrossPhone {
         if x != y { return FuelHold.isFuel(a) && FuelHold.isFuel(b) && a.accountID == b.accountID && isHold(a) != isHold(b) }
         if a.type == b.type { return a.accountID == b.accountID && a.destinationAccountID == b.destinationAccountID }
         guard let transfer = [a, b].first(where: { $0.type == .transfer }),
-              let leg = [a, b].first(where: { $0.type != .transfer }), leg.extra.groupID == nil, OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.merchant, names) else { return false }
+              let leg = [a, b].first(where: { $0.type != .transfer }), leg.extra.groupID == nil, OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.detectedName, names) else { return false }
         return leg.type == .expense ? leg.accountID == transfer.accountID
             : leg.type == .income && leg.accountID == transfer.destinationAccountID
     }
@@ -121,8 +121,8 @@ enum CrossPhone {
 
     /// Wallet and a bank spell one shop differently, so the name only decides between two of the same kind.
     private static func isClear(_ a: Transaction, _ b: Transaction) -> Bool {
-        guard a.source == b.source, let x = CategoryRules.merchantKey(a.merchant),
-              let y = CategoryRules.merchantKey(b.merchant) else { return true }
+        guard a.source == b.source, let x = CategoryRules.merchantKey(a.detectedName),
+              let y = CategoryRules.merchantKey(b.detectedName) else { return true }
         return x == y
     }
 

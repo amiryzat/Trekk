@@ -54,7 +54,7 @@ struct PaymentMatchTests {
 
         try repo.untickPayLaterInstalment(purchaseID: plan.id, number: 2)
         #expect(try phone.confirmed().map(\.id) == [logged.id])
-        #expect(try phone.confirmed().first?.extra == TransactionExtra())
+        #expect(try phone.confirmed().first?.extra == logged.extra)
         #expect(try repo.payLaterLedger().paidCount(for: plan.id) == 0)
 
         try repo.tickPayLaterInstalment(purchaseID: plan.id, number: 2, logged: .another)

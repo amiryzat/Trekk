@@ -8,6 +8,7 @@ sealed interface Outcome {
     data object Ignore : Outcome
     /** For the user to look at, or put away when the reason is one of [AlertNoise]. */
     data class Review(val reason: String) : Outcome
+    /** [merchant] is as the bank wrote it. */
     data class Log(val type: TransactionType, val amountSen: Long, val merchant: String?, val method: PaymentMethod?, val categoryId: String?) : Outcome
     /** The other half of a move between the user's own accounts: [existing] becomes this transfer. */
     data class Pair(val existing: Transaction, val transfer: Transaction) : Outcome
@@ -36,7 +37,7 @@ object AlertPipeline {
                 else -> Outcome.Review(noise ?: "Unrecognised ${provider.label} notification")
             }
             is ParseResult.Parsed -> match(parsed, alert.occurredAt, account.id, transactions) ?: Outcome.Log(
-                parsed.type, parsed.amountSen, parsed.merchant?.let(CategoryRules::shortName), parsed.method,
+                parsed.type, parsed.amountSen, parsed.merchant, parsed.method,
                 suggestCategory(parsed.merchant, transactions, categories, parsed.type))
         }
     }
@@ -47,15 +48,15 @@ object AlertPipeline {
         if (!OwnTransfers.isMove(p.type, p.method, p.merchant, names)) return null
         val opposite = if (p.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
         val candidates = transactions.filter {
-            it.status == Status.CONFIRMED && it.extra.groupId == null && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.merchant, names) &&
-                (if (p.type == TransactionType.EXPENSE) OwnTransfers.fits(p.method, it.merchant, names) else OwnTransfers.fits(it.method, p.merchant, names)) &&
+            it.status == Status.CONFIRMED && it.extra.groupId == null && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.detectedName, names) &&
+                (if (p.type == TransactionType.EXPENSE) OwnTransfers.fits(p.method, it.detectedName, names) else OwnTransfers.fits(it.method, p.merchant, names)) &&
                 it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId && it.payLaterPurchaseId == null &&
                 abs(it.occurredAt - at) <= transferWindowMs
         }
         if (candidates.isEmpty()) return null
         val key = CategoryRules.merchantKey(p.merchant)
         val existing = candidates.singleOrNull()
-            ?: candidates.filter { key != null && CategoryRules.merchantKey(it.merchant) == key }.singleOrNull()
+            ?: candidates.filter { key != null && CategoryRules.merchantKey(it.detectedName) == key }.singleOrNull()
             ?: return Outcome.Review("Ambiguous internal transfer match")
         val outgoing = p.type == TransactionType.EXPENSE
         return Outcome.Pair(existing, existing.copy(
@@ -64,6 +65,7 @@ object AlertPipeline {
             accountId = if (outgoing) accountId else existing.accountId,
             destinationId = if (outgoing) existing.accountId else accountId,
             merchant = if (outgoing) p.merchant else existing.merchant,
+            extra = if (outgoing) existing.extra.copy(detected = null, renamed = null) else existing.extra,
             method = PaymentMethod.BANK_TRANSFER, categoryId = null, autoCategory = null))
     }
 
@@ -71,9 +73,11 @@ object AlertPipeline {
     fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE): String? {
         val key = CategoryRules.merchantKey(merchant) ?: return null
         val byId = categories.associateBy { it.id }
+        val asked = mutableMapOf<String, Boolean>()
+        fun isSame(name: String?) = name != null && asked.getOrPut(name) { CategoryRules.merchantKey(name) == key }
         val keyword = CategoryRules.categoryName(merchant)
         val subscriptions = CategoryRules.categoryKey("Subscriptions")
-        transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && it.categoryId in byId && CategoryRules.merchantKey(it.merchant) == key }
+        transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && it.categoryId in byId && (isSame(it.merchant) || isSame(it.extra.detected)) }
             .sortedWith(compareByDescending<Transaction> { it.updatedAt }.thenByDescending { it.createdAt })
             // Older automatic logs on the iPhone only ever assigned Subscriptions, and didn't record that it was automatic.
             .firstOrNull { !(it.autoCategory == null && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && keyword == "Subscriptions" &&

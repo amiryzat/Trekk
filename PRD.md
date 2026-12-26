@@ -132,6 +132,8 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Transaction list grouped by date, with the current month's spending.
 - The user has full control of a transaction's details. Trekk never shows a merchant or note they removed, or another word in its place.
 - While typing a merchant or note, earlier ones are offered. Picking one fills in that field only.
+- Names a bank, Apple Pay or a file gives are tidied for display: the user's own name for it, else a verified brand with its branch, else a person's own names (Malay, Indian and Chinese customs), else title case, else the text as it came. The original is kept, shown in the form and searchable. Names the user typed never change.
+- Renaming a detected payment teaches Trekk that name for every payment of the same merchant or person, on all phones of the account and nobody else's. Learned names can be changed, deleted or reset. Two people or companies whose tidied names look alike stay apart.
 - Number fields accept only numbers, typed or pasted.
 
 **Accept when:** data survives a restart, invalid entries are rejected, and totals follow section 7.

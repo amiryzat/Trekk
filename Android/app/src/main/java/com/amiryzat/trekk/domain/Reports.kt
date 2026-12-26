@@ -122,7 +122,7 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         this.accounts = lines(rows.filter { Ledger.spendingSen(it) != 0L || it.incomeSen != 0L }) { t ->
             t.accountId.takeIf { it in accountNames }.let { ReportKey.OfAccount(it) to (accountNames[it] ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account") }
         }
-        shops = lines(spending) { t -> CategoryRules.merchantKey(t.merchant)?.let { ReportKey.OfShop(it) to t.merchant!!.trim() } }.filter { it.spendingSen > 0 }.take(shopCount)
+        shops = lines(spending) { t -> t.shop?.let { (key, name) -> ReportKey.OfShop(key) to name } }.filter { it.spendingSen > 0 }.take(shopCount)
         biggest = rows.filter { Ledger.spendingSen(it) > 0 }.sortedWith(compareByDescending<Transaction> { Ledger.spendingSen(it) }.thenByDescending { it.occurredAt }).take(biggestCount)
 
         val bucket = { day: LocalDate -> if (barsAreMonths) day.withDayOfMonth(1) else day }
@@ -152,7 +152,7 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         when (key) {
             is ReportKey.OfCategory -> spends && if (key.id != null) t.categoryId == key.id else categories.none { it.id == t.categoryId }
             is ReportKey.OfAccount -> (spends || t.incomeSen != 0L) && if (key.id != null) t.accountId == key.id else accounts.none { it.id == t.accountId }
-            is ReportKey.OfShop -> spends && CategoryRules.merchantKey(t.merchant) == key.key
+            is ReportKey.OfShop -> spends && t.shop?.first == key.key
         }
     }
 

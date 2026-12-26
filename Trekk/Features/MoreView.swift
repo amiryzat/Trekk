@@ -48,6 +48,7 @@ struct MoreView: View {
                     SettingsGroup("Logging") {
                         row("Smart Automation", "Apple Pay and bank notifications", "bolt.fill", highlighted: true) { SmartAutomationView() }
                         row("Review Inbox", "Unrecognised notifications", "exclamationmark.triangle", highlighted: true) { ReviewInboxView(repository: repository) }
+                        row("Learned Names", "Shops and people you renamed", "character.cursor.ibeam") { LearnedNamesView(repository: repository) }
                         row("Scan Receipt", "Camera or receipt image", "doc.viewfinder") { ReceiptScanView(repository: repository) }
                         row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
                     }

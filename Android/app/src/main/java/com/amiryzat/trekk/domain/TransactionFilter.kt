@@ -162,4 +162,4 @@ val FilterType = ItemType<TransactionFilter>("filter", {
 /** The same payment again, as typed in now: nothing of where it came from or what it was linked to. */
 fun Transaction.duplicate(now: Long) = Transaction(newId(), type, amountSen, now, accountId, destinationId, categoryId, merchant, note, method = method, createdAt = now, updatedAt = now,
     // Left out because it was a debt; the copy isn't one.
-    extra = extra.copy(leftOut = extra.leftOut.takeIf { extra.debtId == null && extra.groupId == null }, debtId = null, splitId = null, matchedPayment = null, groupId = null, personalSen = null))
+    extra = extra.copy(leftOut = extra.leftOut.takeIf { extra.debtId == null && extra.groupId == null }, debtId = null, splitId = null, matchedPayment = null, groupId = null, personalSen = null, detected = null, renamed = null))

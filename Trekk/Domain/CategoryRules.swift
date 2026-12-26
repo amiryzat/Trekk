@@ -220,6 +220,7 @@ enum CategoryRules {
             "AirAsia", "AirAsia Ride", "MR.DIY", "MR.Toy", "Eco-Shop", "Shopee", "Lazada", "TikTok Shop", "UNIQLO",
             "Padini", "IKEA", "Decathlon", "Daiso", "Miniso", "Sephora", "Senheng", "Watsons", "BIG Pharmacy",
             "Alpro Pharmacy", "Golden Screen Cinemas", "TGV Cinemas", "Netflix", "Spotify", "OpenAI",
+            "Touch 'n Go", "CARiNG Pharmacy", "CelcomDigi", "U Mobile", "Setel", "YouTube",
         ]
         var map = Dictionary(uniqueKeysWithValues: names.map { (normalizedName($0), $0) })
         let aliases = [
@@ -227,7 +228,17 @@ enum CategoryRules {
             "nandos": "Nando's", "zus": "ZUS Coffee", "luckin": "Luckin Coffee", "bakers cottage": "Baker's Cottage",
             "grab food": "GrabFood", "shopee food": "ShopeeFood", "family mart": "FamilyMart",
             "kk super mart": "KK Mart", "lotuss": "Lotus's", "mr d i y": "MR.DIY", "ecoshop": "Eco-Shop",
-            "rapid kl": "RapidKL",
+            "rapid kl": "RapidKL", "7e": "7E", "touch n go": "Touch 'n Go", "touchngo": "Touch 'n Go", "touch and go": "Touch 'n Go",
+            // Registered companies behind one brand only, each checked. QSR runs both KFC and Pizza Hut, so it isn't here.
+            "gerbang alaf": "McDonald's", "99 speed mart": "99 Speedmart", "phd delivery": "Pizza Hut", "dommal food": "Domino's",
+            "berjaya starbucks": "Starbucks", "berjaya roasters": "Kenny Rogers", "loob holding": "Tealive", "bb coffee": "Bask Bear",
+            "zuspresso": "ZUS Coffee", "kopitiam asia pacific": "OldTown", "golden scoop": "Baskin Robbins", "kk supermart superstore": "KK Mart", "kk supermart": "KK Mart",
+            "ql maxincome": "FamilyMart", "maxincome resources": "FamilyMart", "tfp retail": "Village Grocer", "trendcell": "Jaya Grocer",
+            "gch retail": "Giant", "watson s personal care": "Watsons", "watsons personal care": "Watsons", "caring pharmacy retail management": "CARiNG Pharmacy",
+            "myteksi": "Grab", "grabcar": "Grab", "tng digital": "Touch 'n Go", "setel ventures": "Setel", "petronas dagangan": "PETRONAS",
+            "boustead petroleum": "BHPetrol", "ikano handel": "IKEA", "padini dot com": "Padini", "senheng electric kl": "Senheng", "senheng electric": "Senheng",
+            "shopee mobile": "Shopee", "ecart services": "Lazada", "delivery hero malaysia": "foodpanda", "maxis broadband": "Maxis",
+            "telekom malaysia": "Unifi", "tm technology services": "Unifi", "measat broadcast network systems": "Astro", "measat broadcast": "Astro", "tenaga nasional": "TNB", "apple com bill": "Apple",
         ]
         map.merge(aliases) { name, _ in name }
         return map
@@ -245,10 +256,13 @@ enum CategoryRules {
     }
 
     /// The common chain a name starts with.
-    static func chain(_ merchant: String) -> String? {
-        let words = normalizedName(merchant).split(separator: " ")
+    static func chain(_ merchant: String) -> String? { brand(in: merchant)?.name }
+
+    /// The same, with what stands behind it as it was written.
+    static func brand(in merchant: String) -> (name: String, rest: String)? {
+        let words = merchant.split { $0.isWhitespace || $0.isPunctuation || $0 == "+" }
         for count in stride(from: min(5, words.count), to: 0, by: -1) {
-            if let brand = brands[words.prefix(count).joined(separator: " ")] { return brand }
+            if let brand = brands[normalizedName(words.prefix(count).joined(separator: " "))] { return (brand, String(merchant[words[count - 1].endIndex...])) }
         }
         return nil
     }
@@ -264,7 +278,10 @@ enum CategoryRules {
                 best = (rule.category, keyword.count)
             }
         }
-        return best?.category
+        if let best { return best.category }
+        // The company behind a chain: "GERBANG ALAF …" is McDonald's.
+        guard let brand = chain(merchant), normalizedName(brand) != normalizedName(merchant) else { return nil }
+        return categoryName(forMerchant: brand)
     }
 
     // MARK: Questions for the on-device model

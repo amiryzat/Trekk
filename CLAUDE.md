@@ -11,6 +11,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | Phase | Feature | Status |
 |-------|---------|--------|
 | UI | One orange, sliding selector everywhere | Build 134, Android 0.12.14. Tested on simulators, not yet confirmed by the user. |
+| 2 | Smart names: shops by their brand, people by their own names, and names the user corrects are remembered | Build 137, Android 0.13.0. Tested on simulators, not yet confirmed by the user. |
 | UI | Crop, zoom and adjust logos and the profile picture | Build 136, Android 0.12.16. Tested on simulators, not yet confirmed by the user. |
 | UI | Subscription, Bill and Loans & BNPL forms with fewer words and lines, and accounts with their bank's logo | Build 136, Android 0.12.16. Tested on simulators, not yet confirmed by the user. |
 | UI | Calmer budgets: less text, four stand two by two, and they resize in one smooth movement | Build 135, Android 0.12.15. Tested on simulators, not yet confirmed by the user. |
@@ -46,7 +47,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 2 | `LogTransactionIntent` — bank notification → confirmed transaction | Done |
 | 2 | `LogApplePayIntent` — Wallet trigger → confirmed expense | Done |
 | 2 | Merchant auto-categorisation | Done (build 27). Uses the most recent confirmed category for the exact merchant, then `CategoryRules` keywords (about 950 generic words and Malaysian and global chains; longest match wins), then Other when that category exists. After saving, `AICategorizer` fills uncategorised or auto-Other bank-alert and Apple Pay expenses with the on-device model. Shipped in build 66 (user confirmed by asking to push). |
-| 2 | Short shop names on automatic logs | Done. Shipped in build 67 (user confirmed by asking to push). `CategoryRules.shortName`: known chains get their usual name without the branch ("7-ELEVEN MALAYSIA SDN BHD" → "7E"); other names lose "(M) SDN BHD", "BERHAD" and anything after. |
+| 2 | Short shop names on automatic logs | Done, replaced by smart names in build 137. Shipped in build 67 (user confirmed by asking to push). `CategoryRules.shortName`: known chains get their usual name without the branch ("7-ELEVEN MALAYSIA SDN BHD" → "7E"); other names lose "(M) SDN BHD", "BERHAD" and anything after. |
 | 2 | Ryt Bank parser (sent, paid, card, received patterns) | Done |
 | 2 | GXBank parser (received pattern) | Done |
 | 2 | OTP/TAC filter (discards before any parsing) | Done |
@@ -108,7 +109,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.12.16 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.13.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -326,7 +327,12 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Forecast and affordability** use bank, cash and e-wallet balances only (never PayLater or credit limits), recurring income and expenses, subscriptions, unpaid instalments and the user's essential spending and buffer (`trekk.cashBufferSen`, `trekk.essentialMonthlySen`). With no income set up, a dip below the buffer is "insufficient information".
 - **AI** is optional (`trekk.aiExplanations`), on-device `SystemLanguageModel` only, never Private Cloud Compute. It only rewords the figures from `SpendingInsights` / `AffordabilityResult`.
 - **AI categories (build 66).** `AICategorizer` (Features) runs after each Shortcuts log (3 rows, inside the intent, after the save) and when Trekk becomes active (30 rows). It only touches confirmed notification/Wallet expenses with no category or the automatic Other that were never edited (`updatedAt == createdAt`, `Repository.loggedExpensesNeedingCategory`). It tries history and `CategoryRules` first, skips names of people (BIN/BINTI/A/L/A/P, or starting with a common Chinese surname or Malay first name; build 67), then asks the on-device model for the kind of name (well-known brand, says what it sells, or unclear), the word that gives it away and a category or Unknown (`DynamicGenerationSchema`). Since build 119 it gets each category with its subcategories, never Income or Other, and `CategoryRules.isClue` refuses a word that isn't in the name or says nothing. Android does the same. Neither model can run on the Mac or the emulator, so the answers themselves aren't measured. Unclear and Unknown stay in Other: a wrong category is worse than Other. Picks are marked Auto and never teach merchant history. Rows the model answered are remembered in `trekk.aiCategoryTried2` (a new number asks them all again); a rate limit or timeout stops the run to retry later. The model sees only the merchant name and the names of categories and subcategories. No settings toggle.
-- **Short names (build 67).** `addTransaction(automaticallyCategorize: true)` picks the category from the full merchant name, then saves `CategoryRules.shortName`. Typed names and rows logged before build 67 are not changed. `merchantKey` uses the short name, so history saved under a long name or another branch still matches. Everyday words (Apple, Shell, Giant) are not in the `brands` list.
+- **Smart names (build 137, Android 0.13.0).** `merchant` is what Trekk shows, `extra.detected` what the bank, Apple Pay or a file wrote (nil on typed rows). `SmartName` (Domain, ported to Kotlin) makes the shown name: a checked brand with its branch, else a person's own names, else title case, else the text as it came. The user's own names come first: `LearnedName` (`NamesRepository` in both apps), a synced item whose id comes from `SmartName.key`, so one merchant's spellings share it and two people with the same short name don't. Renaming a detected row in the form teaches it, going back to Trekk's name forgets it, More → Learned Names changes, deletes and resets them.
+- **Who may be renamed.** Only rows with `detected` and without `renamed` (set when the user names or empties one). `tidyNames` does that on opening, after a sync and after a rename. It saves without an upload and without touching `updatedAt`, because every phone works out the same names. Rows from before build 137 get `detected` there once, only when the name is surely the bank's (`looksDetected`, never edited, or equal to one that wasn't).
+- **Comparing payments always uses `detectedName`,** never `merchant`: transfers, one payment on two phones, Setel, history and the on-device models. Reports group by `Transaction.shop` (all branches of a chain are one).
+- **Both phones must make the same `SmartName.key`,** or one learned name becomes two records. A test in each app holds the same id. After changing the rules, run both on one long list of made-up names and compare (60,000 matched on 27 December 2026, except the single character Ⅳ).
+- **Adding a company behind a brand** (`brands` aliases): only when it is checked and runs one brand. QSR Stores (KFC and Pizza Hut) is left out on purpose.
+- **Short names (build 67).** `CategoryRules.shortName` is only used for `merchantKey` now, so history saved under a long name or another branch still matches. Everyday words (Apple, Shell, Giant) are not in the `brands` list.
 - **Plans (build 61).** Loans & BNPL groups plans by provider (PayLater account); one-plan providers show the plan itself. Payments can target a plan/instalment (`Transaction.payLaterPurchaseID` / `payLaterInstalment`); targeted payments fill that instalment, then the plan, then the account's oldest. `paidBeforeCount` and reminder-only ticks (`reminderPaidNumbers`) count as paid with no transaction (`PayLaterLine.paidOutside`). Plans with Track monthly in Bills appear in BillsView; automatic plans are paid by `generateDuePayLaterPayments` (RootView, on active) from the creation day on, once (`autoProcessedThrough`). Settle in full = optional fee-correction adjustment to the quote + one targeted payment. Atome, Grab and Lazada have no rule: never add rates without a source.
 - **Add sheet (build 63).** `PayLaterPurchaseForm` (LoanPlanForm.swift) is the "Loans & BNPL" sheet: Instalment plan or Running balance. Providers are `PayLaterProvider` chips; `Repository.payLaterAccountID(for:firstDue:)` finds or creates that provider's instalment account. Running balances are PayLater accounts with `isRunningBalance`; each monthly bill is a one-instalment purchase from `addStatement` (never automatic). Compare rates only ranks providers with a sourced `PayLaterRule`. Provider badges are neutral initials, never brand logos.
 - **Loan form drafts (build 64).** Older than `FormDraft` (see "Forms keep what was typed"). `PayLaterPurchaseForm` mirrors its fields into `LoanFormDraft` (UserDefaults `trekk.loanFormDraft.new` or `.<plan id>`) and restores it in `init`. Add, Save and Cancel clear it; an untouched new form stores nothing. UI tests that open the sheet need a clean simulator or a Cancel at the end.
@@ -385,6 +391,7 @@ Trekk/
     SyncModels.swift              — the cloud field list of every stored record, the upload queue model, JSON and time formats
     SyncRepository.swift          — queueing, linking an account, applying cloud rows, merging duplicates (Repository extension)
     CloudClient.swift             — Supabase login (PKCE), token refresh, table requests, Keychain
+    NamesRepository.swift         — learned names, renaming a row, and `tidyNames` (Repository extension)
     PeopleRepository.swift        — debts and bill splits (Repository extension)
     PayLaterRepository.swift      — PayLater accounts, purchases, adjustments, late charges and payments (Repository extension)
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
@@ -399,6 +406,7 @@ Trekk/
     PastDetails.swift             — merchants and notes used before, offered in the transaction form
     AlertNoise.swift              — which alerts Trekk can't read are promotions or notices, and what the user taught it
     LogoDots.swift                — the moving dashes of the sign-in page and the logo they gather into
+    SmartName.swift               — what a detected merchant or person is called, and `LearnedName`
     DisplayName.swift             — what Home calls the user
     Username.swift                — which usernames are allowed, and a first suggestion
     EmailAddress.swift            — valid addresses and likely typos
@@ -442,6 +450,7 @@ Trekk/
     RenewReminder.swift           — says a day ahead that the 7-day signing ends
     AffordabilityView.swift       — affordability simulator, spending insights screen and the optional on-device AI explainer
     LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, Compare rates, running-balance bill form, provider badges
+    LearnedNamesView.swift        — More → Learned Names
     LoggedBar.swift               — the bar that says what was logged, and the page behind Review
     LoansView.swift               — the Loans & BNPL card in Debt, provider screen, Settle in full, repayment budget
     SyncEngine.swift              — when and in which order to sync, account switching, errors
@@ -503,6 +512,7 @@ TrekkTests/
   RenewReminderTests.swift        — the date inside a signed profile, and when the reminder comes
   ImageCropTests.swift            — the crop always fills its square, and the files made of it
   RingMathTests.swift             — which part a finger is on, and colours on white
+  SmartNameTests.swift            — made-up names, learning, older rows, and two phones
   NumberRollTests.swift           — a number ends on its new value, also when interrupted, and turns the right way
   ChartDrawingTests.swift         — a chart starts empty, ends whole and never goes back
   PeriodBarTests.swift            — the panel's dates and steps, and the balance over time
@@ -549,6 +559,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
+- Build 137, Android 0.13.0: waiting for the user: whether the names of real shops and people read well, on both phones. Rows logged between builds 67 and 137 only have the already shortened name as original.
 - Build 136, Android 0.12.16: waiting for the user: cropping with real fingers and photos, and the calmer forms on both phones. Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 135, Android 0.12.15: waiting for the user: how the budgets look and move on both phones. Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 134, Android 0.12.14: waiting for the user: the selector on both phones. VoiceOver, TalkBack and very large text weren't tried.

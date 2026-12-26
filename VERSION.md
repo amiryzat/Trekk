@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 136); Android 0.12.16
+- **Version:** 1.0 (build 137); Android 0.13.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 137) and Android 0.13.0, smart names
+
+- Names from bank alerts, Apple Pay, statements and imported files are tidied: known brands and the companies behind them, people without the father's name, and everything else in title case. Branches stay ("KFC Tapah").
+- Renaming such a payment teaches Trekk the name for the next ones and the earlier ones, on every phone of the account. More → Learned Names lists them.
+- The original name is kept, shown in the form and found by search. Older payments are tidied too, except names the user typed.
 
 ### 1.0 (build 136) and Android 0.12.16, cropping pictures and calmer forms
 

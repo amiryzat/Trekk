@@ -146,6 +146,12 @@ struct TransactionFormView: View {
                 .listRowBackground(Theme.card)
                 Section("Details") {
                     ClearableTextField(title: "Merchant (optional)", text: $merchant).focused($typing, equals: .merchant)
+                    if let detected = editing?.extra.detected, detected != merchant {
+                        Button { merchant = detected } label: {
+                            LabeledContent("Original", value: detected).font(Theme.font(.footnote)).foregroundStyle(Theme.muted)
+                        }
+                        .accessibilityHint("Uses this name")
+                    }
                     ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
                     Picker("Payment method", selection: $paymentMethod) {
                         Text("None").tag(PaymentMethod?.none)

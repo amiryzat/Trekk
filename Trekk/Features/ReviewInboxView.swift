@@ -113,7 +113,7 @@ struct ReviewInboxView: View {
                 "account_id": tx.accountID?.uuidString,
                 "type": tx.type?.rawValue,
                 "amount_sen": tx.amountSen.map(String.init),
-                "merchant": tx.merchant,
+                "merchant": tx.detectedName,
                 "payment_method": tx.paymentMethod?.rawValue,
                 "review_reason": tx.reviewReason,
                 "created_at": ISO8601DateFormatter().string(from: tx.createdAt)

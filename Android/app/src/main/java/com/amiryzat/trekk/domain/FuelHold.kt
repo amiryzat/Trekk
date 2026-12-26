@@ -22,7 +22,7 @@ object FuelHold {
     /** What was charged, or null for holds, offers and other news. From a real alert. */
     fun charged(text: String): Long? = paid.find(text.replace('\u2019', '\''))?.groupValues?.get(1)?.let(Money::parse)
 
-    fun isFuel(t: Transaction) = t.type == TransactionType.EXPENSE && CategoryRules.normalized(t.merchant.orEmpty()).startsWith("setel")
+    fun isFuel(t: Transaction) = t.type == TransactionType.EXPENSE && CategoryRules.normalized(t.detectedName.orEmpty()).startsWith("setel")
 
     fun find(transactions: List<Transaction>): List<Match> {
         val used = mutableSetOf<String>()
