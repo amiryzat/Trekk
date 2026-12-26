@@ -508,7 +508,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
-- Build 120 verified installed on Amvx. Android 0.12.0 built and tested, but the Xiaomi refused the update twice. The signed APK is in Trekk-0.12.0-build50.zip in Downloads on both devices (Mac and Xiaomi). Confirm the Xiaomi update before using split records across both phones. See BILL_SPLITS.md for remaining real-receipt checks.
+- Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
 - Build 119, Android 0.11.7: waiting for the user: the new categories, their colours and the page that chooses them on both phones, and how well the two on-device models sort shops no word covers. VoiceOver and TalkBack weren't tried.
 - Build 118, Android 0.11.6: waiting for the user: the empty pages without explanations and buttons. Only built, at the user's request; `TransactionFilterUITests` was changed for it but not run.
