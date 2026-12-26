@@ -35,14 +35,20 @@ struct StatisticsView: View {
     let repository: Repository
     @State private var filter = TransactionFilter.dates(.thisMonth)
     @State private var file: SharedFile?
+    @Namespace private var cards
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             StatisticsPage(repository: repository, title: "Statistics", filter: $filter) { figures, _ in
                 ForEach(StatisticsKind.allCases, id: \.self) { kind in
-                    NavigationLink { StatisticsDetail(repository: repository, kind: kind, filter: $filter) } label: {
+                    // The card opens into its page, and the page goes back into the card.
+                    NavigationLink {
+                        StatisticsDetail(repository: repository, kind: kind, filter: $filter)
+                            .navigationTransition(.zoom(sourceID: kind, in: cards))
+                    } label: {
                         StatisticsCard(kind: kind, figures: figures)
+                            .matchedTransitionSource(id: kind, in: cards) { $0.background(Theme.card).clipShape(.rect(cornerRadius: 20)) }
                     }
                     .buttonStyle(.press)
                 }
@@ -270,6 +276,7 @@ private struct StatisticsDetail: View {
     let kind: StatisticsKind
     @Binding var filter: TransactionFilter
     @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
+    @State private var isOpening = true
 
     var body: some View {
         StatisticsPage(repository: repository, title: kind.rawValue, filter: $filter) { figures, edit in
@@ -313,6 +320,11 @@ private struct StatisticsDetail: View {
                     FlowBars(report: report).id(report.period)
                 }
             }
+        }
+        .environment(\.chartsWait, isOpening)
+        .task {
+            try? await Task.sleep(for: .seconds(ChartDrawing.wait))
+            isOpening = false
         }
         .navigationBarTitleDisplayMode(.inline)
         .themedScroll()
@@ -401,22 +413,25 @@ private struct BalanceLine: View {
         let shown = picked ?? last, pattern = isMonths ? "MMM yyyy" : "d MMM"
         Text("\(ReportPeriod.text(shown.day, pattern)) · \(Money.format(shown.amountSen))")
             .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
-        Chart {
-            ForEach(points) { point in
-                LineMark(x: .value("Date", point.day), y: .value("Balance", point.amountSen))
-                    .foregroundStyle(Theme.controlAccent)
-                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .accessibilityLabel(ReportPeriod.text(point.day, isMonths ? "MMMM yyyy" : "d MMMM"))
-                    .accessibilityValue(Money.format(point.amountSen))
+        DrawnIn { at in
+            Chart {
+                ForEach(points) { point in
+                    LineMark(x: .value("Date", point.day), y: .value("Balance", point.amountSen))
+                        .foregroundStyle(Theme.controlAccent)
+                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                        .accessibilityLabel(ReportPeriod.text(point.day, isMonths ? "MMMM yyyy" : "d MMMM"))
+                        .accessibilityValue(Money.format(point.amountSen))
+                }
+                PointMark(x: .value("Date", shown.day), y: .value("Balance", shown.amountSen))
+                    .symbolSize(70 * ChartDrawing.dot(at: at)).foregroundStyle(picked == nil ? Theme.apricot : Theme.text)
             }
-            PointMark(x: .value("Date", shown.day), y: .value("Balance", shown.amountSen))
-                .symbolSize(70).foregroundStyle(picked == nil ? Theme.apricot : Theme.text)
+            .chartXSelection(value: $touched)
+            .chartYScale(domain: .automatic(includesZero: false), range: .plotDimension(padding: 8))
+            .chartXScale(domain: first.day...last.day, range: .plotDimension(padding: 8))
+            .chartYAxis(.hidden)
+            .chartXAxis(.hidden)
+            .mask(alignment: .leading) { Rectangle().scaleEffect(x: ChartDrawing.line(at: at), anchor: .leading) }
         }
-        .chartXSelection(value: $touched)
-        .chartYScale(domain: .automatic(includesZero: false), range: .plotDimension(padding: 8))
-        .chartXScale(domain: first.day...last.day, range: .plotDimension(padding: 8))
-        .chartYAxis(.hidden)
-        .chartXAxis(.hidden)
         .frame(height: 170)
         HStack {
             Text(ReportPeriod.text(first.day, pattern))
@@ -436,29 +451,35 @@ private struct FlowBars: View {
         let unit: Calendar.Component = report.barsAreMonths ? .month : .day
         let picked = touched.flatMap { date in report.bars.lastIndex { $0.day <= date } }
         let every = max(1, (report.bars.count + 5) / 6)
+        // Fixed, so the bars grow and not the scale. A day with more refunds than spending goes up as well.
+        let both = zip(report.incomeBars, report.bars).map { ($0.amountSen, -$1.amountSen) }
+        let high = max(both.map { max($0, 0) + max($1, 0) }.max() ?? 0, 1), low = both.map { min($0, 0) + min($1, 0) }.min() ?? 0
         ReportCard(title: report.barsAreMonths ? "By Month" : "By Day") {
             Text(picked.map { "\(ReportPeriod.text(report.bars[$0].day, report.barsAreMonths ? "MMM yyyy" : "d MMM")) · +\(Money.format(report.incomeBars[$0].amountSen)) · -\(Money.format(report.bars[$0].amountSen))" } ?? " ")
                 .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot).lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityHidden(true)
-            Chart {
-                ForEach(Array(report.bars.enumerated()), id: \.element.id) { i, bar in
-                    let faded = picked != nil && picked != i
-                    BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Earned", report.incomeBars[i].amountSen))
-                        .foregroundStyle(Theme.income).opacity(faded ? 0.35 : 1).cornerRadius(3)
-                        .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
-                        .accessibilityValue("Earned \(Money.format(report.incomeBars[i].amountSen))")
-                    BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Spent", -bar.amountSen))
-                        .foregroundStyle(Theme.chartColors[0]).opacity(faded ? 0.35 : 1).cornerRadius(3)
-                        .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
-                        .accessibilityValue("Spent \(Money.format(bar.amountSen))")
+            DrawnIn { at in
+                Chart {
+                    ForEach(Array(report.bars.enumerated()), id: \.element.id) { i, bar in
+                        let faded = picked != nil && picked != i, part = ChartDrawing.bar(i, of: report.bars.count, at: at)
+                        BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Earned", Double(report.incomeBars[i].amountSen) * part))
+                            .foregroundStyle(Theme.income).opacity(faded ? 0.35 : 1).cornerRadius(3)
+                            .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
+                            .accessibilityValue("Earned \(Money.format(report.incomeBars[i].amountSen))")
+                        BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value("Spent", -Double(bar.amountSen) * part))
+                            .foregroundStyle(Theme.chartColors[0]).opacity(faded ? 0.35 : 1).cornerRadius(3)
+                            .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
+                            .accessibilityValue("Spent \(Money.format(bar.amountSen))")
+                    }
+                    RuleMark(y: .value("Zero", 0)).foregroundStyle(Theme.gridline)
                 }
-                RuleMark(y: .value("Zero", 0)).foregroundStyle(Theme.gridline)
+                .chartYScale(domain: low...high)
+                .chartXSelection(value: $touched)
+                .chartYAxis(.hidden)
+                .chartXAxis(.hidden)
+                .environment(\.calendar, Ledger.calendar)
+                .environment(\.timeZone, Ledger.timeZone)
             }
-            .chartXSelection(value: $touched)
-            .chartYAxis(.hidden)
-            .chartXAxis(.hidden)
-            .environment(\.calendar, Ledger.calendar)
-            .environment(\.timeZone, Ledger.timeZone)
             .frame(height: 180)
             HStack(spacing: 0) {
                 ForEach(report.bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in

@@ -44,6 +44,33 @@ struct ReportRowsView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The page of these charts is still opening, so they don't draw themselves yet.
+    @Entry var chartsWait = false
+}
+
+/// Draws a chart in, once: its content gets how far it is, from 0 to 1.
+struct DrawnIn<Content: View>: View {
+    @ViewBuilder let content: (Double) -> Content
+    @Environment(\.chartsWait) private var waits
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var at = 0.0
+
+    var body: some View {
+        Step(at: reduceMotion ? 1 : at, content: content)
+            .onChange(of: waits, initial: true) {
+                if !waits { withAnimation(.linear(duration: ChartDrawing.time)) { at = 1 } }
+            }
+    }
+
+    private struct Step: View, @MainActor Animatable {
+        var at: Double
+        let content: (Double) -> Content
+        var animatableData: Double { get { at } set { at = newValue } }
+        var body: some View { content(at).transaction { $0.animation = nil } }  // every step is given, so the chart adds none
+    }
+}
+
 /// Net spending per day or month. Touching a bar shows its amount.
 struct ReportBars: View {
     let report: Report
@@ -68,37 +95,40 @@ struct ReportBars: View {
                         .lineLimit(1)
                 }
             }
-            Chart(bars) { bar in
-                BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value(title, bar.amountSen))
-                    .foregroundStyle(color)
-                    .opacity(picked == nil || picked?.id == bar.id ? 1 : 0.35)
-                    .cornerRadius(3)
-                    .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
-                    .accessibilityValue(Money.format(bar.amountSen))
-            }
-            .chartXSelection(value: $touched)
-            .chartYAxis(.hidden)
-            .chartXAxis(.hidden)
-            // Placed by hand, like Home's trend: an axis label starts at its date instead of being centred on it.
-            .chartOverlay { proxy in
-                GeometryReader { geometry in
-                    if let frame = proxy.plotFrame {
-                        let plot = geometry[frame]
-                        ForEach(bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
-                            if let x = proxy.position(forX: day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) {
-                                Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : bars.count <= 7 ? "EEE" : "d"))
-                                    .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
-                                    .fixedSize()
-                                    .position(x: plot.minX + x, y: plot.maxY + 10)
+            DrawnIn { at in
+                Chart(bars.enumerated(), id: \.element.id) { i, bar in
+                    BarMark(x: .value("Day", bar.day, unit: unit, calendar: Ledger.calendar), y: .value(title, Double(bar.amountSen) * ChartDrawing.bar(i, of: bars.count, at: at)))
+                        .foregroundStyle(color)
+                        .opacity(picked == nil || picked?.id == bar.id ? 1 : 0.35)
+                        .cornerRadius(3)
+                        .accessibilityLabel(ReportPeriod.text(bar.day, report.barsAreMonths ? "MMMM yyyy" : "d MMMM"))
+                        .accessibilityValue(Money.format(bar.amountSen))
+                }
+                .chartYScale(domain: min(bars.map(\.amountSen).min() ?? 0, 0)...max(bars.map(\.amountSen).max() ?? 0, 1))
+                .chartXSelection(value: $touched)
+                .chartYAxis(.hidden)
+                .chartXAxis(.hidden)
+                // Placed by hand, like Home's trend: an axis label starts at its date instead of being centred on it.
+                .chartOverlay { proxy in
+                    GeometryReader { geometry in
+                        if let frame = proxy.plotFrame {
+                            let plot = geometry[frame]
+                            ForEach(bars.enumerated().filter { $0.offset % every == 0 }.map(\.element.day), id: \.self) { day in
+                                if let x = proxy.position(forX: day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) {
+                                    Text(ReportPeriod.text(day, report.barsAreMonths ? "MMM" : bars.count <= 7 ? "EEE" : "d"))
+                                        .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
+                                        .fixedSize()
+                                        .position(x: plot.minX + x, y: plot.maxY + 10)
+                                }
                             }
                         }
                     }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
+                .padding(.bottom, 20)
+                .environment(\.calendar, Ledger.calendar)
+                .environment(\.timeZone, Ledger.timeZone)
             }
-            .padding(.bottom, 20)
-            .environment(\.calendar, Ledger.calendar)
-            .environment(\.timeZone, Ledger.timeZone)
             .frame(height: 180)
         }
         .padding(18)
