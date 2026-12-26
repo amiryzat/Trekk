@@ -461,6 +461,20 @@ struct MoneyField: View {
     }
 }
 
+/// A row in a card that is one row of a `List`: a tap opens it, holding it shows the menu. Never a `.contextMenu` there:
+/// the list makes one for the whole card, and its Delete took the first payment, whichever was held.
+struct HoldRow<Label: View, Items: View>: View {
+    let action: () -> Void
+    @ViewBuilder let label: Label
+    @ViewBuilder let menu: Items
+
+    var body: some View {
+        Menu { menu } label: { label } primaryAction: { action() }
+            .menuStyle(.button)
+            .buttonStyle(.press)
+    }
+}
+
 /// Looks like `.plain` until touched. It answers the finger at once, then springs back.
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }

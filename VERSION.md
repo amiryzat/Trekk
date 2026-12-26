@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 126); Android 0.12.6
+- **Version:** 1.0 (build 127); Android 0.12.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 127), smoother filter panel and the right payment deleted (iPhone only)
+
+- The panel with the period and filters follows the finger from where it is caught, is drawn at the screen's full rate and stops without swinging back. Measured on a simulator recording: no movement in the wrong direction at the end.
+- Fixed: holding a payment in Home's Recent Activity and tapping Delete removed the first payment of the card, whichever was held. The same kind of menu in Trips, Who Owes Who and the PayLater payment lists was changed too. Transactions was not affected.
 
 ### 1.0 (build 126) and Android 0.12.6, budget cards
 
