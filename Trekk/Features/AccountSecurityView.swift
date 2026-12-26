@@ -75,15 +75,14 @@ struct AccountSection: View {
         }
     }
 
-    /// Side by side, but hard to mix up: signing out is the large one in colour. Deleting is smaller, grey and a gap away,
-    /// and asks twice more. Below each other when the text is very large.
+    /// The same size, as the user asked. Colour tells them apart: deleting is grey, and asks twice more. Below each other
+    /// when the text is very large.
     private var leaving: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
         return layout {
-            SignOutButton(engine: engine)
             Button { confirmingDelete = true } label: {
-                Text("Delete Account").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                    .fixedSize().padding(.horizontal, 18).frame(minHeight: 52)
+                Text("Delete Account").font(Theme.font(.body, weight: .semibold)).foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52)
                     .background(Theme.card, in: .capsule).contentShape(.capsule)
             }
             .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -93,6 +92,7 @@ struct AccountSection: View {
             } message: {
                 Text("This removes everything Trekk stored online and can't be undone. Your phones keep their data, and your next account can take it over.")
             }
+            SignOutButton(engine: engine)
         }
     }
 
