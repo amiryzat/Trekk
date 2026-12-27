@@ -72,6 +72,7 @@ struct CSVTransferView: View {
         }
         .font(Theme.font(.body))
         .navigationTitle("CSV Import & Export")
+        .navigationBarTitleDisplayMode(.inline)
         .themedForm()
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.commaSeparatedText, .plainText], allowsMultipleSelection: false) { result in
             switch result {

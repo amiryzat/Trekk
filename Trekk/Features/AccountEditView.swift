@@ -165,7 +165,7 @@ struct AccountEditView: View {
     }
 
     private func logos(_ style: CardStyle) -> some View {
-        let found = BankLogo.all.filter { logoSearch.isEmpty || $0.name.localizedCaseInsensitiveContains(logoSearch) }
+        let typed = SearchText(logoSearch), found = BankLogo.all.filter { typed.finds($0.name) }
         return VStack(alignment: .leading, spacing: 10) {
             SearchField(text: $logoSearch).padding(.horizontal, 6)
             choices(style.logo?.id) {

@@ -166,23 +166,30 @@ enum Ledger {
                 return when >= start && when < end
             }
         }
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !q.isEmpty {
-            let accountNames = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name.lowercased()) })
-            let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name.lowercased()) })
-            result = result.filter { t in
-                (t.merchant?.lowercased().contains(q) ?? false) ||
-                (t.extra.detected?.lowercased().contains(q) ?? false) ||
-                (t.note?.lowercased().contains(q) ?? false) ||
-                (t.categoryID.flatMap { categoryNames[$0]?.contains(q) } ?? false) ||
-                (t.categoryID != nil && t.extra.detail?.lowercased().contains(q) ?? false) ||
-                (t.accountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||
-                (t.destinationAccountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||
-                (t.type?.rawValue.lowercased().contains(q) ?? false) ||
-                (t.amountSen.map { Money.plain($0).contains(q) } ?? false)
+        let search = SearchText(query)
+        guard !search.isEmpty else { return result }
+        // Everything a row or its form shows about the payment. A subcategory under the name it has now, and the one it was stored with.
+        let owners = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, SearchText.fold($0.provider == .other ? $0.name : "\($0.name)\n\($0.provider.displayName)")) })
+        let known = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
+        var picks: [CategoryPick: String] = [:]
+        func kind(_ t: Transaction) -> String {
+            guard let id = t.categoryID, let category = known[id] else {
+                return t.type == .transfer || t.type?.isBalanceAdjustment == true ? "" : "uncategorised"
             }
+            let pick = CategoryPick(id, t.extra)
+            if let text = picks[pick] { return text }
+            let text = SearchText.fold([category.name, category.label(of: pick), pick.detail ?? ""].joined(separator: "\n"))
+            picks[pick] = text
+            return text
         }
-        return result
+        return result.filter { t in
+            let typed = [t.merchant, t.extra.detected, t.note, t.paymentMethod?.displayName,
+                         t.type?.isBalanceAdjustment == true ? "Balance adjustment" : t.type?.rawValue].compactMap(\.self) + (t.extra.items ?? []).map(\.name)
+            let amounts = [t.amountSen, t.extra.personalSen].compactMap(\.self).flatMap { [Money.plain($0), Money.format($0)] }
+            let text = [SearchText.fold((typed + amounts).joined(separator: "\n")), kind(t),
+                        t.accountID.flatMap { owners[$0] } ?? "", t.destinationAccountID.flatMap { owners[$0] } ?? ""].joined(separator: "\n")
+            return search.finds(folded: text, date: t.occurredAt)
+        }
     }
 
     /// Categories shown on their own in the spending card; the rest fold into "Other".

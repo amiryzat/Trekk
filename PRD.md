@@ -145,7 +145,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - A category is chosen from a grid of coloured icons, with a search that also finds subcategories. A payment sits in a main category or in one of its subcategories, and always counts once in the main category's totals and budgets. Subcategories can be added, renamed, given an icon and removed; entries keep a removed one.
 - Payment methods have the same icon everywhere.
 - Every list of payments can be swiped to the left to delete one.
-- Transaction history can be searched, filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
+- Transaction history can be searched by every detail of a payment (shop, note, category and subcategory, account and bank, kind, payment method, items, amount, date and time), filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
 - The user can set one overall monthly budget and category-specific monthly limits.
 - The Goals tab has one budget card and user-managed savings-goal cards. The budget card shows up to three budgets in the saved order and expands to show every budget. Tapping a budget opens it with Edit, Delete and the payments it counts. Holding and dragging reorders them, with the others making room, and saves their order across devices. Each tile shows a progress ring and the category symbol. Category management lives under More.
 - Monthly recurring expenses and income are generated as confirmed transactions when Trekk opens and an item is due.

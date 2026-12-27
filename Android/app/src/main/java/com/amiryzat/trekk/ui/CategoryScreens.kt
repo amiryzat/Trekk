@@ -79,8 +79,9 @@ private fun CategoryChoice(title: String, selected: CategoryPick, none: String, 
                 else ui.push { SubcategoryChoice(item, selected) { ui.back(); choose(it) } }
             }
         } else {
+            val typed = SearchText(text)
             val found = categories.flatMap { item ->
-                (if (item.name.contains(text, true)) listOf(item to null) else emptyList()) + (if (onlyMain) emptyList() else item.choices).filter { it.name.contains(text, true) }.map { item to it }
+                (if (typed.finds(item.name)) listOf(item to null) else emptyList()) + (if (onlyMain) emptyList() else item.choices).filter { typed.finds(it.name) }.map { item to it }
             }
             if (found.isEmpty()) Text("No categories found", Modifier.fillMaxWidth().padding(top = 40.dp), style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
             else Rows(Modifier.fillMaxWidth().card(18.dp), inset = 66.dp) {

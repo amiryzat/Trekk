@@ -90,12 +90,23 @@ object Ledger {
         categories: List<Category>): List<Transaction> {
         val from = dates?.first?.startMs
         val to = dates?.second?.plusDays(1)?.startMs
-        val q = query.trim().lowercase()
-        val names = (accounts.associate { it.id to it.name } + categories.associate { it.id to it.name }).mapValues { it.value.lowercase() }
-        return transactions.filter { t ->
-            t.status == Status.CONFIRMED && (from == null || (t.occurredAt >= from && t.occurredAt < to!!)) && (q.isEmpty() ||
-                listOfNotNull(t.merchant?.lowercase(), t.extra.detected?.lowercase(), t.note?.lowercase(), names[t.categoryId], t.extra.detail?.lowercase()?.takeIf { t.categoryId != null }, names[t.accountId], names[t.destinationId],
-                    t.type?.wire?.lowercase(), t.amountSen?.let(Money::plain)).any { q in it })
+        val inTime = transactions.filter { it.status == Status.CONFIRMED && (from == null || (it.occurredAt >= from && it.occurredAt < to!!)) }
+        val search = SearchText(query)
+        if (search.isEmpty) return inTime
+        // Everything a row or its form shows about the payment. A subcategory under the name it has now, and the one it was stored with.
+        val owners = accounts.associate { it.id to SearchText.fold(if (it.provider == Provider.OTHER) it.name else "${it.name}\n${it.provider.label}") }
+        val known = categories.associateBy { it.id }
+        val picks = mutableMapOf<CategoryPick, String>()
+        fun kind(t: Transaction): String {
+            val category = known[t.categoryId] ?: return if (t.type == TransactionType.TRANSFER || t.type?.isAdjustment == true) "" else "uncategorised"
+            return picks.getOrPut(t.pick) { SearchText.fold(listOfNotNull(category.name, category.label(t.extra), t.extra.detail).joinToString("\n")) }
+        }
+        return inTime.filter { t ->
+            val typed = listOfNotNull(t.merchant, t.extra.detected, t.note, t.method?.label, t.type?.label) + t.extra.items.orEmpty().map { it.name }
+            val amounts = listOfNotNull(t.amountSen, t.extra.personalSen).flatMap { listOf(Money.plain(it), Money.format(it)) }
+            search.findsFolded(listOf(SearchText.fold((typed + amounts).joinToString("\n")), kind(t), owners[t.accountId].orEmpty(), owners[t.destinationId].orEmpty()).joinToString("\n")) {
+                Instant.ofEpochMilli(t.occurredAt).atZone(zone).toLocalDateTime()
+            }
         }
     }
 

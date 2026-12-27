@@ -502,7 +502,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
     Section {
         row("Logo", style.logo?.name ?: "None") {
             var search by remember { mutableStateOf("") }
-            val found = remember(search) { BankLogo.all.filter { it.name.contains(search.trim(), ignoreCase = true) } }
+            val found = remember(search) { SearchText(search).let { typed -> BankLogo.all.filter { typed.finds(it.name) } } }
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(c.raised).heightIn(min = 44.dp).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), c.muted)
                 Input(search, "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None, style = F.subhead, label = "Search banks and e-wallets") { search = it }
