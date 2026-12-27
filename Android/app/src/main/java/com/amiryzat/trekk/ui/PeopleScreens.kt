@@ -82,7 +82,7 @@ private fun PersonRow(person: DebtLedger.Person, ledger: DebtLedger) {
         person.lentSen > 0 && person.borrowedSen > 0 -> "They owe ${Money.format(person.lentSen)}, you owe ${Money.format(person.borrowedSen)}"
         due != null -> "Due ${due.short}"
         else -> plural(person.debts.size, "debt")
-    }, highlighted = net > 0, amount = Money.format(kotlin.math.abs(net)), amountColor = if (person.isSettled) c.muted else if (net > 0) c.income else c.text,
+    }, amount = Money.format(kotlin.math.abs(net)), amountColor = if (person.isSettled) c.muted else if (net > 0) c.income else c.text,
         caption = if (net > 0) "owes you" else if (net < 0) "you owe" else if (person.isSettled) "settled" else "even") { ui.push { PersonPage(person.id) } }
 }
 
@@ -107,7 +107,7 @@ private fun PersonPage(id: String) {
         if (settled.isNotEmpty()) item { Heading("Settled") }
         items(settled, { it.id }) { DebtCard(it, ledger) { deleting = it } }
         item { Heading("History") }
-        item { Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (entry in history) key(entry.id) { EntryRow(entry) } } }
+        item { MovingRows(history, { it.id }, Modifier.movingCard(24.dp).padding(horizontal = 18.dp, vertical = 6.dp)) { EntryRow(it) } }
         if (history.any { it.isPayment }) item { Note("Hold a payment to delete it.") }
     }
     deleting?.let { debt ->
@@ -155,7 +155,7 @@ private fun EntryRow(entry: DebtLedger.Entry) {
     val open = { if (row != null) ui.open(row) else if (!entry.isPayment) ui.push(form = true) { DebtForm(entry.debt, start = entry) } }
     val content = @Composable {
         CardRow(if (incoming) R.drawable.ic_arrow_downward else R.drawable.ic_arrow_outward, if (!entry.isPayment) entry.debt.direction.label else if (lent) "They paid back" else "You paid back",
-            Ledger.day(entry.at).short, highlighted = incoming, amount = Money.format(entry.amountSen), amountColor = if (incoming) c.income else c.text,
+            Ledger.day(entry.at).short, amount = Money.format(entry.amountSen), amountColor = if (incoming) c.income else c.text,
             caption = if (row == null) "No account" else book.account(row.accountId)?.name ?: "Unknown account", small = true, aligned = true)
     }
     val remove = { ui.write("Couldn't delete") { if (row != null) deleteTransaction(row.id) else removeDebtPayment(entry.debt.id, entry.id) } }

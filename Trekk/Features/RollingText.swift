@@ -20,14 +20,27 @@ struct RollingText: View {
         self.color = color
     }
 
-    private struct Turn {
+    @MainActor private struct Turn {
         let roll: NumberRoll
         let glyphs: Glyphs
         let words: [String: Path]
         let color: Color
-        let start = Date.now
+        let id = UUID()
+        private let clock = Clock()
 
-        func at(_ date: Date) -> Double { min(max(date.timeIntervalSince(start) / NumberRoll.time, 0), 1) }
+        func at(_ date: Date) -> Double { min(clock.time(date) / NumberRoll.time, 1) }
+    }
+
+    /// Counts the frames that were really drawn. With the time of day, a moment in which the phone was busy made the number jump.
+    @MainActor private final class Clock {
+        private var last: Date?
+        private var time = 0.0
+
+        func time(_ date: Date) -> Double {
+            if let last { time += min(max(date.timeIntervalSince(last), 0), 1 / 30) }
+            last = max(last ?? date, date)
+            return time
+        }
     }
 
     private struct Shown: Equatable {
@@ -59,13 +72,14 @@ struct RollingText: View {
         .geometryGroup()  // still moves with its card
         .onChange(of: Shown(text: text, color: color)) { old, new in
             guard old.text != new.text else { return }
-            let from = turn.map { $0.roll.look(at: $0.at(.now)) } ?? glyphs.look(old.text)
+            let from = turn.map { $0.roll.look(at: $0.at(.distantPast)) } ?? glyphs.look(old.text)
             guard !reduceMotion, !wraps, let roll = NumberRoll(from: from, to: glyphs.look(new.text)) else { turn = nil; return }
             let words = Set((roll.goal.pieces + from.pieces).map(\.text))
             turn = Turn(roll: roll, glyphs: glyphs, words: Dictionary(uniqueKeysWithValues: words.map { ($0, glyphs.path($0)) }), color: old.color)
         }
-        .task(id: turn?.start) {
-            guard turn != nil, (try? await Task.sleep(for: .seconds(NumberRoll.time))) != nil else { return }
+        .task(id: turn?.id) {
+            // A little longer, for frames that were missed.
+            guard turn != nil, (try? await Task.sleep(for: .seconds(NumberRoll.time + 0.4))) != nil else { return }
             turn = nil
         }
     }

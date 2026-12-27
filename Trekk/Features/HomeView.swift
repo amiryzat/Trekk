@@ -7,11 +7,11 @@ private struct AccountsTarget: Hashable {
     var card: UUID?
 }
 
+/// Reads the data and works out what Home shows, once for all its cards. A deletion makes SwiftData report three changes in a row,
+/// of which one changes the page. The page is built again only for that one, or everything stands still while it should move.
 struct HomeView: View {
     let repository: Repository
     let onProfile: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var txModels: [TransactionModel]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
@@ -19,6 +19,39 @@ struct HomeView: View {
     @Query private var subscriptionModels: [SubscriptionModel]
     @Query private var payLaterProfiles: [PayLaterAccountModel]
     @Query private var payLaterPurchases: [PayLaterPurchaseModel]
+    @Environment(\.tabRest) private var tabRest
+    @State private var resting = Resting<HomeData>()
+
+    var body: some View {
+        HomePage(repository: repository, onProfile: onProfile, shown: resting.value(tabRest) { shown }).equatable()
+    }
+
+    private var shown: HomeData {
+        let data = PayLaterSnapshot(accounts: accountModels, profiles: payLaterProfiles, purchases: payLaterPurchases, transactions: txModels.map(\.value))
+        let confirmed = data.transactions.filter { $0.status == .confirmed }
+        return HomeData(data: data, confirmed: confirmed,
+                        recent: Array(confirmed.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }.prefix(5)),
+                        categories: categoryModels.map(\.value).sorted { $0.name < $1.name },
+                        budget: budgetModels.first { $0.categoryID == nil }?.value, subscriptions: subscriptionModels.map(\.value))
+    }
+}
+
+private struct HomeData: Equatable {
+    let data: PayLaterSnapshot
+    let confirmed: [Transaction]
+    let recent: [Transaction]
+    let categories: [Category]
+    /// The one for everything.
+    let budget: Budget?
+    let subscriptions: [Subscription]
+}
+
+private struct HomePage: View, @MainActor Equatable {
+    let repository: Repository
+    let onProfile: () -> Void
+    let shown: HomeData
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing: Transaction?
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
@@ -30,27 +63,16 @@ struct HomeView: View {
     /// The chart draws itself and the amount rolls up once, when the card is first seen.
     @State private var trendIsDrawn = false
 
-    private var transactions: [Transaction] { txModels.map(\.value) }
-    private var confirmedTransactions: [Transaction] { transactions.filter { $0.status == .confirmed } }
-    private var reviewItems: [Transaction] { transactions.filter { $0.status == .needsReview } }
-    private var accounts: [Account] { accountModels.map(\.value).inOrder }
-    private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
-    private var overallBudget: Budget? { budgetModels.map(\.value).first { $0.categoryID == nil } }
-
-    private var recentTransactions: [Transaction] {
-        Array(confirmedTransactions
-            .sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
-            .prefix(5))
-    }
+    static func == (old: HomePage, new: HomePage) -> Bool { old.repository === new.repository && old.shown == new.shown }
 
     var body: some View {
         NavigationStack {
-            List {
-                homeHeader
-                    .cardListRow()
+            // Not a list: that gives a row its new height at once, and the whole page jumps when a payment comes or goes.
+            ScrollView {
+                VStack(spacing: 0) {
+                    homeHeader(needsReview: shown.data.transactions.contains { $0.status == .needsReview })
+                        .homeRow()
 
-                Section {
-                    // A row, not the section's header: a plain list keeps a header at the top while its own cards slide under it.
                     HStack {
                         Text("My Cards")
                             .font(Theme.font(.title2, weight: .semibold))
@@ -60,44 +82,32 @@ struct HomeView: View {
                             .buttonStyle(.press)
                             .font(Theme.font(.subheadline, weight: .semibold))
                             .foregroundStyle(Theme.apricot)
-                            .textCase(nil)
                     }
-                    .cardAlignedHeader()
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    .padding(EdgeInsets(top: 26, leading: 20, bottom: 6, trailing: 20))
 
-                    accountDeck
-                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
-                .listSectionMargins(.bottom, 0)
+                    accountDeck(shown.data)
+                        .padding(.top, 5)
 
-                Section {
                     budgetLeft
                     billsCard
-                        .cardListRow()
+                        .homeRow()
 
-                    spendingTrend
-                        .cardListRow()
+                    spendingTrend(shown.confirmed)
+                        .homeRow()
 
-                    if confirmedTransactions.isEmpty {
+                    if shown.confirmed.isEmpty {
                         ContentUnavailableView(
-                            accounts.isEmpty ? "Add an account first" : "No transactions yet",
-                            systemImage: accounts.isEmpty ? "building.columns" : "tray")
-                        .cardListRow()
+                            shown.data.accounts.isEmpty ? "Add an account first" : "No transactions yet",
+                            systemImage: shown.data.accounts.isEmpty ? "building.columns" : "tray")
+                        .homeRow()
                     }
 
-                    if !recentTransactions.isEmpty {
+                    if !shown.recent.isEmpty {
                         recentActivityCard
-                            .cardListRow()
+                            .homeRow()
                     }
                 }
-                .listSectionMargins(.top, 0) // The pager's touch area is all the room above it.
             }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 0)  // or the row of My Cards is taller than its words
-            .listSectionSpacing(20)
             .themedScroll()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $accountsPage) { AccountsView(repository: repository, opened: $0.card) }
@@ -110,21 +120,21 @@ struct HomeView: View {
                             }
                         }
                 }
+                .environment(\.tabRest, nil)
             }
+            .onChange(of: showingBills || showingReviewInbox) { page?.homeHasSheet = $1 }
             .sheet(isPresented: $showingBills) {
-                BillsAndDebtSheet(repository: repository)
+                BillsAndDebtSheet(repository: repository).environment(\.tabRest, nil)
             }
-            .task(id: payLaterReminderKey) {
-                let profiles = payLaterProfiles.map(\.value)
-                PayLaterReminders.schedule(bills: payLaterLedger.bills, profiles: profiles,
-                                           names: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
+            .task(id: payLaterReminderKey(shown.data)) {
+                PayLaterReminders.schedule(bills: shown.data.ledger.bills, profiles: shown.data.profiles, names: names(shown.data),
                                            now: .now)
             }
             .sheet(item: $editing) { transaction in
                 if transaction.type?.isBalanceAdjustment == true {
-                    BalanceAdjustmentDetailView(transaction: transaction, accounts: accounts)
+                    BalanceAdjustmentDetailView(transaction: transaction, accounts: shown.data.accounts)
                 } else {
-                    TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: transaction)
+                    TransactionFormView(repository: repository, accounts: shown.data.accounts, categories: shown.categories, editing: transaction)
                 }
             }
             .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -135,7 +145,7 @@ struct HomeView: View {
         }
     }
 
-    private var homeHeader: some View {
+    private func homeHeader(needsReview: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(greeting.uppercased())
@@ -146,9 +156,9 @@ struct HomeView: View {
             }
             Spacer()
             Button { showingReviewInbox = true } label: {
-                Image(systemName: reviewItems.isEmpty ? "bell" : "bell.badge.fill")
+                Image(systemName: needsReview ? "bell.badge.fill" : "bell")
                     .font(.title3.weight(.medium))
-                    .foregroundStyle(reviewItems.isEmpty ? Theme.text : Theme.amber)
+                    .foregroundStyle(needsReview ? Theme.amber : Theme.text)
                     .frame(width: 46, height: 46)
                     .background(Theme.card, in: .circle)
                     .overlay(Circle().strokeBorder(Theme.hairline))
@@ -165,8 +175,7 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    private var accountDeck: some View {
-        let data = PayLaterSnapshot(accounts: accountModels, profiles: payLaterProfiles, purchases: payLaterPurchases, transactions: txModels)
+    private func accountDeck(_ data: PayLaterSnapshot) -> some View {
         let figures = AccountFigures.all(data, monthOf: .now)
         // Keep the stack: as the row's own root view, the deck follows the finger at only a third of the frames.
         return VStack(spacing: 0) {
@@ -176,19 +185,19 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var budgetLeft: some View {
-        if let budget = overallBudget.map({ BudgetPlan.status(of: $0, on: .now, transactions: confirmedTransactions) }), !budget.isRestDay {
+        if let budget = shown.budget.map({ BudgetPlan.status(of: $0, on: .now, transactions: shown.confirmed) }), !budget.isRestDay {
             MetricCard(title: budget.period == .monthly ? "Budget Remaining" : "Budget Left \(budget.when.capitalized)", amount: budget.remainingSen,
                        symbol: "gauge", color: Theme.income, badgeFill: Theme.tint(Theme.income))
-                .cardListRow()
+                .homeRow()
         }
     }
 
     private var billsCard: some View {
-        let summary = BillsMonth(containing: .now, subscriptions: subscriptionModels.map(\.value),
-                                 transactions: transactions)
-        let tracked = Set(payLaterPurchases.filter(\.tracksInBills).map(\.id))
+        let data = shown.data
+        let summary = BillsMonth(containing: .now, subscriptions: shown.subscriptions, transactions: data.transactions)
+        let tracked = Set(data.purchases.filter(\.tracksInBills).map(\.id))
         let month = Ledger.startOfMonth(containing: .now)
-        let ledger = payLaterLedger
+        let ledger = data.ledger
         let planLines = tracked.isEmpty ? [] : ledger.lines.filter {
             tracked.contains($0.purchaseID) && Ledger.startOfMonth(containing: $0.dueDate) == month
         }
@@ -226,20 +235,13 @@ struct HomeView: View {
         .accessibilityIdentifier("open-bills")
     }
 
-    private var payLaterLedger: PayLaterLedger {
-        let profiles = payLaterProfiles.map(\.value)
-        let purchases = payLaterPurchases.map(\.value)
-        return PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
-            from: transactions, purchases: purchases, accountIDs: Set(purchases.map(\.accountID) + profiles.map(\.id))))
+    private func payLaterReminderKey(_ data: PayLaterSnapshot) -> String {
+        PayLaterReminders.key(bills: data.ledger.bills, profiles: data.profiles, names: names(data))
     }
 
-    private var payLaterReminderKey: String {
-        PayLaterReminders.key(bills: payLaterLedger.bills, profiles: payLaterProfiles.map(\.value),
-                              names: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
-    }
+    private func names(_ data: PayLaterSnapshot) -> [UUID: String] { Dictionary(data.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }) }
 
-    private var spendingTrend: some View {
-        let confirmed = confirmedTransactions
+    private func spendingTrend(_ confirmed: [Transaction]) -> some View {
         let points = Ledger.spendingTrend(for: confirmed, range: trendRange, containing: .now), amounts = points.map(\.amountSen)
         let light = colorScheme == .light
         return VStack(alignment: .leading, spacing: 14) {
@@ -441,12 +443,12 @@ struct HomeView: View {
             }
 
             VStack(spacing: 0.5) { // Match the space occupied by dividers in Transactions.
-                ForEach(recentTransactions) { transaction in
+                ForEach(shown.recent) { transaction in
                     HoldRow { editing = transaction } label: {
                         TransactionRow(
                             transaction: transaction,
-                            accounts: accounts,
-                            categories: categories,
+                            accounts: shown.data.accounts,
+                            categories: shown.categories,
                             showDate: true,
                             grouped: true,
                             compact: true,
@@ -475,6 +477,10 @@ struct HomeView: View {
         do { for transaction in items { try repository.deleteTransaction(id: transaction.id) } }
         catch { errorMessage = userMessage(for: error) }
     }
+}
+
+private extension View {
+    func homeRow() -> some View { padding(.horizontal, 20).padding(.vertical, 5) }
 }
 
 private struct MetricCard: View {

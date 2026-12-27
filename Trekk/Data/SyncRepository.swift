@@ -16,6 +16,8 @@ extension Repository {
 
     /// Set by SyncEngine: something is waiting to be uploaded.
     static var onQueuedChange: (() -> Void)?
+    /// Just before every save: the pages hold their figures until the change can be seen (`PaymentChange`).
+    static var willSave: ((ModelContext) -> Void)?
 
     static var syncModels: [any SyncModel.Type] {
         [AccountModel.self, CategoryModel.self, PayLaterAccountModel.self, PayLaterPurchaseModel.self, SubscriptionModel.self,
@@ -294,6 +296,7 @@ extension Repository {
         for type in [AccountModel.self, CategoryModel.self] as [any SyncModel.Type] {
             try apply(type, remote[type.table] ?? [], &queue, &applied, keepingUsed: keepingUsed)
         }
+        Self.willSave?(context)
         do { try context.save() } catch { context.rollback(); throw error }
         defaults.removeObject(forKey: "trekk.sync.starterOnly")
         try applySettings(remote[.moneySettings] ?? [])

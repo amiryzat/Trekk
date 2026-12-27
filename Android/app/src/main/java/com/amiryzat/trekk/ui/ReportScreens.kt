@@ -237,6 +237,16 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
         only.animateTo(if (chosen != null) 1f else 0f, tween(220))
     }
     val drawn = drawnIn("${bars.first().day} ${bars.size}")
+    val figures = gliding(remember(bars, under, parts) {
+        val all: Map<Any, Float> = if (parts != null) bars.indices.flatMap { i -> parts[i].map { (name, sen) -> bars[i].day to name to sen.toFloat() } }.toMap()
+            else bars.associate { it.day to "up" to it.amountSen.toFloat() } + under.orEmpty().associate { it.day to "down" to -it.amountSen.toFloat() }
+        // A day with more refunds than spending in a category goes below the line as well.
+        val ends = parts?.flatMap { day -> listOf(day.values.sumOf { maxOf(it, 0) }, day.values.sumOf { minOf(it, 0) }) } ?: (bars.map { it.amountSen } + under.orEmpty().map { -it.amountSen })
+        all + mapOf("top" to maxOf(ends.max(), if (ends.min() < 0) 0 else 1).toFloat(), "bottom" to minOf(ends.min(), 0).toFloat())
+    })
+    // Also those that are on their way out.
+    val known = remember { mutableMapOf<String, Color>() }
+    known.putAll(colors)
     val haptics = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
     val ink = c
@@ -261,15 +271,12 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
             }
         }) {
             val plot = size.height - 20.dp.toPx()
-            // A day with more refunds than spending in a category goes below the line as well.
-            val all = parts?.flatMap { day -> listOf(day.values.sumOf { maxOf(it, 0) }, day.values.sumOf { minOf(it, 0) }) }
-                ?: (bars.map { it.amountSen } + under.orEmpty().map { -it.amountSen })
-            val top = maxOf(all.max(), if (all.min() < 0) 0 else 1).toFloat()
-            val bottom = minOf(all.min(), 0).toFloat()
+            val top = figures["top"]
+            val bottom = figures["bottom"]
             fun y(sen: Float) = (top - sen) / (top - bottom) * plot
             val step = size.width / bars.size
             val every = maxOf(1, (bars.size + 5) / 6)
-            fun bar(i: Int, sen: Long, color: Color) {
+            fun bar(i: Int, sen: Float, color: Color) {
                 val end = y(sen * ChartDrawing.bar(i, bars.size, drawn()))
                 val height = Math.abs(end - y(0f))
                 if (height == 0f) return
@@ -284,7 +291,7 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
             fun pile(i: Int, colors: List<Pair<String, Color>>, alpha: Float) {
                 val grown = ChartDrawing.bar(i, bars.size, drawn())
                 for (up in listOf(true, false)) {
-                    val some = colors.mapNotNull { (name, color) -> parts!![i][name]?.takeIf { it != 0L && it > 0 == up }?.let { it * grown to color } }
+                    val some = colors.mapNotNull { (name, color) -> figures[bars[i].day to name].takeIf { it != 0f && it > 0 == up }?.let { it * grown to color } }
                     val end = y(some.map { it.first }.sum())
                     val height = Math.abs(end - y(0f))
                     if (height == 0f) continue
@@ -312,13 +319,14 @@ private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: 
             }
             touched?.let { drawLine(ink.chartGuide, Offset(step * (it + 0.5f), -8.dp.toPx()), Offset(step * (it + 0.5f), plot), 1.5.dp.toPx()) }
             if (under != null) drawLine(ink.gridline, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
+            val piles = colors + known.filterKeys { name -> colors.none { it.first == name } }.toList()
             for ((i, one) in bars.withIndex()) {
-                if (parts == null) bar(i, one.amountSen, color)
+                if (parts == null) bar(i, figures[one.day to "up"], color)
                 else {
-                    pile(i, colors, 1 - 0.8f * only.value)
+                    pile(i, piles, 1 - 0.8f * only.value)
                     if (only.value > 0) pile(i, colors.filter { it.first == last }, only.value)
                 }
-                if (under != null) bar(i, -under[i].amountSen, ink.chart[0])
+                if (under != null) bar(i, figures[one.day to "down"], ink.chart[0])
                 if (i % every == 0) {
                     val text = measurer.measure(one.day.show(if (months) "MMM" else if (bars.size <= 7) "EEE" else "d"), labels)
                     drawText(text, topLeft = Offset((step * (i + 0.5f) - text.size.width / 2).coerceIn(0f, maxOf(0f, size.width - text.size.width)), plot + 3.dp.toPx()))
@@ -507,6 +515,7 @@ private fun WorthLine(points: List<NetWorth.Point>) = ReportCard("Over Time", if
 fun LineChart(name: String, points: List<DailySpend>, start: String, end: String, title: (DailySpend) -> String) {
     var finger by remember(points) { mutableStateOf<Float?>(null) }
     val drawn = drawnIn("${points.first().day} ${points.size}")
+    val figures = gliding(remember(points) { points.associate { it.day as Any to it.amountSen.toFloat() } + mapOf("top" to points.maxOf { it.amountSen }.toFloat(), "bottom" to points.minOf { it.amountSen }.toFloat()) })
     val colors = c
     val first = points.first().day
     val span = maxOf(points.last().day.toEpochDay() - first.toEpochDay(), 1).toFloat()
@@ -516,15 +525,15 @@ fun LineChart(name: String, points: List<DailySpend>, start: String, end: String
     val spoken = points.joinToString { "${it.day.show("d MMMM yyyy")} ${Money.format(it.amountSen)}" }
     Canvas(Modifier.fillMaxWidth().height(170.dp).clipToBounds().semantics { contentDescription = "$name. $spoken" }.pointerInput(points) { follow { x -> finger = x?.let { it / size.width } } }) {
         val pad = 8.dp.toPx()
-        val top = points.maxOf { it.amountSen }
-        val bottom = points.minOf { it.amountSen }
+        val top = figures["top"]
+        val bottom = figures["bottom"]
         fun x(day: LocalDate) = pad + at(day) * (size.width - 2 * pad)
-        fun y(sen: Long) = if (top == bottom) size.height / 2 else pad + (top - sen).toFloat() / (top - bottom) * (size.height - 2 * pad)
-        if (bottom < 0 && top >= 0) drawLine(colors.chartGuide, Offset(0f, y(0)), Offset(size.width, y(0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+        fun y(sen: Float) = if (top == bottom) size.height / 2 else pad + (top - sen) / (top - bottom) * (size.height - 2 * pad)
+        if (bottom < 0 && top >= 0) drawLine(colors.chartGuide, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
         if (finger != null) drawLine(colors.chartGuide, Offset(x(shown.day), 0f), Offset(x(shown.day), size.height), 1.5.dp.toPx())
-        val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.day), y(p.amountSen)) else lineTo(x(p.day), y(p.amountSen)) } }
+        val line = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.day), y(figures[p.day])) else lineTo(x(p.day), y(figures[p.day])) } }
         clipRect(right = size.width * ChartDrawing.line(drawn())) { drawPath(line, colors.trendStroke.first(), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-        drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx() * ChartDrawing.dot(drawn()), Offset(x(shown.day), y(shown.amountSen)))
+        drawCircle(if (finger == null) colors.apricot else colors.text, 5.dp.toPx() * ChartDrawing.dot(drawn()), Offset(x(shown.day), y(figures[shown.day])))
     }
     Row { Text(start, Modifier.weight(1f), style = F.caption2, color = c.muted); Text(end, style = F.caption2, color = c.muted) }
 }

@@ -7,14 +7,14 @@ struct NetWorthView: View {
 
     @Query private var itemModels: [ItemModel]
     @Query private var accountModels: [AccountModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var profileModels: [PayLaterAccountModel]
     @Query private var purchaseModels: [PayLaterPurchaseModel]
     @State private var editing: Asset?
 
     var body: some View {
         let assets = itemModels.values(Asset.self)
-        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels, transactions: transactionModels)
+        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels, transactions: payments)
         let payLaterIDs = Set(snapshot.profiles.map(\.id))
         let worth = NetWorth(accounts: snapshot.accounts, transactions: snapshot.transactions, purchases: snapshot.purchases,
                              payments: PayLaterLedger.payments(from: snapshot.transactions, purchases: snapshot.purchases,

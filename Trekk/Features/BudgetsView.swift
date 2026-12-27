@@ -21,14 +21,15 @@ struct GoalsView: View {
     /// What the Budgets card shows. It follows the data once the form that changed it is gone, so that its movement is seen.
     @State private var shownBudgets: [BudgetRow]?
     @State private var movingBudget = false
+    @Environment(\.tabRest) private var tabRest
+    @State private var resting = Resting<[BudgetRow]>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var goals: [SavingsGoal] { goalModels.map(\.value).sorted { $0.name < $1.name } }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
-    private var transactions: [Transaction] { transactionModels.map(\.value) }
 
     var body: some View {
-        let rows = budgetRows
+        let rows = resting.value(tabRest) { budgetRows }
         let shown = shownBudgets ?? rows
         NavigationStack {
             // Not a list: that gives a row its new height at once, and what is below jumps over a card that still resizes.
@@ -96,6 +97,7 @@ struct GoalsView: View {
     }
 
     private var budgetRows: [BudgetRow] {
+        let categories = categories, transactions = transactionModels.map(\.value)
         let order = budgetOrders.values(BudgetOrder.self).first { $0.id == BudgetOrder.onlyID } ?? BudgetOrder()
         return order.ordered(budgetModels.map(\.value), categories: categories).map { budget in
             BudgetRow(budget: budget, category: categories.first { $0.id == budget.categoryID }, status: BudgetPlan.status(of: budget, on: .now, transactions: transactions))

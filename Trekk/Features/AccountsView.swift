@@ -34,7 +34,7 @@ struct AccountsView: View {
     var opened: UUID?
 
     @Query private var models: [AccountModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var categoryModels: [CategoryModel]
     @Query private var profiles: [PayLaterAccountModel]
     @Query private var purchases: [PayLaterPurchaseModel]
@@ -44,7 +44,7 @@ struct AccountsView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        let data = PayLaterSnapshot(accounts: models, profiles: profiles, purchases: purchases, transactions: transactionModels)
+        let data = PayLaterSnapshot(accounts: models, profiles: profiles, purchases: purchases, transactions: payments)
         AccountsPage(accounts: data.accounts, figures: AccountFigures.all(data, monthOf: .now), transactions: data.transactions,
                      categories: categoryModels.map(\.value), opened: opened, act: act)
             .background { Theme.canvas.ignoresSafeArea() }

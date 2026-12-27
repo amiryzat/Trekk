@@ -205,6 +205,11 @@ private fun LoggedPaymentQuestion(payments: List<Transaction>, close: () -> Unit
 private fun Layer(ui: Ui, index: Int, screen: Screen?, content: @Composable BoxScope.() -> Unit) {
     val above = ui.stack.getOrNull(index + 1)
     val covered = above != null && !above.closing
+    // What a page shows changes once it can be seen. A saved payment used to arrive while its form still covered the list and the chart, so nobody saw them move.
+    val hides by remember(index) { derivedStateOf { ui.stack.getOrNull(index + 1)?.let { !it.closing || it.shown.value > 0.08f } ?: false } }
+    val book = LocalBook.current
+    val seen = remember { arrayOf(book) }
+    if (!hides || screen?.form == true) seen[0] = book // a form takes what is chosen or added on the page above it
     val dim = if (c.dark) 0.5f else 0.16f
     val edge = c.hairline
     // Pages below stay alive, so what was typed or scrolled there is kept, but they can't be drawn, touched or read out.
@@ -225,7 +230,7 @@ private fun Layer(ui: Ui, index: Int, screen: Screen?, content: @Composable BoxS
             if (screen != null && screen.from == null && screen.open < 1f) drawLine(edge, Offset.Zero, if (screen.form) Offset(size.width, 0f) else Offset(0f, size.height), 1.dp.toPx())
         }
         .then(if (screen?.from != null) Modifier.growsFrom(screen.from, screen, edge) else Modifier)
-        .pointerInput(Unit) {}, content = content)
+        .pointerInput(Unit) {}) { CompositionLocalProvider(LocalBook provides seen[0]) { content() } }
 }
 
 /** The page is as wide as its card and cut to it, then both become the screen while the card's own picture fades. Going back is the same the other way round, also under a finger. */

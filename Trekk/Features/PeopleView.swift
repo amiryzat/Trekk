@@ -6,13 +6,13 @@ struct PeopleView: View {
     let repository: Repository
 
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @State private var adding = false
 
     var body: some View {
-        let ledger = DebtLedger(items.values(Debt.self), transactions: transactionModels.map(\.value))
-        let shared = NetWorth.sharedBalances(transactionModels.map(\.value))
+        let ledger = DebtLedger(items.values(Debt.self), transactions: payments)
+        let shared = NetWorth.sharedBalances(payments)
         let lent = shared.values.filter { $0 > 0 }.reduce(0, +)
         let owed = -shared.values.filter { $0 < 0 }.reduce(0, +)
         let people = ledger.people
@@ -54,7 +54,7 @@ struct PeopleView: View {
             : person.lentSen > 0 && person.borrowedSen > 0 ? "They owe \(Money.format(person.lentSen)), you owe \(Money.format(person.borrowedSen))"
             : due.map { "Due \(PayLaterFormat.dayYear($0))" } ?? "\(person.debts.count) debt\(person.debts.count == 1 ? "" : "s")"
         return NavigationLink { PersonView(repository: repository, personID: person.id) } label: {
-            CardRow(symbol: person.isSettled ? "checkmark" : "person", highlighted: person.netSen > 0, title: person.name, subtitle: subtitle,
+            CardRow(symbol: person.isSettled ? "checkmark" : "person", title: person.name, subtitle: subtitle,
                     amount: Money.format(abs(person.netSen)), amountColor: person.isSettled ? Theme.muted : person.netSen > 0 ? Theme.income : Theme.text,
                     caption: person.netSen > 0 ? "owes you" : person.netSen < 0 ? "you owe" : person.isSettled ? "settled" : "even")
         }
@@ -101,7 +101,7 @@ private struct PersonView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var sheet: Sheet?
@@ -109,10 +109,10 @@ private struct PersonView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        let ledger = DebtLedger(items.values(Debt.self), transactions: transactionModels.map(\.value))
+        let ledger = DebtLedger(items.values(Debt.self), transactions: payments)
         let person = ledger.people.first { $0.id == personID }
         let history = ledger.history(person?.debts ?? [])
-        List {
+        CardPage {
             if let person {
                 if person.lentSen > 0 && person.borrowedSen > 0 {
                     HStack(alignment: .top, spacing: 12) {
@@ -136,7 +136,6 @@ private struct PersonView: View {
                 } header: { Text("History").foregroundStyle(Theme.muted).cardAlignedHeader() }
             }
         }
-        .listStyle(.plain)
         .navigationTitle(person?.name ?? "")
         .themedScroll()
         .toolbar {
@@ -226,7 +225,7 @@ private struct PersonView: View {
                 let incoming = (entry.debt.direction == .borrowed) != entry.isPayment
                 let account = entry.transaction.map { row in accountModels.first { $0.id == row.accountID }?.name ?? "Unknown account" }
                 let open = { if let row = entry.transaction { sheet = .row(row) } else if !entry.isPayment { sheet = .edit(entry.debt) } }
-                let row = CardRow(symbol: incoming ? "arrow.down.left" : "arrow.up.right", highlighted: incoming,
+                let row = CardRow(symbol: incoming ? "arrow.down.left" : "arrow.up.right",
                             title: !entry.isPayment ? entry.debt.direction.title : entry.debt.direction == .lent ? "They paid back" : "You paid back",
                             subtitle: PayLaterFormat.dayYear(entry.date), amount: Money.format(entry.amountSen),
                             amountColor: incoming ? Theme.income : Theme.text, caption: account ?? "No account",

@@ -31,7 +31,7 @@ struct CategoryRing: View {
         }
         .chartLegend(.hidden)
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: chosen?.id)
-        .transaction { $0.animation = nil }  // other figures are there at once: no part grows into another's place
+        .glidesWithPayments()
         .overlay { if parts.isEmpty { Circle().strokeBorder(Theme.hairline, lineWidth: 12) } }
         .mask {
             if isLarge {

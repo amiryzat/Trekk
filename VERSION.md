@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 150); Android 0.15.3
+- **Version:** 1.0 (build 151); Android 0.15.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 151) and Android 0.15.4, one movement when a payment is added or deleted
+
+- After saving, editing or deleting a payment, the chart, the amounts, the account card and the list glide together from their old state to the new one. After a form they wait until it has closed, so the change can be seen.
+- The same in Transactions, Statistics and its pages, an opened account, Trips, Who Owes Who, bill splits and loans. Income doesn't move the spending chart, and another filter or period changes the charts at once, as before.
+- iPhone: deleting a payment no longer makes Home jump and stutter.
+- Every icon has the same background, for income too.
+- A negative balance on an account card has room between the minus and RM, and its digits turn the short way.
 
 ### 1.0 (build 150) and Android 0.15.3, two subcategories removed
 

@@ -341,11 +341,11 @@ private fun CardDetails(id: String, modifier: Modifier) {
             CardButton("Transfer", R.drawable.ic_swap_horiz, tile) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER, accountId = id)) } }
             CardButton("Transactions", R.drawable.ic_list_alt, tile) { ui.push { AccountTransactionsPage(id) } }
         }
-        Column(Modifier.card(24.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Moves { Column(Modifier.movingCard(24.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text("Latest transactions", Modifier.semantics { heading() }.padding(bottom = 4.dp), style = F.headline, color = c.text)
             if (latest.isEmpty()) Note("Nothing yet with this account.", Modifier.padding(vertical = 6.dp))
-            Rows(inset = 50.dp) { for (t in latest) key(t.id) { TransactionRow(t, showDate = true, hidden = ui.balancesHidden) } }
-        }
+            MovingRows(latest, { it.id }) { TransactionRow(it, showDate = true, hidden = ui.balancesHidden) }
+        } }
     }
 }
 

@@ -9,7 +9,7 @@ struct ReportRowsView: View {
     let title: String
     let filter: TransactionFilter
 
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var editing: Transaction?
@@ -17,11 +17,11 @@ struct ReportRowsView: View {
     var body: some View {
         let accounts = accountModels.map(\.value).inOrder
         let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
-        let report = Statistics(filter, transactions: transactionModels.map(\.value), accounts: accounts, categories: categories).report
+        let report = Statistics(filter, transactions: payments, accounts: accounts, categories: categories).report
         let rows = report.rows(for: key, accounts: accounts, categories: categories)
         let totals = Report.totals(rows)
         let details = if case .category(let id?) = key, let category = categories.first(where: { $0.id == id }) { Report.details(rows, in: category) } else { [CategorySpend]() }
-        List {
+        CardPage {
             VStack(alignment: .leading, spacing: 14) {
                 FigureRow(label: "Spent", value: Money.format(totals.spendingSen), note: filter.span() == nil ? "All time" : report.period.title, large: true)
                 if totals.incomeSen > 0 { FigureRow(label: "Earned", value: Money.format(totals.incomeSen)) }
@@ -37,7 +37,6 @@ struct ReportRowsView: View {
                 .cardListRow()
             }
         }
-        .listStyle(.plain)
         .themedScroll()
         .navigationTitle(title)
         .sheet(item: $editing) { TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: $0) }
@@ -67,7 +66,7 @@ struct DrawnIn<Content: View>: View {
         var at: Double
         let content: (Double) -> Content
         var animatableData: Double { get { at } set { at = newValue } }
-        var body: some View { content(at).transaction { $0.animation = nil } }  // every step is given, so the chart adds none
+        var body: some View { content(at).glidesWithPayments() }  // every step is given, so the chart adds none
     }
 }
 
@@ -169,7 +168,7 @@ struct ReportBars: View {
                         let middles = whole.map { proxy.position(forX: $0.day.addingTimeInterval(report.barsAreMonths ? 15 * 86_400 : 43_200)) ?? 0 }
                         DrawnIn { at in
                             ZStack {
-                                PartBars(parts: parts, colors: colors, middles: middles, high: high, low: low, picked: picked, at: at)
+                                PartBars(parts: parts, colors: colors, middles: middles, high: high, low: low, picked: picked, at: at) { Theme.chartColor(of: $0, in: categories) }
                                     .opacity(chosen == nil ? 1 : 0.2)
                                 if let chosen {
                                     PartBars(parts: parts, colors: colors.filter { $0.0 == chosen }, middles: middles, high: high, low: low, picked: picked, at: at)
@@ -201,24 +200,41 @@ struct ReportBars: View {
 }
 
 /// Bars made of their categories, the biggest of the period at the bottom of each.
-private struct PartBars: View {
-    let parts: [[String: Int]]
+private struct PartBars: View, @MainActor Animatable {
+    enum Figure: Hashable { case part(Int, String), high, low }
+
+    let count: Int
     let colors: [(String, Color)]
     let middles: [CGFloat]
-    let high: Int
-    let low: Int
     let picked: Int?
     let at: Double
+    /// The colour of a category that has nothing left and is on its way out.
+    let gone: ((String) -> Color)?
+    private var figures: Figures<Figure>
+    var animatableData: Figures<Figure> { get { figures } set { figures = newValue } }
+
+    init(parts: [[String: Int]], colors: [(String, Color)], middles: [CGFloat], high: Int, low: Int, picked: Int?, at: Double, gone: ((String) -> Color)? = nil) {
+        (count, self.colors, self.middles, self.picked, self.at, self.gone) = (parts.count, colors, middles, picked, at, gone)
+        figures = Figures(values: [.high: Double(high), .low: Double(low)])
+        for (i, part) in parts.enumerated() { for (name, sen) in part { figures.values[.part(i, name)] = Double(sen) } }
+    }
 
     var body: some View {
         Canvas { context, size in
-            let width = size.width / CGFloat(max(parts.count, 1)) * 0.7, scale = size.height / CGFloat(high - low), zero = CGFloat(high) * scale
-            for (i, part) in parts.enumerated() where !part.isEmpty {
-                let grown = scale * ChartDrawing.bar(i, of: parts.count, at: at)
+            let high = figures[.high], low = figures[.low]
+            let width = size.width / CGFloat(max(count, 1)) * 0.7, scale = size.height / CGFloat(high - low), zero = CGFloat(high) * scale
+            var colors = colors
+            if let gone {
+                let known = Set(colors.map(\.0))
+                let names = Set(figures.values.keys.compactMap { if case .part(_, let name) = $0, !known.contains(name) { name } else { nil } })
+                colors += names.sorted().map { ($0, gone($0)) }
+            }
+            for i in 0..<count {
+                let grown = scale * ChartDrawing.bar(i, of: count, at: at)
                 var bar = context
                 bar.opacity = picked == nil || picked == i ? 1 : 0.35
                 for isUp in [true, false] {
-                    let sens = colors.compactMap { name, color in part[name].flatMap { ($0 > 0) == isUp && $0 != 0 ? (abs($0), color) : nil } }
+                    let sens: [(Double, Color)] = colors.compactMap { name, color in let sen = figures[.part(i, name)]; return sen != 0 && (sen > 0) == isUp ? (abs(sen), color) : nil }
                     let height = CGFloat(sens.reduce(0) { $0 + $1.0 }) * grown, round = min(3, width / 2, height)
                     guard height > 0 else { continue }
                     var side = bar

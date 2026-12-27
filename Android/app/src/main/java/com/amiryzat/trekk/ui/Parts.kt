@@ -346,7 +346,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             else -> R.drawable.ic_sell
         }, title, listOfNotNull(detail.takeIf { !it.isNullOrBlank() && it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
-            highlighted = incoming, iconColor = category?.let { c.category(it.color) } ?: c.accentIcon,
+            iconColor = category?.let { c.category(it.color) } ?: c.accentIcon,
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     } }

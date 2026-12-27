@@ -8,12 +8,13 @@ import UserNotifications
     static let memoryKey = "trekk.budgetAlerts.seen"
     private static var isWaiting = false
 
-    /// After a save. Waits a moment, because one alert can be saved as an expense and then become a transfer.
+    /// After a save. Waits a moment, because one alert can be saved as an expense and then become a transfer, and for the page to
+    /// stop moving.
     static func checkSoon(_ repository: Repository) {
         guard !isWaiting else { return }
         isWaiting = true
         Task {
-            try? await Task.sleep(for: .seconds(0.5))
+            try? await Task.sleep(for: .seconds(1.2))
             isWaiting = false
             check(repository)
         }

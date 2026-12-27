@@ -65,7 +65,7 @@ private struct TrackTransactionDate: ViewModifier {
 /// Every payment, on a page over the tabs (`PageOverTabs`). Opened from Home, More and an account.
 struct TransactionsView: View {
     let repository: Repository
-    @Query private var txModels: [TransactionModel]
+    @Payments private var payments
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -84,7 +84,6 @@ struct TransactionsView: View {
         _filter = State(initialValue: filter)
     }
 
-    private var transactions: [Transaction] { txModels.map(\.value) }
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
@@ -92,6 +91,7 @@ struct TransactionsView: View {
 
     var body: some View {
         let now = Date.now
+        let transactions = payments
         let accounts = accounts
         let categories = categories
         let filter = filter.without(missingFrom: accounts, categories)

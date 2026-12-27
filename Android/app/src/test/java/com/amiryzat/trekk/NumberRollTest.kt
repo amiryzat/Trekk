@@ -23,5 +23,8 @@ class NumberRollTest {
         assertEquals(-2f, NumberRoll.stop(2f, 8f, -1), 0f)
         assertEquals(5f, NumberRoll.stop(5f, 5f, 1), 0f)
         assertEquals(listOf(-130_440L), still("-RM1,304.4").values)
+        // Below zero it goes by the digits: the 2 turns up to the 3, not down through 1 and 0.
+        val wheel = NumberRoll.of(still("-RM220.00"), still("-RM300.00"))!!.look(0.1f).pieces.last { it.wheel != null }.wheel!!
+        assertTrue("$wheel", wheel > 2f && wheel < 3f)
     }
 }

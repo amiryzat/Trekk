@@ -199,12 +199,12 @@ private fun HomeTab(onProfile: () -> Unit) {
         item("trend") { Trend() }
         if (book.confirmed.isEmpty()) item("empty") {
             val none = book.accounts.isEmpty()
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.animateItem(snappy(), null, snappy()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Empty(if (none) "Add an account first" else "No transactions yet", if (none) R.drawable.ic_account_balance else R.drawable.ic_inbox)
                 if (none) BigButton("Add account", icon = R.drawable.ic_add) { ui.push(form = true) { AccountForm() } }
             }
-        } else item("recent") {
-            Column(Modifier.card(24.dp).padding(20.dp), Arrangement.spacedBy(10.dp)) {
+        } else item("recent") { Moves {
+            Column(Modifier.animateItem(snappy(), null, snappy()).movingCard(24.dp).padding(20.dp), Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Recent Activity", Modifier.weight(1f).semantics { heading() }, style = F.title3, color = c.text)
                     Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "View history") { ui.push { TransactionsPage() } }.padding(8.dp, 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
@@ -212,9 +212,9 @@ private fun HomeTab(onProfile: () -> Unit) {
                         Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp), c.apricot)
                     }
                 }
-                Column { for (t in book.confirmed.take(5)) key(t.id) { TransactionRow(t, showDate = true, inside = 20.dp) } }
+                Column { MovingRows(remember(book) { book.confirmed.take(5) }, { it.id }, inset = null) { TransactionRow(it, showDate = true, inside = 20.dp) } }
             }
-        }
+        } }
     }
 }
 
@@ -236,7 +236,7 @@ private fun Metric(title: String, sen: Long, icon: Int, color: Color, fill: Colo
         Text(title.uppercase(), Modifier.weight(1f), style = F.caption2.spaced.capped(1.3f), color = c.muted)
         Box(Modifier.size(32.dp).clip(CircleShape).background(fill), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(17.dp), color) }
     }
-    Fit(Money.format(sen), F.title3, c.text, least = 0.6f)
+    RollingText(Money.format(sen), F.title3, c.text, least = 0.6f)
 }
 
 // MARK: Cards
@@ -521,6 +521,13 @@ private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
     val change = updateTransition(range, label = "trend range")
     val shares = spans.map { span -> change.animateFloat({ spring(dampingRatio = 0.85f, stiffness = 158f, visibilityThreshold = 0.0005f) }, label = span.range.name) { if (it == span.range) 1f else 0f } }
     val spoken = shown.points.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (shown.year) "MMMM" else "d MMMM")} ${Money.format(it.amountSen)}" }
+    // A payment that was added, changed or deleted moves the line from where it was. The scale goes along, so the highest day stays in the chart.
+    val figures = gliding(remember(spans) {
+        spans.flatMap { span ->
+            val sens = span.points.map { it.amountSen.toFloat() }
+            span.points.map { (span.range to it.day) as Any to it.amountSen.toFloat() } + (span.range to "top" to maxOf(sens.max(), 1f)) + (span.range to "bottom" to minOf(sens.min(), 0f))
+        }.toMap()
+    })
     // The chart is a picture of its own, so its blurred glow isn't worked out again for every step of the finger.
     Box(Modifier.fillMaxWidth().height(200.dp).clipToBounds().semantics { contentDescription = "Spending chart. $spoken" }.pointerInput(scrub) {
         val plot = Size(size.width.toFloat(), size.height - 20.dp.toPx())
@@ -545,7 +552,7 @@ private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
             val half = if (week) 43_200 else 0
             scale(it.start.epochSecond.toDouble() + half, it.end.epochSecond.toDouble() - half, pad, size.width - pad)
         }
-        val down = spans.map { span -> scale(maxOf(span.points.maxOf { it.amountSen }, 1).toDouble(), minOf(span.points.minOf { it.amountSen }, 0).toDouble(), inner, plotHeight - inner) }
+        val down = spans.map { span -> scale(figures[span.range to "top"].toDouble(), figures[span.range to "bottom"].toDouble(), inner, plotHeight - inner) }
         fun mix(scales: List<Scale>, part: List<Double>) = Scale(scales.indices.sumOf { part[it] * scales[it].zero }, scales.indices.sumOf { part[it] * scales[it].unit })
         val x = mix(across, shares.map { it.value.toDouble() })
         // Week and month both count days, so they share a height on the way. A month's total is far taller than a day's: the year keeps its own.
@@ -571,7 +578,7 @@ private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
                     drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
                 }
             }
-            val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(it.amountSen.toDouble())) }, 3.dp.toPx())
+            val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(figures[span.range to it.day].toDouble())) }, 3.dp.toPx())
                 .map { Pt(x.at(across[i].value(it.x)), y.at(down[i].value(it.y))) }
             if (span === shown) { scrub.curve = points; scrub.days = span.points.map { x.at(span.middle(it.day)) } }
             val line = Path().apply { points.forEachIndexed { n, p -> if (n == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }

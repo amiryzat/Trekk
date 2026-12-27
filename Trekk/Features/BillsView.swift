@@ -49,7 +49,7 @@ struct BillsView: View {
     }()
 
     @Query private var subscriptionModels: [SubscriptionModel]
-    @Query private var transactions: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \AccountModel.name) private var accounts: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categories: [CategoryModel]
     @Query private var payLaterProfiles: [PayLaterAccountModel]
@@ -64,7 +64,7 @@ struct BillsView: View {
 
     var body: some View {
         let summary = BillsMonth(containing: month, subscriptions: subscriptionModels.map(\.value),
-                                 transactions: transactions.map(\.value))
+                                 transactions: payments)
         let plans = planItems()
         let planTotal = plans.reduce(0) { $0 + $1.line.amountSen }
         let planPaid = plans.reduce(0) { $0 + ($1.line.remainingSen == 0 ? $1.line.amountSen : $1.line.paidSen) }
@@ -200,7 +200,7 @@ struct BillsView: View {
         let tracked = Dictionary(purchases.filter(\.tracksInBills).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         guard !tracked.isEmpty else { return [] }
         let ledger = PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
-            from: transactions.map(\.value), purchases: purchases, accountIDs: Set(purchases.map(\.accountID) + payLaterProfiles.map(\.id))))
+            from: payments, purchases: purchases, accountIDs: Set(purchases.map(\.accountID) + payLaterProfiles.map(\.id))))
         return ledger.lines.compactMap { line in
             guard let purchase = tracked[line.purchaseID], Ledger.startOfMonth(containing: line.dueDate) == month else { return nil }
             return (purchase, line)

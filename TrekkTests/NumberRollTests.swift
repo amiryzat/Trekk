@@ -15,10 +15,13 @@ struct NumberRollTests {
         #expect(NumberRoll(from: still("RM1.00"), to: still("RM1.00")) == nil)
     }
 
-    @Test func turnsUpWhenItGrowsAndDownWhenItShrinks() {
+    @Test func turnsUpWhenItGrowsAndDownWhenItShrinks() throws {
         #expect(NumberRoll.stop(from: 8, at: 2, direction: 1) == 12)
         #expect(NumberRoll.stop(from: 2, at: 8, direction: -1) == -2)
         #expect(NumberRoll.stop(from: 5, at: 5, direction: 1) == 5)
         #expect(still("-RM1,304.4").values == [-130_440])
+        // Below zero it goes by the digits: the 2 turns up to the 3, not down through 1 and 0.
+        let wheel = try #require(NumberRoll(from: still("-RM220.00"), to: still("-RM300.00"))?.look(at: 0.1).pieces.compactMap(\.wheel).last)
+        #expect(wheel > 2 && wheel < 3)
     }
 }

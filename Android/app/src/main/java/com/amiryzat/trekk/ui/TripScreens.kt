@@ -72,7 +72,7 @@ private fun TripPage(id: String) {
                     CategoryRing(slices, "Spent", spent, remember { RingChoice() }, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp), large = true)
                     for (slice in slices) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row { Text(slice.name, Modifier.weight(1f), style = F.subhead, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(Money.format(slice.amountSen), style = F.subhead.semi, color = c.text) }
+                            Row { Text(slice.name, Modifier.weight(1f), style = F.subhead, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis); RollingText(Money.format(slice.amountSen), F.subhead.semi, c.text) }
                             Track(slice.amountSen.toFloat() / slices.maxOf { it.amountSen }, c.chart(slice, book.categories))
                         }
                     }
@@ -95,9 +95,9 @@ private fun TripPage(id: String) {
             Column {
                 Row(Modifier.padding(top = 8.dp, bottom = 10.dp).semantics(mergeDescendants = true) { heading() }) {
                     Text(day.show("EEEE d MMM"), Modifier.weight(1f), style = F.headline, color = c.text)
-                    Text(Money.format(list.sumOf(Ledger::spendingSen)), style = F.headline, color = c.text)
+                    RollingText(Money.format(list.sumOf(Ledger::spendingSen)), F.headline, c.text)
                 }
-                Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in list) key(t.id) { TransactionRow(t, showDate = false) } }
+                MovingRows(list, { it.id }, Modifier.movingCard(24.dp).padding(horizontal = 18.dp, vertical = 6.dp)) { TransactionRow(it, showDate = false) }
             }
         }
     }

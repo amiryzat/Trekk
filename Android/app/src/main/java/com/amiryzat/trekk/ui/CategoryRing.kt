@@ -42,22 +42,43 @@ fun Palette.chart(part: CategorySpend, categories: List<Category>): Color = if (
 private fun DrawScope.part(color: Color, thick: Float, inset: Float, from: Float, sweep: Float) =
     drawArc(color, from, sweep, false, Offset(inset + thick / 2, inset + thick / 2), Size(size.width - 2 * inset - thick, size.height - 2 * inset - thick), style = Stroke(thick))
 
+/** A part as it is drawn at this moment: in degrees from the top, and which of the parts it is, or -1 when it is on its way out. */
+private class Arc(val color: Color, val from: Float, val sweep: Float, val index: Int)
+
+/** The parts of a ring. They glide from the old shares to the new ones when payments change. */
+@Composable
+private fun arcs(parts: List<CategorySpend>): () -> List<Arc> {
+    val book = LocalBook.current
+    val total = parts.sumOf { it.amountSen }.coerceAtLeast(1)
+    // "Other" can stand for several categories and also be one of the user's own.
+    val keys = parts.map { "${it.name} ${it.categoryIds.size > 1}" }
+    val colors = parts.map { c.chart(it, book.categories) }
+    val known = remember { mutableMapOf<String, Color>() }
+    known.putAll(keys.zip(colors))
+    val figures = gliding(remember(parts) {
+        var at = 0f
+        parts.flatMapIndexed { i, part ->
+            val sweep = 360f * part.amountSen / total
+            listOf<Pair<Any, Float>>("from" to keys[i] to at, "sweep" to keys[i] to sweep).also { at += sweep }
+        }.toMap()
+    }) { key, value -> if ((key as Pair<*, *>).first == "from") value else 0f } // a part opens and closes where it stands
+    return {
+        (known.keys - keys.toSet()).mapNotNull { key -> figures["sweep" to key].takeIf { it > 0f }?.let { Arc(known.getValue(key), figures["from" to key], it, -1) } } +
+            keys.mapIndexed { i, key -> Arc(colors[i], figures["from" to key], figures["sweep" to key], i) }
+    }
+}
+
 /** The parts of a whole in their categories' colours. A picture only: see [CategoryRing]. */
 @Composable
 fun Ring(slices: List<CategorySpend>, modifier: Modifier = Modifier) {
-    val book = LocalBook.current
-    val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
-    val colors = slices.map { c.chart(it, book.categories) }
+    val arcs = arcs(slices)
     val none = c.divider
     Canvas(modifier) {
         val thick = size.width / 2 * 0.26f
         if (slices.isEmpty()) part(none, thick, 0f, 0f, 360f)
-        var at = -90f
-        slices.forEachIndexed { i, slice ->
-            val sweep = 360f * slice.amountSen / total
-            val gap = if (slices.size > 1) minOf(2.4f, sweep / 2) else 0f
-            part(colors[i], thick, 0f, at + gap / 2, sweep - gap)
-            at += sweep
+        for (arc in arcs()) {
+            val gap = if (slices.size > 1) minOf(2.4f, arc.sweep / 2) else 0f
+            part(arc.color, thick, 0f, arc.from + gap / 2 - 90, arc.sweep - gap)
         }
     }
 }
@@ -69,8 +90,7 @@ fun CategoryRing(parts: List<CategorySpend>, title: String, totalSen: Long, choi
     val book = LocalBook.current
     val haptic = LocalHapticFeedback.current
     val chosen = parts.firstOrNull { it.name == choice.name }
-    val total = parts.sumOf { it.amountSen }.coerceAtLeast(1)
-    val colors = parts.map { c.chart(it, book.categories) }
+    val arcs = arcs(parts)
     val none = c.divider
     val lifts = parts.map { part -> key(part.name) { animateFloatAsState(if (part.name == chosen?.name) 1f else 0f, springy(0.3f, 0.15f), label = "lift") } }
     val faded = animateFloatAsState(if (chosen != null) 1f else 0f, springy(0.3f, 0.15f), label = "faded")
@@ -92,14 +112,11 @@ fun CategoryRing(parts: List<CategorySpend>, title: String, totalSen: Long, choi
             val radius = size.width / 2
             if (parts.isEmpty()) part(none, radius * 0.2f, radius * 0.05f, 0f, 360f)
             val end = 360f * ChartDrawing.line(drawn())
-            var at = 0f
-            parts.forEachIndexed { i, one ->
-                val sweep = 360f * one.amountSen / total
-                val gap = if (parts.size > 1) minOf(if (large) 1.8f else 2.4f, sweep / 2) else 0f
-                val lift = lifts[i].value
-                val seen = minOf(sweep - gap, end - at - gap / 2)
-                if (seen > 0) part(colors[i].copy(alpha = 1 - 0.7f * faded.value * (1 - lift)), radius * (0.24f + 0.08f * lift), radius * 0.06f * (1 - lift), at + gap / 2 - 90, seen)
-                at += sweep
+            for (arc in arcs()) {
+                val gap = if (parts.size > 1) minOf(if (large) 1.8f else 2.4f, arc.sweep / 2) else 0f
+                val lift = lifts.getOrNull(arc.index)?.value ?: 0f
+                val seen = minOf(arc.sweep - gap, end - arc.from - gap / 2)
+                if (seen > 0) part(arc.color.copy(alpha = 1 - 0.7f * faded.value * (1 - lift)), radius * (0.24f + 0.08f * lift), radius * 0.06f * (1 - lift), arc.from + gap / 2 - 90, seen)
             }
         }
         Column(Modifier.fillMaxWidth(0.6f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {

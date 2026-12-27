@@ -1,6 +1,7 @@
 package com.amiryzat.trekk.domain
 
 import kotlin.math.exp
+import kotlin.math.abs
 import kotlin.math.sign
 
 /** How a text with numbers turns into the next one: every digit is a wheel that turns through the digits in between, up when
@@ -37,7 +38,7 @@ class NumberRoll private constructor(private val start: Look, val goal: Look, pr
             val old = start.pieces.associateBy { it.key }
             val new = goal.pieces.associateBy { it.key }
             fun turned(wheel: Float?, digit: Float, run: Int) =
-                stop(wheel ?: 0f, digit, ((goal.values.getOrNull(run) ?: 0) - (start.values.getOrNull(run) ?: 0)).sign)
+                stop(wheel ?: 0f, digit, (abs(goal.values.getOrNull(run) ?: 0) - abs(start.values.getOrNull(run) ?: 0)).sign) // or -220 goes almost all the way round to -300
             val moves = mutableListOf<Pair<Piece, Piece>>()
             // From right to left: a new piece comes out from under the one beside it, and an old one goes there.
             var beside = start.width

@@ -125,16 +125,19 @@ private fun FigureCard(label: String, amount: String, open: (Opener) -> Unit, re
     }
 }
 
+private fun List<Long>.byPlace(): Map<Any, Float> = withIndex().associate { (i, value) -> i to value.toFloat() }
+
 @Composable
 private fun SmallLine(values: List<Long>) {
     val ink = c.controlAccent
+    val figures = gliding(remember(values) { values.byPlace() + mapOf("low" to values.min().toFloat(), "high" to maxOf(values.max(), values.min() + 1).toFloat()) })
     Canvas(Modifier.fillMaxSize().padding(vertical = 3.dp)) {
-        val low = values.min()
-        val high = maxOf(values.max(), low + 1)
+        val low = figures["low"]
+        val high = figures["high"]
         val line = Path().apply {
-            values.forEachIndexed { i, value ->
+            for (i in values.indices) {
                 val x = size.width * i / (values.size - 1)
-                val y = size.height * (high - value).toFloat() / (high - low)
+                val y = size.height * (high - figures[i]) / maxOf(high - low, 1f)
                 if (i == 0) moveTo(x, y) else lineTo(x, y)
             }
         }
@@ -147,12 +150,14 @@ private fun SmallLine(values: List<Long>) {
 private fun SmallBars(values: List<Long>) {
     val ink = c.income
     val none = c.muted.copy(alpha = 0.35f)
+    val figures = gliding(remember(values) { values.byPlace() + ("top" to maxOf(values.max(), 1).toFloat()) })
     Canvas(Modifier.fillMaxSize()) {
-        val top = maxOf(values.max(), 1).toFloat()
+        val top = figures["top"]
         val step = size.width / values.size
         val width = maxOf(1.dp.toPx(), step * 0.65f)
-        values.forEachIndexed { i, value ->
-            val height = maxOf(2.dp.toPx(), size.height * maxOf(value, 0) / top)
+        for (i in values.indices) {
+            val value = figures[i]
+            val height = maxOf(2.dp.toPx(), size.height * maxOf(value, 0f) / top)
             drawRoundRect(if (value > 0) ink else none, Offset(step * (i + 0.5f) - width / 2, size.height - height), Size(width, height), CornerRadius(minOf(2.dp.toPx(), width / 2)))
         }
     }

@@ -4,7 +4,7 @@ import SwiftUI
 struct MonthlyReportView: View {
     let repository: Repository
 
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @Query private var budgetModels: [BudgetModel]
@@ -16,7 +16,7 @@ struct MonthlyReportView: View {
     @State private var chosen: ReportPeriod?
 
     var body: some View {
-        let transactions = transactionModels.map(\.value)
+        let transactions = payments
         let months = MonthlyReport.months(transactions, today: .now)
         List {
             if let month = months.last(where: { $0 == chosen }) ?? months.last {
@@ -33,7 +33,7 @@ struct MonthlyReportView: View {
     }
 
     private func report(_ month: ReportPeriod, _ transactions: [Transaction]) -> MonthlyReport {
-        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels, transactions: transactionModels)
+        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels, transactions: payments)
         return MonthlyReport(month, transactions: transactions, accounts: snapshot.accounts, categories: categoryModels.map(\.value),
                              budgets: budgetModels.map(\.value), subscriptions: subscriptionModels.map(\.value), ledger: snapshot.ledger,
                              plansInBills: Set(snapshot.purchases.filter(\.tracksInBills).map(\.id)), today: .now)
