@@ -79,6 +79,8 @@ struct TransactionFilter: SyncedItem {
     var query: String?
     var types: Set<TransactionType> = []
     var categoryIDs: Set<UUID> = []
+    /// Subcategories, together with `categoryIDs`. Not needed for one whose category is chosen.
+    var subcategoryIDs: Set<UUID> = []
     /// Payments without a category, together with `categoryIDs`.
     var noCategory = false
     var accountIDs: Set<UUID> = []
@@ -96,7 +98,7 @@ struct TransactionFilter: SyncedItem {
 
     /// One thing that is on, and can be switched off by itself.
     enum Part: Hashable, Sendable {
-        case type(TransactionType), category(UUID), noCategory, account(UUID), amount, query, dates, sort
+        case type(TransactionType), category(UUID), subcategory(UUID), noCategory, account(UUID), amount, query, dates, sort
     }
 
     /// What the card above the list breaks down by category.
@@ -106,7 +108,7 @@ struct TransactionFilter: SyncedItem {
 
     /// Whether anything is left out. Sorting leaves nothing out.
     var isOn: Bool {
-        !types.isEmpty || !categoryIDs.isEmpty || noCategory || !accountIDs.isEmpty || minSen != nil || maxSen != nil
+        !types.isEmpty || !categoryIDs.isEmpty || !subcategoryIDs.isEmpty || noCategory || !accountIDs.isEmpty || minSen != nil || maxSen != nil
             || !search.isEmpty || period != nil || from != nil
     }
 
@@ -125,15 +127,24 @@ struct TransactionFilter: SyncedItem {
     /// A transfer is one row, also when both of its accounts are chosen.
     func apply(to transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now) -> [Transaction] {
         let on = without(missingFrom: accounts, categories)
-        let known = Set(categories.map(\.id))
+        let known = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
+        var found: [CategoryPick: Bool] = [:]
+        func isChosen(_ t: Transaction, in category: Category) -> Bool {
+            guard !on.subcategoryIDs.isEmpty else { return false }
+            let pick = CategoryPick(category.id, t.extra)
+            if let known = found[pick] { return known }
+            let result = category.subcategory(of: pick).map { on.subcategoryIDs.contains($0.id) } ?? false
+            found[pick] = result
+            return result
+        }
         let limits = [on.minSen, on.maxSen].compactMap(\.self)
         let least = on.minSen == nil ? 0 : limits.min()!, most = on.maxSen == nil ? Int.max : limits.max()!
         return Ledger.filter(transactions, query: on.search, dateRange: on.days(at: now), accounts: accounts, categories: categories).filter { t in
             if !on.types.isEmpty, !(t.type.map(on.types.contains) ?? false) { return false }
             if !on.accountIDs.isEmpty, ![t.accountID, t.destinationAccountID].contains(where: { $0.map(on.accountIDs.contains) ?? false }) { return false }
             if !limits.isEmpty, !(least...most).contains(t.amountSen ?? -1) { return false }
-            guard on.noCategory || !on.categoryIDs.isEmpty else { return true }
-            if let id = t.categoryID, known.contains(id) { return on.categoryIDs.contains(id) }
+            guard on.noCategory || !on.categoryIDs.isEmpty || !on.subcategoryIDs.isEmpty else { return true }
+            if let id = t.categoryID, let category = known[id] { return on.categoryIDs.contains(id) || isChosen(t, in: category) }
             return on.noCategory && t.type != .transfer && t.type?.isBalanceAdjustment != true  // those never have one
         }
     }
@@ -142,6 +153,11 @@ struct TransactionFilter: SyncedItem {
     func parts(accounts: [Account], categories: [Category]) -> [(part: Part, label: String)] {
         var parts: [(part: Part, label: String)] = Self.types.filter(types.contains).map { (.type($0), $0.rawValue.capitalized) }
         parts += categories.filter { categoryIDs.contains($0.id) }.map { (.category($0.id), $0.name) }
+        if !subcategoryIDs.isEmpty {
+            parts += categories.flatMap { category in
+                category.subcategories.filter { subcategoryIDs.contains($0.id) }.map { (.subcategory($0.id), "\(category.name): \($0.name)") }
+            }
+        }
         if noCategory { parts.append((.noCategory, "No category")) }
         parts += accounts.filter { accountIDs.contains($0.id) }.map { (.account($0.id), $0.name) }
         switch (minSen, maxSen) {
@@ -168,6 +184,7 @@ struct TransactionFilter: SyncedItem {
         switch part {
         case .type(let type): filter.types.remove(type)
         case .category(let id): filter.categoryIDs.remove(id)
+        case .subcategory(let id): filter.subcategoryIDs.remove(id)
         case .noCategory: filter.noCategory = false
         case .account(let id): filter.accountIDs.remove(id)
         case .amount: (filter.minSen, filter.maxSen) = (nil, nil)
@@ -196,6 +213,7 @@ struct TransactionFilter: SyncedItem {
         var filter = self
         filter.accountIDs.formIntersection(accounts.map(\.id))
         filter.categoryIDs.formIntersection(categories.map(\.id))
+        if !subcategoryIDs.isEmpty { filter.subcategoryIDs.formIntersection(categories.flatMap(\.subcategories).map(\.id)) }
         return filter
     }
 }
@@ -203,7 +221,7 @@ struct TransactionFilter: SyncedItem {
 /// Stored like the other items: nothing empty is written, and the names are the same on Android.
 extension TransactionFilter {
     private enum Key: String, CodingKey {
-        case id, name, query, types, categoryIDs, noCategory, accountIDs, minSen, maxSen, period, from, to, sort
+        case id, name, query, types, categoryIDs, subcategoryIDs, noCategory, accountIDs, minSen, maxSen, period, from, to, sort
         /// One of each, up to build 90.
         case type, categoryID, accountID
     }
@@ -217,6 +235,7 @@ extension TransactionFilter {
         let names = try row.decodeIfPresent([String].self, forKey: .types) ?? [row.decodeIfPresent(String.self, forKey: .type)].compactMap(\.self)
         types = Set(names.compactMap(TransactionType.init))
         categoryIDs = try Set(row.decodeIfPresent([UUID].self, forKey: .categoryIDs) ?? [row.decodeIfPresent(UUID.self, forKey: .categoryID)].compactMap(\.self))
+        subcategoryIDs = try Set(row.decodeIfPresent([UUID].self, forKey: .subcategoryIDs) ?? [])
         noCategory = try row.decodeIfPresent(Bool.self, forKey: .noCategory) ?? false
         accountIDs = try Set(row.decodeIfPresent([UUID].self, forKey: .accountIDs) ?? [row.decodeIfPresent(UUID.self, forKey: .accountID)].compactMap(\.self))
         minSen = try row.decodeIfPresent(Int.self, forKey: .minSen)
@@ -234,6 +253,7 @@ extension TransactionFilter {
         try row.encodeIfPresent(search.isEmpty ? nil : search, forKey: .query)
         if !types.isEmpty { try row.encode(types.map(\.rawValue).sorted(), forKey: .types) }
         if !categoryIDs.isEmpty { try row.encode(categoryIDs.sorted { $0.uuidString < $1.uuidString }, forKey: .categoryIDs) }
+        if !subcategoryIDs.isEmpty { try row.encode(subcategoryIDs.sorted { $0.uuidString < $1.uuidString }, forKey: .subcategoryIDs) }
         if noCategory { try row.encode(true, forKey: .noCategory) }
         if !accountIDs.isEmpty { try row.encode(accountIDs.sorted { $0.uuidString < $1.uuidString }, forKey: .accountIDs) }
         try row.encodeIfPresent(minSen, forKey: .minSen)

@@ -63,8 +63,8 @@ struct TemplatesView: View {
         func name(_ id: UUID?) -> String? { accounts.first { $0.id == id }?.name }
         let transfer = [name(template.accountID), name(template.destinationAccountID)].compactMap { $0 }.joined(separator: " → ")
         let parts = template.type == .transfer ? ["Transfer", transfer]
-            : [category?.name ?? template.type.rawValue.capitalized, template.detail ?? "", name(template.accountID) ?? ""]
-        return CardRow(symbol: template.type == .transfer ? "arrow.left.arrow.right" : category?.displaySymbol ?? "square.on.square",
+            : [category?.name ?? template.type.rawValue.capitalized, category?.subcategory(of: template)?.name ?? "", name(template.accountID) ?? ""]
+        return CardRow(symbol: template.type == .transfer ? "arrow.left.arrow.right" : category?.symbol(of: template) ?? "square.on.square",
                        iconColor: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon, title: template.name,
                        subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "), amount: template.amountSen.map(Money.format))
     }
@@ -98,7 +98,7 @@ struct TemplateFormView: View {
         // An account or category that is gone counts as none.
         if !accounts.contains(where: { $0.id == start.accountID }) { start.accountID = nil }
         if !accounts.contains(where: { $0.id == start.destinationAccountID }) { start.destinationAccountID = nil }
-        if !categories.contains(where: { $0.id == start.categoryID }) { start.categoryID = nil; start.detail = nil }
+        if !categories.contains(where: { $0.id == start.categoryID }) { start.categoryID = nil; start.take(nil) }
         let draft = isNew && !template.name.isEmpty ? nil : FormDraft("template", isNew ? nil : template.id.uuidString, of: isNew ? nil : template, in: repository.defaults)
         self.draft = draft
         _template = Kept(start, "template", draft)
@@ -126,8 +126,7 @@ struct TemplateFormView: View {
                         TransferAccounts(accounts: accounts, from: $template.accountID, to: $template.destinationAccountID, none: "Not set")
                     } else {
                         AccountPicker(title: template.type == .expense ? "Paid from" : "Received in", accounts: accounts, selection: $template.accountID, none: "Not set")
-                        CategoryPicker(categories: categories, selection: $template.categoryID, detail: $template.detail, income: template.type == .income)
-                        SubcategoryPicker(category: category, detail: $template.detail)
+                        CategoryPicker(categories: categories, selection: .pick($template.categoryID, $template), income: template.type == .income)
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -147,9 +146,6 @@ struct TemplateFormView: View {
                         .listRowBackground(Theme.card)
                 }
             }
-            .onChange(of: template.categoryID) {
-                if let detail = template.detail, category?.extra.details?.contains(detail) != true { template.detail = nil }
-            }
             .tint(Theme.amber)
             .themedForm()
             .navigationTitle(isNew ? "New template" : "Edit template")
@@ -162,8 +158,6 @@ struct TemplateFormView: View {
         .ends(draft)
     }
 
-    private var category: Category? { categories.first { $0.id == template.categoryID } }
-
     private func save() {
         var result = template
         result.amountSen = nil
@@ -174,7 +168,7 @@ struct TemplateFormView: View {
             }
         }
         if result.type == .transfer { result.categoryID = nil } else { result.destinationAccountID = nil }
-        if result.categoryID == nil { result.detail = nil }
+        if result.categoryID == nil { result.take(nil) }
         result.merchant = repository.clean(merchant)
         result.note = repository.clean(note)
         do {

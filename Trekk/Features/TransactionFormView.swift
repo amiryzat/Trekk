@@ -23,7 +23,7 @@ struct TransactionFormView: View {
     @Kept private var date: Date
     @Kept private var accountID: UUID?
     @Kept private var destinationID: UUID?
-    @Kept private var categoryID: UUID?
+    @Kept private var pick: CategoryPick
     @Kept private var manuallyPickedCategory: Bool
     @Kept private var showsAutomaticCategory: Bool
     @Kept private var merchant: String
@@ -33,7 +33,6 @@ struct TransactionFormView: View {
     @FocusState private var typing: PastField?
     @State private var pastMerchants: [String] = []
     @State private var pastNotes: [String] = []
-    @Kept private var detail: String?
     @Kept private var leftOut: Bool
     @Kept private var lines: [ItemLine]
     /// Fills in the form once, when it opens.
@@ -58,13 +57,12 @@ struct TransactionFormView: View {
         _date = Kept(editing?.occurredAt ?? captureDraft?.occurredAt ?? .now, "date", draft)
         _accountID = Kept(editing?.accountID ?? (captureDraft == nil ? accountID ?? accounts.first?.id : captureDraft?.accountID), "accountID", draft)
         _destinationID = Kept(editing?.destinationAccountID ?? captureDraft?.destinationAccountID, "destinationID", draft)
-        _categoryID = Kept(editing?.categoryID ?? captureDraft?.categoryID, "categoryID", draft)
         _showsAutomaticCategory = Kept(editing?.categoryIsAutomatic == true, "showsAutomaticCategory", draft)
         _merchant = Kept(editing?.merchant ?? captureDraft?.merchant ?? "", "merchant", draft)
         _note = Kept(editing?.note ?? captureDraft?.note ?? "", "note", draft)
         _paymentMethod = Kept(editing?.paymentMethod ?? captureDraft?.paymentMethod, "paymentMethod", draft)
         let extra = editing?.extra ?? captureDraft?.extra ?? TransactionExtra()
-        _detail = Kept(extra.detail, "detail", draft)
+        _pick = Kept(CategoryPick(editing?.categoryID ?? captureDraft?.categoryID, extra), "pick", draft)
         _leftOut = Kept(extra.leftOut == true, "leftOut", draft)
         _lines = Kept((extra.items ?? []).map {
             ItemLine(name: $0.name, amount: Money.plain($0.amountSen), quantity: $0.quantity ?? 1)
@@ -111,8 +109,7 @@ struct TransactionFormView: View {
                         TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID)
                     } else {
                         AccountPicker(title: accountLabel, accounts: accounts, selection: $accountID)
-                        CategoryPicker(categories: categories, selection: categorySelection, detail: $detail, income: type == .income)
-                        SubcategoryPicker(category: category, detail: $detail)
+                        CategoryPicker(categories: categories, selection: categorySelection, income: type == .income)
                         if showsAutomaticCategory {
                             Text("Auto · Save to confirm")
                                 .font(Theme.font(.caption))
@@ -154,7 +151,7 @@ struct TransactionFormView: View {
             .onChange(of: merchant, initial: true) { suggestCategory() }
             .onChange(of: type) { _, new in
                 if new == .transfer {
-                    categoryID = nil
+                    pick = CategoryPick()
                     showsAutomaticCategory = false
                 } else {
                     destinationID = nil
@@ -165,9 +162,6 @@ struct TransactionFormView: View {
                 let rows = (try? repository.transactions()) ?? []
                 pastMerchants = PastDetails.list(rows, for: type, \.merchant)
                 pastNotes = PastDetails.list(rows, for: type, \.note)
-            }
-            .onChange(of: categoryID) {
-                if let detail, category?.extra.details?.contains(detail) != true { self.detail = nil }
             }
             .onAppear {
                 if let start = template { template = nil; use(start) }
@@ -252,10 +246,9 @@ struct TransactionFormView: View {
         if let id = account(template.accountID) { accountID = id }
         destinationID = type == .transfer ? account(template.destinationAccountID) : nil
         askForSource()
-        categoryID = type != .transfer && categories.contains { $0.id == template.categoryID } ? template.categoryID : nil
+        pick = CategoryPick(type != .transfer && categories.contains { $0.id == template.categoryID } ? template.categoryID : nil, template)
         showsAutomaticCategory = false
         manuallyPickedCategory = categoryID != nil
-        detail = categoryID == nil ? nil : template.detail
         merchant = template.merchant ?? ""
         note = template.note ?? ""
         paymentMethod = template.paymentMethod
@@ -263,12 +256,14 @@ struct TransactionFormView: View {
     }
 
     private var asTemplate: Template {
-        let names = [merchant, note, category?.name ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let names = [merchant, note, category?.label(of: pick) ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let sen = try? Money.parse(amountText).get()
-        return Template(name: names.first { !$0.isEmpty } ?? "", type: type, amountSen: sen, accountID: accountID,
+        var template = Template(name: names.first { !$0.isEmpty } ?? "", type: type, amountSen: sen, accountID: accountID,
                         destinationAccountID: type == .transfer ? destinationID : nil,
-                        categoryID: type == .transfer ? nil : categoryID, detail: type == .transfer || categoryID == nil ? nil : detail,
+                        categoryID: type == .transfer ? nil : categoryID,
                         merchant: merchant, note: note, paymentMethod: paymentMethod)
+        template.take(type == .transfer ? nil : pick)
+        return template
     }
 
     // MARK: Splitting, items, leaving out and the buttons
@@ -354,11 +349,12 @@ struct TransactionFormView: View {
 
     // MARK: Category
 
+    private var categoryID: UUID? { pick.categoryID }
     private var category: Category? { categories.first { $0.id == categoryID } }
 
-    private var categorySelection: Binding<UUID?> {
-        Binding(get: { categoryID }, set: { id in
-            categoryID = id
+    private var categorySelection: Binding<CategoryPick> {
+        Binding(get: { pick }, set: { new in
+            pick = new
             showsAutomaticCategory = false
             manuallyPickedCategory = true
         })
@@ -367,7 +363,7 @@ struct TransactionFormView: View {
     private func suggestCategory() {
         guard !manuallyPickedCategory, editing == nil || editing?.status == .needsReview else { return }
         if categoryID != nil && !showsAutomaticCategory { return }
-        categoryID = try? repository.suggestedCategoryID(for: merchant, type: type)
+        pick = (try? repository.suggestedCategory(for: merchant, type: type)) ?? CategoryPick()
         showsAutomaticCategory = categoryID != nil
     }
 
@@ -412,7 +408,7 @@ struct TransactionFormView: View {
                     extra.leftOut = leftOut ? true : nil
                     extra.items = items.isEmpty ? nil : items
                 }
-                extra.detail = draft.categoryID == nil ? nil : detail
+                extra.take(draft.categoryID == nil ? nil : pick)
                 draft.extra = extra
                 if let editing { try repository.updateTransaction(id: editing.id, draft) } else { try repository.addTransaction(draft) }
                 dismiss()

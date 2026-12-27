@@ -112,7 +112,7 @@ private struct RecurringFormView: View {
                         TransferAccounts(accounts: accounts, from: account, to: destination)
                     } else {
                         AccountPicker(title: item.type == .income ? "Received in" : "Paid from", accounts: accounts, selection: account)
-                        CategoryPicker(categories: categories, selection: $item.categoryID, income: item.type == .income)
+                        CategoryPicker(categories: categories, selection: .pick($item.categoryID, $item.extra), income: item.type == .income)
                     }
                 }.listRowBackground(Theme.card)
                 Section("Details") { ClearableTextField(title: "Name", text: $merchant); ClearableTextField(title: "Note (optional)", text: $note) }.listRowBackground(Theme.card)

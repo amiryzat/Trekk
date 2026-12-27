@@ -130,7 +130,7 @@ private fun BillDetails(bill: SharedBill, result: BillResult) {
     if (bill.merchant.isNotBlank() && bill.merchant != bill.label) ValueRow("Merchant", bill.merchant)
     for (p in payers) ValueRow("Paid by ${bill.label(p.id)}", Money.format(p.paidSen))
     bill.accountId?.let { ValueRow("Paid from", book.account(it)?.name.orEmpty()) }
-    bill.categoryId?.let { ValueRow("Category", book.category(it)?.name.orEmpty()) }
+    bill.categoryId?.let { ValueRow("Category", book.category(it)?.label(bill).orEmpty()) }
     FormText("Individual shares", style = F.headline)
     for (p in bill.people) {
         val lines = result.breakdown[p.id].orEmpty()

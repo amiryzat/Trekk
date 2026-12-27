@@ -186,7 +186,7 @@ struct SubscriptionForm: View {
                         if on, subscription.payment == .automatic { subscription.payment = .onCheck }
                     }))
                     .tint(Theme.controlAccent)
-                    CategoryPicker(categories: categories, selection: $subscription.categoryID)
+                    CategoryPicker(categories: categories, selection: .pick($subscription.categoryID, $subscription.extra))
                 }
                 .listRowBackground(Theme.card)
 
@@ -294,6 +294,7 @@ struct SubscriptionForm: View {
         Binding(get: { isBill }, set: { bill in
             if subscription.categoryID == Self.usualCategory(in: categories, isBill: isBill) {
                 subscription.categoryID = Self.usualCategory(in: categories, isBill: bill)
+                subscription.extra.take(nil)
             }
             subscription.extra.isBill = bill ? true : nil
             if bill, !subscription.showsInBills { subscription.showsInBills = true; subscription.payment = .onCheck }

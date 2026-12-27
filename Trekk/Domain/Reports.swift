@@ -208,12 +208,17 @@ struct Report: Sendable {
         }
     }
 
-    /// Spending under a category by its finer label. Empty when no row has one.
-    static func details(_ rows: [Transaction]) -> [CategorySpend] {
-        var totals: [String: Int] = [:]
-        for t in rows { totals[t.extra.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", default: 0] += t.spendingSen }
+    /// Spending under a category by its subcategories. Empty when no row has one.
+    static func details(_ rows: [Transaction], in category: Category) -> [CategorySpend] {
+        var totals: [String: Int] = [:], names: [CategoryPick: String] = [:]
+        for t in rows {
+            let pick = CategoryPick(category.id, t.extra)
+            let name = names[pick] ?? category.subcategory(of: pick)?.name ?? ""
+            names[pick] = name
+            totals[name, default: 0] += t.spendingSen
+        }
         guard totals.contains(where: { !$0.key.isEmpty }) else { return [] }
-        return totals.filter { $0.value != 0 }.map { CategorySpend(name: $0.key.isEmpty ? "No label" : $0.key, amountSen: $0.value) }
+        return totals.filter { $0.value != 0 }.map { CategorySpend(name: $0.key.isEmpty ? "No subcategory" : $0.key, amountSen: $0.value) }
             .sorted { ($1.amountSen, $0.name) < ($0.amountSen, $1.name) }
     }
 

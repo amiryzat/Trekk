@@ -283,7 +283,7 @@ extension Repository {
         for payment in try allTransactionModels() where payment.payLaterPurchaseID == purchase.id
             && (purchase.categoryID != nil || existing?.categoryID != nil)
             && payment.typeRaw == TransactionType.expense.rawValue && payment.categoryID != purchase.categoryID {
-            payment.categoryID = purchase.categoryID
+            payment.take(CategoryPick(main: purchase.categoryID))
             payment.categoryIsAutomatic = nil
             payment.updatedAt = stamp
         }
@@ -430,7 +430,10 @@ extension Repository {
             }
             let part = parts[0]
             model.payLaterPurchaseID = part.purchase.id
-            if let categoryID = part.purchase.categoryID { model.categoryID = categoryID; model.categoryIsAutomatic = false }
+            if let categoryID = part.purchase.categoryID {
+                if model.categoryID != categoryID { model.take(CategoryPick(main: categoryID)) }
+                model.categoryIsAutomatic = false
+            }
             var extra = model.details
             extra.matchedPayment = part.instalment ?? 0
             model.extraData = extra.stored
@@ -517,7 +520,7 @@ extension Repository {
             guard let plan else { continue }
             transfer.typeRaw = TransactionType.expense.rawValue
             transfer.destinationAccountID = nil
-            transfer.categoryID = plan.categoryID
+            transfer.take(CategoryPick(main: plan.categoryID))
             transfer.categoryIsAutomatic = nil
             transfer.payLaterPurchaseID = plan.id
             transfer.merchant = plan.merchant ?? plan.item
@@ -629,7 +632,7 @@ extension Repository {
             model.amountSen = amountSen
             model.occurredAt = date
             model.accountID = accountID
-            model.categoryID = categoryID
+            if model.categoryID != categoryID { model.take(CategoryPick(main: categoryID)) }
             model.categoryIsAutomatic = categoryID.map { _ in false }
             try rename(model, to: merchant, learning: false)
             model.note = clean(note)

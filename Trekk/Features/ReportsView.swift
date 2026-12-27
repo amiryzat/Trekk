@@ -2,7 +2,7 @@ import Charts
 import SwiftData
 import SwiftUI
 
-/// The entries behind one line of a report, with the finer labels of a category.
+/// The entries behind one line of a report, with the subcategories of a category.
 struct ReportRowsView: View {
     let repository: Repository
     let key: ReportKey
@@ -20,7 +20,7 @@ struct ReportRowsView: View {
         let report = Statistics(filter, transactions: transactionModels.map(\.value), accounts: accounts, categories: categories).report
         let rows = report.rows(for: key, accounts: accounts, categories: categories)
         let totals = Report.totals(rows)
-        let details = if case .category = key { Report.details(rows) } else { [CategorySpend]() }
+        let details = if case .category(let id?) = key, let category = categories.first(where: { $0.id == id }) { Report.details(rows, in: category) } else { [CategorySpend]() }
         List {
             VStack(alignment: .leading, spacing: 14) {
                 FigureRow(label: "Spent", value: Money.format(totals.spendingSen), note: filter.span() == nil ? "All time" : report.period.title, large: true)

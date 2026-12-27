@@ -9,7 +9,7 @@ sealed interface Outcome {
     /** For the user to look at, or put away when the reason is one of [AlertNoise]. */
     data class Review(val reason: String) : Outcome
     /** [merchant] is as the bank wrote it. */
-    data class Log(val type: TransactionType, val amountSen: Long, val merchant: String?, val method: PaymentMethod?, val categoryId: String?) : Outcome
+    data class Log(val type: TransactionType, val amountSen: Long, val merchant: String?, val method: PaymentMethod?, val pick: CategoryPick?) : Outcome
     /** The other half of a move between the user's own accounts: [existing] becomes this transfer. */
     data class Pair(val existing: Transaction, val transfer: Transaction) : Outcome
 }
@@ -66,11 +66,11 @@ object AlertPipeline {
             destinationId = if (outgoing) existing.accountId else accountId,
             merchant = if (outgoing) p.merchant else existing.merchant,
             extra = if (outgoing) existing.extra.copy(detected = null, renamed = null) else existing.extra,
-            method = PaymentMethod.BANK_TRANSFER, categoryId = null, autoCategory = null))
+            method = PaymentMethod.BANK_TRANSFER, autoCategory = null).with(null))
     }
 
-    /** The category last confirmed for this shop, then keyword rules, then Other. */
-    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE): String? {
+    /** The category last confirmed for this shop, also its subcategory, then keyword rules, then Other. The rules only know main categories: a name isn't enough for more. */
+    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE): CategoryPick? {
         val key = CategoryRules.merchantKey(merchant) ?: return null
         val byId = categories.associateBy { it.id }
         val asked = mutableMapOf<String, Boolean>()
@@ -82,9 +82,9 @@ object AlertPipeline {
             // Older automatic logs on the iPhone only ever assigned Subscriptions, and didn't record that it was automatic.
             .firstOrNull { !(it.autoCategory == null && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && keyword == "Subscriptions" &&
                 CategoryRules.categoryKey(byId.getValue(it.categoryId!!).name) == subscriptions) }
-            ?.let { return it.categoryId }
+            ?.let { t -> val category = byId.getValue(t.categoryId!!); return CategoryPick(category, category.subcategory(t.extra)?.takeIf { it.isOffered }) }
         // Who paid says nothing about what money in is for.
         return ((if (type == TransactionType.INCOME) listOf("Income", "Salary") else listOfNotNull(keyword)) + CategoryRules.other).firstNotNullOfOrNull { name ->
-            categories.filter { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(name) }.minWithOrNull(CategoryRules.preferred)?.id }
+            categories.filter { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(name) }.minWithOrNull(CategoryRules.preferred)?.let { CategoryPick(it) } }
     }
 }

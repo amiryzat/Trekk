@@ -227,6 +227,7 @@ struct TransactionsView: View {
     private func show(_ slice: CategorySpend) {
         change {
             $0.categoryIDs = Set(slice.categoryIDs.compactMap(\.self))
+            $0.subcategoryIDs = []
             $0.noCategory = slice.categoryIDs.contains(nil)
         }
     }

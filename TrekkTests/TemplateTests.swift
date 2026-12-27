@@ -19,13 +19,15 @@ import Testing
         try repo.save(template)
         func extra(_ id: UUID) throws -> TransactionExtra { try #require(repo.transactions().first { $0.id == id }).extra }
 
-        try repo.updateCategory(id: old.id, name: old.name, extra: CategoryExtra(details: ["Fuel", "Toll"], isNeed: true), renamed: ["Petrol": "Fuel"])
+        var renamed = old.extra
+        renamed.keep(old.subcategories(from: old.choices.map { ($0.id, $0.name == "Petrol" ? "Fuel" : $0.name, nil) }))
+        try repo.updateCategory(id: old.id, name: old.name, extra: renamed)
         #expect(try extra(mine).detail == "Fuel" && extra(mine).items?.count == 1 && extra(mine).leftOut == true)
         #expect(try extra(other).detail == "Petrol")
         #expect(try repo.items(Template.self).first?.detail == "Fuel")
 
         try repo.deleteCategory(id: old.id, reassignment: .to(new.id))
-        #expect(try repo.categories().first { $0.id == new.id }?.extra == CategoryExtra(details: ["Toll", "Hotel", "Fuel"]))
+        #expect(try repo.categories().first { $0.id == new.id }?.extra.details == ["Toll", "Hotel", "Fuel"])
         #expect(try extra(mine).detail == "Fuel")
         #expect(try repo.items(Template.self).first?.categoryID == new.id)
 

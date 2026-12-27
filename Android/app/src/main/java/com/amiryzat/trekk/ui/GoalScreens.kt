@@ -444,7 +444,7 @@ private fun BudgetForm(budget: Budget?) {
         else ui.save { setBudget(category, sen, budgetExtra(period, days)); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
     }) {
         Section {
-            CategoryPicker(category, "Applies to", "All spending") { id, _ -> category = id }
+            MainCategoryPicker(category, "Applies to", "All spending") { category = it }
             val limit = if (period == RepeatCycle.FORTNIGHTLY) "2-week limit" else "${period.label} limit"
             LabelRow(limit) { MoneyInput(amount, label = limit) { amount = it } }
         }
@@ -574,7 +574,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
         if (!editing) Segments(listOf(false, true), isBill, { if (it) "Bill" else "Subscription" }) { bill ->
             // The category follows unless the user picked another one.
             val category = if (s.categoryId == usualCategory(book, isBill)) usualCategory(book, bill) else s.categoryId
-            s = s.copy(categoryId = category, extra = s.extra.copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
+            s = s.copy(categoryId = category, extra = (if (category == s.categoryId) s.extra else s.extra.with(null)).copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
         }
         Section {
             NameRow(chooser, s.logo, { s = s.copy(logo = it) }, s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) }
@@ -582,7 +582,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             SwitchRow("Amount changes every time", varies) { on ->
                 s = s.copy(extra = s.extra.copy(varies = true.takeIf { on }), payment = if (on && s.payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else s.payment)
             }
-            CategoryPicker(s.categoryId) { id, _ -> s = s.copy(categoryId = id) }
+            CategoryPicker(CategoryPick.of(s.categoryId, s.extra)) { s = s.copy(categoryId = it.categoryId, extra = s.extra.with(it)) }
         }
         Section("Billing") {
             SegmentRow(BillingCycle.entries, s.cycle, { it.title }) { s = s.copy(cycle = it) }
@@ -827,7 +827,7 @@ private fun RecurringForm(start: RecurringItem?) {
     var skipped by draft.keep("skipped") { start?.extra?.skipDays.orEmpty().toSet() }
     var account by draft.keep("account") { if (start == null) book.accounts.firstOrNull()?.id else start.accountId }
     var destination by draft.keep("destination") { start?.extra?.destinationId }
-    var category by draft.keep("category") { start?.categoryId }
+    var pick by draft.keep("pick") { CategoryPick.of(start?.categoryId, start?.extra) }
     var name by draft.keep("name") { start?.merchant.orEmpty() }
     var note by draft.keep("note") { start?.note.orEmpty() }
     var next by draft.keep("next") { start?.nextDue ?: today }
@@ -838,7 +838,7 @@ private fun RecurringForm(start: RecurringItem?) {
         val from = account
         when { from == null -> ui.problem = "Couldn't save" to "Choose an account."; sen == null -> ui.problem = "Couldn't save" to Money.problem(amount)
             else -> {
-                val item = RecurringItem(start?.id ?: newId(), type, sen, from, category, name, note, next.dayOfMonth, next, true, 0, 0, RecurringExtra(cycle, skipped.toList(), destination.takeIf { book.account(it) != null }))
+                val item = RecurringItem(start?.id ?: newId(), type, sen, from, pick.categoryId, name, note, next.dayOfMonth, next, true, 0, 0, RecurringExtra(cycle, skipped.toList(), destination.takeIf { book.account(it) != null }).with(pick))
                 ui.save { saveRecurring(item, !paused); generateDueRecurring() }
             } }
     }) {
@@ -859,7 +859,7 @@ private fun RecurringForm(start: RecurringItem?) {
             DateRow(if (start == null) "First date" else "Next date", next, from = today) { next = it }
             if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
             else AccountPicker(if (type == TransactionType.INCOME) "Received in" else "Paid from", book.accounts, account) { account = it }
-            if (!transfer) CategoryPicker(category, income = type == TransactionType.INCOME) { id, _ -> category = id }
+            if (!transfer) CategoryPicker(pick, income = type == TransactionType.INCOME) { pick = it }
         }
         Section("Details") { InputRow(name, "Name") { name = it }; InputRow(note, "Note (optional)") { note = it } }
         if (start != null) Section(footer = "Nothing is recorded while it is paused, or for that time afterwards.") { SwitchRow("Paused", paused) { paused = it } }

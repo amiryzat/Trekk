@@ -24,6 +24,24 @@ enum CategoryRules {
         ("Income", ["Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"]),
         ("Other", []),
     ]
+    /// Subcategories that came after those above, by the category's key. `Category.subcategories` adds them, also to existing data.
+    /// More later: a new list with its own number, or removed ones come back.
+    static let newDetails: [String: [String]] = [
+        "food": ["Fast Food"],
+        "transport": ["Car Insurance", "Car Loan", "Car Rental"],
+        "shopping": ["Postage & Courier"],
+        "bills": ["Gas"],
+        "home": ["Home Services", "Household & Garden", "Tools & Hardware", "Home Insurance"],
+        "subscriptions": ["Music & Audio"],
+        "personal care": ["Toiletries"],
+        "entertainment": ["Alcohol & Tobacco", "Lottery & Gambling"],
+        "travel": ["Bus & Train", "Business Trips"],
+        "family": ["Child Support"],
+        "gifts donations": ["Celebrations"],
+        "finance": ["Professional Advice"],
+        "income": ["Interest", "Grants & Aid", "Cashback & Vouchers", "Winnings", "Tax Refund", "Child Support", "Gifts"],
+    ]
+    static let starterVersion = 1
     /// Those that came later (build 119). Existing data gets them once.
     static let laterStarters = ["Home", "Personal Care", "Travel", "Education", "Family", "Gifts & Donations", "Finance", "Income"]
 
@@ -293,8 +311,8 @@ enum CategoryRules {
 
     /// "Personal Care (Haircut, Skincare)": a name alone says too little.
     static func meaning(_ category: Category) -> String {
-        guard let details = category.extra.details, !details.isEmpty else { return category.name }
-        return "\(category.name) (\(details.joined(separator: ", ")))"
+        let names = category.choices.map(\.name)
+        return names.isEmpty ? category.name : "\(category.name) (\(names.joined(separator: ", ")))"
     }
 
     private static let emptyWords: Set<String> = [
@@ -358,6 +376,110 @@ enum CategoryRules {
 
     static let symbols = iconRules.map(\.symbol)
 
+    /// Icons of subcategories. The first rule with a word of the name wins, so the longer ones stand first. Main categories don't
+    /// use them: their icons stay as they are.
+    private static let detailIcons: [(symbol: String, words: [String])] = [
+        ("car.side.rear.and.collision.and.car.side.front", ["car insurance", "motor insurance"]),
+        ("lock.shield", ["home insurance", "house insurance"]),
+        ("umbrella", ["insurance", "takaful"]),
+        ("car.badge.gearshape", ["car maintenance", "car service", "car repair", "car repairs", "workshop", "tyres", "bengkel"]),
+        ("licenseplate", ["road tax", "roadtax", "cukai jalan"]),
+        ("creditcard", ["car loan", "credit card"]),
+        ("car.2", ["car rental"]),
+        ("takeoutbag.and.cup.and.straw", ["fast food", "takeaway", "take away", "tapau"]),
+        ("fork.knife.circle", ["restaurant", "restaurants", "dining", "restoran"]),
+        ("cup.and.saucer", ["coffee", "cafe", "kopi", "tea", "drinks", "minuman"]),
+        ("popcorn", ["snack", "snacks", "dessert", "desserts", "kuih"]),
+        ("moped", ["delivery", "penghantaran"]),
+        ("fuelpump", ["fuel", "petrol", "diesel", "minyak"]),
+        ("parkingsign.circle", ["parking", "parkir"]),
+        ("road.lanes", ["toll", "tolls", "tol"]),
+        ("figure.wave", ["ride hailing", "taxi", "teksi", "grab"]),
+        ("train.side.front.car", ["train", "trains", "ets", "ktm"]),
+        ("bus", ["public transport", "bus", "bas", "lrt", "mrt"]),
+        ("tshirt", ["clothes", "clothing", "shoes", "fashion", "pakaian", "baju"]),
+        ("laptopcomputer", ["electronics", "gadgets", "computer", "freelance", "invoices"]),
+        ("watch.analog", ["accessories", "jewellery", "jewelry", "watches"]),
+        ("shippingbox", ["online shopping", "parcel", "parcels"]),
+        ("envelope", ["postage", "courier", "mail", "pos"]),
+        ("bolt", ["electricity", "electric", "elektrik", "tnb"]),
+        ("drop", ["water"]),
+        ("iphone", ["phone", "mobile", "prepaid", "postpaid", "telefon"]),
+        ("flame", ["gas"]),
+        ("key", ["rent", "sewa"]),
+        ("building.columns", ["mortgage", "fees", "fee", "yuran"]),
+        ("sofa", ["furniture", "perabot"]),
+        ("washer", ["laundry", "dobi"]),
+        ("bubbles.and.sparkles", ["home services", "cleaning", "cleaner", "maid"]),
+        ("leaf", ["garden", "gardening", "household", "plants"]),
+        ("hammer", ["tools", "hardware"]),
+        ("wrench.and.screwdriver", ["repairs", "repair", "maintenance", "renovation"]),
+        ("tv", ["streaming", "tv", "television"]),
+        ("square.grid.2x2", ["apps", "app", "software"]),
+        ("cloud", ["cloud"]),
+        ("person.text.rectangle", ["membership", "memberships"]),
+        ("headphones", ["music", "audio", "podcasts"]),
+        ("stethoscope", ["clinic", "doctor", "hospital", "medical", "klinik"]),
+        ("pills", ["pharmacy", "medicine", "farmasi", "ubat"]),
+        ("mouth", ["dental", "dentist", "gigi"]),
+        ("eyeglasses", ["eye", "optical", "glasses"]),
+        ("dumbbell", ["fitness", "gym"]),
+        ("comb", ["haircut", "hair", "barber", "rambut"]),
+        ("face.smiling", ["skincare", "facial"]),
+        ("paintbrush.pointed", ["cosmetics", "makeup"]),
+        ("camera.macro", ["spa", "massage", "urut"]),
+        ("shower", ["toiletries"]),
+        ("movieclapper", ["movies", "movie", "cinema", "wayang"]),
+        ("gamecontroller", ["games", "game", "gaming"]),
+        ("ticket", ["events", "event", "concerts", "tickets"]),
+        ("soccerball", ["sports", "sport", "sukan"]),
+        ("paintpalette", ["hobbies", "hobby"]),
+        ("wineglass", ["alcohol", "tobacco", "cigarettes"]),
+        ("dice", ["lottery", "gambling"]),
+        ("airplane.departure", ["flights", "flight"]),
+        ("bed.double", ["hotels", "hotel", "accommodation"]),
+        ("map", ["activities", "tours", "sightseeing"]),
+        ("suitcase.rolling", ["business trips", "business trip", "outstation"]),
+        ("briefcase", ["business", "perniagaan"]),
+        ("play.rectangle", ["courses", "course", "classes", "kursus"]),
+        ("book", ["books", "book", "buku"]),
+        ("pencil.and.ruler", ["stationery", "alat tulis"]),
+        ("figure.2", ["parents", "ibu bapa"]),
+        ("stroller", ["child support", "baby", "nafkah"]),
+        ("figure.child", ["children", "child", "kids", "anak"]),
+        ("pawprint", ["pets", "pet", "cat", "dog", "kucing"]),
+        ("giftcard", ["gifts", "gift", "hadiah"]),
+        ("hands.and.sparkles", ["charity", "donation", "donations", "sedekah", "grants", "aid", "bantuan"]),
+        ("heart", ["weddings", "wedding", "kahwin"]),
+        ("party.popper", ["celebrations", "celebration", "party", "birthday", "birthdays", "kenduri"]),
+        ("signature", ["loan", "loans", "pinjaman"]),
+        ("chart.line.uptrend.xyaxis", ["investment", "investments", "stocks", "pelaburan"]),
+        ("doc.text", ["tax refund"]),
+        ("moon.stars", ["zakat", "fitrah"]),
+        ("percent", ["tax", "interest", "cukai"]),
+        ("exclamationmark.triangle", ["fines", "fine", "summons", "saman"]),
+        ("bubble.left.and.bubble.right", ["advice", "advisory", "legal", "lawyer", "consultation"]),
+        ("banknote", ["salary", "wages", "gaji"]),
+        ("star", ["bonus"]),
+        ("chart.pie", ["dividends", "dividend"]),
+        ("wallet.bifold", ["allowance", "elaun"]),
+        ("storefront", ["sale", "sales", "jualan"]),
+        ("house", ["rental"]),
+        ("arrow.uturn.backward", ["cashback", "vouchers", "voucher"]),
+        ("trophy", ["winnings", "prize", "prizes"]),
+    ]
+
+    /// Every icon a subcategory can have.
+    static let detailSymbols = detailIcons.map(\.symbol) + symbols.filter { symbol in !detailIcons.contains { $0.symbol == symbol } }
+
+    /// Nil: nothing fits the name, so it looks like its category.
+    static func detailSymbol(for name: String) -> String? {
+        let key = " \(normalizedName(name)) "
+        if let rule = detailIcons.first(where: { $0.words.contains { key.contains(" \($0) ") } }) { return rule.symbol }
+        let symbol = suggestedSymbol(for: name)
+        return symbol == "tag" ? nil : symbol
+    }
+
     /// For a category whose colour nobody chose. Every one is also offered in the form.
     private static let colors = [
         "ellipsis.circle": 0x94A3B8, "wifi": 0x60A5FA, "arrow.uturn.backward": 0x94A3B8, "arrow.up.right.circle": 0xFDBA74,
@@ -376,6 +498,9 @@ enum CategoryRules {
             rule.words.contains { $0 == key || words.contains($0) }
         }?.symbol ?? "tag"
     }
+
+    /// The one for money in.
+    static func isIncome(_ category: Category) -> Bool { suggestedSymbol(for: category.name) == "arrow.down.circle" }
 
     static func categoryKey(_ name: String) -> String {
         let key = normalizedName(name)
@@ -423,7 +548,7 @@ extension [Category] {
         func rank(_ category: Category) -> Int {
             let key = CategoryRules.categoryKey(category.name)
             if key == CategoryRules.categoryKey(CategoryRules.other) { return 300 }
-            if CategoryRules.suggestedSymbol(for: category.name) == "arrow.down.circle" { return income ? -1 : 200 }
+            if CategoryRules.isIncome(category) { return income ? -1 : 200 }
             return ranks[key] ?? 100
         }
         return sorted { (a: Category, b: Category) -> Bool in

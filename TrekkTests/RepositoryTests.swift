@@ -82,8 +82,8 @@ struct RepositoryTests {
         let repo = try makeRepo()
         try repo.seedDefaultCategoriesIfNeeded()
         let all = try repo.categories()
-        #expect(try repo.suggestedCategoryID(for: "Mawar Hair Studio", type: .income) == all.first { $0.name == "Income" }?.id)
-        #expect(try repo.suggestedCategoryID(for: "Mawar Hair Studio", type: .expense) == all.first { $0.name == "Personal Care" }?.id)
+        #expect(try repo.suggestedCategory(for: "Mawar Hair Studio", type: .income)?.categoryID == all.first { $0.name == "Income" }?.id)
+        #expect(try repo.suggestedCategory(for: "Mawar Hair Studio", type: .expense)?.categoryID == all.first { $0.name == "Personal Care" }?.id)
     }
 
     // MARK: names
@@ -145,7 +145,7 @@ struct RepositoryTests {
         #expect(first.categoryID == other.id)
         #expect(first.categoryIsAutomatic == true)
         let food = try repo.createCategory(name: "Food")
-        #expect(try repo.suggestedCategoryID(for: draft.merchant, type: .expense) == food.id)
+        #expect(try repo.suggestedCategory(for: draft.merchant, type: .expense)?.categoryID == food.id)
 
         draft.categoryID = custom.id
         try repo.updateTransaction(id: first.id, draft)
@@ -156,9 +156,9 @@ struct RepositoryTests {
         let next = try repo.addTransaction(draft, automaticallyCategorize: true)
         #expect(next.categoryID == custom.id)
         #expect(next.categoryIsAutomatic == true)
-        #expect(try repo.suggestedCategoryID(for: "Synthetic unknown merchant", type: .expense) == other.id)
-        #expect(try repo.suggestedCategoryID(for: "Synthetic unknown merchant", type: .transfer) == nil)
-        #expect(try repo.suggestedCategoryID(for: " ", type: .expense) == nil)
+        #expect(try repo.suggestedCategory(for: "Synthetic unknown merchant", type: .expense)?.categoryID == other.id)
+        #expect(try repo.suggestedCategory(for: "Synthetic unknown merchant", type: .transfer) == nil)
+        #expect(try repo.suggestedCategory(for: " ", type: .expense) == nil)
     }
 
     @Test func backgroundCategoryOnlyFillsUntouchedLoggedExpenses() throws {
@@ -184,8 +184,8 @@ struct RepositoryTests {
         try repo.updateTransaction(id: edited.id, edit)  // the user kept Other on purpose
 
         #expect(try repo.loggedExpensesNeedingCategory().map(\.id) == [logged.id])
-        try repo.setAutomaticCategory(food.id, for: edited.id)
-        try repo.setAutomaticCategory(food.id, for: logged.id)
+        try repo.setAutomaticCategory(CategoryPick(food), for: edited.id)
+        try repo.setAutomaticCategory(CategoryPick(food), for: logged.id)
         let rows = try repo.transactions()
         #expect(rows.first { $0.id == logged.id }?.categoryID == food.id)
         #expect(rows.first { $0.id == logged.id }?.categoryIsAutomatic == true)

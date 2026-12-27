@@ -412,7 +412,7 @@ private fun CategoriesPage() {
         items(categories, { it.id }) { item ->
             val linked = book.uses(item) > 0 || book.budgets.any { it.categoryId == item.id }
             SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }) {
-                CardRow(symbolIcon(item.symbol), item.name, item.extra.details?.joinToString(), iconColor = c.category(item.color)) { ui.push(form = true) { CategoryForm(item) } }
+                CardRow(symbolIcon(item.symbol), item.name, item.choices.joinToString { it.name }.ifEmpty { null }, iconColor = c.category(item.color)) { ui.push(form = true) { CategoryForm(item) } }
             }
         }
         if (book.categories.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }
@@ -466,15 +466,14 @@ private fun CategoryForm(item: Category?) {
     var name by draft.keep("name") { item?.name.orEmpty() }
     var symbol by draft.keep("symbol") { item?.symbolName ?: "tag" }
     var color by draft.keep("color") { item?.color ?: 0xFF7938 }
-    // The saved name, or null for a new one, with the name as typed.
-    val details = draft.keepList("details") { item?.extra?.details.orEmpty().map { it as String? to it } }
+    val details = draft.keepList("subcategories") { item?.choices.orEmpty().map { SubcategoryLine(it.id, it.name, it.symbol) } }
     var need by draft.keep("need") { item?.extra?.isNeed }
     val on = c.onSwatch
     FormPage(if (item == null) "New category" else "Edit category", onSave = {
-        val lines = details.map { it.first to it.second.trim() }.filter { it.second.isNotEmpty() }
-        val extra = (item?.extra ?: CategoryExtra()).copy(details = lines.map { it.second }.distinct().ifEmpty { null }, isNeed = need)
-        val renamed = lines.mapNotNull { (old, new) -> old?.takeIf { it != new }?.let { it to new } }.toMap()
-        ui.save { saveCategory(item?.id, name, symbol, color, extra, renamed) }
+        // A new category gets its id here, because those of its subcategories come from it.
+        val category = item ?: Category(newId(), name)
+        val extra = category.extra.keep(category.subcategories(details)).copy(isNeed = need)
+        ui.save { saveCategory(item?.id, name, symbol, color, extra, category.id) }
     }) {
         Section("Name") { InputRow(name, "Category name") { name = it } }
         Section("Icon") {
@@ -483,15 +482,7 @@ private fun CategoryForm(item: Category?) {
                 Text("Automatic", Modifier.weight(1f), style = F.body, color = if (symbol == "tag") c.amber else c.text)
                 if (symbol == "tag") Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), c.amber)
             }
-            Column(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp)) {
-                for (row in CategoryRules.symbols.chunked(6)) Row {
-                    for (choice in row) Box(Modifier.weight(1f), Alignment.Center) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(if (symbol == choice) Color(0xFF000000 or color.toLong()) else c.raised).clickable(role = Role.RadioButton) { symbol = choice }
-                            .semantics { selected = symbol == choice; contentDescription = symbolLabel(choice) }, Alignment.Center) { Icon(painterResource(symbolIcon(choice)), null, Modifier.size(22.dp), if (symbol == choice) on else c.muted) }
-                    }
-                    repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
+            Box(Modifier.padding(12.dp)) { SymbolGrid(CategoryRules.symbols, symbol, color) { symbol = it } }
         }
         Section("Colour") {
             Column(Modifier.padding(8.dp, 10.dp)) { for (line in swatches.chunked(8)) Row(Modifier.fillMaxWidth()) {
@@ -501,10 +492,16 @@ private fun CategoryForm(item: Category?) {
             } }
         }
         Section("Subcategories", if (details.isEmpty()) "Such as Fuel and Parking under Transport." else "A new name also changes the entries using it. Entries keep a removed one.") {
-            details.forEachIndexed { i, (old, text) ->
-                RemovableRow(text.ifEmpty { "subcategory" }, { details.removeAt(i) }) { Input(text, "Subcategory name", Modifier.weight(1f)) { details[i] = old to it } }
+            details.forEachIndexed { i, line ->
+                val automatic = CategoryRules.detailSymbol(line.name) ?: if (symbol == "tag") CategoryRules.suggestedSymbol(name) else symbol
+                RemovableRow(line.name.ifEmpty { "subcategory" }, { details.removeAt(i) }) {
+                    Box(Modifier.size(32.dp).clip(CircleShape).background(c.raised).clickable(role = Role.Button) {
+                        ui.push(form = true) { SubcategoryIcons(line.name, line.symbol, automatic, color) { details[i] = details[i].copy(symbol = it); ui.back() } }
+                    }.semantics { contentDescription = "Icon for ${line.name.ifEmpty { "subcategory" }}" }, Alignment.Center) { Icon(painterResource(symbolIcon(line.symbol ?: automatic)), null, Modifier.size(20.dp), c.category(color)) }
+                    Input(line.name, "Subcategory name", Modifier.weight(1f)) { details[i] = line.copy(name = it) }
+                }
             }
-            ActionRow("Add subcategory", icon = R.drawable.ic_add) { details += null to "" }
+            ActionRow("Add subcategory", icon = R.drawable.ic_add) { details += SubcategoryLine(null, "") }
         }
         Section("Need or want", "Used by Money Plan.") { SegmentRow(listOf(null, true, false), need, { when (it) { null -> "Not set"; true -> "Need"; false -> "Want" } }) { need = it } }
     }

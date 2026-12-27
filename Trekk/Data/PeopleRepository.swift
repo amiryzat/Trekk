@@ -3,6 +3,16 @@ import SwiftData
 
 extension TransactionModel {
     var details: TransactionExtra { .read(extraData) }
+
+    var pick: CategoryPick { CategoryPick(categoryID, details) }
+    /// The category with its subcategory, or neither.
+    func take(_ pick: CategoryPick?) {
+        categoryID = pick?.categoryID
+        let old = details
+        var extra = old
+        extra.take(pick)
+        if extra != old { extraData = extra.stored }
+    }
 }
 
 /// Debts and bill splits. Money that moves is always an ordinary transaction, written in the same save as the debt or
@@ -155,9 +165,11 @@ extension Repository {
         }
         let id = split.refundID(partID)
         guard try transactionModel(id) == nil else { return }  // ticked on another phone meanwhile
+        var extra = TransactionExtra(leftOut: expense.extra.leftOut, splitID: split.id)
+        extra.take(CategoryPick(expense.categoryID, expense.extra))
         let draft = TransactionDraft(type: .refund, amountSen: split.parts[i].amountSen, occurredAt: now(), accountID: accountID,
                                      categoryID: expense.categoryID, merchant: split.parts[i].name, note: "Paid back", linkedTransactionID: expense.id,
-                                     extra: TransactionExtra(leftOut: expense.extra.leftOut, splitID: split.id))
+                                     extra: extra)
         try checkDraft(draft)
         _ = insertConfirmedTransaction(draft, id: id)
         try commit()
@@ -191,11 +203,12 @@ extension Repository {
             if try refunds.contains(where: { try item($0.details.splitID, BillSplit.self) != nil }) { throw PeopleProblem.paidBack }
         }
         let leftOut = draft.extra.map(\.leftOut) ?? extra.leftOut
+        let old = model.pick, new = CategoryPick(draft.categoryID, draft.extra ?? (model.categoryID == draft.categoryID ? extra : TransactionExtra()))
         for refund in refunds {
-            var details = refund.details
-            let moves = refund.categoryID == model.categoryID && model.categoryID != draft.categoryID
+            let moves = refund.pick == old && old != new
             guard moves || leftOut != extra.leftOut else { continue }
-            if moves { refund.categoryID = draft.categoryID }
+            if moves { refund.take(new) }
+            var details = refund.details
             if leftOut != extra.leftOut { details.leftOut = leftOut; refund.extraData = details.stored }
             refund.updatedAt = now()
         }

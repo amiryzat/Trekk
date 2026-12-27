@@ -33,7 +33,8 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
     val at: Long = System.currentTimeMillis(), val totalSen: Long = 0, val method: BillMethod = BillMethod.EQUAL,
     val people: List<BillPerson> = emptyList(), val lines: List<BillLine> = emptyList(), val charges: List<BillCharge> = emptyList(),
     val payments: List<BillSettlement> = emptyList(), val accountId: String? = null, val categoryId: String? = null,
-    val expenseId: String? = null, val linked: Boolean = false, val receipt: String = "") : Record {
+    val expenseId: String? = null, val linked: Boolean = false, val receipt: String = "",
+    override val detail: String? = null, override val subcategoryId: String? = null) : Record, Subcategorised {
 
     val me get() = people.firstOrNull { it.isMe }
     fun name(id: String): String {

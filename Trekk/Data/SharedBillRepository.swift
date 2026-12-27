@@ -117,12 +117,14 @@ extension Repository {
                 throw PeopleProblem("Your contribution must match the linked purchase.")
             }
             bill.categoryID = row.categoryID
+            bill.take(row.pick)
         }
         let note = clean(bill.title) == clean(bill.merchant) ? nil : clean(bill.title)
         var extra = row?.details ?? TransactionExtra()
         extra.groupID = bill.id
         extra.personalSen = personal
         if !bill.linked {
+            extra.take(CategoryPick(bill.categoryID, bill))
             extra.items = bill.lines.isEmpty ? nil : bill.lines.map { ReceiptLine(name: $0.name, amountSen: $0.amountSen, quantity: $0.quantity) }
         }
         if amount == 0 {

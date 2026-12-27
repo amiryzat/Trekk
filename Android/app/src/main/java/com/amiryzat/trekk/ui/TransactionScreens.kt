@@ -83,7 +83,7 @@ fun TransactionsPage() {
             val result = if (narrowed && found.isNotEmpty()) filter.result(found) else null
             if (breakdown != null) item("spending") {
                 CategoryRingCard(if (breakdown == Breakdown.INCOME) "Income by Category" else "Spending by Category", listOfNotNull(filter.span(today)?.title ?: "All time", result), slices, net, breakdown == Breakdown.INCOME) { slice ->
-                    all = filter.copy(categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds)
+                    all = filter.copy(categoryIds = slice.categoryIds.filterNotNull().toSet(), noCategory = null in slice.categoryIds, subcategoryIds = emptySet())
                 }
             } else if (result != null) item("result") { Box(Modifier.fillMaxWidth().movingCard(22.dp).padding(18.dp)) { RollingText(result, F.caption, c.muted) } }
             items(days, { it.first.toEpochDay() }) { (day, rows) -> DayCard(day.show("EEEE d MMMM"), rows) }
@@ -221,24 +221,19 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     var at by draft.keep("at") { seed?.occurredAt ?: scan?.day?.let { kl(now).with(it).toInstant().toEpochMilli() } ?: now }
     var account by draft.keep("account") { if (seed != null) seed.accountId else if (scan != null) null else book.accounts.firstOrNull()?.id }
     var destination by draft.keep("destination") { seed?.destinationId }
-    var category by draft.keep("category") { seed?.categoryId }
+    var pick by draft.keep("pick") { seed?.pick ?: CategoryPick() }
+    val category = pick.categoryId
     var automatic by draft.keep("automatic") { seed?.autoCategory == true }
     var picked by draft.keep("picked") { false }
     var merchant by draft.keep("merchant") { (seed?.merchant ?: scan?.merchant).orEmpty() }
     var note by draft.keep("note") { seed?.note.orEmpty() }
     var method by draft.keep("method") { seed?.method }
-    var detail by draft.keep("detail") { seed?.extra?.detail }
     var leftOut by draft.keep("leftOut") { seed?.extra?.leftOut == true }
     val lines = draft.keepList("lines") { (seed?.extra?.items ?: scan?.items).orEmpty().map { ItemLine(it.name, Money.plain(it.amountSen), it.quantity ?: 1) } }
     var showItems by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val transfer = type == TransactionType.TRANSFER
 
-    fun choose(id: String?) {
-        if (id == category) return
-        category = id
-        if (detail !in book.category(id)?.extra?.details.orEmpty()) detail = null
-    }
     /** The account filled in by default can't also be where the money goes. */
     fun askForSource() { if (type == TransactionType.TRANSFER && destination == account) account = null }
     fun use(t: Template) {
@@ -248,20 +243,19 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         book.account(t.accountId)?.let { account = it.id }
         destination = book.account(t.destinationId)?.id.takeIf { t.type == TransactionType.TRANSFER }
         askForSource()
-        category = book.category(t.categoryId)?.id.takeIf { t.type != TransactionType.TRANSFER }
-        detail = t.detail.takeIf { category != null }
-        automatic = false; picked = category != null
+        pick = CategoryPick.of(book.category(t.categoryId)?.id.takeIf { t.type != TransactionType.TRANSFER }, t)
+        automatic = false; picked = pick.categoryId != null
         merchant = t.merchant.orEmpty(); note = t.note.orEmpty(); method = t.method
     }
     LaunchedEffect(Unit) { start?.let(::use) }
 
     // Suggests a category from the shop's name until the user picks one. Saved rows keep theirs.
     LaunchedEffect(merchant, type) {
-        if (type == TransactionType.TRANSFER) { choose(null); automatic = false; return@LaunchedEffect }
+        if (type == TransactionType.TRANSFER) { pick = CategoryPick(); automatic = false; return@LaunchedEffect }
         destination = null
         if (picked || (editing != null && editing.status != Status.NEEDS_REVIEW) || (category != null && !automatic)) return@LaunchedEffect
-        choose(if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type) else null)
-        automatic = category != null
+        pick = (if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type) else null) ?: CategoryPick()
+        automatic = pick.categoryId != null
     }
 
     FormPage(if (editing == null) "New transaction" else "Edit transaction", onSave = {
@@ -274,7 +268,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             // Read again: another phone may have changed the row while the form was open.
             val row = book[Kinds.transactions][base.id] ?: base
             // Only what this form shows: a debt or bill split may be linked to it.
-            val extra = (if (transfer) row.extra else row.extra.copy(leftOut = true.takeIf { leftOut }, items = items.ifEmpty { null })).copy(detail = detail.takeIf { !transfer && category != null })
+            val extra = (if (transfer) row.extra else row.extra.copy(leftOut = true.takeIf { leftOut }, items = items.ifEmpty { null })).with(pick.takeIf { !transfer })
             saveTransaction(row.copy(type = type, amountSen = sen, occurredAt = at, accountId = account.orEmpty(), destinationId = destination, categoryId = category,
                 merchant = merchant, note = note, method = method, extra = extra))
         }
@@ -293,8 +287,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             MomentRow("Date", at) { at = it }
             if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
             else AccountPicker(if (type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, account) { account = it }
-            if (!transfer) CategoryPicker(category, income = type == TransactionType.INCOME) { id, name -> choose(id); if (name != null) detail = name; automatic = false; picked = true }
-            if (!transfer) SubcategoryPicker(book.category(category), detail) { detail = it }
+            if (!transfer) CategoryPicker(pick, income = type == TransactionType.INCOME) { pick = it; automatic = false; picked = true }
             if (automatic && !transfer) FormText("Auto · Save to confirm", style = F.caption)
         }
         Section("Details") {
@@ -338,8 +331,8 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
             if (editing != null) BigButton("Delete", Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "Delete Transaction" }, fill = c.card, color = c.error) { deleting = true }
             BigButton("Save as Template", Modifier.weight(1f).fillMaxHeight(), fill = c.amberWash, color = c.apricot) {
-                val name = listOf(merchant, note, book.category(category)?.name.orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-                val template = Template(newId(), name, type, Money.parse(amount), account, destination.takeIf { transfer }, category, detail, merchant, note, method)
+                val name = listOf(merchant, note, book.category(category)?.label(pick).orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                val template = Template(newId(), name, type, Money.parse(amount), account, destination.takeIf { transfer }, category, pick.detail, merchant, note, method, pick.subcategoryId)
                 ui.push(form = true) { TemplateForm(template, isNew = true) }
             }
         }

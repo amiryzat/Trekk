@@ -166,7 +166,7 @@ private fun LazyListScope.byDay(rows: List<Transaction>) {
     }
 }
 
-/** The entries behind one line of a report, with the finer labels of a category. */
+/** The entries behind one line of a report, with the subcategories of a category. */
 @Composable
 private fun ReportRowsPage(line: ReportLine, filter: TransactionFilter) {
     val book = LocalBook.current
@@ -177,7 +177,7 @@ private fun ReportRowsPage(line: ReportLine, filter: TransactionFilter) {
             ReportCard {
                 FigureRow("Spent", Money.format(totals.spendingSen), period.title, large = true)
                 if (totals.incomeSen > 0) FigureRow("Earned", Money.format(totals.incomeSen))
-                if (line.key is ReportKey.OfCategory) for (part in Report.details(rows)) FigureRow(part.name, Money.format(part.amountSen))
+                book.category((line.key as? ReportKey.OfCategory)?.id)?.let { category -> for (part in Report.details(rows, category)) FigureRow(part.name, Money.format(part.amountSen)) }
             }
         }
         byDay(rows)

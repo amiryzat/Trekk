@@ -423,12 +423,28 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
                     }
                 }
             }
-            val names = book.categories.filter { it.id in filter.categoryIds }.map { it.name } + listOfNotNull("No category".takeIf { filter.noCategory })
+            fun details(category: Category) = if (filter.subcategoryIds.isEmpty()) emptyList() else category.subcategories.filter { it.id in filter.subcategoryIds }
+            /** As a whole or in part. */
+            fun isChosen(category: Category) = category.id in filter.categoryIds || details(category).isNotEmpty()
+            val names = book.categories.flatMap { if (it.id in filter.categoryIds) listOf(it.name) else details(it).map { one -> one.name } } + listOfNotNull("No category".takeIf { filter.noCategory })
             Fold("Categories", chosen(names), names.isNotEmpty(), unfolded, inset + 12.dp) {
-                Columns(book.categories + null, columns, 4.dp, inside) { category, place ->
-                    Cell(category?.name ?: "No category", if (category == null) filter.noCategory else category.id in filter.categoryIds, Role.Checkbox, place,
-                        { Icon(painterResource(if (category == null) R.drawable.ic_help else symbolIcon(category.symbol)), null, Modifier.size(22.dp), c.muted) }) {
-                        onChange(if (category == null) filter.copy(noCategory = !filter.noCategory) else filter.copy(categoryIds = filter.categoryIds.toggled(category.id)))
+                Column {
+                    Columns(book.categories + null, columns, 4.dp, inside) { category, place ->
+                        Cell(category?.name ?: "No category", if (category == null) filter.noCategory else isChosen(category), Role.Checkbox, place,
+                            { Icon(painterResource(if (category == null) R.drawable.ic_help else symbolIcon(category.symbol)), null, Modifier.size(22.dp), c.muted) }) {
+                            onChange(if (category == null) filter.copy(noCategory = !filter.noCategory)
+                                else filter.copy(categoryIds = if (isChosen(category)) filter.categoryIds - category.id else filter.categoryIds + category.id, subcategoryIds = filter.subcategoryIds - details(category).map { it.id }.toSet()))
+                        }
+                    }
+                    // Narrowing what was chosen: the whole category until one of its subcategories is tapped.
+                    for (category in book.categories.filter { isChosen(it) && it.choices.isNotEmpty() }) key(category.id) {
+                        Text(category.name, Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp).semantics { heading() }, style = F.caption.semi, color = c.muted)
+                        Columns(category.choices, columns, 4.dp, inside) { one, place ->
+                            Cell(one.name, one.id in filter.subcategoryIds, Role.Checkbox, place, { Icon(painterResource(symbolIcon(one.symbol(category))), null, Modifier.size(22.dp), c.muted) }) {
+                                val chosen = filter.subcategoryIds.toggled(one.id)
+                                onChange(filter.copy(subcategoryIds = chosen, categoryIds = if (category.subcategories.any { it.id in chosen }) filter.categoryIds - category.id else filter.categoryIds + category.id))
+                            }
+                        }
                     }
                 }
             }

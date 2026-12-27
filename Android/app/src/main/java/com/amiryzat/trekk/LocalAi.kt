@@ -96,7 +96,7 @@ object LocalAi {
                 } else {
                     val shop = SmartName.display(t.detectedName!!)
                     val name = AiReading.category(ask(AiReading.categoryPrompt(shop, choices), 24), shop, choices.map { it.name })
-                    choices.find { it.name == name }?.let { found -> save(store) { sortLogged(t.id, found.id) } }
+                    choices.find { it.name == name }?.let { found -> save(store) { sortLogged(t.id, CategoryPick(found)) } }
                 }
             } catch (e: GenAiException) {
                 // Busy, over Android's limit or no longer on screen: later. Anything else is about this text.

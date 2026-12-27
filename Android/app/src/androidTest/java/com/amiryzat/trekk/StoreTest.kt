@@ -479,6 +479,60 @@ class StoreTest {
         assertEquals(1, row.getInt("from_the_future"))
     }
 
+    /** As in the iPhone's SubcategoryTests. */
+    @Test fun twoPhonesAgreeOnSubcategories() {
+        val server = Server()
+        val (a, b) = phone() to phone()
+        a.link(); b.link(); repeat(2) { server.pass(a); server.pass(b) }
+        val account = a.account("Synthetic", Provider.CASH)
+        val transport = a.book().categories.first { it.name == "Transport" }
+        val fuel = transport.choices[0]
+        val row = expense(account.id, 500).with(CategoryPick(transport, fuel))
+        a.write { saveTransaction(row); saveCategory(transport.id, "Transport", transport.symbolName, transport.color) }
+        server.pass(a); server.pass(b)
+        fun label(p: Store) = p.book()[Kinds.transactions][row.id]!!.let { p.book().category(it.categoryId)!!.label(it.extra) }
+        assertEquals(fuel.name, label(b))
+        // The other phone renames it with an icon of its own, and removes another one.
+        val there = b.book().category(transport.id)!!
+        val lines = there.choices.dropLast(1).map { SubcategoryLine(it.id, if (it.id == fuel.id) "Petrol" else it.name, "drop.fill".takeIf { _ -> it.id == fuel.id }) }
+        b.write { saveCategory(there.id, there.name, there.symbolName, there.color, there.extra.keep(there.subcategories(lines))) }
+        repeat(2) { server.pass(b); server.pass(a) }
+        assertEquals("Petrol", label(a))
+        assertEquals(transport.choices.size - 1 to "drop.fill", a.book().category(transport.id)!!.choices.let { it.size to it[0].symbol })
+        assertEquals("Petrol", a.book()[Kinds.transactions][row.id]!!.extra.detail)
+        assertEquals(contents(a), contents(b))
+    }
+
+    @Test fun whatWasChosenIsRememberedAndPassedOn() {
+        val store = phone()
+        val account = store.account("Synthetic", Provider.CASH)
+        val (food, home) = listOf("Food", "Home").map { name -> store.book().categories.first { it.name == name } }
+        val (cafe, rent) = CategoryPick(food, food.choices[1]) to CategoryPick(home, home.choices[0])
+        store.write { saveTransaction(expense(account.id, 900).with(cafe).copy(merchant = "MAWAR CAFE UJIAN")) }
+        assertEquals(cafe, store.book().let { AlertPipeline.suggestCategory("MAWAR CAFE UJIAN", it.transactions, it.categories) })
+        val today = Ledger.today()
+        store.write {
+            saveRecurring(RecurringItem(newId(), TransactionType.EXPENSE, 700, account.id, home.id, null, "Synthetic rent", today.dayOfMonth, today, true, 0, 0, RecurringExtra().with(rent)), true)
+            generateDueRecurring()
+        }
+        val row = store.book().transactions.single { it.note == "Synthetic rent" }
+        assertEquals(rent, row.pick)
+        // Leaving the category leaves the subcategory behind; so does turning it into a transfer.
+        val other = store.account("Synthetic two", Provider.CASH)
+        store.write { saveTransaction(row.copy(type = TransactionType.TRANSFER, destinationId = other.id)) }
+        assertEquals(CategoryPick(), store.book()[Kinds.transactions][row.id]!!.pick)
+
+        // A file keeps them, and finds those another app calls categories.
+        val file = WalletCsv.parse(store.book().exportCsv())
+        val copy = phone()
+        copy.write { importCsv(file) }
+        val there = copy.book().categories.first { it.name == "Food" }
+        assertEquals(cafe.detail, there.label(copy.book().transactions.single { it.categoryId == there.id }.extra))
+        val foreign = file.first { it.category == "Food" }.let { it.copy(fields = it.fields + ("category" to cafe.detail!!) - "subcategory") }
+        assertEquals(emptyList<String>(), copy.book().previewCsv(listOf(foreign)).newCategories)
+        assertEquals(there.id, foreign.pick(copy.book().categories)?.categoryId)
+    }
+
     @Test fun existingDataGetsTheNewCategoriesOnce() {
         val server = Server()
         val phones = listOf(phone(), phone())

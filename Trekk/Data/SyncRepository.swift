@@ -479,7 +479,7 @@ extension Repository {
             keep.occurredAt = pair.outgoing.occurredAt
             keep.accountID = pair.outgoing.accountID
             keep.destinationAccountID = pair.incoming.accountID
-            keep.categoryID = nil
+            keep.take(nil)
             keep.categoryIsAutomatic = nil
             try takeName(of: pair.outgoing, for: keep)
             keep.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue

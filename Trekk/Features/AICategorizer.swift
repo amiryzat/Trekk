@@ -5,7 +5,7 @@ import FoundationModels
 /// It runs right after each automatic log (inside the Shortcuts run, in the background) and again whenever Trekk
 /// becomes active, catching anything iOS rate-limited or that was logged before.
 ///
-/// 1. Merchant history and the chain list (`suggestedCategoryID`), which also fixes rows logged before a chain was added.
+/// 1. Merchant history and the chain list (`suggestedCategory`), which also fixes rows logged before a chain was added.
 /// 2. The on-device model (never Private Cloud Compute), constrained to the user's own categories. It sees only
 ///    the merchant name and the names of the categories and subcategories. Its pick is marked "Auto" and the user can change it.
 @MainActor
@@ -27,9 +27,9 @@ enum AICategorizer {
         let pending = rows.filter { !tried.contains($0.id.uuidString) }.prefix(limit)
         for row in pending {
             if Task.isCancelled { return }
-            if let id = try? repository.suggestedCategoryID(for: row.detectedName, type: .expense),
-               id != row.categoryID, !isOther(id) {
-                try? repository.setAutomaticCategory(id, for: row.id)
+            if let pick = try? repository.suggestedCategory(for: row.detectedName, type: .expense),
+               let id = pick.categoryID, id != row.categoryID, !isOther(id) {
+                try? repository.setAutomaticCategory(pick, for: row.id)
                 continue
             }
             let key = row.id.uuidString
@@ -38,7 +38,7 @@ enum AICategorizer {
             guard SystemLanguageModel.default.isAvailable else { continue }
             do {
                 if let category = try await choose(for: SmartName.display(merchant), from: categories), category.id != row.categoryID {
-                    try repository.setAutomaticCategory(category.id, for: row.id)
+                    try repository.setAutomaticCategory(CategoryPick(category), for: row.id)
                 }
                 tried.insert(key)
             } catch let error as LanguageModelError {

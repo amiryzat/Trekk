@@ -11,7 +11,8 @@ fun Book.sharedBill(id: String): SharedBill? = item(SharedBillType, id)?.let { b
     val row = this[Kinds.transactions][bill.expenseId]?.takeIf { it.extra.groupId == id }
     bill.copy(payments = items(BillSettlementType).filter { it.billId == id }.sortedWith(compareBy({ it.at }, { it.id })),
         accountId = if (row == null) bill.accountId else row.accountId.ifEmpty { null },
-        categoryId = if (row == null) bill.categoryId else row.categoryId)
+        categoryId = if (row == null) bill.categoryId else row.categoryId,
+        detail = if (row == null) bill.detail else row.extra.detail, subcategoryId = if (row == null) bill.subcategoryId else row.extra.subcategoryId)
 }
 
 fun Book.canShare(row: Transaction) = row.status == Status.CONFIRMED && row.extra.leftOut != true && row.extra.matchedPayment == null &&
@@ -109,7 +110,7 @@ fun Edit.saveSharedBill(input: SharedBill, previous: SharedBill? = null): String
         val items = bill.lines.map { ReceiptLine(it.name, it.amountSen, it.quantity) }.ifEmpty { null }
         val row = link ?: renamed(Transaction(id, TransactionType.EXPENSE, if (paid > 0) paid else share, bill.at, account.orEmpty(),
             categoryId = category, merchant = old?.merchant, note = bill.title.clean()?.takeIf { it != bill.merchant } ?: "Shared bill".takeIf { bill.merchant.isBlank() },
-            source = if (bill.receipt.isEmpty()) Source.MANUAL else Source.RECEIPT, extra = (old?.extra ?: TransactionExtra()).copy(items = items),
+            source = if (bill.receipt.isEmpty()) Source.MANUAL else Source.RECEIPT, extra = (old?.extra ?: TransactionExtra()).copy(items = items).with(CategoryPick.of(category, bill)),
             createdAt = old?.createdAt ?: now, updatedAt = now), bill.merchant, learning = false).first
         val saved = row.copy(extra = row.extra.copy(groupId = billId, personalSen = share), updatedAt = now)
         if (account != null) check(saved)

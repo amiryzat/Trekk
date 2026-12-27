@@ -5,14 +5,16 @@ import org.junit.Test
 
 /** Choosing a category in the transaction form. */
 class CategoryPickerTest : PretendScreen() {
-    @Test fun aCategoryFromTheIconsAndASubcategoryFromTheSearch() {
+    @Test fun aCategoryOrOneOfItsSubcategories() {
         server.add("a@example.com", password, "person_a"); logIn("a@example.com"); spend(1_000)
         open(); tap("Add"); tap("Category")
-        tap("Personal Care"); sees("Haircut"); tap("Haircut")
+        tap("Personal Care"); sees("Use Personal Care"); tap("Haircut")
+        // The form shows the subcategory with its category below.
+        sees("Haircut"); sees("Personal Care")
         tap("Category"); type("Search", "maint"); sees("Transport"); tap("Car Maintenance")
-        sees("Transport"); assertTrue(sees("Car Maintenance").let { it.isSelected || it.parent.isSelected || it.parent.isChecked }); assertNull(find("Haircut"))
-        // The other category doesn't have it.
-        tap("Category"); tap("Food"); assertNull(find("Car Maintenance")); sees("Restaurant")
-        tap("Category"); tap("None"); assertNull(find("Restaurant"))
+        sees("Transport"); assertNull(find("Haircut"))
+        tap("Category"); tap("Food"); assertNull(find("Car Maintenance")); tap("Use Food")
+        sees("Food"); assertNull(find("Transport"))
+        tap("Category"); tap("None"); assertNull(find("Food"))
     }
 }

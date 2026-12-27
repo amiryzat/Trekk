@@ -441,7 +441,7 @@ struct TransactionRow: View {
         let account = accounts.first { $0.id == transaction.accountID }?.name ?? (transaction.extra.groupID == nil ? "Unknown account" : "Share only")
         let destination = accounts.first { $0.id == transaction.destinationAccountID }?.name
         let categoryRecord = categories.first { $0.id == transaction.categoryID }
-        let category = categoryRecord?.name
+        let category = categoryRecord?.label(of: transaction.extra)
         let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
         let isTransfer = transaction.type == .transfer
@@ -461,7 +461,7 @@ struct TransactionRow: View {
         let subtitle = [split ?? (detail == title ? nil : detail), automatic, time].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
 
         return CardRow(
-            symbol: symbol(type: transaction.type, category: categoryRecord),
+            symbol: symbol(type: transaction.type, category: categoryRecord?.symbol(of: transaction.extra)),
             highlighted: incoming,
             iconColor: categoryRecord.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon,
             title: title,
@@ -476,13 +476,13 @@ struct TransactionRow: View {
         )
     }
 
-    private func symbol(type: TransactionType?, category: Category?) -> String {
+    private func symbol(type: TransactionType?, category: String?) -> String {
         switch type {
         case .transfer: "arrow.left.arrow.right"
-        case .income: category?.displaySymbol ?? "building.columns"
-        case .refund: category?.displaySymbol ?? "arrow.uturn.backward"
+        case .income: category ?? "building.columns"
+        case .refund: category ?? "arrow.uturn.backward"
         case .balanceIncrease, .balanceDecrease: "slider.horizontal.3"
-        default: category?.displaySymbol ?? "tag"
+        default: category ?? "tag"
         }
     }
 

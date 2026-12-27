@@ -129,14 +129,22 @@ private fun Edit.categoryName(name: String, except: String? = null): String = ch
     if (book.categories.any { it.id != except && CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(clean) }) throw Problem("That name is already used.")
 }
 
-/** No [extra] keeps the details it has. [renamed]: subcategories that got another name, old to new. The rows and templates using them follow. */
-fun Edit.saveCategory(id: String?, name: String, symbol: String, color: Int, extra: CategoryExtra? = null, renamed: Map<String, String> = emptyMap()) {
+/** No [extra] keeps the details it has. [newId]: for a new one, because the ids of its subcategories come from it. What uses a subcategory that got another name follows. */
+fun Edit.saveCategory(id: String?, name: String, symbol: String, color: Int, extra: CategoryExtra? = null, newId: String = newId()) {
     val clean = categoryName(name, id)
-    val old = if (id == null) Category(newId(), clean, now) else book.category(id) ?: throw Problem(gone)
-    put(Kinds.categories, old.copy(name = clean, symbolName = symbol, colorHex = color, updatedAt = now, extra = extra ?: old.extra))
+    val old = if (id == null) Category(newId, clean, now) else book.category(id) ?: throw Problem(gone)
+    val saved = old.copy(name = clean, symbolName = symbol, colorHex = color, updatedAt = now, extra = extra ?: old.extra)
+    put(Kinds.categories, saved)
+    if (id == null) return
+    val names = old.subcategories.associate { it.id to it.name }
+    val renamed = saved.subcategories.filter { it.id in names && names[it.id] != it.name }.associateBy { it.id }
     if (renamed.isEmpty()) return
-    for (t in book.transactions) if (t.categoryId == id) renamed[t.extra.detail]?.let { put(Kinds.transactions, t.copy(extra = t.extra.copy(detail = it), updatedAt = now)) }
-    for (t in book.items(TemplateType)) if (t.categoryId == id) renamed[t.detail]?.let { saveItem(TemplateType, t.copy(detail = it)) }
+    fun follow(entry: Subcategorised) = renamed[old.subcategory(entry)?.id]?.let { CategoryPick(old, it) }
+    for (t in book.transactions) if (t.categoryId == id) follow(t.extra)?.let { put(Kinds.transactions, t.with(it).copy(updatedAt = now)) }
+    for (item in book.recurring) if (item.categoryId == id) follow(item.extra)?.let { put(Kinds.recurring, item.copy(extra = item.extra.with(it), updatedAt = now)) }
+    for (item in book.subscriptions) if (item.categoryId == id) follow(item.extra)?.let { put(Kinds.subscriptions, item.copy(extra = item.extra.with(it))) }
+    for (t in book.items(TemplateType)) if (t.categoryId == id) follow(t)?.let { saveItem(TemplateType, t.copy(detail = it.detail, subcategoryId = it.subcategoryId)) }
+    for (bill in book.items(SharedBillType)) if (bill.categoryId == id) follow(bill)?.let { saveItem(SharedBillType, bill.copy(detail = it.detail, subcategoryId = it.subcategoryId)) }
 }
 
 /** For the Money Plan. Null goes back to not decided. */
@@ -151,17 +159,20 @@ fun Book.uses(category: Category) = transactions.count { it.categoryId == catego
 
 /** Points everything from [id] to [to], in the same save. Its subcategories go along. */
 private fun Edit.moveCategory(id: String, to: String?, merging: Boolean = false) {
-    val old = book.category(id)?.extra
+    val old = book.category(id)
     val target = book.category(to)
     if (old != null && target != null) {
-        val new = old.details.orEmpty().filter { it !in target.extra.details.orEmpty() }
-        val extra = CategoryExtra(if (new.isEmpty()) target.extra.details else target.extra.details.orEmpty() + new, target.extra.isNeed ?: old.isNeed.takeIf { merging })
+        val before = target.subcategories
+        val all = old.ownSubcategories.fold(before) { all, one ->
+            val same = all.find { CategoryRules.normalized(it.name) == CategoryRules.normalized(one.name) }
+            if (same == null) all + one else if (one.isOffered && !same.isOffered) all.map { if (it.id == same.id) it.copy(archived = null) else it } else all
+        }
+        val extra = (if (all == before) target.extra else target.extra.keep(all)).copy(isNeed = target.extra.isNeed ?: old.extra.isNeed.takeIf { merging })
         if (extra != target.extra) put(Kinds.categories, target.copy(extra = extra, updatedAt = now))
     }
-    for (t in book.transactions) if (t.categoryId == id) put(Kinds.transactions, t.copy(categoryId = to, autoCategory = t.autoCategory.takeIf { to != null },
-        extra = if (to == null) t.extra.copy(detail = null) else t.extra, updatedAt = now))
-    for (item in book.recurring) if (item.categoryId == id) put(Kinds.recurring, item.copy(categoryId = to, updatedAt = now))
-    for (item in book.subscriptions) if (item.categoryId == id) put(Kinds.subscriptions, item.copy(categoryId = to))
+    for (t in book.transactions) if (t.categoryId == id) put(Kinds.transactions, (if (to == null) t.with(null) else t.copy(categoryId = to)).copy(autoCategory = t.autoCategory.takeIf { to != null }, updatedAt = now))
+    for (item in book.recurring) if (item.categoryId == id) put(Kinds.recurring, item.copy(categoryId = to, extra = if (to == null) item.extra.with(null) else item.extra, updatedAt = now))
+    for (item in book.subscriptions) if (item.categoryId == id) put(Kinds.subscriptions, item.copy(categoryId = to, extra = if (to == null) item.extra.with(null) else item.extra))
     for (plan in book.purchases) if (plan.categoryId == id) put(Kinds.purchases, plan.copy(categoryId = to, updatedAt = now))
     if (to != null) replaceReferences(id, to)
 }
@@ -221,12 +232,12 @@ fun Edit.addLaterStarters() {
     // None: they wait for a download, or the user wants none.
     if (db.meta("starters.later") != null || book.categories.isEmpty()) return
     // Another phone did it before this one signed in: what the user deleted since then stays away.
-    val isDone = book.categories.any { it.name in CategoryRules.laterStarters && it.extra.details == CategoryRules.starters[it.name] }
+    val isDone = book.categories.any { it.name in CategoryRules.laterStarters && (it.extra.starters != null || it.extra.details == CategoryRules.starters[it.name]) }
     if (!isDone) for ((name, details) in CategoryRules.starters) {
         val key = CategoryRules.categoryKey(name)
         val old = book.categories.find { CategoryRules.categoryKey(it.name) == key }
         if (old == null) { if (name in CategoryRules.laterStarters) put(Kinds.categories, CategoryRules.starter(name, now, stableId("category|$key"))) }
-        else if (details.isNotEmpty() && old.extra.details == null) put(Kinds.categories, old.copy(updatedAt = now, extra = old.extra.copy(details = details)))
+        else if (details.isNotEmpty() && old.extra.details == null && old.extra.starters == null) put(Kinds.categories, old.copy(updatedAt = now, extra = old.extra.copy(details = details)))
     }
     db.setMeta("starters.later", "1")
 }
@@ -301,7 +312,7 @@ fun Edit.saveRecurring(input: RecurringItem, running: Boolean = true) {
     // The 31st stays chosen while a short month has moved the date.
     var item = input.copy(categoryId = category, merchant = input.merchant.clean(), note = input.note.clean(), updatedAt = now, createdAt = old?.createdAt ?: now,
         dayOfMonth = old?.takeIf { it.nextDue == input.nextDue }?.dayOfMonth ?: input.nextDue.dayOfMonth,
-        extra = RecurringExtra(cycle, skipped, input.extra.destinationId.takeIf { transfer }))
+        extra = RecurringExtra(cycle, skipped, input.extra.destinationId.takeIf { transfer }).with(CategoryPick.of(category, input.extra)))
     val today = Ledger.today(now)
     while (item.skips(item.nextDue) || (old != null && item.nextDue < today)) item = item.copy(nextDue = item.nextDate(item.nextDue))
     put(Kinds.recurring, item.running(running))
@@ -320,7 +331,7 @@ fun Edit.generateDueRecurring() {
         while (due <= today) {
             val id = stableId("recurring|${item.id.uppercase()}|${due.epochSecond}")
             val t = Transaction(id, item.type, item.amountSen, due.startMs, item.accountId, to, categoryId = item.categoryId, merchant = item.merchant, note = item.note,
-                createdAt = now, updatedAt = now)
+                createdAt = now, updatedAt = now, extra = TransactionExtra().with(CategoryPick.of(item.categoryId, item.extra)))
             check(t)
             if (id !in book[Kinds.transactions]) put(Kinds.transactions, t)
             due = item.nextDate(due)
@@ -348,6 +359,7 @@ fun Edit.saveTransaction(t: Transaction) {
     val saved = named.copy(note = t.note.clean(), destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
         // The expense a refund was for can have been deleted on another phone.
         linkedId = t.linkedId.takeIf { t.type == TransactionType.REFUND && (it != old?.linkedId || it in book[Kinds.transactions]) }, autoCategory = false.takeIf { !transfer && t.categoryId != null },
+        extra = named.extra.with(CategoryPick.of(t.categoryId.takeIf { !transfer }, t.extra)),
         csvMetadata = csv, status = Status.CONFIRMED, reviewReason = null, updatedAt = now, createdAt = old?.createdAt ?: now)
     check(saved)
     if (old != null) checkPeople(old, saved)
@@ -401,9 +413,9 @@ fun Edit.categorizeLogged() {
 }
 
 /** Marked automatic, so it never teaches the shop's history. Does nothing if the row has changed meanwhile. */
-fun Edit.sortLogged(id: String, categoryId: String) {
+fun Edit.sortLogged(id: String, pick: CategoryPick) {
     val t = book.unsorted().find { it.id == id } ?: return
-    if (book.category(categoryId) != null && !book.isOther(categoryId)) put(Kinds.transactions, t.copy(categoryId = categoryId, autoCategory = true, updatedAt = now))
+    if (book.category(pick.categoryId) != null && !book.isOther(pick.categoryId)) put(Kinds.transactions, t.with(pick).copy(autoCategory = true, updatedAt = now))
 }
 
 /** Alerts no parser knew, still as they arrived. */
@@ -478,7 +490,7 @@ fun Book.previewCsv(rows: List<CsvRow>): CsvPreview {
     }
     val unknown = missing(fresh.flatMap { listOf(it.account, it.destination) }, accounts.map { it.name }, NameRules::fold)
     return CsvPreview(fresh, rows.size - fresh.size, unknown.filter { csvAccount(it) == null }, unknown.mapNotNull { name -> csvAccount(name)?.let { "$name → ${it.name}" } },
-        missing(fresh.filter { it.type != TransactionType.TRANSFER }.map { it.category }, categories.map { it.name }, CategoryRules::categoryKey))
+        missing(fresh.filter { it.type != TransactionType.TRANSFER && it.pick(categories) == null }.map { it.category }, categories.map { it.name }, CategoryRules::categoryKey))
 }
 
 /** Checks for duplicates again, then saves the whole file or nothing. */
@@ -486,14 +498,23 @@ fun Edit.importCsv(rows: List<CsvRow>): CsvPreview {
     val preview = book.previewCsv(rows)
     for (name in preview.newAccounts) createAccount(name, Provider.named(name) ?: Provider.OTHER)
     for (name in preview.newCategories) put(Kinds.categories, Category(newId(), categoryName(name), now))
-    val categories = book.categories.sortedWith(CategoryRules.preferred.reversed()).associate { CategoryRules.categoryKey(it.name) to it.id }
+    // The subcategories that only the file knows.
+    for (row in preview.rows.filter { it.subcategory.isNotEmpty() }.distinctBy { Triple(it.type, it.category, it.subcategory) }) {
+        val pick = row.pick(book.categories) ?: continue
+        val main = book.category(pick.categoryId) ?: continue
+        val new = main.subcategory(pick) ?: continue
+        if (main.subcategories.none { it.id == new.id }) put(Kinds.categories, main.copy(extra = main.extra.keep(main.subcategories + new.copy(archived = null)), updatedAt = now))
+    }
+    val categories = book.categories
+    val picks = mutableMapOf<List<String>, CategoryPick?>()
     val transfer = TransactionType.TRANSFER
     for (row in preview.rows) {
         val account = book.csvAccount(row.account)
         val destination = if (row.type == transfer) book.csvAccount(row.destination) else null
-        val t = Transaction(newId(), row.type, row.amountSen, row.at, account?.id.orEmpty(), destination?.id, if (row.type == transfer) null else categories[CategoryRules.categoryKey(row.category)],
+        val t = Transaction(newId(), row.type, row.amountSen, row.at, account?.id.orEmpty(), destination?.id, null,
             row.fields["payee"], row.fields["note"], Source.CSV, method = row.method, createdAt = recordedAt(row.at, account, destination), updatedAt = now,
             csvMetadata = JSONObject(row.fields).toString(), csvImportKey = row.key).let { if (SmartName.looksDetected(it.merchant.orEmpty())) book.named(it, it.merchant) else it }
+            .with(picks.getOrPut(listOf(row.type.wire, row.category, row.subcategory)) { row.pick(categories) })
         check(t)
         put(Kinds.transactions, t)
     }
@@ -507,12 +528,12 @@ private fun Edit.recordedAt(at: Long, vararg accounts: Account?): Long = minOf(n
 fun Edit.importStatement(rows: List<StatementRow>, accountId: String) {
     val account = book.account(accountId) ?: throw Problem(missing)
     val history = book.transactions
-    val categories = mutableMapOf<String, String?>()
+    val categories = mutableMapOf<String, CategoryPick?>()
     for (row in rows) {
         val category = categories.getOrPut(row.text) { AlertPipeline.suggestCategory(row.text, history, book.categories) }
-        val t = Transaction(newId(), if (row.incoming) TransactionType.INCOME else TransactionType.EXPENSE, row.amountSen, row.day.startMs, accountId, categoryId = category,
+        val t = Transaction(newId(), if (row.incoming) TransactionType.INCOME else TransactionType.EXPENSE, row.amountSen, row.day.startMs, accountId,
             source = Source.CSV, autoCategory = true.takeIf { category != null },
-            createdAt = recordedAt(row.day.startMs, account), updatedAt = now).let { book.named(it, row.text) }
+            createdAt = recordedAt(row.day.startMs, account), updatedAt = now).let { book.named(it, row.text).with(category) }
         check(t)
         put(Kinds.transactions, t)
     }
