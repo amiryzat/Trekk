@@ -155,6 +155,7 @@ struct TransactionsView: View {
                 }
             }
         }
+        .swipeActionsContainer()
         .coordinateSpace(name: "transactionScroll")
         .onPreferenceChange(TransactionActiveDateKey.self) { date in
             if headerDate.day != date { headerDate.day = date }
@@ -248,7 +249,7 @@ struct SearchField: View {
     }
 }
 
-/// One card per day, with faint inset dividers between rows.
+/// One card per day, with faint inset dividers between rows. The scroll view around it is a `swipeActionsContainer`.
 struct TransactionDayCard: View {
     let transactions: [Transaction]
     let accounts: [Account]
@@ -272,20 +273,25 @@ struct TransactionDayCard: View {
                                    showDate: showDate, grouped: true, compact: true, smallText: true)
                 }
                 .buttonStyle(.press)
-                // Keep deletion one long-press away on each transaction.
+                // Never deleted by the swipe alone: it can't be undone.
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(transaction) }.tint(.red)
+                }
                 .contextMenu {
                     if transaction.type?.isBalanceAdjustment != true {
                         Button("Duplicate", systemImage: "plus.square.on.square") { form = TxFormTarget(copy: transaction.duplicate(at: .now)) }
                     }
-                    Button("Delete", systemImage: "trash", role: .destructive) {
-                        do { try repository.deleteTransaction(id: transaction.id) } catch { errorMessage = userMessage(for: error) }
-                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(transaction) }
                 }
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
         .card(radius: 24)
+    }
+
+    private func delete(_ transaction: Transaction) {
+        do { try repository.deleteTransaction(id: transaction.id) } catch { errorMessage = userMessage(for: error) }
     }
 }
 

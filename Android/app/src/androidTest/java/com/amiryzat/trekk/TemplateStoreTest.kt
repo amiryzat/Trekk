@@ -6,7 +6,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Subcategories and templates in a store of their own. Synthetic data, as in the iPhone's QuickEntryTests. */
+/** Subcategories and templates in a store of their own. Synthetic data, as in the iPhone's TemplateTests. */
 class TemplateStoreTest {
     private val store = Store(InstrumentationRegistry.getInstrumentation().targetContext, null)
 

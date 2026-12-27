@@ -81,9 +81,7 @@ struct AccountSection: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
         return layout {
             Button { confirmingDelete = true } label: {
-                Text("Delete Account").font(Theme.font(.body, weight: .semibold)).foregroundStyle(Theme.muted)
-                    .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Theme.card, in: .capsule).contentShape(.capsule)
+                Text("Delete Account").besideButton(Theme.muted)
             }
             .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {

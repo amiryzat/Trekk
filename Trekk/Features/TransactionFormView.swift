@@ -36,10 +36,6 @@ struct TransactionFormView: View {
     @Kept private var detail: String?
     @Kept private var leftOut: Bool
     @Kept private var lines: [ItemLine]
-    @Kept private var sentence: String
-    /// What the sentence said last.
-    @Kept private var entry: TransactionDraft
-    @State private var opened = Date.now
     /// Fills in the form once, when it opens.
     @State private var template: Template?
     @State private var newTemplate: Template?
@@ -57,8 +53,6 @@ struct TransactionFormView: View {
         let draft = captureDraft == nil && template == nil ? FormDraft("transaction", editing?.id.uuidString, of: editing, in: repository.defaults) : nil
         self.draft = draft
         _manuallyPickedCategory = Kept(false, "manuallyPickedCategory", draft)
-        _sentence = Kept("", "sentence", draft)
-        _entry = Kept(TransactionDraft(), "entry", draft)
         _type = Kept(editing?.type ?? captureDraft?.type ?? type, "type", draft)
         _amountText = Kept((editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "", "amountText", draft)
         _date = Kept(editing?.occurredAt ?? captureDraft?.occurredAt ?? .now, "date", draft)
@@ -79,6 +73,8 @@ struct TransactionFormView: View {
     }
 
     @State private var splitting = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         if let id = editing?.extra.groupID {
             BillSplitSheet(repository: repository, focus: id)
@@ -88,7 +84,7 @@ struct TransactionFormView: View {
     private var form: some View {
         NavigationStack {
             Form {
-                if editing == nil && captureDraft == nil { quickSection }
+                if editing == nil && captureDraft == nil { templatePicker }
                 // A copy of a saved transaction is a draft too, but nothing was scanned.
                 if let captureDraft, captureDraft.source != .manual {
                     Section {
@@ -146,29 +142,14 @@ struct TransactionFormView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
-                if type == .expense, let editing, editing.type == .expense, editing.availableForSplit {
-                    Button("Split this transaction", systemImage: "divide.circle") { splitting = true }
-                        .listRowBackground(Theme.card)
-                }
-                // Things are bought or brought back; money that comes in has none.
-                if type == .expense || type == .refund || (type == .income && !lines.isEmpty) { itemsSection }
-                if type != .transfer { leaveOutSection }
-                Section {
-                    Button("Save as Template") { newTemplate = asTemplate }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-                .listRowBackground(Theme.card)
+                if type != .transfer { extras }
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(Theme.error) }
                         .listRowBackground(Theme.card)
                 }
-                if editing != nil {
-                    Section {
-                        Button("Delete Transaction", role: .destructive, action: { showDeleteConfirm = true })
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                    .listRowBackground(Theme.card)
-                }
+                Section { buttons }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
             }
             .onChange(of: merchant, initial: true) { suggestCategory() }
             .onChange(of: type) { _, new in
@@ -238,15 +219,12 @@ struct TransactionFormView: View {
         }
     }
 
-    // MARK: Sentence and templates
+    // MARK: Templates
 
-    @ViewBuilder private var quickSection: some View {
+    @ViewBuilder private var templatePicker: some View {
         let templates = templateModels.values(Template.self).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        Section {
-            ClearableTextField(title: "Type it: lunch 15 at mamak", text: $sentence)
-                .autocorrectionDisabled()
-                .onChange(of: sentence) { read() }
-            if !templates.isEmpty {
+        if !templates.isEmpty {
+            Section {
                 Menu {
                     ForEach(templates) { template in Button(template.name) { use(template) } }
                 } label: {
@@ -257,26 +235,8 @@ struct TransactionFormView: View {
                     }
                 }
             }
+            .listRowBackground(Theme.card)
         }
-        .listRowBackground(Theme.card)
-    }
-
-    /// Fills in the form as the sentence is typed.
-    private func read() {
-        let old = entry
-        entry = QuickEntry.read(sentence, now: opened, accounts: accounts, categories: categories) {
-            try? repository.suggestedCategoryID(for: $0, type: .expense)
-        }
-        type = QuickEntry.follow(type, new: entry.type, old: old.type, empty: .expense)
-        amountText = QuickEntry.follow(amountText, new: entry.amountSen.map(Money.plain), old: old.amountSen.map(Money.plain), empty: "")
-        date = QuickEntry.follow(date, new: entry.occurredAt, old: old.occurredAt, empty: opened)
-        merchant = QuickEntry.follow(merchant, new: entry.merchant, old: old.merchant, empty: "")
-        note = QuickEntry.follow(note, new: entry.note, old: old.note, empty: "")
-        accountID = QuickEntry.follow(accountID, new: entry.accountID.map(Optional.some), old: old.accountID.map(Optional.some), empty: accounts.first?.id)
-        destinationID = QuickEntry.follow(destinationID, new: entry.destinationAccountID.map(Optional.some), old: old.destinationAccountID.map(Optional.some), empty: nil)
-        askForSource()
-        if type != .transfer && accountID == nil { accountID = accounts.first?.id }
-        suggestCategory()
     }
 
     /// The account filled in by default can't also be where the money goes.
@@ -311,43 +271,66 @@ struct TransactionFormView: View {
                         merchant: merchant, note: note, paymentMethod: paymentMethod)
     }
 
-    // MARK: Items and leaving out
+    // MARK: Splitting, items, leaving out and the buttons
 
-    private var itemsSection: some View {
-        Section {
-            DisclosureGroup {
-                ForEach($lines) { $line in
-                    VStack(spacing: 10) {
-                        HStack(spacing: 12) {
-                            Button { lines.removeAll { $0.id == line.id } } label: {
-                                Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
-                            }
-                            .buttonStyle(.press)
-                            .accessibilityLabel("Remove \(line.name.isEmpty ? "item" : line.name)")
-                            ClearableTextField(title: "Item name", text: $line.name)
-                        }
-                        HStack(spacing: 12) {
-                            MoneyField(text: $line.amount, allowsNegative: true)
-                            Text("× \(line.quantity)").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                            Stepper("Quantity", value: $line.quantity, in: 1...9999).labelsHidden()
-                        }
-                    }
-                }
-                Button { lines.append(ItemLine()) } label: { Label("Add item", systemImage: "plus") }
-            } label: {
-                LabeledContent("Items", value: lines.isEmpty ? "Optional" : "\(lines.count)")
+    /// Side by side like Delete Account and Sign Out, as the user asked. Below each other when the text is very large.
+    private var buttons: some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            if editing != nil {
+                Button { showDeleteConfirm = true } label: { Text("Delete").besideButton(Theme.error) }
+                    .accessibilityLabel("Delete Transaction")
             }
+            Button { newTemplate = asTemplate } label: { Text("Save as Template").besideButton(Theme.apricot, fill: Theme.amberWash) }
+        }
+        .buttonStyle(.press)
+    }
+
+    /// What else can be said about a payment, in one card.
+    private var extras: some View {
+        Section {
+            if type == .expense, let editing, editing.type == .expense, editing.availableForSplit {
+                Button { splitting = true } label: {
+                    HStack {
+                        Text("Split this transaction").foregroundStyle(Theme.text)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.muted)
+                    }
+                    .contentShape(.rect)
+                }
+            }
+            // Things are bought or brought back; money that comes in has none.
+            if type == .expense || type == .refund || (type == .income && !lines.isEmpty) { items }
+            Toggle(type == .income ? "Leave out of income" : "Leave out of spending", isOn: $leftOut)
         } footer: {
             if let hint = itemsHint { Text(hint).foregroundStyle(Theme.muted) }
         }
         .listRowBackground(Theme.card)
     }
 
-    private var leaveOutSection: some View {
-        Section {
-            Toggle(type == .income ? "Leave out of income" : "Leave out of spending", isOn: $leftOut)
+    private var items: some View {
+        DisclosureGroup {
+            ForEach($lines) { $line in
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        Button { lines.removeAll { $0.id == line.id } } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
+                        }
+                        .buttonStyle(.press)
+                        .accessibilityLabel("Remove \(line.name.isEmpty ? "item" : line.name)")
+                        ClearableTextField(title: "Item name", text: $line.name)
+                    }
+                    HStack(spacing: 12) {
+                        MoneyField(text: $line.amount, allowsNegative: true)
+                        Text("× \(line.quantity)").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                        Stepper("Quantity", value: $line.quantity, in: 1...9999).labelsHidden()
+                    }
+                }
+            }
+            Button { lines.append(ItemLine()) } label: { Label("Add item", systemImage: "plus") }
+        } label: {
+            LabeledContent("Items", value: lines.isEmpty ? "Optional" : "\(lines.count)")
         }
-        .listRowBackground(Theme.card)
     }
 
     /// Nil when an amount can't be read. An empty one is RM0.00, and a line with nothing in it isn't kept.
@@ -384,9 +367,7 @@ struct TransactionFormView: View {
     private func suggestCategory() {
         guard !manuallyPickedCategory, editing == nil || editing?.status == .needsReview else { return }
         if categoryID != nil && !showsAutomaticCategory { return }
-        // The sentence may say more than the shop's name: "dinner at …".
-        let said = type != .transfer && merchant == entry.merchant ?? "" ? entry.categoryID : nil
-        categoryID = said ?? (try? repository.suggestedCategoryID(for: merchant, type: type))
+        categoryID = try? repository.suggestedCategoryID(for: merchant, type: type)
         showsAutomaticCategory = categoryID != nil
     }
 

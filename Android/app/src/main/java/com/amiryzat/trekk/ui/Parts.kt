@@ -30,7 +30,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -182,18 +188,28 @@ fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Comp
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().closesKeyboard(state.interactionSource), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
     }
 
 @Composable
 fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, enabled: Boolean = true, close: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val ui = LocalUi.current
+    val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(c.background).displaySides().imePadding()) {
         Bar(title, true, null, close) { if (save != null) TextButton(onSave, enabled = enabled && !ui.busy) { Text(save, style = F.headline, color = if (enabled && !ui.busy) c.amber else c.muted) } }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
+        Column(Modifier.weight(1f).closesKeyboard(scroll.interactionSource).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
             Arrangement.spacedBy(22.dp), content = content)
     }
+}
+
+/** For what scrolls and has fields in it: a drag, or a tap on nothing in particular, closes the keyboard. */
+@Composable
+fun Modifier.closesKeyboard(scroll: InteractionSource): Modifier {
+    val focus = LocalFocusManager.current
+    val dragged by scroll.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) focus.clearFocus() }
+    return pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
 }
 
 private fun Modifier.drawTop(color: Color) = drawBehind { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1f) }
@@ -318,7 +334,7 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
         if (!stacked) amounts()
     }
 
-/** One transaction inside a card. Opens the right screen for its kind; hold to delete it. */
+/** One transaction inside a card. Opens the right screen for its kind; hold it to delete it. [duplicates]: in a day card, as on the iPhone, where it can be duplicated and swiped away too. */
 @Composable
 fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false) {
     val ui = LocalUi.current
@@ -337,7 +353,9 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
     val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
     val sen = t.amountSen?.let { if (hidden) "••••" else Money.format(it) }
     val copy = if (duplicates && t.type?.isAdjustment != true) MenuItem("Duplicate", R.drawable.ic_add) { ui.push(form = true) { TransactionForm(copy = remember { t.duplicate(System.currentTimeMillis()) }) } } else null
-    HoldRow(MenuItem(remove, if (remove == "Delete") R.drawable.ic_delete else R.drawable.ic_undo, color = c.error) { ui.write("Couldn't delete") { if (remove == "Delete") deleteTransaction(t.id) else reversePayment(t.id) } }, { ui.open(t) }, first = copy) {
+    val deletes = remove == "Delete"
+    val gone = { ui.write("Couldn't delete") { if (deletes) deleteTransaction(t.id) else reversePayment(t.id) } }
+    val row = @Composable { HoldRow(MenuItem(remove, if (deletes) R.drawable.ic_delete else R.drawable.ic_undo, color = c.error, action = { gone() }), { ui.open(t) }, first = copy) {
         CardRow(when {
             transfer -> R.drawable.ic_swap_horiz
             t.type?.isAdjustment == true -> R.drawable.ic_tune
@@ -350,7 +368,9 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             highlighted = incoming, iconColor = category?.let { c.category(it.color) } ?: c.accentIcon,
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
-    }
+    } }
+    // Kept inside the card, and with its colour, or the red would shine through the words.
+    if (duplicates) Box(Modifier.clipToBounds()) { SwipeDelete(title, { gone() }, "This transaction will be permanently removed.") { Box(Modifier.background(c.card)) { row() } } } else row()
 }
 
 /** A page with nothing to show says so in its middle, in one line: no explanation and no buttons. */

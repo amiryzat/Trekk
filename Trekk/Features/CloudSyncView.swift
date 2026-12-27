@@ -72,9 +72,7 @@ struct SignOutButton: View {
                 if isLeaving { ProgressView() }
                 Text(isLeaving ? "Backing up…" : "Sign Out")
             }
-            .font(Theme.font(.body, weight: .semibold)).foregroundStyle(Theme.apricot)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.amberWash, in: .capsule).contentShape(.capsule)
+            .besideButton(Theme.apricot, fill: Theme.amberWash)
         }
         .disabled(isLeaving)
         .alert("Sign out of Trekk?", isPresented: $isAsking) {

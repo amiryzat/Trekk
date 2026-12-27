@@ -77,7 +77,7 @@ struct SplitReceiptScan: View {
                     }.listRowBackground(Theme.card)
                 }
             }
-            .themedForm().scrollDismissesKeyboard(.interactively)
+            .themedForm()
             .navigationTitle("Scan Receipt").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { job?.cancel(); dismiss() } }

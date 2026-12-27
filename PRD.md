@@ -271,7 +271,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 **Accept when:** none of it counts as spending or income, except that a friend's repayment of a shared bill lowers it to the user's own share.
 
 ### FR15: Faster entry
-- Templates, a payment typed as a sentence, subcategories, item lines with price history, and duplicate.
+- Templates, subcategories, item lines, and duplicate.
 - Statement import from a PDF or screenshots, read on the phone. The user checks every row before saving, and the file isn't kept.
 
 ### FR16: Statistics and reports

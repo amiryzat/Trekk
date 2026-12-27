@@ -109,7 +109,7 @@ struct SharedBillEditor: View {
                 if bill.method == .items || !bill.lines.isEmpty || !bill.charges.isEmpty { items }
                 summary
             }
-            .themedForm().tint(Theme.amber).scrollDismissesKeyboard(.interactively)
+            .themedForm().tint(Theme.amber)
             .navigationTitle(original == nil ? "New Split" : "Edit split").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { discard = true } else { dismiss() } } }

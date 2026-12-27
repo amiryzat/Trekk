@@ -231,9 +231,6 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     var leftOut by draft.keep("leftOut") { seed?.extra?.leftOut == true }
     val lines = draft.keepList("lines") { (seed?.extra?.items ?: scan?.items).orEmpty().map { ItemLine(it.name, Money.plain(it.amountSen), it.quantity ?: 1) } }
     var showItems by remember { mutableStateOf(false) }
-    var sentence by draft.keep("sentence") { "" }
-    /** What the sentence said last. */
-    var entry by draft.keep("entry") { QuickDraft() }
     var deleting by remember { mutableStateOf(false) }
     val transfer = type == TransactionType.TRANSFER
 
@@ -244,22 +241,6 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     }
     /** The account filled in by default can't also be where the money goes. */
     fun askForSource() { if (type == TransactionType.TRANSFER && destination == account) account = null }
-    /** Fills in the form as the sentence is typed. */
-    fun read(text: String) {
-        sentence = text
-        val old = entry
-        val new = QuickEntry.read(text, now, book.accounts, book.categories) { AlertPipeline.suggestCategory(it, book.transactions, book.categories) }
-        entry = new
-        type = QuickEntry.follow(type, new.type, old.type, TransactionType.EXPENSE)
-        amount = QuickEntry.follow(amount, new.amountSen?.let(Money::plain), old.amountSen?.let(Money::plain), "")
-        at = QuickEntry.follow(at, new.at, old.at, now)
-        merchant = QuickEntry.follow(merchant, new.merchant, old.merchant, "")
-        note = QuickEntry.follow(note, new.note, old.note, "")
-        account = QuickEntry.follow(account, new.accountId, old.accountId, book.accounts.firstOrNull()?.id)
-        destination = QuickEntry.follow(destination, new.destinationId, old.destinationId, null)
-        askForSource()
-        if (type != TransactionType.TRANSFER && account == null) account = book.accounts.firstOrNull()?.id
-    }
     fun use(t: Template) {
         type = t.type
         if (t.amountSen != null) amount = Money.plain(t.amountSen)
@@ -275,13 +256,11 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     LaunchedEffect(Unit) { start?.let(::use) }
 
     // Suggests a category from the shop's name until the user picks one. Saved rows keep theirs.
-    LaunchedEffect(merchant, type, entry) {
+    LaunchedEffect(merchant, type) {
         if (type == TransactionType.TRANSFER) { choose(null); automatic = false; return@LaunchedEffect }
         destination = null
         if (picked || (editing != null && editing.status != Status.NEEDS_REVIEW) || (category != null && !automatic)) return@LaunchedEffect
-        // The sentence may say more than the shop's name: "dinner at …".
-        choose(entry.categoryId?.takeIf { merchant == entry.merchant.orEmpty() }
-            ?: if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type) else null)
+        choose(if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type) else null)
         automatic = category != null
     }
 
@@ -300,12 +279,8 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                 merchant = merchant, note = note, method = method, extra = extra))
         }
     }) {
-        if (current != null && type == current.type && book.canShare(current)) TransactionSplitActions(current)
-        if (seed == null && scan == null) Section {
-            Input(sentence, "Type it: lunch 15 at mamak", Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), onChange = ::read)
-            val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
-            if (templates.isNotEmpty()) Picker("Use a template", templates, null, { it?.name ?: "Choose…" }) { it?.let(::use) }
-        }
+        val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
+        if (seed == null && scan == null && templates.isNotEmpty()) Section { Picker("Use a template", templates, null, { it?.name ?: "Choose…" }) { it?.let(::use) } }
         if (scan != null) Section { FormText("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save." +
             if (scan.day == null) "\n\nNo receipt date was recognised. The date below defaults to today; change it if needed." else "") }
         Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.REFUND), type, { it.label }) { type = it }
@@ -332,14 +307,17 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         if (!transfer) {
             val sum = lines.receipt()?.takeIf { it.isNotEmpty() }?.sumOf { it.amountSen }
             val total = Money.parse(amount)
-            // Things are bought or brought back; money that comes in has none.
-            if (type != TransactionType.INCOME || lines.isNotEmpty()) Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
-                FormRow(Modifier.clickable(onClickLabel = if (showItems) "Hide items" else "Show items", role = Role.Button) { showItems = !showItems }) {
+            // What else can be said about a payment, in one card.
+            Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
+                if (current != null && type == current.type && book.canShare(current)) TransactionSplitActions(current)
+                // Things are bought or brought back; money that comes in has none.
+                val hasItems = type != TransactionType.INCOME || lines.isNotEmpty()
+                if (hasItems) FormRow(Modifier.clickable(onClickLabel = if (showItems) "Hide items" else "Show items", role = Role.Button) { showItems = !showItems }) {
                     Text("Items", Modifier.weight(1f), style = F.body, color = c.text)
                     Text(if (lines.isEmpty()) "Optional" else "${lines.size}", style = F.body, color = c.muted)
                     Icon(painterResource(if (showItems) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
                 }
-                if (showItems) {
+                if (hasItems && showItems) {
                     lines.forEachIndexed { i, line ->
                         Column {
                             RemovableRow(line.name.ifEmpty { "item" }, { lines.removeAt(i) }) { Input(line.name, "Item name", Modifier.weight(1f)) { lines[i] = line.copy(name = it) } }
@@ -353,15 +331,18 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                     }
                     ActionRow("Add item", icon = R.drawable.ic_add) { lines += ItemLine() }
                 }
+                SwitchRow(if (type == TransactionType.INCOME) "Leave out of income" else "Leave out of spending", leftOut) { leftOut = it }
             }
-            Section { SwitchRow(if (type == TransactionType.INCOME) "Leave out of income" else "Leave out of spending", leftOut) { leftOut = it } }
         }
-        Section { ActionRow("Save as Template", center = true) {
-            val name = listOf(merchant, note, book.category(category)?.name.orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            val template = Template(newId(), name, type, Money.parse(amount), account, destination.takeIf { transfer }, category, detail, merchant, note, method)
-            ui.push(form = true) { TemplateForm(template, isNew = true) }
-        } }
-        if (editing != null) Section { ActionRow("Delete Transaction", c.error, center = true) { deleting = true } }
+        // Side by side like Delete Account and Sign Out, as the user asked.
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
+            if (editing != null) BigButton("Delete", Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "Delete Transaction" }, fill = c.card, color = c.error) { deleting = true }
+            BigButton("Save as Template", Modifier.weight(1f).fillMaxHeight(), fill = c.amberWash, color = c.apricot) {
+                val name = listOf(merchant, note, book.category(category)?.name.orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                val template = Template(newId(), name, type, Money.parse(amount), account, destination.takeIf { transfer }, category, detail, merchant, note, method)
+                ui.push(form = true) { TemplateForm(template, isNew = true) }
+            }
+        }
     }
     if (deleting && editing != null) Ask("Delete Transaction", "This transaction will be permanently removed.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { deleteTransaction(editing.id) } }
 }
