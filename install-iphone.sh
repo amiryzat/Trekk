@@ -80,3 +80,6 @@ app="$out/Build/Products/Release-iphoneos/Trekk.app"
 xcrun devicectl device install app --device "$phone" "$app"
 ends "$app/embedded.mobileprovision" > .iphone-ends
 echo "Trekk on the iPhone works until $(date -r "$(cat .iphone-ends)")."
+# Started in the background, Trekk says that a new build has arrived and moves its renew reminder.
+xcrun devicectl device process launch --quiet --timeout 30 --no-activate --device "$phone" com.amiryzat.trekk \
+    || echo "Installed, but the notification couldn't be sent. It isn't shown when Trekk is opened by hand."

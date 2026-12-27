@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 139); Android 0.13.1
+- **Version:** 1.0 (build 140); Android 0.13.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 140) and Android 0.13.2, a notification when an update has arrived
+
+- After an install both phones show "Trekk updated" with the build or version, also while Trekk is closed. A tap opens Trekk.
+- iPhone: `install-iphone.sh` starts Trekk in the background after installing, because iOS doesn't tell an app that it was updated. This also moves the renew reminder to its new date. A renewal of the same build says nothing.
+- Tests: an update over an installed copy on the Android emulator, and on the iPhone simulator a new build, the same build again and a normal start. No test suites were run.
 
 ### 1.0 (build 139), Transactions title during scrolling
 

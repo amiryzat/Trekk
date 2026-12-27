@@ -6,7 +6,10 @@ import UserNotifications
     init() {
         let repository = Spaces.shared.current
         // Someone new is asked when the sign-in page closes.
-        if repository.linkedUserID != nil { TrekkNotification.requestPermission() }
+        if repository.linkedUserID != nil {
+            TrekkNotification.requestPermission()
+            TrekkNotification.saysUpdated(on: repository.device)
+        }
         UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
         RenewReminder.plan()
         AppLock.shared.start()
