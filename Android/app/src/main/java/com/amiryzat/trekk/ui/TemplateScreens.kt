@@ -67,7 +67,7 @@ fun TemplateForm(template: Template, isNew: Boolean) {
         Section("Details") {
             if (!transfer) InputRow(t.merchant.orEmpty(), t.type.merchantTitle) { t = t.copy(merchant = it) }
             InputRow(t.note.orEmpty(), "Note (optional)") { t = t.copy(note = it) }
-            if (!transfer) Picker("Payment method", listOf(null) + PaymentMethod.entries, t.method, { it?.label ?: "None" }) { t = t.copy(method = it) }
+            if (!transfer) PaymentMethodPicker(t.method) { t = t.copy(method = it) }
         }
     }
 }

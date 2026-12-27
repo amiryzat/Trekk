@@ -58,6 +58,19 @@ enum PaymentMethod: String, Codable, CaseIterable, Sendable {
         case .bankTransfer: "Bank transfer"
         }
     }
+
+    /// Its icon everywhere. Android has the same names.
+    var symbol: String {
+        switch self {
+        case .card: "creditcard"
+        case .qr: "qrcode"
+        case .bankTransfer: "building.columns"
+        case .debitCard: "creditcard.fill"
+        case .mobilePayment: "iphone"
+        case .webPayment: "globe"
+        case .voucher: "ticket"
+        }
+    }
 }
 
 struct Account: Identifiable, Equatable, Sendable {

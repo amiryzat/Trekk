@@ -131,10 +131,7 @@ struct TemplateFormView: View {
                     if template.type != .transfer { ClearableTextField(title: template.type.merchantTitle, text: $merchant) }
                     ClearableTextField(title: "Note (optional)", text: $note)
                     if template.type != .transfer {
-                        Picker("Payment method", selection: $template.paymentMethod) {
-                            Text("None").tag(PaymentMethod?.none)
-                            ForEach(PaymentMethod.allCases, id: \.self) { Text($0.displayName).tag(PaymentMethod?.some($0)) }
-                        }.tint(Theme.muted)
+                        PaymentMethodPicker(selection: $template.paymentMethod)
                     }
                 }
                 .listRowBackground(Theme.card)

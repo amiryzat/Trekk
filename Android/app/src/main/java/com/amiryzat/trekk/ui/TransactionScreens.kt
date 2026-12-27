@@ -294,7 +294,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
             if (!transfer) PastInputRow(merchant, type.merchantTitle, remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
             PastInputRow(note, "Note (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }) { note = it }
-            if (!transfer) Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
+            if (!transfer) PaymentMethodPicker(method) { method = it }
             editing?.csvMetadata?.let { csvFields(it)["labels"] }?.takeIf { it.isNotEmpty() }?.let { ValueRow("Imported labels", it) }
         }
         if (!transfer) {

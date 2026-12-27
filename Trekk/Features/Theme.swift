@@ -412,6 +412,40 @@ struct CardRow: View {
     }
 }
 
+/// The only way to choose a payment method: each with its icon, in the colour of its words.
+struct PaymentMethodPicker: View {
+    var title = "Payment method"
+    @Binding var selection: PaymentMethod?
+
+    var body: some View {
+        // Not a Picker by itself: its row draws an icon larger and right against the word.
+        Menu {
+            Picker(title, selection: $selection) {
+                Text("None").tag(PaymentMethod?.none)
+                ForEach(PaymentMethod.allCases, id: \.self) { Label($0.displayName, systemImage: $0.symbol).tag(PaymentMethod?.some($0)) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 8) {
+                Text(title).foregroundStyle(Theme.text)
+                Spacer(minLength: 8)
+                Group {
+                    if let selection { Image(systemName: selection.symbol) }
+                    Text(selection?.displayName ?? "None").lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(Theme.font(.caption, weight: .semibold))
+                }
+                .foregroundStyle(Theme.muted)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .tint(Theme.muted)  // the icons in the menu
+        .accessibilityLabel(title)
+        .accessibilityValue(selection?.displayName ?? "None")
+    }
+}
+
 /// Shared transaction list row used on Home and Transactions.
 struct TransactionRow: View {
     let transaction: Transaction

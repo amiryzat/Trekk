@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 143); Android 0.13.5
+- **Version:** 1.0 (build 144); Android 0.14.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 144) and Android 0.14.0, subcategories, swipe to delete everywhere, payment method icons
+
+- Subcategories: a payment can sit in Transport or in Transport → Fuel. Choose the main category first, then a subcategory or the category itself. Each subcategory has its own icon, and the user can add, rename and remove them. Totals and budgets count a payment once, in its main category. Filters and reports know subcategories. New ones are added to existing categories by themselves.
+- Every list of payments can be swiped to delete: Home, an opened account, Statistics, reports, trips, Who Owes Who and PayLater payments (Reverse) are new. Delete is a calmer red, less rounded and further from the amount.
+- Each payment method has an icon, in the form, templates and bills.
+- Removed: Can I afford it? and Spending insights. The 90-day forecast stays.
+- Update both phones: an older version drops the new subcategory fields of a record it edits.
 
 ### 1.0 (build 143) and Android 0.13.5, one way to swipe and delete
 

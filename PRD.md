@@ -16,7 +16,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 ## 3. Scope
 
-**Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast and an affordability check (FR10).
+**Version 1:** the basic MVP (dashboard, expense and income tracking, bank/cash/e-wallet/credit-card accounts, internal transfers, custom categories, searchable/filterable/sortable history, monthly budgets, savings goals, analytics, recurring transactions and on-device persistence), plus auto-logging through Shortcuts, automatic categorization, duplicate and transfer detection, review inbox, receipt and screenshot scanning, monthly summary, data export and app lock. Also Loans & BNPL (FR9): PayLater and loan plans, running balances, Bills checklist integration, a cash forecast (FR10).
 
 **Backup and sync (FR11).** Trekk needs an account. Everything is on the phone first, copied to the user's account and kept the same on all their phones. Without a connection, or when a login expires, a phone that was signed in keeps working. The first page offers Sign in with Google, Sign in with email or username, and Sign up. See [database setup](supabase/README.md).
 
@@ -142,7 +142,9 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - The dashboard shows the accounts as cards in the order the user chooses, spending this week, month or year with its change against the period before, and remaining overall budget when configured.
 - Accounts cover banks, cash, e-wallets and credit cards.
 - Categories can be created with a user-selected icon and colour. Until one is chosen, both follow the name.
-- A category is chosen from a grid of coloured icons, with a search that also finds subcategories.
+- A category is chosen from a grid of coloured icons, with a search that also finds subcategories. A payment sits in a main category or in one of its subcategories, and always counts once in the main category's totals and budgets. Subcategories can be added, renamed, given an icon and removed; entries keep a removed one.
+- Payment methods have the same icon everywhere.
+- Every list of payments can be swiped to the left to delete one.
 - Transaction history can be searched, filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
 - The user can set one overall monthly budget and category-specific monthly limits.
 - The Goals tab has one budget card and user-managed savings-goal cards. The budget card shows up to three budgets in the saved order and expands to show every budget. Holding and dragging reorders them, with the others making room, and saves their order across devices. Each tile shows a progress ring and the category symbol. Category management lives under More.
@@ -219,11 +221,9 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 **Accept when:** adding a plan adds nothing to spending; ticking one instalment adds exactly that instalment as an expense and lowers the bank balance and the debt once; instalments already paid create no transactions; editing a plan never changes recorded payments.
 
-### FR10: Cash forecast, affordability and insights
+### FR10: Cash forecast
 - A 90-day day-by-day cash forecast from bank, cash and e-wallet balances, recurring income and expenses, subscriptions, unpaid instalments, essential spending and a minimum buffer. It finds a shortfall before payday even when the month ends positive.
-- An affordability check for a proposed instalment returns affordable with buffer, tight, shortfall projected or insufficient information, and lists the numbers behind it.
-- Deterministic insights: rising categories, unusually high purchases, clusters of upcoming bills, recurring expenses and low-cash dates, each with figures, period and assumptions, or "not enough data".
-- An optional explanation by the on-device model only rewords those figures.
+- An optional explanation by the on-device model only rewords the figures of Monthly Report.
 
 **Accept when:** every figure on these screens is computed by plain code and the result is the same with AI off.
 

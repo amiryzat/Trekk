@@ -595,7 +595,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             if (s.showsInBills) {
                 PaymentChoice(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, s.accountId != null) { s = s.copy(payment = it) }
                 AccountPicker("Account", book.accounts, s.accountId, "None") { s = s.copy(accountId = it) }
-                Picker("Paid with", listOf(null) + PaymentMethod.entries, s.method, { it?.label ?: "None" }) { s = s.copy(method = it) }
+                PaymentMethodPicker(s.method, "Paid with") { s = s.copy(method = it) }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
