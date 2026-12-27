@@ -147,14 +147,14 @@ class DomainTest {
     }
 
     @Test fun rulesAndFilesFindTheirPlace() {
-        val life = Category("11111111-2222-4333-8444-555555555555", CategoryRules.life, extra = CategoryExtra(CategoryRules.lifeDetails + "Haircut"))
+        val life = Category("11111111-2222-4333-8444-555555555555", CategoryRules.life, extra = CategoryExtra(CategoryRules.lifeDetails))
         val all = listOf(life)
         assertEquals("Health care, doctor", all.pick("Health")?.detail); assertEquals(CategoryPick(life), all.pick("Entertainment"))
-        assertEquals("Haircut", all.pick("Personal Care", "Haircut")?.detail); assertEquals("Books, audio, subscriptions", all.pick("Education", "Books")?.detail)
+        assertEquals("Wellness, beauty", all.pick("Personal Care", "Haircut")?.detail); assertEquals("Books, audio", all.pick("Education", "Books")?.detail)
         assertEquals("Never seen", all.pick("Travel", "Never seen")?.detail); assertNull(all.pick("Shopping"))
-        val less = life.copy(extra = life.extra.keep(life.subcategories(listOf(SubcategoryLine(null, "Hobbies")))))
+        val less = life.copy(extra = life.extra.keep(life.subcategories(listOf(SubcategoryLine(null, "Own one")))))
         assertEquals(CategoryPick(less), listOf(less).pick("Health"))
-        for (group in CategoryRules.grouped) assertTrue(group.key, CategoryRules.lifeDetails.containsAll(group.same.values + listOfNotNull(group.home)))
+        assertTrue(CategoryRules.lifeDetails.containsAll(CategoryRules.grouped.values.filterNotNull() + CategoryRules.merged.getValue("life entertainment").map { it.first }))
     }
 
     @Test fun categoryOrderAndLooks() {

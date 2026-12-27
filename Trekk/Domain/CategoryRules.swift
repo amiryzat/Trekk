@@ -13,8 +13,7 @@ enum CategoryRules {
         ("Bills", ["Electricity", "Water", "Internet", "Phone", "Insurance"]),
         ("Home", ["Rent", "Mortgage", "Furniture", "Repairs", "Laundry"]),
         ("Subscriptions", ["Streaming", "Apps", "Cloud Storage", "Membership"]),
-        (life, lifeDetails + ["Clinic", "Pharmacy", "Dental", "Eye Care", "Haircut", "Skincare", "Cosmetics", "Spa & Massage", "Toiletries",
-                              "Movies", "Games", "Flights", "Bus & Train", "Business Trips", "Fees", "Courses", "Stationery"]),
+        (life, lifeDetails),
         ("Family", ["Parents", "Children", "Pets"]),
         ("Finance", ["Loan", "Investment", "Tax", "Zakat", "Bank Fees", "Fines"]),
         ("Income", ["Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"]),
@@ -27,7 +26,7 @@ enum CategoryRules {
         "transport": ["Car Insurance", "Car Loan", "Car Rental"],
         "shopping": ["Postage & Courier"],
         "bills": ["Gas"],
-        "home": ["Home Services", "Household & Garden", "Tools & Hardware", "Home Insurance"],
+        "home": ["Home Services", "Household & Garden", "Tools & Hardware"],
         "subscriptions": ["Music & Audio"],
         "personal care": ["Toiletries"],
         "entertainment": ["Alcohol & Tobacco", "Lottery & Gambling"],
@@ -37,31 +36,61 @@ enum CategoryRules {
         "finance": ["Professional Advice"],
         "income": ["Interest", "Grants & Aid", "Cashback & Vouchers", "Winnings", "Tax Refund", "Child Support", "Gifts"],
     ]
-    static let starterVersion = 1
+    /// Subcategories that said nearly the same became one (version 2), by the category's key. The old names as `normalizedName` leaves
+    /// them. Nothing is rewritten: `Category.subcategories` shows the new one and `Category.subcategory(of:)` finds it for older entries.
+    static let merged: [String: [(name: String, old: [String])]] = [
+        "transport": [("Road Tax & Insurance", ["road tax", "car insurance"])],
+        "shopping": [("Clothes & Accessories", ["clothes shoes", "accessories"])],
+        "home": [
+            ("Furniture & Household", ["furniture", "household garden"]),
+            ("Repairs & Tools", ["repairs", "tools hardware"]),
+            ("Cleaning & Laundry", ["laundry", "home services"]),
+        ],
+        "subscriptions": [
+            ("Streaming & Music", ["streaming", "music audio"]),
+            ("Apps & Cloud", ["apps", "cloud storage"]),
+        ],
+        "family": [("Children", ["child support"])],
+        "finance": [("Fees & Fines", ["bank fees", "fines", "professional advice"])],
+        "income": [
+            ("Business & Freelance", ["freelance", "business"]),
+            ("Dividends & Interest", ["dividends", "interest"]),
+            ("Allowance", ["child support"]),
+            ("Grants & Tax Refund", ["grants aid", "tax refund"]),
+            ("Gifts & Winnings", ["gifts", "winnings"]),
+        ],
+        "life entertainment": [
+            ("Health care, doctor", ["clinic", "pharmacy", "dental", "eye care"]),
+            ("Wellness, beauty", ["haircut", "skincare", "cosmetics", "spa massage", "toiletries"]),
+            ("Active sport, fitness", ["fitness", "sports"]),
+            ("Culture, sport events", ["events"]),
+            ("Life events", ["weddings", "celebrations"]),
+            ("Hobbies, games", ["hobbies", "games"]),
+            ("Education, development", ["fees", "courses", "stationery"]),
+            ("Books, audio", ["books audio subscriptions", "books"]),
+            ("Movies, TV", ["tv streaming", "movies"]),
+            ("Holiday, trips, hotels", ["hotels", "activities", "flights", "bus train", "business trips"]),
+            ("Charity, gifts", ["gifts", "charity"]),
+        ],
+    ]
+    static func mergedName(of name: String, in categoryKey: String) -> String? {
+        let key = normalizedName(name)
+        return merged[categoryKey]?.first { $0.old.contains(key) }?.name
+    }
+    static let starterVersion = 2
 
     // MARK: Life & Entertainment (build 146)
 
     static let life = "Life & Entertainment"
     static let lifeDetails = [
-        "Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies",
-        "Education, development", "Books, audio, subscriptions", "TV, Streaming", "Holiday, trips, hotels", "Charity, gifts",
-        "Alcohol, tobacco", "Lottery, gambling",
+        "Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies, games",
+        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling",
     ]
-    /// The categories it took the place of, by their key. `home`: the subcategory of a payment that only had the category.
-    /// `same`: subcategories that one of `lifeDetails` already covers. All others move along as they are.
-    struct Grouped: Sendable {
-        let key: String
-        let home: String?
-        var same: [String: String] = [:]
-    }
-    static let grouped = [
-        Grouped(key: "health", home: "Health care, doctor", same: ["fitness": "Active sport, fitness"]),
-        Grouped(key: "personal care", home: "Wellness, beauty"),
-        Grouped(key: "entertainment", home: nil, same: ["events": "Culture, sport events", "sports": "Active sport, fitness"]),
-        Grouped(key: "travel", home: "Holiday, trips, hotels", same: ["hotels": "Holiday, trips, hotels", "activities": "Holiday, trips, hotels"]),
-        Grouped(key: "education", home: "Education, development", same: ["books": "Books, audio, subscriptions"]),
-        Grouped(key: "gifts donations", home: "Charity, gifts", same: ["gifts": "Charity, gifts", "charity": "Charity, gifts",
-                                                                       "weddings": "Life events", "celebrations": "Life events"]),
+    /// The categories it took the place of, by their key, and the subcategory of a payment that only had the category. `merged` says what
+    /// became of their subcategories; the user's own ones move along as they are.
+    static let grouped: [(key: String, home: String?)] = [
+        ("health", "Health care, doctor"), ("personal care", "Wellness, beauty"), ("entertainment", nil), ("travel", "Holiday, trips, hotels"),
+        ("education", "Education, development"), ("gifts donations", "Charity, gifts"),
     ]
 
     /// Those that came later (build 119). Existing data gets them once.
@@ -404,9 +433,9 @@ enum CategoryRules {
     private static let detailIcons: [(symbol: String, words: [String])] = [
         ("car.side.rear.and.collision.and.car.side.front", ["car insurance", "motor insurance"]),
         ("lock.shield", ["home insurance", "house insurance"]),
+        ("licenseplate", ["road tax", "roadtax", "cukai jalan"]),
         ("umbrella", ["insurance", "takaful"]),
         ("car.badge.gearshape", ["car maintenance", "car service", "car repair", "car repairs", "workshop", "tyres", "bengkel"]),
-        ("licenseplate", ["road tax", "roadtax", "cukai jalan"]),
         ("creditcard", ["car loan", "credit card"]),
         ("car.2", ["car rental"]),
         ("takeoutbag.and.cup.and.straw", ["fast food", "takeaway", "take away", "tapau"]),

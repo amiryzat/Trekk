@@ -249,7 +249,7 @@ fun Edit.groupLife() {
     if (book.category(newId) != null) return
     val target = book.categories.find { CategoryRules.categoryKey(it.name) == lifeKey }
     val budgets = book.budgets.filter { target != null && it.categoryId == target.id }.toMutableList()
-    val old = CategoryRules.grouped.flatMap { group -> book.categories.filter { CategoryRules.categoryKey(it.name) == group.key }.sortedWith(CategoryRules.preferred).map { it to group } }
+    val old = CategoryRules.grouped.flatMap { (key, home) -> book.categories.filter { CategoryRules.categoryKey(it.name) == key }.sortedWith(CategoryRules.preferred).map { it to home } }
         .filter { (category, _) ->
             val own = book.budgets.filter { it.categoryId == category.id }
             (own.isEmpty() || budgets.isEmpty() || own[0].extra == budgets[0].extra).also { if (it) budgets += own }
@@ -258,10 +258,10 @@ fun Edit.groupLife() {
     val start = target ?: Category(newId, CategoryRules.life, now)
     val own = start.subcategories
     val missing = CategoryRules.lifeDetails.filter { name -> own.none { CategoryRules.normalized(it.name) == CategoryRules.normalized(name) } }
-    val life = old.fold(start.copy(extra = start.extra.keep(own + missing.map { Subcategory(Subcategory.id(CategoryRules.normalized(it), start.id), it) }), updatedAt = now)) { all, (category, group) -> all.takeIn(category, group) }
+    val life = old.fold(start.copy(extra = start.extra.keep(own + missing.map { Subcategory(Subcategory.id(CategoryRules.normalized(it), start.id), it) }), updatedAt = now)) { all, (category, _) -> all.takeIn(category) }
     put(Kinds.categories, life)
     val moved = old.associateBy { it.first.id }
-    fun pick(id: String?, entry: Subcategorised) = moved[id]?.let { (category, group) -> life.pick(entry, category, group) }
+    fun pick(id: String?, entry: Subcategorised) = moved[id]?.let { (category, home) -> life.pick(entry, category, home) }
     // Just newer, so that the last category of a merchant is still the one the user gave last.
     for (t in book.transactions) pick(t.categoryId, t.extra)?.let { put(Kinds.transactions, t.with(it).copy(updatedAt = t.updatedAt + 1)) }
     for (item in book.recurring) pick(item.categoryId, item.extra)?.let { put(Kinds.recurring, item.copy(categoryId = life.id, extra = item.extra.with(it), updatedAt = now)) }

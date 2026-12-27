@@ -65,7 +65,9 @@ extension CategoryExtra {
 
 extension Category {
     /// Those of this category itself, without the ones that came with a newer Trekk.
-    var ownSubcategories: [Subcategory] {
+    var ownSubcategories: [Subcategory] { joined(stored) }
+
+    private var stored: [Subcategory] {
         if let subs = extra.subs { return subs }
         var known = Set<String>()
         return (extra.details ?? []).compactMap { name in
@@ -77,13 +79,29 @@ extension Category {
     /// All of them, the removed ones too, in the user's order. The ones a newer Trekk brings are added while reading and only
     /// stored with the user's next change, so updating writes nothing and two phones can't add them twice.
     var subcategories: [Subcategory] {
-        var all = ownSubcategories
-        guard extra.starters ?? 0 < CategoryRules.starterVersion, all.contains(where: \.isOffered),
-              let new = CategoryRules.newDetails[CategoryRules.categoryKey(name)] else { return all }
+        var all = stored
+        guard extra.starters ?? 0 < 1, all.contains(where: \.isOffered), let new = CategoryRules.newDetails[CategoryRules.categoryKey(name)] else { return joined(all) }
         for name in new {
             let key = CategoryRules.normalizedName(name)
             guard !all.contains(where: { CategoryRules.normalizedName($0.name) == key }) else { continue }
             all.append(Subcategory(id: freeID(key, in: all), name: name))
+        }
+        return joined(all)
+    }
+
+    /// With those that became one (`CategoryRules.merged`) in the place of the first. The old ones are put away like removed ones, so
+    /// what the user adds again later stays. One whose old ones were all removed doesn't come.
+    private func joined(_ all: [Subcategory]) -> [Subcategory] {
+        guard extra.starters ?? 0 < 2, let merged = CategoryRules.merged[CategoryRules.categoryKey(name)] else { return all }
+        var all = all, keys = all.map { CategoryRules.normalizedName($0.name) }
+        for (name, old) in merged {
+            let found = keys.indices.filter { old.contains(keys[$0]) }, key = CategoryRules.normalizedName(name)
+            guard found.contains(where: { all[$0].isOffered }) else { continue }
+            for index in found { all[index].archived = true }
+            if let index = keys.firstIndex(of: key) { all[index].archived = nil } else {
+                all.insert(Subcategory(id: freeID(key, in: all), name: name), at: found[0])
+                keys.insert(key, at: found[0])
+            }
         }
         return all
     }
@@ -98,11 +116,19 @@ extension Category {
         return free
     }
 
-    /// The subcategory of an entry in this category: by its id, else by its name. One that isn't here any more is still named.
+    /// The subcategory of an entry in this category: by its id, else by its name. One that became part of another is that one, and
+    /// one that isn't here any more is still named.
     func subcategory(of entry: some Subcategorised) -> Subcategory? {
+        let all = subcategories
+        guard let one = subcategory(of: entry, in: all) else { return nil }
+        guard !one.isOffered, let name = CategoryRules.mergedName(of: one.name, in: CategoryRules.categoryKey(name)) else { return one }
+        let key = CategoryRules.normalizedName(name)
+        return all.first { $0.isOffered && CategoryRules.normalizedName($0.name) == key } ?? one
+    }
+
+    private func subcategory(of entry: some Subcategorised, in all: [Subcategory]) -> Subcategory? {
         let name = (entry.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard entry.subcategoryID != nil || !name.isEmpty else { return nil }
-        let all = subcategories
         func named(_ name: String) -> [Subcategory] {
             let key = CategoryRules.normalizedName(name)
             return all.filter { CategoryRules.normalizedName($0.name) == key }.sorted { $0.isOffered && !$1.isOffered }
@@ -120,10 +146,10 @@ extension Category {
     func symbol(of entry: some Subcategorised) -> String { subcategory(of: entry)?.symbol(in: self) ?? displaySymbol }
 
     /// Takes in the subcategories of a category this one takes the place of, without those it already has.
-    mutating func takeIn(_ old: Category, _ group: CategoryRules.Grouped) {
+    mutating func takeIn(_ old: Category) {
         var all = subcategories
         for one in old.subcategories {
-            let key = CategoryRules.normalizedName(group.same[CategoryRules.normalizedName(one.name)] ?? one.name)
+            let key = CategoryRules.normalizedName(CategoryRules.mergedName(of: one.name, in: CategoryRules.categoryKey(name)) ?? one.name)
             if let same = all.firstIndex(where: { CategoryRules.normalizedName($0.name) == key }) {
                 if one.isOffered, !all[same].isOffered { all[same].archived = nil }
             } else { all.append(one) }
@@ -132,9 +158,9 @@ extension Category {
     }
 
     /// Where an entry of that category belongs here.
-    func pick(_ entry: some Subcategorised, from old: Category, _ group: CategoryRules.Grouped) -> CategoryPick {
+    func pick(_ entry: some Subcategorised, from old: Category, home: String?) -> CategoryPick {
         let one = old.subcategory(of: entry)
-        guard let name = one.map({ group.same[CategoryRules.normalizedName($0.name)] ?? $0.name }) ?? group.home else { return CategoryPick(self) }
+        guard let name = one.map({ CategoryRules.mergedName(of: $0.name, in: CategoryRules.categoryKey(self.name)) ?? $0.name }) ?? home else { return CategoryPick(self) }
         let key = CategoryRules.normalizedName(name)
         return CategoryPick(self, subcategories.first { CategoryRules.normalizedName($0.name) == key } ?? one)
     }
@@ -165,7 +191,7 @@ extension [Category] {
         entry.detail = detail.isEmpty ? nil : detail
         if let found = main(key) { return CategoryPick(found, found.subcategory(of: entry)) }
         guard let group = CategoryRules.grouped.first(where: { $0.key == key }), let life = main(CategoryRules.categoryKey(CategoryRules.life)) else { return nil }
-        entry.detail = detail.isEmpty ? group.home : group.same[CategoryRules.normalizedName(detail)] ?? detail
+        entry.detail = detail.isEmpty ? group.home : detail
         let one = life.subcategory(of: entry)
         return CategoryPick(life, detail.isEmpty && one?.isOffered == false ? nil : one)
     }

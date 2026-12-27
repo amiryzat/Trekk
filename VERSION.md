@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 147); Android 0.15.0
+- **Version:** 1.0 (build 148); Android 0.15.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 148) and Android 0.15.1, fewer subcategories
+
+- Subcategories that said nearly the same became one. Life & Entertainment has 13 instead of 30: Clinic, Pharmacy, Dental and Eye Care are Health care, doctor; Haircut, Skincare, Cosmetics, Spa & Massage and Toiletries are Wellness, beauty; and so on.
+- The same in Transport, Shopping, Home, Subscriptions, Family, Finance and Income, for example Road Tax & Insurance, Repairs & Tools, Fees & Fines.
+- Payments with an old one show the one it became. Subcategories the user made or renamed stay as they are.
+- Update both phones.
 
 ### 1.0 (build 147), a smooth swipe
 
