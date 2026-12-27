@@ -5,7 +5,7 @@ import UIKit
 @testable import Trekk
 
 /// Made-up statements in no bank's layout. Every name and amount is synthetic. Android's StatementTest has the same samples.
-@MainActor @Suite("Statement import and item prices") struct StatementImportTests {
+@MainActor @Suite("Statement import") struct StatementImportTests {
     let server = FakeServer()
     let clock = Clock()
 
@@ -144,21 +144,11 @@ import UIKit
                                 TextPiece(x: 0.1, y: 0.1, height: 0.02, text: "TEA")]) == "TEA 5.00\nTOTAL")
     }
 
-    @Test func pricesPerPieceAndCopies() {
+    @Test func copies() {
         func bought(_ days: Double, _ shop: String, _ items: [ReceiptLine], _ type: TransactionType = .expense) -> Trekk.Transaction {
             Transaction(id: UUID(), type: type, amountSen: 100, occurredAt: day(2026, 12, 1) + days * 86_400, source: .receipt, status: .confirmed,
                         merchant: shop, createdAt: .now, updatedAt: .now, items: items)
         }
-        let prices = ItemPrices.list([
-            bought(0, "Synthetic A", [ReceiptLine(name: "Milk ", amountSen: 1000, quantity: 3)]),
-            bought(2, "Synthetic B", [ReceiptLine(name: "MILK", amountSen: 400), ReceiptLine(name: "Discount", amountSen: -50)]),
-            bought(1, "Synthetic C", [ReceiptLine(name: "milk", amountSen: 300)]),
-            bought(3, "Synthetic D", [ReceiptLine(name: "milk", amountSen: 1)], .refund)])
-        #expect(prices.map(\.name) == ["MILK"])
-        #expect(prices.first?.purchases.map(\.unitSen) == [400, 300, 333])
-        #expect(prices.first?.lowest.shop == "Synthetic C")
-        #expect(prices.first?.highest.shop == "Synthetic B")
-
         var lent = bought(0, "Synthetic A", [])
         lent.source = .notification
         lent.rawNotificationText = "synthetic"

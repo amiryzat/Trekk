@@ -355,7 +355,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                     ActionRow("Add item", icon = R.drawable.ic_add) { lines += ItemLine() }
                 }
             }
-            Section(footer = "It still changes the account's balance, but isn't counted in spending, income or budgets.") { SwitchRow("Leave out of spending", leftOut) { leftOut = it } }
+            Section { SwitchRow("Leave out of spending", leftOut) { leftOut = it } }
         }
         Section { ActionRow("Save as Template", center = true) {
             val name = listOf(merchant, note, book.category(category)?.name.orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()

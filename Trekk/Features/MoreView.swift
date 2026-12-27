@@ -64,7 +64,6 @@ struct MoreView: View {
                     SettingsGroup("Insights") {
                         row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
                         row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
-                        row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
                     }
                     SettingsGroup("Backup & Import") {
                         row("Backup & Sync", SyncEngine.shared.isLoggedIn ? "On" : "Off", "arrow.triangle.2.circlepath.icloud") { CloudSyncView(repository: repository) }

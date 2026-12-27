@@ -40,7 +40,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 4 | Monthly Report, Money Plan, Net Worth (More); Reports became the Statistics tab in build 112 | Build 76, Android 0.9. Checked on simulators, not yet by the user on a phone. |
 | 5 | App Lock (Face ID or passcode; PIN on Android) | Same |
 | Plans | Budgets of any length, goal deadlines and automatic saving, bills with a changing amount or end date, any repeat cycle, repeating transfers, Reminders | Same |
-| Plans | Templates, typing a payment as a sentence, subcategories, item lines, Item Prices, Statement Import, calendar, saved filters, Duplicate | Same |
+| Plans | Templates, typing a payment as a sentence, subcategories, item lines, Statement Import, calendar, saved filters, Duplicate | Same |
 | Plans | Who Owes Who, Bill Split, Trips | Same |
 | UI | More → Appearance switches between Dark and Light and persists the choice | Build 54 refines Light accents and elevation. Installed on Amvx and confirmed by the user. |
 | MVP | Custom category icons and colours | Done |
@@ -434,7 +434,7 @@ Trekk/
     ChartDrawing.swift            — when each bar, line and dot of a chart appears while it draws itself
     PeriodBar.swift               — which dates the period panel shows and steps to, and the balance over time
     BudgetPlan, MoneyPlan, NetWorth, Reports, People, Trip, Reminder, Template, TransactionFilter,
-    QuickEntry, StatementParsing, ItemPrices — one file per feature, each ported to Kotlin under the same name
+    QuickEntry, StatementParsing — one file per feature, each ported to Kotlin under the same name
     CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
@@ -479,7 +479,7 @@ Trekk/
     AccountWallet.swift           — the wallet stack of the accounts screen and its movement
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
     FormDraft.swift               — what was typed into a form, kept until it is saved or closed (`Kept`)
-    AppLockView, BudgetAlerts, TemplatesView, StatementImportView, ItemPricesView, MoneyPlanView, TripsView, RemindersView,
+    AppLockView, BudgetAlerts, TemplatesView, StatementImportView, MoneyPlanView, TripsView, RemindersView,
     PeopleView, BillSplitView, MonthlyReportView, NetWorthView, TransactionCalendarView — one file per screen
     PeriodPanel.swift             — the period panel, its movement, and the chips of what is on
     FilterOptions.swift           — the filters in the open panel

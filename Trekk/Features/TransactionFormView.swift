@@ -355,8 +355,6 @@ struct TransactionFormView: View {
     private var leaveOutSection: some View {
         Section {
             Toggle("Leave out of spending", isOn: $leftOut)
-        } footer: {
-            Text("It still changes the account's balance, but isn't counted in spending, income or budgets.").foregroundStyle(Theme.muted)
         }
         .listRowBackground(Theme.card)
     }
