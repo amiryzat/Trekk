@@ -169,7 +169,7 @@ struct WalletMotion {
 
 /// The time of the frame that is being drawn, for as long as something moves. Not a `TimelineView`: its date jumps by half a
 /// frame when something else changes too, and it can't ask for 120 Hz.
-@Observable @MainActor private final class WalletClock: NSObject {
+@Observable @MainActor final class FrameClock: NSObject {
     private(set) var frame = Date.now
     @ObservationIgnored private var restsAt = Date.distantPast
     @ObservationIgnored private var link: CADisplayLink?
@@ -197,7 +197,7 @@ struct WalletMotion {
 /// Only this and `WalletDetailsPlace` read the clock, so no card is built again while it moves.
 private struct WalletPlace: ViewModifier {
     let motion: WalletMotion
-    let clock: WalletClock
+    let clock: FrameClock
     let id: UUID
 
     func body(content: Content) -> some View {
@@ -207,7 +207,7 @@ private struct WalletPlace: ViewModifier {
 
 private struct WalletDetailsPlace: ViewModifier {
     let motion: WalletMotion
-    let clock: WalletClock
+    let clock: FrameClock
 
     func body(content: Content) -> some View {
         let openness = motion.openness(at: motion.isMoving ? clock.frame : .distantPast)
@@ -229,7 +229,7 @@ struct AccountWallet<Details: View>: View {
     @ViewBuilder let details: (UUID) -> Details
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var clock = WalletClock()
+    @State private var clock = FrameClock()
     @State private var isReady = false
     /// Where a card was taken.
     @State private var start: CGFloat = 0

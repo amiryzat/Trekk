@@ -14,7 +14,7 @@ object ChartDrawing {
     /** How far a line has come, from left to right. */
     fun line(at: Float): Float { val p = (at / 0.85f).coerceIn(0f, 1f); return p * p * (3 - 2 * p) }
 
-    /** Milliseconds for a line to become another one: Android's spending trend between week, month and year. */
+    /** Milliseconds for a line to become another one: Home's spending trend between week, month and year. */
     const val change = 650
 
     /** How far a point is on the way to its new height. The left ones ([place] 0) go first, the right ones ([place] 1) last. */

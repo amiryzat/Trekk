@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 155); Android 0.17.1
+- **Version:** 1.0 (build 156); Android 0.17.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 156) and Android 0.17.2, movement of the chart, folded cards and months
+
+- iPhone: the spending chart changes between week, month and year point by point, like Android's since 0.17.1. At rest it looks as before.
+- Android: a card that folds takes the cards below along with its edge. They used to be in their place at once, under the closing card. Bill splits fold the same way.
+- Bills: another month slides in from the side it lies on, instead of the list fading out and in.
 
 ### 1.0 (build 155) and Android 0.17.1, a shorter Schedule and a calmer spending chart
 

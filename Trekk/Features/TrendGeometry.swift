@@ -42,6 +42,27 @@ enum TrendGeometry {
         return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
     }
 
+    /// The line on its way `from` one range `to` the next. Every point goes from the old line's height to its own, and is
+    /// never outside the two. A single day has no line, only its dot: there the other line grows out of the dot, up from
+    /// zero, or goes back into it.
+    static func between(_ from: [CGPoint], _ to: [CGPoint], at: Double, fromZero: CGFloat, toZero: CGFloat) -> [CGPoint] {
+        // The line with more points keeps its shape best.
+        let fromLeads = from.count > to.count
+        let base = fromLeads ? from : to
+        guard at < 1, let first = base.first, let last = base.last, !from.isEmpty, !to.isEmpty else { return to }
+        let ends = ChartDrawing.point(0, at: at * 0.6)  // the ends glide over the whole time, so the points keep their order
+        func on(_ line: [CGPoint], _ zero: CGFloat, _ u: CGFloat) -> CGPoint {
+            guard line.count > 1 else { return CGPoint(x: line[0].x, y: zero + (line[0].y - zero) * u * u) }
+            let x = line[0].x + (line[line.count - 1].x - line[0].x) * u
+            return CGPoint(x: x, y: height(of: line, at: x))
+        }
+        return base.map { p in
+            let u = last.x > first.x ? (p.x - first.x) / (last.x - first.x) : 1
+            let a = fromLeads ? p : on(from, fromZero, u), b = fromLeads ? on(to, toZero, u) : p
+            return CGPoint(x: a.x + (b.x - a.x) * ends, y: a.y + (b.y - a.y) * ChartDrawing.point(u, at: at))
+        }
+    }
+
     /// Where the readout goes while a finger moves: x from the scrub line, y in the plot. It keeps its `place` right
     /// beside the line until something is in the way. Then it looks for a spot close by, then on the other side, and
     /// only then further away.

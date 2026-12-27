@@ -32,6 +32,26 @@ struct TrendGeometryTests {
     }
 
     /// The line follows the finger along the curve, and its text keeps its place beside it until the curve or the edge is in the way.
+    /// A new range: the line starts as it was, ends as it will be, and stays inside the chart in between, also from a week with a single day. Android has the same cases.
+    @Test func trendMovesPointByPoint() {
+        func curve(_ points: [(Double, Double)]) -> [CGPoint] { TrendGeometry.curve(through: points.map { CGPoint(x: $0.0, y: $0.1) }) }
+        let empty = curve([(34, 160)]), spent = curve([(34, 14)])
+        let month = curve([(22, 14), (33, 160), (60, 80), (200, 160), (320, 150)]), year = curve([(30, 160), (270, 160), (300, 14), (330, 30)])
+        for (from, to) in [(empty, month), (month, empty), (spent, year), (year, spent), (month, year), (year, month), (empty, empty)] {
+            func line(_ at: Double) -> [CGPoint] { TrendGeometry.between(from, to, at: at, fromZero: 160, toZero: 160) }
+            #expect(line(1) == to)
+            #expect(line(0).last == from.last && (from.count == 1 || line(0).first == from.first))
+            for step in 0...100 {
+                let now = line(Double(step) / 100)
+                #expect(now.allSatisfy { (13.9...160.1).contains($0.y) && (21.9...330.1).contains($0.x) })
+                #expect(zip(now, now.dropFirst()).allSatisfy { $1.x >= $0.x - 0.01 })
+            }
+        }
+        // The left end is there while the right end has hardly begun.
+        let half = TrendGeometry.between(curve([(0, 100), (100, 100)]), curve([(0, 0), (100, 0)]), at: 0.45, fromZero: 160, toZero: 160)
+        #expect(half[0].y < 5 && half[half.count - 1].y > 75)
+    }
+
     @Test func readoutFollowsTheFinger() {
         let points = [CGPoint(x: 16, y: 90), CGPoint(x: 66, y: 120), CGPoint(x: 116, y: 20), CGPoint(x: 166, y: 70), CGPoint(x: 216, y: 150)]
         let curve = TrendGeometry.curve(through: points), size = CGSize(width: 90, height: 36), plot = CGSize(width: 330, height: 170)
