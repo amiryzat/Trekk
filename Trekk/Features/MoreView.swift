@@ -52,10 +52,6 @@ struct MoreView: View {
                         row("Scan Receipt", "Camera or receipt image", "doc.viewfinder") { ReceiptScanView(repository: repository) }
                         row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
                     }
-                    SettingsGroup("Planning") {
-                        row("Trips", "One trip's spending in one place", "airplane") { TripsView(repository: repository) }
-                        row("Reminders", "Dates you don't want to miss", "bell") { RemindersView(repository: repository) }
-                    }
                     SettingsGroup("People") {
                         row("Who Owes Who", "Money lent and borrowed", "person.2") { PeopleView(repository: repository) }
                         row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }

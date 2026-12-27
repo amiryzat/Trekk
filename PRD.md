@@ -109,7 +109,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 **Extra fields:** accounts, categories, budgets, goals, recurring items, subscriptions and transactions carry an optional JSON `extra` (card order, subcategories, budget length, goal deadline, repeat cycle, item lines, left out of spending).
 
-**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, trip, reminder, asset, budget order.
+**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, asset, budget order. Older stores may still hold trip and reminder items, which are not read.
 
 ## 7. Calculation rules
 
@@ -260,12 +260,12 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 ### FR13: Planning
 - Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%.
 - Savings goals can have a deadline, which shows the amount needed each month, and automatic saving.
-- Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date. Reminders are separate from payments.
+- Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date.
 - While the iPhone app is signed with a free Apple account, the user's Mac renews it by itself over Wi-Fi. If that fails, the app says so the day before it stops opening.
 - A notification on the phone says when a new version has been installed.
 
 ### FR14: People
-- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. Open Bill Splits from More → People. Home has no Bill Split shortcut. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification. Trips total the spending between two dates.
+- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. Open Bill Splits from More → People. Home has no Bill Split shortcut. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification.
 
 **Accept when:** none of it counts as spending or income, except that a friend's repayment of a shared bill lowers it to the user's own share.
 
@@ -276,7 +276,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 ### FR16: Statistics and reports
 - Account rows in Balance, Spending and Net Worth match the account card logo or icon. Detailed bar charts show a subtle grid even across dates with no activity.
 - A Statistics tab with balance, spending, income and cash flow for any period and filter, compared with the period before, with CSV and PDF. Numbers roll to their new value when the period, a filter or a search changes them.
-- Charts use the categories' colours. A ring on Spending, Income, Transactions, Trips and Monthly Report shows a category's amount and share when it is touched; on Spending and Income the bars then show that category.
+- Charts use the categories' colours. A ring on Spending, Income, Transactions and Monthly Report shows a category's amount and share when it is touched; on Spending and Income the bars then show that category.
 - Transactions is a page of its own, opened from Home and More. On iPhone its title collapses as the list scrolls, and the date beside the menu follows the top day group. Transactions and Statistics use the same bottom panel for the period and filters. Custom dates use the same semibold text as the calendar period.
 - A monthly report with a health score, net worth, a calendar and saved filters.
 

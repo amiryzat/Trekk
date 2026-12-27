@@ -244,7 +244,6 @@ struct RootView: View {
         .sheet(isPresented: $showingAdd) {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
         }
-        .background { ReminderScheduler() }
         .task(id: page.transactions != nil || page.homeHasSheet) {
             // What changed while Home was covered moves once the page or sheet is gone, as after a form.
             if page.transactions != nil || page.homeHasSheet { return homeIsCovered = true }

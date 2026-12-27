@@ -109,10 +109,6 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_edit, "Learned Names", "Shops and people you renamed", grouped = true) { ui.push { LearnedNamesPage() } }
             CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
         }
-        group("Planning") {
-            CardRow(R.drawable.ic_flight, "Trips", "One trip's spending in one place", grouped = true) { ui.push { TripsPage() } }
-            CardRow(R.drawable.ic_notifications, "Reminders", "Dates you don't want to miss", grouped = true) { ui.push { RemindersPage() } }
-        }
         group("People") {
             CardRow(R.drawable.ic_swap_horiz, "Who Owes Who", "Money lent and borrowed", grouped = true) { ui.push { PeoplePage() } }
             CardRow(R.drawable.ic_restaurant, "Bill Splits", "Scan a receipt or share a payment", grouped = true) { ui.push { BillSplitPage() } }

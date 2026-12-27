@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 151); Android 0.15.4
+- **Version:** 1.0 (build 152); Android 0.15.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 152) and Android 0.15.5, Trips and Reminders removed
+
+- More no longer has Trips and Reminders, and so no Planning group.
+- Reminders that were already planned no longer arrive. Reminders for PayLater bills and for renewing the iPhone app stay.
+- Trips and reminders saved before stay stored and are not read. No payment changes.
+- Not tested, at the user's request; both apps and their tests were built.
 
 ### 1.0 (build 151) and Android 0.15.4, one movement when a payment is added or deleted
 

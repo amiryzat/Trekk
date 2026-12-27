@@ -82,19 +82,13 @@ class BillsAndRecurringTest {
         assertEquals(day(2, 12), store.book().recurring.single().nextDue)
     }
 
-    @Test fun averagesRemindersAndWidget() {
+    @Test fun averagesAndWidget() {
         val daily = item("a", RepeatCycle.DAILY, day(1, 1), sen = 100).running(true)
         assertEquals(3_042L, daily.monthlySen)
         val weekdays = daily.copy(extra = daily.extra.copy(skipDays = listOf(6, 7)))
         assertEquals(2_173L, weekdays.monthlySen); assertEquals(day(1, 18), weekdays.nextDate(day(1, 15)))
-        val nine = 9 * 3_600_000L
-        val monthly = Reminder("r", "Synthetic", day(1, 31).startMs + nine, RepeatCycle.MONTHLY, 31)
-        assertEquals(day(2, 28).startMs + nine, monthly.next(monthly.at))
-        assertEquals(day(3, 31).startMs + nine, monthly.completed(day(3, 1).startMs).at)
-        assertEquals(true, monthly.copy(cycle = null).completed(monthly.at).done)
         val store = phone(); val bank = store.account("Synthetic")
-        store.write(now) { saveItem(ReminderType, monthly); setBudget(null, 5_000); saveTransaction(Transaction(newId(), TransactionType.EXPENSE, 1_500, now, bank.id, createdAt = now, updatedAt = now)) }
-        assertEquals(monthly, store.book().items(ReminderType).single())
+        store.write(now) { setBudget(null, 5_000); saveTransaction(Transaction(newId(), TransactionType.EXPENSE, 1_500, now, bank.id, createdAt = now, updatedAt = now)) }
         assertEquals(Triple("Spent in January", "RM15.00", "RM35.00 left in budget"), SpendingWidget.words(store.book(), YearMonth.of(2027, 1), false))
         assertFalse(SpendingWidget.words(store.book(), YearMonth.of(2027, 1), true).toString().contains("15"))
     }

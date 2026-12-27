@@ -13,6 +13,7 @@ import UserNotifications
         UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
         Repository.willSave = { PaymentChange.shared.willSave($0) }
         RenewReminder.plan()
+        PlannedAlerts.set([], for: "trekk.reminder.")  // Reminders was removed in build 152; what it had planned must not come
         AppLock.shared.start()
         _ = SyncEngine.shared  // also when Shortcuts starts Trekk in the background, so logged payments go up
     }

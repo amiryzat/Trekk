@@ -8,7 +8,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Who Owes Who, Bill Split and Trips in a store of their own. Synthetic data, as in the iPhone's PeopleTests. */
+/** Who Owes Who and Bill Split in a store of their own. Synthetic data, as in the iPhone's PeopleTests. */
 class PeopleStoreTest {
     private val store = Store(InstrumentationRegistry.getInstrumentation().targetContext, null)
     private fun rows() = store.book().confirmed
@@ -103,23 +103,11 @@ class PeopleStoreTest {
         assertEquals(listOf(1_529L, 3_820L, 381L), done.parts.map { it.amountSen })
     }
 
-    @Test fun trip() {
-        val bank = store.write { createAccount("Synthetic", Provider.CASH) }.id
-        fun row(day: Int, sen: Long) = Transaction(newId(), TransactionType.EXPENSE, sen, LocalDate.of(2026, 12, day).atStartOfDay(Ledger.zone).toInstant().toEpochMilli(), bank, createdAt = 0, updatedAt = 0)
-        val flight = row(1, 40_000); val meal = row(10, 1_000)
-        val id = newId()
-        store.write { saveTransaction(flight); saveTransaction(meal); saveTrip(Trip(id, "Synthetic", LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 12))) }
-        store.write { setInTrip(id, flight, true); setInTrip(id, meal, false) }
-        val trip = store.book().items(TripType).single()
-        assertEquals(listOf(flight.id), rows().filter(trip::contains).map { it.id })
-    }
-
     /** The same text is in the iPhone's PeopleTests. */
     @Test fun sameJsonAsIPhone() {
         fun check(type: ItemType<out Record>, wire: String) = roundTrip(type, wire)
         check(DebtType, """{"amountSen":5000,"date":819820800,"direction":"borrowed","dueDate":820425600,"id":"11111111-2222-4333-8444-55555555AAAA","payments":[{"amountSen":100,"date":819820800.5,"id":"11111111-2222-4333-8444-55555555BBBB"}],"person":"Synthetic A"}""")
         check(SplitType, """{"date":819820800,"discountSen":100,"expenseID":"11111111-2222-4333-8444-55555555BBBB","id":"11111111-2222-4333-8444-55555555AAAA","lines":[{"amountSen":1100,"name":"Synthetic dish","people":["11111111-2222-4333-8444-55555555DDDD"]}],"method":"items","parts":[{"amountSen":0,"id":"11111111-2222-4333-8444-55555555CCCC","isMe":true,"name":"You"},{"amountSen":1000,"id":"11111111-2222-4333-8444-55555555DDDD","name":"Synthetic B","paidOutside":true,"shares":2}],"title":"Synthetic","totalSen":1000}""")
-        check(TripType, """{"added":["11111111-2222-4333-8444-55555555BBBB"],"budgetSen":90000,"end":820080000,"id":"11111111-2222-4333-8444-55555555AAAA","name":"Synthetic trip","start":819820800}""")
     }
 
     private fun <T : Record> roundTrip(type: ItemType<T>, wire: String) {

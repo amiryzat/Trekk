@@ -450,3 +450,59 @@ private struct SplitForm: View {
         } catch { errorMessage = userMessage(for: error) }
     }
 }
+
+/// Payments to tick, newest first.
+struct SpendingPicker: View {
+    let title: String
+    let rows: [Transaction]
+    let isOn: (Transaction) -> Bool
+    let onTap: (Transaction) -> Void
+
+    private static let limit = 50
+    @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
+    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
+    @State private var search = ""
+
+    var body: some View {
+        let accounts = accountModels.map(\.value), categories = categoryModels.map(\.value)
+        let found = Ledger.filter(rows, query: search, dateRange: nil, accounts: accounts, categories: categories)
+            .sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
+        List {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                ClearableTextField(title: "Search", text: $search)
+            }
+            .padding(14)
+            .card(radius: 24)
+            .cardListRow()
+            if !found.isEmpty { card(Array(found.prefix(Self.limit)), accounts, categories) }
+            if found.isEmpty { Text("No payments found").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).cardListRow() }
+            if found.count > Self.limit { Text("Search to find older ones.").font(Theme.font(.caption)).foregroundStyle(Theme.muted).cardListRow() }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .themedScroll()
+    }
+
+    private func card(_ rows: [Transaction], _ accounts: [Account], _ categories: [Category]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(rows) { row in
+                let on = isOn(row)
+                if row.id != rows.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 36) }
+                Button { onTap(row) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 20)).foregroundStyle(on ? Theme.controlAccent : Theme.muted)
+                        TransactionRow(transaction: row, accounts: accounts, categories: categories, showDate: true, grouped: true, compact: true, smallText: true)
+                    }
+                }
+                .buttonStyle(.press)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .card(radius: 24)
+        .cardListRow()
+    }
+}
