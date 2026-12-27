@@ -94,8 +94,8 @@ private fun LoggedPage(ids: List<String>) {
     Page("New Transactions") {
         if (rows.isEmpty()) emptyPage("Nothing here any more", R.drawable.ic_check_circle)
         else {
-            item { Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = true) } } }
-            item { Note("Logged by itself from your bank alerts. Tap one to change it, or hold it to delete it.", Modifier.padding(start = 4.dp)) }
+            item { Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = true, duplicates = true) } } }
+            item { Note("Logged by itself from your bank alerts. Tap one to change it, or swipe left to delete it.", Modifier.padding(start = 4.dp)) }
         }
     }
 }

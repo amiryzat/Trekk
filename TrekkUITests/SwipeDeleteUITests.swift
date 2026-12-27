@@ -1,0 +1,96 @@
+import XCTest
+
+/// A payment is deleted with a swipe to the left and the button behind it, and the keyboard of its form closes.
+/// Run on a fresh simulator: it creates an account and transactions in the app's real store.
+@MainActor
+final class SwipeDeleteUITests: XCTestCase {
+    override func setUp() async throws { continueAfterFailure = false }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    func testASwipeAndDeleteRemoveOnlyThatPayment() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-trekk.tests.home", "YES"]
+        app.launch()
+        app.tabBars.buttons["More"].tap()
+        let accounts = app.buttons["Accounts, Manage your accounts"]
+        if !accounts.waitForExistence(timeout: 3) { app.tabBars.buttons["More"].tap() }  // the notification question took the first tap
+        accounts.tap()
+        app.buttons["Add account"].firstMatch.tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap(); name.typeText("Test bank")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["New account"].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Home"].tap()
+
+        for note in ["Test one", "Test two", "Test three"] {
+            app.tabBars.buttons["Add"].tap()
+            let amount = app.textFields["Amount in ringgit"]
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            amount.tap(); amount.typeText("5")
+            let field = app.textFields["Note (optional)"]
+            for _ in 0..<3 where !field.isHittable { app.swipeUp() }
+            field.tap(); field.typeText(note)
+            app.navigationBars.buttons["Save"].tap()
+            XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
+        }
+        func row(_ note: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch }
+        let delete = app.buttons["Delete"]
+
+        for _ in 0..<4 where !app.buttons["View history"].isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["View history"].tap()
+        XCTAssertTrue(app.navigationBars["Transactions"].waitForExistence(timeout: 5))
+        sleep(1)
+        for _ in 0..<2 where !row("Test two").isHittable { app.swipeUp(velocity: .slow) }
+        row("Test two").swipeLeft(velocity: .fast)
+        XCTAssertTrue(delete.waitForExistence(timeout: 3), "Transactions")
+        shot(app, "Transactions")
+        XCTAssertTrue(row("Test two").exists, "a swipe alone must delete nothing")
+        // A second row closes the first.
+        row("Test three").swipeLeft()
+        sleep(1)
+        shot(app, "Second row")
+        XCTAssertEqual(app.buttons.matching(identifier: "Delete").count, 1)
+        delete.tap()
+        XCTAssertTrue(row("Test three").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row("Test two").exists)
+        shot(app, "After")
+        // A tap still opens it.
+        row("Test two").tap()
+        XCTAssertTrue(app.navigationBars["Edit transaction"].waitForExistence(timeout: 5))
+
+        let merchant = app.textFields["Merchant (optional)"], note = app.textFields["Note (optional)"], keyboard = app.keyboards.firstMatch
+        for _ in 0..<3 where !note.isHittable { app.swipeUp() }
+        merchant.tap(); merchant.typeText("Shop")
+        note.tap(); note.typeText(" more")  // from one field to the next it stays
+        XCTAssertTrue(keyboard.exists); XCTAssertEqual(note.value as? String, "Test two more")
+        app.buttons["Clear Note (optional)"].tap(); sleep(1)
+        XCTAssertTrue(keyboard.exists, "clearing is part of typing"); note.typeText("New")
+        XCTAssertEqual(note.value as? String, "New")
+        app.staticTexts["Details"].tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "a tap on the page")
+        // A button works at the first tap, also while typing.
+        app.swipeDown(); app.swipeDown(); sleep(1)  // under the title bar it counts as hittable
+        app.textFields["Amount in ringgit"].tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Food"].firstMatch.waitForExistence(timeout: 3), "the page of categories")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Edit transaction"].waitForExistence(timeout: 3))
+        for _ in 0..<3 where !note.isHittable { app.swipeUp() }
+        note.tap(); XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        merchant.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1)).press(forDuration: 0.05, thenDragTo: merchant.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2)))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "a drag down")
+        app.swipeUp(); app.swipeUp(); sleep(1)
+        shot(app, "Form end")
+        XCTAssertEqual(app.buttons["Delete Transaction"].frame.minY, app.buttons["Save as Template"].frame.minY, accuracy: 1)
+        app.buttons["Split this transaction"].tap()
+        XCTAssertTrue(app.buttons["Split this transaction"].waitForNonExistence(timeout: 5) || app.navigationBars.count > 1)
+    }
+}

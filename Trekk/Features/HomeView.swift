@@ -452,7 +452,7 @@ struct HomeView: View {
                             compact: true,
                             smallText: true
                         )
-                    } menu: {  // the card is one list row, so there is no swipe to delete
+                    } menu: {  // no swipe to delete: the card is one list row, and the list would swipe it whole
                         Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
                     }
                 }

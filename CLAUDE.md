@@ -12,6 +12,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 |-------|---------|--------|
 | UI | A notification on the phone when a new build has been installed | Build 140, Android 0.13.2. Confirmed by the user (27 December 2026). |
 | UI | iPhone Transactions scroll date updates independently of the navigation title | Build 139. Targeted simulator checks passed. The intermittent overlap needs phone verification. |
+| UI | A payment is deleted with a left swipe; the keyboard closes with a drag or a tap in every form; the end of the transaction form is tidied; "Type it" is removed | Build 142, Android 0.13.4. Tested on simulators, not yet confirmed by the user. |
 | UI | Less orange: what is chosen is cream (Dark) or espresso (Light), the main button a soft peach, chosen values grey | Build 141, Android 0.13.3. Looked at on simulators, not yet confirmed by the user. |
 | UI | Every form looks like the Subscription form: no lines, accounts chosen by their bank's logo, only the fields that fit the kind of transaction | Build 141, Android 0.13.3. Tested on simulators, not yet confirmed by the user. |
 | UI | Smooth card stack, selector, budget dragging and Transactions title; Item Prices removed | Build 141, Android 0.13.3. Recorded and tested on simulators, not yet confirmed by the user. |
@@ -43,7 +44,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 4 | Monthly Report, Money Plan, Net Worth (More); Reports became the Statistics tab in build 112 | Build 76, Android 0.9. Checked on simulators, not yet by the user on a phone. |
 | 5 | App Lock (Face ID or passcode; PIN on Android) | Same |
 | Plans | Budgets of any length, goal deadlines and automatic saving, bills with a changing amount or end date, any repeat cycle, repeating transfers, Reminders | Same |
-| Plans | Templates, typing a payment as a sentence, subcategories, item lines, Statement Import, calendar, saved filters, Duplicate | Same |
+| Plans | Templates, subcategories, item lines, Statement Import, calendar, saved filters, Duplicate | Same |
 | Plans | Who Owes Who, Bill Split, Trips | Same |
 | UI | More → Appearance switches between Dark and Light and persists the choice | Build 54 refines Light accents and elevation. Installed on Amvx and confirmed by the user. |
 | MVP | Custom category icons and colours | Done |
@@ -115,7 +116,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.13.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.13.4 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -178,7 +179,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Bill Splits (build 120, Android 0.12.0).** Read BILL_SPLITS.md before changing this flow. SharedBill and BillPayment use separate synced items (Kotlin BillSettlement). A groupID purchase moves the actual contribution and counts personalSen once. When another person paid, an accountless expense counts the personal share. A repayment involving the user moves money with leftOut set. Other people's payments have no ledger row. Protect these links from notification pairing, loan matching, editing, deletion and duplication. The earlier split kind stays in history and keeps its original rules.
 - **Who Owes Who and legacy Bill Split.** Their money never counts as spending or income, except a friend's refund, which lowers spending to the user's own share. What is owed is worked out from transactions, so editing or deleting a row updates it. While friends have paid, the expense can't be deleted or change type. Repayments without an account are stored inside the debt: two phones adding one before they sync keep the later only.
 - **Trips** total the spending in their dates, plus payments added and minus those left out.
-- **Entry.** Templates fill the form and never save by themselves. A sentence (English or everyday Malay) is read on the phone by rules. Categories have optional subcategories and Need or Want.
+- **Entry.** Templates fill the form and never save by themselves. Typing a payment as a sentence was removed in build 142, as the user asked: don't bring it back. Categories have optional subcategories and Need or Want.
 - **Statement Import** reads PDFs or screenshots without any bank's format. Every row is checked before saving, likely repeats start unticked, and the file isn't kept. Android below 15 can't open a password-protected PDF.
 - **Reports** export CSV and PDF. The health score uses only the parts that have data.
 - **App Lock** is local to each phone. Payments are still logged while locked. Android blocks screenshots while it is on and hides the widget's amounts.
@@ -271,7 +272,10 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Category ring (build 125, Android 0.12.5).** The user asked for charts in the categories' colours and to touch them. `CategoryRing` (both apps) is the only ring; `RingMath` (Domain, ported to Kotlin) says which part is under a finger and how dark a colour must be on white. `RingChoice` holds the picked name and only the ring and `ReportBars` (Kotlin `BarsCard`) read it, so the page isn't rebuilt. A tap picks, tapping again lets go. On iPhone a finger has to rest 0.18 s before it goes from part to part, on Android it moves sideways, so that swiping up still scrolls. The legend on Transactions still filters. The bars are drawn in a `Canvas` over invisible marks, which keep the scale, the touch and VoiceOver. A part that stands for several categories is grey. `Theme.categoryIcon` (Kotlin `category`) is the one colour for icons and charts: never `chartColors` for a category.
 - **Big figures (build 115, Android 0.11.3).** The top card of a Statistics page has the label, the big amount under it and then the note, all on the left (`FigureRow(large:)`). Smaller rows keep the label left and the amount right. The user found big amounts on the right confusing.
 - **Android page header (build 115, 0.11.3).** A page has a round back button and a centred title, as on the iPhone (`Bar` in Parts.kt). Forms keep theirs.
-- **No swipe-to-delete on Home or Transactions** (a card is one list row). Delete is in the menu of a held row, or the Delete button in the edit form. In a card that is one row of a `List`, use `HoldRow` (Theme.swift), never `.contextMenu`: the list makes one menu for the whole card, and until build 127 Home's Delete took the first payment, whichever was held. In a `ScrollView` (Transactions, the accounts list) `.contextMenu` is right.
+- **Swipe to delete a payment (build 142, Android 0.13.4).** The user asked for it. A left swipe works in the day cards: Transactions, its calendar and New Transactions. It never deletes by itself, because that can't be undone: the iPhone shows a red Delete to tap (`.swipeActions` in `TransactionDayCard`, whose scroll view is a `.swipeActionsContainer()`), Android asks (`SwipeDelete`). Home has none on either phone: there the card is one row of a `List`, which takes the actions of everything in it and swipes the whole card with one Delete per payment. A scroll view or a hosting controller around the rows didn't stop it (tried in build 142).
+- **Holding a payment** shows Delete everywhere. In a card that is one row of a `List`, use `HoldRow` (Theme.swift), never `.contextMenu`: the list makes one menu for the whole card, and until build 127 Home's Delete took the first payment, whichever was held. In a `ScrollView` (Transactions, the accounts list) `.contextMenu` is right.
+- **Closing the keyboard (build 142, Android 0.13.4).** The user couldn't close it in the transaction form. In every form a drag closes it, and so does a tap outside the line being typed in; a tap in another field moves on without closing, and the clear button keeps it open. It is in one place: `Form` with `KeyboardCloser` (Theme.swift), which only watches the window: a SwiftUI tap gesture on the form took the first tap away from the buttons in its rows, and `closesKeyboard` in `FormPage` and `Page` (Parts.kt), where a tap that a button answers leaves it open. Never `.scrollDismissesKeyboard(.interactively)` in a form: the user types with Google's keyboard, which doesn't follow the finger.
+- **The end of the transaction form (build 142, Android 0.13.4).** Split this transaction, Items and Leave out of spending are one card. Below it Delete and Save as Template stand side by side like the Profile buttons (`besideButton`, Kotlin `BigButton`). All forms have one distance between cards, 22.
 - **Less orange (build 141, Android 0.13.3).** The user found everything too orange, above all the chosen account with a blue logo on orange and the Save changes button. What is chosen takes `selected` and `onSelected`: cream with dark text in Dark, espresso with white in Light. `actionFill` is only for the one main button of a page, in a peach that is lighter than the brand. Values such as "Card ⌄" or a category's name are `muted`. The brand itself is a shade quieter. Never put orange behind a logo or on a selection again.
 - **Forms (build 141, Android 0.13.3).** The user wants the Subscription form's look for everything that takes input, the same on both phones: `Theme.card` cards on the solid background, without lines between the rows, no glow, no glass. `Form` in Theme.swift takes the place of SwiftUI's and hides the lines; Kotlin's `Section` draws none. Lists of records in a card still have lines (`Rows`). What a form is about (Expense or Income, I lent or I borrowed) is a `KindSelector` (Kotlin `Segments`) above the cards.
 - **Accounts in forms (build 141).** `AccountPicker` (both apps) is the only way to ask for an account: the title, then `AccountChips` with each bank's logo. No account, where that is allowed, comes first. `TransferAccounts` leaves the From account out of the To choices, and choosing the other one's account swaps them.
@@ -441,7 +445,7 @@ Trekk/
     ChartDrawing.swift            — when each bar, line and dot of a chart appears while it draws itself
     PeriodBar.swift               — which dates the period panel shows and steps to, and the balance over time
     BudgetPlan, MoneyPlan, NetWorth, Reports, People, Trip, Reminder, Template, TransactionFilter,
-    QuickEntry, StatementParsing — one file per feature, each ported to Kotlin under the same name
+    StatementParsing — one file per feature, each ported to Kotlin under the same name
     CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
@@ -531,7 +535,7 @@ TrekkTests/
   PeriodBarTests.swift            — the panel's dates and steps, and the balance over time
   TransactionFilterTests.swift    — each filter, combined ones, totals, the ring, order and the saved format; Android has the same cases
   ProfileTests.swift              — profile sync, password rules, server messages, and usernames between two people
-  ItemsTests, BudgetPlanTests, BillsAndRecurringTests, PaymentMatchTests, PeopleTests, QuickEntryTests, ReportsTests,
+  ItemsTests, BudgetPlanTests, BillsAndRecurringTests, PaymentMatchTests, PeopleTests, TemplateTests, ReportsTests,
   StatementImportTests            — the features of build 76
   ThemeTests.swift                — every pair of colours measured in Dark and Light, also with Increase Contrast; `PaletteTest` is Android's
   BasicMVPTests, CategoryRulesTests, ReceiptParsingTests, TransactionRowTitleTests,
@@ -549,6 +553,7 @@ TrekkUITests/
   AccountCardsUITests.swift       — an account from its logo to its deletion, through the deck, the stack, the list and hidden balances
   WelcomeUITests.swift            — every sign-in page, the password field key by key, and a real account from sign-up to deletion (TEST_RUNNER_TREKK_LIVE_SIGNUP=1)
   TransactionFilterUITests.swift  — filters chosen together, taken off one by one, saved, dates, the ring's legend and the search
+  SwipeDeleteUITests.swift        — a payment swiped away, the keyboard closing, and the end of the transaction form
   TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
   CloudSyncUITests.swift          — an expired login opens the sign-in page from Backup & Sync and Profile, and goes back
   FormDraftUITests.swift          — subscription, transaction, account and goal forms after another app, a relaunch, saving and cancelling
@@ -570,6 +575,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 142, Android 0.13.4: waiting for the user: swiping a payment away, closing Google's keyboard in the forms, and the new end of the transaction form on both phones. VoiceOver and TalkBack weren't tried.
 - Build 141, Android 0.13.3: waiting for the user: the colours, the forms, the transfer form's logos, dragging budgets, opening the cards and the Transactions title on both phones. Reduce Motion, VoiceOver and TalkBack weren't tried.
 - Build 139, iPhone. Check the Transactions title with screen recording off. Flick down the list, reverse direction repeatedly and return to the top. The exact intermittent overlap was seen on the phone before the change.
 

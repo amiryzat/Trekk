@@ -118,7 +118,7 @@ struct FilterOptions: View, Equatable {
         }
         .font(Theme.font(.body))
         .tint(Theme.amber)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .onChange(of: least) { filter.minSen = sen(least) }
         .onChange(of: most) { filter.maxSen = sen(most) }
         // Taken off somewhere else.

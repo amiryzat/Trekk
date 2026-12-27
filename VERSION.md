@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 141); Android 0.13.3
+- **Version:** 1.0 (build 142); Android 0.13.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 142) and Android 0.13.4, swipe to delete, a keyboard that closes, a tidier transaction form
+
+- In Transactions, its calendar and New Transactions a payment is deleted with a swipe to the left. The iPhone then shows Delete, Android asks first. On Home a payment is still held.
+- In every form the keyboard closes with a drag, or with a tap outside the line being typed in.
+- Transaction form: Split this transaction, Items and Leave out of spending are one card, and Delete and Save as Template stand side by side. The distance between cards is the same in all forms.
+- Removed: "Type it: lunch 15 at mamak", with its rules. Templates stay.
 
 ### 1.0 (build 141) and Android 0.13.3, calmer colours, one look for forms, smoother movement
 

@@ -56,15 +56,15 @@ final class BudgetCardsUITests: XCTestCase {
         app.buttons["Add account"].firstMatch.tap()
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Test bank")
         app.buttons["Save"].tap()
-        for (words, category) in [("lunch 147.26", "Food"), ("grab 85", "Transport")] {
+        for (words, category) in [("147.26", "Food"), ("85", "Transport")] {
             app.tabBars.buttons["Add"].tap()
-            let sentence = app.textFields["Type it: lunch 15 at mamak"]
-            XCTAssertTrue(sentence.waitForExistence(timeout: 5))
-            sentence.tap(); sentence.typeText(words)
+            let amount = app.textFields["Amount in ringgit"]
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            amount.tap(); amount.typeText(words)
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category'")).firstMatch.tap()
             app.buttons[category].firstMatch.tap()
             app.buttons["Save"].tap()
-            XCTAssertTrue(sentence.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
         }
         app.tabBars.buttons["Goals"].tap()
 

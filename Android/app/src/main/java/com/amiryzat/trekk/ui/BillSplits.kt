@@ -1,5 +1,9 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.ActivityNotFoundException
@@ -46,13 +50,12 @@ fun TransactionSplitActions(row: Transaction) {
             }.map { bill to it }
         }
     }
-    if (row.type == TransactionType.EXPENSE || options.isNotEmpty()) Section {
-        if (row.type == TransactionType.EXPENSE) ActionRow("Split this transaction", icon = R.drawable.ic_restaurant) {
-            ui.push(form = true) { BillEditor(expense = row) }
-        }
-        for ((bill, due) in options) ActionRow("Repayment · ${bill.label} · ${bill.route(due.from, due.to)}") {
-            ui.push(form = true) { SettlementForm(bill, due, row) }
-        }
+    if (row.type == TransactionType.EXPENSE) FormRow(Modifier.clickable(role = Role.Button) { ui.push(form = true) { BillEditor(expense = row) } }) {
+        Text("Split this transaction", Modifier.weight(1f), style = F.body, color = c.text)
+        Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+    }
+    for ((bill, due) in options) ActionRow("Repayment · ${bill.label} · ${bill.route(due.from, due.to)}") {
+        ui.push(form = true) { SettlementForm(bill, due, row) }
     }
 }
 

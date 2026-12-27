@@ -17,7 +17,7 @@ class FormDraftTest : PretendScreen() {
         draft().run {
             write("s", bill.copy(name = "Changed")); write("amount", "5"); write("category", null); write("days", setOf(1, 7))
             write("asset", Asset("A", values = listOf(AssetValue(LocalDate.of(2026, 1, 1), 5)))); write("extra", AccountExtra(note = "x"))
-            write("t", Template("T", "Test", TransactionType.EXPENSE)); write("entry", QuickDraft(amountSen = 1)); write("cycle", 21 to 1)
+            write("t", Template("T", "Test", TransactionType.EXPENSE)); write("cycle", 21 to 1)
         }
         val again = draft()
         assertEquals(bill.copy(name = "Changed"), again["s"]); assertEquals("5", again["amount"]); assertEquals(setOf(1, 7), again["days"])

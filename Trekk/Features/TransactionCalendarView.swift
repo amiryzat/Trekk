@@ -65,6 +65,7 @@ struct TransactionCalendarView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
         }
+        .swipeActionsContainer()
         .themedScroll()
         .navigationTitle("Calendar")
         .navigationBarTitleDisplayMode(.inline)

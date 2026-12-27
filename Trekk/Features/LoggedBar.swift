@@ -176,13 +176,14 @@ private struct LoggedPage: View {
                     VStack(alignment: .leading, spacing: 12) {
                         TransactionDayCard(transactions: models.map(\.value), accounts: accounts, categories: categories, repository: repository,
                                            showDate: true, form: $form, errorMessage: $errorMessage)
-                        Text("Logged by itself from your bank alerts and Apple Pay. Tap one to change it, or hold it to delete it.")
+                        Text("Logged by itself from your bank alerts and Apple Pay. Tap one to change it, or swipe left to delete it.")
                             .font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)
                 }
             }
+            .swipeActionsContainer()
             .themedScroll()
             .emptyPage(models.isEmpty, "Nothing here any more", systemImage: "checkmark.circle")
             .navigationTitle("New Transactions")
