@@ -22,6 +22,33 @@ enum TransactionScrollDate {
     }
 }
 
+/// A day boundary updates the date label without rebuilding the list or reapplying the navigation title.
+@Observable @MainActor private final class TransactionHeaderDate {
+    var day: Date?
+}
+
+private struct TransactionHeaderDateLabel: View {
+    let date: TransactionHeaderDate
+
+    var body: some View {
+        let day = date.day
+        Text(day.map {
+            $0.formatted(Date.FormatStyle(timeZone: Ledger.timeZone)
+                .day().month(.abbreviated).locale(Locale(identifier: "en_MY")))
+        } ?? "")
+        .font(Theme.font(.caption, weight: .medium))
+        .foregroundStyle(Theme.muted)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(width: 52, alignment: .trailing)
+        .accessibilityLabel(day.map {
+            $0.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide).year())
+        } ?? "")
+        .accessibilityHidden(day == nil)
+        .transaction { $0.animation = nil }
+    }
+}
+
 private struct TrackTransactionDate: ViewModifier {
     let day: Date
     @State private var containsTop = false
@@ -44,7 +71,7 @@ struct TransactionsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var form: TxFormTarget?
     @State private var errorMessage: String?
-    @State private var activeScrollDate: Date?
+    @State private var headerDate = TransactionHeaderDate()
     /// Everything the list is narrowed by, with the search, the dates and the order.
     @State private var filter: TransactionFilter
     @State private var showCalendar = false
@@ -127,7 +154,7 @@ struct TransactionsView: View {
         }
         .coordinateSpace(name: "transactionScroll")
         .onPreferenceChange(TransactionActiveDateKey.self) { date in
-            if activeScrollDate != date { activeScrollDate = date }
+            if headerDate.day != date { headerDate.day = date }
         }
         .scrollDismissesKeyboard(.immediately)
         .simultaneousGesture(TapGesture().onEnded {
@@ -145,20 +172,7 @@ struct TransactionsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Text(activeScrollDate.map {
-                    $0.formatted(Date.FormatStyle(timeZone: Ledger.timeZone)
-                        .day().month(.abbreviated).locale(Locale(identifier: "en_MY")))
-                } ?? "")
-                .font(Theme.font(.caption, weight: .medium))
-                .foregroundStyle(Theme.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: 52, alignment: .trailing)
-                .accessibilityLabel(activeScrollDate.map {
-                    $0.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).weekday(.wide).day().month(.wide).year())
-                } ?? "")
-                .accessibilityHidden(activeScrollDate == nil)
-                .transaction { $0.animation = nil }
+                TransactionHeaderDateLabel(date: headerDate)
             }
             .sharedBackgroundVisibility(.hidden)
 

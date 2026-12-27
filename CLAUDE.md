@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | iPhone Transactions scroll date updates independently of the navigation title | Build 139. Targeted simulator checks passed. The intermittent overlap needs phone verification. |
 | UI | Three-budget preview, synced drag order and calmer budget colours | Build 138, Android 0.13.1. Targeted simulator checks passed. Phone verification pending. |
 | UI | One orange, sliding selector everywhere | Build 134, Android 0.12.14. Tested on simulators, not yet confirmed by the user. |
 | 2 | Smart names: shops by their brand, people by their own names, and names the user corrects are remembered | Build 137, Android 0.13.0. Tested on simulators, not yet confirmed by the user. |
@@ -312,7 +313,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Transactions filters (build 91, Android 0.9.15).** One `TransactionFilter` (Domain, ported to Kotlin) holds the search, filters, dates and order, and its `apply` feeds the list, ring, line and calendar, so they can't disagree. Never filter in a view. Several choices of one kind mean "or", different kinds mean "and". A transfer is one row. "No category" leaves out transfers and balance corrections. The JSON keys are the same in both apps, old filters with `type`, `categoryID` and `accountID` are still read, and a value this version doesn't know is skipped. Tapping a legend row filters by it. Payment method, Need or Want and source were left out on purpose, to keep the page short.
 - **More menu (build 90, Android 0.9.14).** Related settings share one card with a small grey title and lines that start at the text, as the user asked: Preferences, Money, Logging, Planning, People, Insights, Backup & Import. The user removed the Privacy & Data page (build 102). Add a new page to one of these groups. No navigation chevrons. On iPhone it is a `ScrollView`, not a `List`, because several links in one List row can open the wrong page.
 - **Under the status bar (build 90, Android 0.9.14).** What scrolls away there blurs and fades. iPhone: `.scrollEdgeEffectStyle(.soft, for: .top)` in the three page backgrounds of Theme.swift. Android: `Modifier.softTop` on the lists of the main tabs, which run under the status bar; Transactions fades below its title. The blur lies whole under the fading list, or the page shines through as a pale band. It is weaker in Light, because the account cards are black there and so is the clock. Android 11 and older only fade.
-- **Transactions header date:** a transparent, non-sticky date label sits beside the header menu and changes at date-group boundaries (no per-frame geometry dictionaries). Day headers inside the list are plain text with no black bar.
+- **Transactions header date (build 139).** The native iPhone title collapses as the list scrolls. The date beside the menu changes at day boundaries. Only `TransactionHeaderDateLabel` observes that date, so those changes leave filtering, grouping and the native title configuration out of the scroll updates. Day headers inside the list are plain text with no black bar.
 - **Section headers** use `cardAlignedHeader()` so they line up with the 20pt card inset.
 - **Tab bar** shows icons only; each tab keeps its name as the accessibility label.
 - **Category reassignment:** Swipe left and tap Delete. Linked categories open a From/To sheet with a destination menu and a separate confirmation. The repository moves linked transactions, recurring items, subscriptions and a lone category budget in one save. If both categories have budgets, choose another destination or resolve the limits in Goals.
@@ -558,6 +559,8 @@ At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 on
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 139, iPhone. Check the Transactions title with screen recording off. Flick down the list, reverse direction repeatedly and return to the top. The exact intermittent overlap was seen on the phone before the change.
 
 - Verified build 120 on Amvx and Android 0.12.0 (version code 50) on Xiaomi 15T on 26 December 2026. See BILL_SPLITS.md for remaining real-receipt checks.
 
