@@ -193,17 +193,16 @@ private struct RepaymentChart: View {
     }
 }
 
-/// Every instalment, by month, by provider or by plan. What is paid is folded away at the end.
+/// Every instalment, folded by month or by provider. The next month is open, and so is one with something overdue. What is paid comes last.
 struct RepaymentScheduleView: View {
     let repository: Repository
 
     enum Order: CaseIterable {
-        case month, provider, plan
+        case month, provider
         var title: String {
             switch self {
             case .month: "Month"
             case .provider: "Provider"
-            case .plan: "Plan"
             }
         }
     }
@@ -216,25 +215,41 @@ struct RepaymentScheduleView: View {
     }
 
     @Debts private var debts
-    @State private var order = Order.month
+    @State private var chosenOrder = Order.month
+    @State private var showsAll = false
     @State private var route: PayLaterRoute?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// More are behind Show all.
+    private static let visibleGroups = 6
+
+    /// With one plan both orders would say the same.
+    private var hasChoice: Bool { Set(debts.ledger.lines.filter { $0.remainingSen > 0 && !$0.isCharge }.map(\.purchaseID)).count > 1 }
+    private var order: Order { hasChoice ? chosenOrder : .month }
 
     var body: some View {
         let snapshot = debts
         let open = groups(snapshot, paid: false), paid = groups(snapshot, paid: true)
+        let today = Date.now
         CardPage {
             // Part of the page: fixed at the top it lay over the rows, and a change far down left the page blank.
-            if !open.isEmpty || !paid.isEmpty {
-                SegmentedSelector("Group by", selection: $order, options: Order.allCases, onPage: true, title: \.title).cardListRow()
+            if hasChoice {
+                SegmentedSelector("Group by", selection: $chosenOrder, options: Order.allCases, onPage: true, title: \.title).cardListRow()
             }
-            ForEach(open) { group in
-                HStack(alignment: .firstTextBaseline) {
-                    Text(group.title).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Text(Money.format(group.sen)).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+            ForEach(showsAll ? open : Array(open.prefix(Self.visibleGroups))) { group in
+                FoldCard(title: group.title, note: Money.format(group.sen),
+                         opensByItself: order == .month && (group.id == open.first?.id || group.lines.contains { $0.status(today: today) == .overdue })) { rows(group.lines, snapshot) }
+                    .cardListRow()
+                    .transition(.opacity)
+            }
+            if open.count > Self.visibleGroups {
+                Button { withAnimation(reduceMotion ? nil : .snappy) { showsAll.toggle() } } label: {
+                    Text(showsAll ? "Show less" : "Show all \(open.count)").font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .cardAlignedHeader()
-                rows(group.lines, snapshot).padding(.horizontal, 14).card(radius: 20).cardListRow()
+                .buttonStyle(.press)
+                .cardListRow()
             }
             if !paid.isEmpty {
                 let lines = paid.flatMap(\.lines)
@@ -256,7 +271,6 @@ struct RepaymentScheduleView: View {
             let key = switch order {
             case .month: PayLaterFormat.month(line.dueDate)
             case .provider: line.accountID.uuidString
-            case .plan: line.purchaseID.uuidString
             }
             if byKey[key] == nil { keys.append(key) }
             byKey[key, default: []].append(line)
@@ -266,7 +280,6 @@ struct RepaymentScheduleView: View {
             let title = switch order {
             case .month: key
             case .provider: snapshot.name(mine.first?.accountID)
-            case .plan: mine.first?.item ?? ""
             }
             return Group(id: key, title: title, lines: mine)
         }
@@ -280,7 +293,7 @@ struct RepaymentScheduleView: View {
                 Button { route = line.isCharge ? .bill(PayLaterBill.ID(accountID: line.accountID, month: Ledger.startOfMonth(containing: line.dueDate))) : .purchase(line.purchaseID) } label: {
                     ScheduleRow(provider: order == .month ? profile?.provider ?? .custom : nil,
                                 logo: snapshot.purchases.first { $0.id == line.purchaseID }?.logo ?? profile?.logo,
-                                title: order == .plan && line.remainingSen > 0 ? "Instalment \(line.number)" : line.item, line: line)
+                                title: line.item, line: line)
                 }
                 .buttonStyle(.press)
             }

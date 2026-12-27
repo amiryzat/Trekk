@@ -210,7 +210,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR9: Loans & BNPL
 - Debt shows the total owed, the next 30 days and what is overdue, then the next payments, a card for each active debt, and monthly repayments. Overdue payments are never hidden.
-- Repayments holds what looks ahead: commitments by month, 7, 30 and 90 days, the debt-free month, the optional repayment budget, the debt service ratio (this month's instalments ÷ monthly income, unavailable without an income) and the cash forecast. The full schedule can be read by month, provider or plan.
+- Repayments holds what looks ahead: commitments by month, 7, 30 and 90 days, the debt-free month, the optional repayment budget, the debt service ratio (this month's instalments ÷ monthly income, unavailable without an income) and the cash forecast. The full schedule is folded by month, or by provider when more than one plan has something left to pay.
 - One add sheet for an instalment plan or a running balance. Providers are chips; their account is created on first use.
 - A plan's repayment comes from the lender's exact instalments, the lender's total, the lender's monthly and first payment, or a clearly labelled estimate (0%, % per month, % per year, reducing balance) from a versioned provider rule with its source and date. Lender figures always beat estimates.
 - The sheet asks only for what the chosen provider has: its own tenures, 0% or a rate per month, and no down payment for PayLater providers. Another lender has every field. Charges reopen exactly as they were saved.
