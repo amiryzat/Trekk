@@ -86,12 +86,31 @@ struct BudgetMemory: Codable, Equatable, Sendable {
     var level: Int
 }
 
+struct BudgetOrder: SyncedItem {
+    static let kind = "budgetOrder"
+    static let onlyID = UUID(stable: kind)
+    var id = Self.onlyID
+    var ids: [UUID] = []
+
+    func ordered(_ budgets: [Budget], categories: [Category]) -> [Budget] {
+        let names = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, Array($0.name.lowercased().precomposedStringWithCanonicalMapping.utf16)) })
+        var remaining = Dictionary(uniqueKeysWithValues: budgets.map { ($0.id, $0) })
+        let placed = ids.compactMap { remaining.removeValue(forKey: $0) }
+        return placed + remaining.values.sorted {
+            if ($0.categoryID == nil) != ($1.categoryID == nil) { return $0.categoryID == nil }
+            let a = $0.categoryID.flatMap { names[$0] } ?? []
+            let b = $1.categoryID.flatMap { names[$0] } ?? []
+            return a == b ? $0.id.uuidString < $1.id.uuidString : a.lexicographicallyPrecedes(b)
+        }
+    }
+}
+
 enum BudgetPlan {
     static let levels = [100, 95, 80]
     /// A payment counts as new this long after it was recorded. Older ones came with a sync, and the phone that recorded them warned.
     static let freshFor: TimeInterval = 10 * 60
     /// More budgets than this fold behind Show more.
-    static let shownFirst = 4
+    static let shownFirst = 3
 
     /// How many stand beside each other in each row, for this many budgets: three share one row, else two. A last single one is as wide as the card.
     static func rows(_ count: Int, atMost most: Int = 3) -> [Int] {

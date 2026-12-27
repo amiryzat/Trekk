@@ -263,11 +263,11 @@ struct AccountWallet<Details: View>: View {
     private func hold(_ event: HoldToMove.Event, _ id: UUID) {
         let now = Date.now
         switch event {
-        case .began(let y):
-            start = y
+        case .began(let point):
+            start = point.y
             motion.lift(id, at: now)
-        case .moved(let y): motion.drag(by: y - start, at: now, animated: !reduceMotion)
-        case .ended:
+        case .moved(let point): motion.drag(by: point.y - start, at: now, animated: !reduceMotion)
+        case .ended, .cancelled:
             guard motion.lifted == id else { return }
             motion.drop(at: now, animated: !reduceMotion)
             if motion.ids != cards.map(\.id) { onArrange(motion.ids) }
@@ -305,8 +305,8 @@ private struct WalletCardActions: ViewModifier {
 }
 
 /// Hold, then drag. UIKit's recogniser gives way to scrolling until the hold is recognised, and stops it from then on.
-private struct HoldToMove: UIGestureRecognizerRepresentable {
-    enum Event { case began(CGFloat), moved(CGFloat), ended }
+struct HoldToMove: UIGestureRecognizerRepresentable {
+    enum Event { case began(CGPoint), moved(CGPoint), ended(CGPoint), cancelled }
 
     let space: String
     let isEnabled: Bool
@@ -321,11 +321,12 @@ private struct HoldToMove: UIGestureRecognizerRepresentable {
     func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) { recognizer.isEnabled = isEnabled }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        let y = context.converter.location(in: .named(space)).y
+        let point = context.converter.location(in: .named(space))
         switch recognizer.state {
-        case .began: onEvent(.began(y))
-        case .changed: onEvent(.moved(y))
-        case .ended, .cancelled, .failed: onEvent(.ended)
+        case .began: onEvent(.began(point))
+        case .changed: onEvent(.moved(point))
+        case .ended: onEvent(.ended(point))
+        case .cancelled, .failed: onEvent(.cancelled)
         default: break
         }
     }

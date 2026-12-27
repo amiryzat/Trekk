@@ -52,6 +52,34 @@ import Testing
         #expect(BudgetPlan.rows(3, atMost: 2) == [2, 1] && BudgetPlan.rows(2, atMost: 1) == [1, 1])
     }
 
+    @Test func budgetOrderSyncsSeparatelyFromBudgetEdits() async throws {
+        let server = FakeServer(), clock = Clock()
+        let first = try Phone(server, clock: clock), second = try Phone(server, clock: clock)
+        try await first.logIn()
+        try await second.logIn()
+        let categories = try first.repo.categories()
+        let food = try #require(categories.first { $0.name == "Food" })
+        let travel = try #require(categories.first { $0.name == "Travel" })
+        let overall = try first.repo.setBudget(categoryID: nil, limitSen: 10_000)
+        let a = try first.repo.setBudget(categoryID: food.id, limitSen: 1_000)
+        let b = try first.repo.setBudget(categoryID: travel.id, limitSen: 2_000)
+        await first.engine.sync()
+        await second.engine.sync()
+        try first.repo.moveBudget(b.id, to: overall.id)
+        try second.repo.setBudget(categoryID: food.id, limitSen: 3_000)
+        await first.engine.sync()
+        await second.engine.sync()
+        await first.engine.sync()
+        let order = try #require(second.repo.items(BudgetOrder.self).first)
+        #expect(order.id.uuidString == "2F5E8FE3-9D49-8BFC-B55B-CC5D467774AC")
+        #expect(order.ids == [b.id, overall.id, a.id])
+        #expect(try first.repo.budgets().first { $0.id == a.id }?.limitSen == 3_000)
+        #expect(server.live(.items).count == 1)
+        try second.repo.deleteBudget(id: b.id)
+        let new = try second.repo.setBudget(categoryID: travel.id, limitSen: 5_000)
+        #expect(try order.ordered(second.repo.budgets(), categories: categories).map(\.id) == [overall.id, a.id, new.id])
+    }
+
     @Test func dailyLimitSkipsOtherDays() {
         let wednesday = Self.day(2026, 12, 23, hour: 15), saturday = Self.day(2026, 12, 26, hour: 15)
         let rows = [spent(1_200, on: wednesday), spent(9_900, on: saturday)]

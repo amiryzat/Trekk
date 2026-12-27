@@ -1,7 +1,9 @@
 package com.amiryzat.trekk
 
 import com.amiryzat.trekk.domain.*
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
 import java.time.LocalDate
 
 // What can be changed, with the same rules as Repository.swift; change both. Call inside Store.write.
@@ -230,6 +232,24 @@ fun Edit.addLaterStarters() {
 }
 
 // MARK: Budgets and goals
+
+val BudgetOrderType = ItemType<BudgetOrder>("budgetOrder", {
+    put("ids", JSONArray(it.ids.map { id -> id.uppercase() }))
+}, { BudgetOrder(texts("ids").orEmpty().map { it.lowercase() }) })
+
+fun Book.orderedBudgets(): List<Budget> {
+    val positions = item(BudgetOrderType, BudgetOrder.id)?.ids.orEmpty().distinct().withIndex().associate { it.value to it.index }
+    return budgets.sortedWith(compareBy({ positions[it.id] ?: Int.MAX_VALUE }, { it.categoryId != null },
+        { Normalizer.normalize(category(it.categoryId)?.name.orEmpty().lowercase(), Normalizer.Form.NFC) }, { it.id }))
+}
+
+fun Edit.moveBudget(id: String, target: String) {
+    val ids = book.orderedBudgets().map { it.id }.toMutableList()
+    val index = ids.indexOf(target)
+    if (id == target || index < 0 || !ids.remove(id)) return
+    ids.add(index, id)
+    saveItem(BudgetOrderType, BudgetOrder(ids))
+}
 
 fun Edit.setBudget(categoryId: String?, limitSen: Long, extra: BudgetExtra? = null) {
     checkAmount(limitSen)

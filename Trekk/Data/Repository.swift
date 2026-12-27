@@ -519,6 +519,16 @@ final class Repository {
 
     // MARK: Budgets
 
+    func moveBudget(_ id: UUID, to target: UUID) throws {
+        guard id != target else { return }
+        let order = try items(BudgetOrder.self).first { $0.id == BudgetOrder.onlyID } ?? BudgetOrder()
+        var ids = try order.ordered(budgets(), categories: categories()).map(\.id)
+        guard let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target) else { return }
+        ids.remove(at: from)
+        ids.insert(id, at: to)
+        try save(BudgetOrder(ids: ids))
+    }
+
     @discardableResult
     func setBudget(categoryID: UUID?, limitSen: Int, extra: BudgetExtra? = nil) throws -> Budget {
         guard limitSen > 0, limitSen <= Money.maxSen else { throw RepositoryError.balanceOutOfRange }

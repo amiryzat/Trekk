@@ -4,6 +4,7 @@ import SwiftUI
 struct GoalsView: View {
     let repository: Repository
     @Query private var budgetModels: [BudgetModel]
+    @Query(filter: #Predicate<ItemModel> { $0.kind == "budgetOrder" }) private var budgetOrders: [ItemModel]
     @Query private var goalModels: [SavingsGoalModel]
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
@@ -18,9 +19,9 @@ struct GoalsView: View {
     @State private var errorMessage: String?
     /// What the Budgets card shows. It follows the data once the form that changed it is gone, so that its movement is seen.
     @State private var shownBudgets: [BudgetRow]?
+    @State private var movingBudget = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var budgets: [Budget] { budgetModels.map(\.value).sorted { title(for: $0) < title(for: $1) } }
     private var goals: [SavingsGoal] { goalModels.map(\.value).sorted { $0.name < $1.name } }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
     private var transactions: [Transaction] { transactionModels.map(\.value) }
@@ -38,7 +39,7 @@ struct GoalsView: View {
                             .belowCards()
                     }
                     if !shown.isEmpty {
-                        BudgetCards(rows: shown, add: { showingAddBudget = true }) { editingBudget = $0 }
+                        BudgetCards(rows: shown, add: { showingAddBudget = true }, edit: { editingBudget = $0 }, move: moveBudget, isDragging: $movingBudget)
                             .transition(.opacity)
                     }
                     if !goals.isEmpty {
@@ -55,12 +56,16 @@ struct GoalsView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 5)
             }
+            .scrollDisabled(movingBudget)
             .swipeActionsContainer()
             .themedScroll().navigationTitle("Goals")
             .task(id: rows) {
-                guard shownBudgets != nil, shownBudgets != rows else { shownBudgets = rows; return }
-                try? await Task.sleep(for: .seconds(0.35))
-                if !Task.isCancelled { withAnimation(reduceMotion ? nil : BudgetCards.motion) { shownBudgets = rows } }
+                guard let shownBudgets, shownBudgets != rows else { self.shownBudgets = rows; return }
+                let previous = shownBudgets.map(\.id), next = rows.map(\.id)
+                if previous == next || Set(previous) != Set(next) {
+                    try? await Task.sleep(for: .seconds(0.35))
+                }
+                if !Task.isCancelled { withAnimation(reduceMotion ? nil : BudgetCards.motion) { self.shownBudgets = rows } }
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -89,15 +94,15 @@ struct GoalsView: View {
         }
     }
 
-    /// The overall one comes first.
     private var budgetRows: [BudgetRow] {
-        (budgets.filter { $0.categoryID == nil } + budgets.filter { $0.categoryID != nil }).map { budget in
+        let order = budgetOrders.values(BudgetOrder.self).first { $0.id == BudgetOrder.onlyID } ?? BudgetOrder()
+        return order.ordered(budgetModels.map(\.value), categories: categories).map { budget in
             BudgetRow(budget: budget, category: categories.first { $0.id == budget.categoryID }, status: BudgetPlan.status(of: budget, on: .now, transactions: transactions))
         }
     }
 
-    private func title(for budget: Budget) -> String {
-        budget.categoryID.flatMap { id in categories.first { $0.id == id }?.name } ?? "Overall budget"
+    private func moveBudget(_ id: UUID, _ target: UUID) {
+        do { try repository.moveBudget(id, to: target) } catch { errorMessage = userMessage(for: error) }
     }
 
     private func addToGoal() {
@@ -121,24 +126,37 @@ private struct BudgetRow: Equatable, Identifiable {
     var id: UUID { budget.id }
 }
 
-/// One card as wide as the page with the budgets in it. They share its width as `BudgetPlan.rows` says, and more than four fold.
+/// One card as wide as the page, with a preview of the first three budgets.
 private struct BudgetCards: View {
     let rows: [BudgetRow]
     let add: () -> Void
     let edit: (Budget) -> Void
+    let move: (UUID, UUID) -> Void
+    @Binding var isDragging: Bool
     @State private var isExpanded = false
     @State private var width = 321.0
+    @State private var frames: [UUID: CGRect] = [:]
+    @State private var drag: Drag?
     @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Without a bounce, or neighbours that share an edge would overlap.
     static let motion = Animation.smooth(duration: 0.45)
+    nonisolated private static let gridSpace = "budget-grid"
+
+    private struct Drag {
+        let id: UUID
+        let start: CGPoint
+        var point: CGPoint
+        var target: UUID?
+    }
 
     var body: some View {
         let folds = rows.count > BudgetPlan.shownFirst
         let visible = folds && !isExpanded ? Array(rows.prefix(BudgetPlan.shownFirst)) : rows
         // Large text gets fewer beside each other.
-        let grid = BudgetGrid(rows: BudgetPlan.rows(visible.count, atMost: width / scale >= 290 ? 3 : width / scale >= 230 ? 2 : 1))
+        let columns = width / scale >= 290 && !folds ? 3 : width / scale >= 230 ? 2 : 1
+        let grid = BudgetGrid(rows: BudgetPlan.rows(visible.count, atMost: columns))
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Text(rows.allSatisfy { $0.status.period == .monthly } ? "Monthly Budgets" : "Budgets")
@@ -148,15 +166,21 @@ private struct BudgetCards: View {
             }
             grid {
                 ForEach(Array(visible.enumerated()), id: \.element.id) { index, row in
-                    Button { edit(row.budget) } label: { BudgetCard(row: row, beside: grid.beside(index), width: grid.width(of: index, in: width)) }
-                        .buttonStyle(.press)
-                        .geometryGroup()  // moves and resizes in one piece, or each word flies to its new place by itself
+                    tile(row, index: index, visible: visible, grid: grid)
                         // Show less slides out of its way first.
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.94)).animation(.easeOut(duration: 0.25).delay(0.15)),
                                                 removal: .opacity.animation(.easeOut(duration: 0.15))))
                 }
             }
+            .coordinateSpace(name: Self.gridSpace)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+            .onChange(of: visible.map(\.id)) { _, ids in
+                frames = frames.filter { ids.contains($0.key) }
+                if let drag, !ids.contains(drag.id) { self.drag = nil }
+            }
+            .sensoryFeedback(.impact, trigger: drag?.id) { _, id in id != nil }
+            .onChange(of: drag?.id) { _, id in isDragging = id != nil }
+            .onChange(of: folds) { _, folds in if !folds { isExpanded = false } }
             if folds {
                 Button { withAnimation(reduceMotion ? nil : Self.motion) { isExpanded.toggle() } } label: {
                     HStack(spacing: 6) {
@@ -175,6 +199,54 @@ private struct BudgetCards: View {
         .clipShape(.rect(cornerRadius: 22))  // what unfolds comes out from behind the edge
         .card(radius: 22)
         .geometryGroup()
+        .onDisappear { drag = nil; isDragging = false }
+    }
+
+    private func tile(_ row: BudgetRow, index: Int, visible: [BudgetRow], grid: BudgetGrid) -> some View {
+        let held = drag.flatMap { $0.id == row.id ? $0 : nil }
+        return BudgetCard(row: row, beside: grid.beside(index), width: grid.width(of: index, in: width))
+            .overlay {
+                if drag?.target == row.id {
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.muted, lineWidth: 1.5)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .geometryGroup()
+            .offset(x: held.map { $0.point.x - $0.start.x } ?? 0, y: held.map { $0.point.y - $0.start.y } ?? 0)
+            .shadow(color: .black.opacity(held == nil ? 0 : 0.25), radius: 8, y: 3)
+            .zIndex(held == nil ? 0 : 1)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.gridSpace)) } action: { frames[row.id] = $0 }
+            .contentShape(.rect)
+            .onTapGesture { edit(row.budget) }
+            .gesture(HoldToMove(space: Self.gridSpace, isEnabled: visible.count > 1) { hold($0, id: row.id) })
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { edit(row.budget) }
+            .accessibilityActions {
+                if index > 0 { Button("Move earlier") { move(row.id, visible[index - 1].id) } }
+                if index + 1 < visible.count { Button("Move later") { move(row.id, visible[index + 1].id) } }
+            }
+    }
+
+    private func hold(_ event: HoldToMove.Event, id: UUID) {
+        func target(at point: CGPoint) -> UUID? {
+            // shortcut: drops use visible cards, add edge scrolling if one drag must span several screens.
+            rows.first { $0.id != id && frames[$0.id]?.contains(point) == true }?.id
+        }
+        switch event {
+        case .began(let point):
+            guard drag == nil else { return }
+            drag = Drag(id: id, start: point, point: point)
+        case .moved(let point):
+            guard drag?.id == id else { return }
+            drag?.point = point
+            drag?.target = target(at: point)
+        case .ended(let point):
+            guard drag?.id == id else { return }
+            withAnimation(reduceMotion ? nil : Self.motion) { drag = nil }
+            if let target = target(at: point) { move(id, target) }
+        case .cancelled:
+            if drag?.id == id { withAnimation(reduceMotion ? nil : Self.motion) { drag = nil } }
+        }
     }
 }
 
@@ -234,9 +306,9 @@ private struct BudgetCard: View {
         let inset = isWide ? 16.0 : isSmall ? 10 : 12, ring = isWide ? 60.0 : isSmall ? 42 : 48
         let percent = max(0, status.spentSen * 100 / status.limitSen)
         let name = row.category?.name ?? "Overall budget"
-        let color = switch status.health { case .fine: Theme.income; case .near: Theme.caution; case .over: Theme.error }
+        let color = status.health == .over ? Theme.budgetOver : Theme.budgetWithin
         ZStack(alignment: .topLeading) {
-            BudgetRing(symbol: row.category?.displaySymbol ?? "gauge", color: row.category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.controlAccent, ink: color,
+            BudgetRing(symbol: row.category?.displaySymbol ?? "gauge", ink: color,
                        progress: Double(status.spentSen) / Double(status.limitSen), size: ring)
             VStack(alignment: .leading, spacing: 2) {
                 line(name, Theme.font(isSmall ? .footnote : .subheadline, weight: .medium)).foregroundStyle(Theme.muted)
@@ -279,7 +351,6 @@ private struct BudgetCard: View {
 /// A category's icon with what is used up around it, in the colour of how the budget is doing.
 private struct BudgetRing: View {
     let symbol: String
-    let color: Color
     let ink: Color
     let progress: Double
     let size: Double
@@ -287,8 +358,8 @@ private struct BudgetRing: View {
 
     var body: some View {
         let line = size / 14
-        Circle().fill(color).padding(line * 1.75)
-            .overlay { Image(systemName: symbol).resizable().scaledToFit().fontWeight(.semibold).foregroundStyle(Theme.onAction).frame(width: size * 0.32, height: size * 0.32) }
+        Circle().fill(Theme.tint(ink)).padding(line * 1.75)
+            .overlay { Image(systemName: symbol).resizable().scaledToFit().fontWeight(.semibold).foregroundStyle(ink).frame(width: size * 0.32, height: size * 0.32) }
             .overlay {
                 Circle().inset(by: line / 2).stroke(ink.opacity(0.22), lineWidth: line)
                 Circle().inset(by: line / 2).trim(from: 0, to: min(max(progress, 0), 1))

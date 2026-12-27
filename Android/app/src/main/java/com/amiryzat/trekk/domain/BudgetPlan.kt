@@ -75,12 +75,18 @@ data class BudgetStatus(
 /** What was last seen of a budget, so each warning is given once. [setup]: the limit and period it was seen with; a changed budget starts again. */
 data class BudgetMemory(val setup: String, val start: LocalDate, val level: Int)
 
+data class BudgetOrder(val ids: List<String>) : Record {
+    override val id get() = BudgetOrder.id
+
+    companion object { val id = stableId("budgetOrder") }
+}
+
 object BudgetPlan {
     val levels = listOf(100, 95, 80)
     /** A payment counts as new this long after it was recorded. Older ones came with a sync, and the phone that recorded them warned. */
     const val freshMs = 10 * 60_000L
     /** More budgets than this fold behind Show more. */
-    const val shownFirst = 4
+    const val shownFirst = 3
 
     /** How many stand beside each other in each row, for this many budgets: three share one row, else two. A last single one is as wide as the card. */
     fun rows(count: Int, atMost: Int = 3): List<Int> = minOf(if (count == 3) 3 else 2, atMost).let { each -> (0 until count step each).map { minOf(each, count - it) } }
