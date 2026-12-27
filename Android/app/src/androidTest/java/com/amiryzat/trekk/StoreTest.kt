@@ -563,8 +563,8 @@ class StoreTest {
                 saveCategory(null, name, "tag", Category.defaultColor, CategoryExtra(details))
         }
         b.write(5_000L) { for (c in book.categories) drop(Kinds.categories, c.id) }
-        val rows = listOf(Triple("Health", "Clinic", "Clinic"), Triple("Personal Care", null, "Wellness, beauty"), Triple("Personal Care", "Haircut", "Haircut"),
-            Triple("Education, development", null, "Education, development"), Triple("Education, development", "Books", "Books, audio, subscriptions"),
+        val rows = listOf(Triple("Health", "Clinic", "Health care, doctor"), Triple("Personal Care", null, "Wellness, beauty"), Triple("Personal Care", "Haircut", "Wellness, beauty"),
+            Triple("Education, development", null, "Education, development"), Triple("Education, development", "Books", "Books, audio"),
             Triple("Education, development", "Own one", "Own one"), Triple("Entertainment", null, null))
         a.write(6_000L) {
             for ((i, row) in rows.withIndex()) saveTransaction(expense(account.id, 100L + i, a.named(row.first)).let { it.copy(extra = it.extra.copy(detail = row.second)) })
@@ -581,7 +581,7 @@ class StoreTest {
         for (book in phones.map { it.book() }) {
             val life = book.categories.first { it.name == CategoryRules.life }
             assertEquals(stableId("category|life entertainment"), life.id)
-            assertEquals(CategoryRules.lifeDetails + listOf("Clinic", "Haircut", "Skincare", "Toiletries", "Fees", "Own one"), life.choices.map { it.name })
+            assertEquals(CategoryRules.lifeDetails + "Own one", life.choices.map { it.name })
             assertTrue(book.categories.none { it.name in listOf("Education, development", "Personal Care", "Health") } && book.categories.any { it.name == "Entertainment" })
             for ((i, row) in rows.withIndex()) book.transactions.first { it.amountSen == 100L + i }.let {
                 assertEquals(row.third, book.category(it.categoryId)!!.subcategory(it.extra)?.name)

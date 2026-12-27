@@ -69,7 +69,7 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 **Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, creditCard, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
 
-**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults, most with subcategories: Food, Groceries, Transport, Shopping, Bills, Home, Subscriptions, Life & Entertainment, Family, Finance, Income, Other. Existing data gets the newer ones once, and its Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become Life & Entertainment.
+**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults, most with subcategories: Food, Groceries, Transport, Shopping, Bills, Home, Subscriptions, Life & Entertainment, Family, Finance, Income, Other. Existing data gets the newer ones once, and its Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become Life & Entertainment. Default subcategories that said nearly the same are one; entries with an old one show the one it became.
 
 **Budget:** `id: UUID`, optional `categoryID` (nil means the overall budget), `limitSen`, `createdAt`, `updatedAt`.
 

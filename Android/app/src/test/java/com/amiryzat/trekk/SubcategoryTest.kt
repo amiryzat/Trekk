@@ -19,7 +19,7 @@ class SubcategoryTest {
 
     @Test fun newOnesAreOfferedOnceAndNeverComeBack() {
         val old = category("Transport", "Fuel", "Mine")
-        assertEquals(listOf("Fuel", "Mine") + CategoryRules.newDetails["transport"]!!, old.choices.map { it.name })
+        assertEquals(listOf("Fuel", "Mine", "Road Tax & Insurance", "Car Loan", "Car Rental"), old.choices.map { it.name })
         assertEquals(listOf("Fuel", "Mine"), old.ownSubcategories.map { it.name })
         // A category without subcategories stays without; one of the user's own gets none.
         assertTrue(category("Transport").choices.isEmpty())
@@ -46,6 +46,28 @@ class SubcategoryTest {
         assertEquals("Transport", edited.label(entry(null)))
         // Adding a removed one again brings the same one back.
         assertEquals(Subcategory(Subcategory.id("toll", id), "toll"), edited.subcategories(listOf(SubcategoryLine(null, "toll")))[0])
+    }
+
+    /** The iPhone's SubcategoryTests have the same cases. */
+    @Test fun nearlyTheSameOnesBecomeOne() {
+        fun sub(name: String, own: String? = null, archived: Boolean? = null) = Subcategory(own ?: Subcategory.id(CategoryRules.normalized(name), id), name, archived = archived)
+        var life = Category(id, CategoryRules.life, extra = CategoryExtra(subs = listOf(sub("Wellness, beauty"), sub("Hobbies"), sub("TV, Streaming"), sub("Clinic", archived = true), sub("Haircut"),
+            sub("Barber", "own"), sub("Games"), sub("Fees"), sub("Own one")), starters = 1))
+        assertEquals(listOf("Wellness, beauty", "Hobbies, games", "Movies, TV", "Barber", "Education, development", "Own one"), life.choices.map { it.name })
+        assertEquals(life.subcategories.size, life.subcategories.map { it.id }.toSet().size)
+        for (old in listOf(entry("Haircut"), entry("Haircut", Subcategory.id("haircut", id)), entry("Skincare"))) assertEquals(life.choices[0].id, life.subcategory(old)?.id)
+        // Its own one was removed before, so nothing takes its place.
+        assertEquals("Clinic", life.label(entry("Clinic"))); assertEquals("Barber", life.label(entry("Barber")))
+        // Stored with the next change. What the user adds again later stays, and older entries have it back.
+        life = life.copy(extra = life.extra.keep(life.subcategories(life.choices.map { SubcategoryLine(it.id, it.name, it.symbol) } + SubcategoryLine(null, "Haircut"))))
+        assertEquals(listOf("Own one", "Haircut"), life.choices.map { it.name }.takeLast(2))
+        assertEquals("Haircut", life.label(entry("Haircut"))); assertEquals("Hobbies, games", life.label(entry("Games")))
+
+        assertEquals(listOf("Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax & Insurance", "Car Loan", "Car Rental"),
+            category("Transport", *CategoryRules.starters.getValue("Transport").toTypedArray()).choices.map { it.name })
+        for ((key, all) in CategoryRules.merged) all.flatMap { it.second }.let { old ->
+            assertTrue(key, old.toSet().size == old.size && old.all { it == CategoryRules.normalized(it) } && all.none { CategoryRules.normalized(it.first) in old })
+        }
     }
 
     @Test fun everySubcategoryHasItsOwnIcon() {

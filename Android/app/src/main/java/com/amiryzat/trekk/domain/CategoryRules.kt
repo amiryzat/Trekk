@@ -11,23 +11,14 @@ object CategoryRules {
     // Life & Entertainment (0.15.0)
 
     const val life = "Life & Entertainment"
-    val lifeDetails = listOf("Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies",
-        "Education, development", "Books, audio, subscriptions", "TV, Streaming", "Holiday, trips, hotels", "Charity, gifts",
-        "Alcohol, tobacco", "Lottery, gambling")
+    val lifeDetails = listOf("Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies, games",
+        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling")
     /**
-     * A category it took the place of. [home]: the subcategory of a payment that only had the category. [same]: subcategories that
-     * one of [lifeDetails] already covers. All others move along as they are.
+     * The categories it took the place of, by their key, and the subcategory of a payment that only had the category. [merged] says what
+     * became of their subcategories; the user's own ones move along as they are.
      */
-    class Grouped(val key: String, val home: String?, val same: Map<String, String> = emptyMap())
-    val grouped = listOf(
-        Grouped("health", "Health care, doctor", mapOf("fitness" to "Active sport, fitness")),
-        Grouped("personal care", "Wellness, beauty"),
-        Grouped("entertainment", null, mapOf("events" to "Culture, sport events", "sports" to "Active sport, fitness")),
-        Grouped("travel", "Holiday, trips, hotels", mapOf("hotels" to "Holiday, trips, hotels", "activities" to "Holiday, trips, hotels")),
-        Grouped("education", "Education, development", mapOf("books" to "Books, audio, subscriptions")),
-        Grouped("gifts donations", "Charity, gifts", mapOf("gifts" to "Charity, gifts", "charity" to "Charity, gifts",
-            "weddings" to "Life events", "celebrations" to "Life events")),
-    )
+    val grouped: Map<String, String?> = linkedMapOf("health" to "Health care, doctor", "personal care" to "Wellness, beauty", "entertainment" to null,
+        "travel" to "Holiday, trips, hotels", "education" to "Education, development", "gifts donations" to "Charity, gifts")
 
     /** The categories Trekk starts with and their subcategories, in the order they are offered. */
     val starters: Map<String, List<String>> = linkedMapOf(
@@ -38,8 +29,7 @@ object CategoryRules {
         "Bills" to listOf("Electricity", "Water", "Internet", "Phone", "Insurance"),
         "Home" to listOf("Rent", "Mortgage", "Furniture", "Repairs", "Laundry"),
         "Subscriptions" to listOf("Streaming", "Apps", "Cloud Storage", "Membership"),
-        life to lifeDetails + listOf("Clinic", "Pharmacy", "Dental", "Eye Care", "Haircut", "Skincare", "Cosmetics", "Spa & Massage", "Toiletries",
-            "Movies", "Games", "Flights", "Bus & Train", "Business Trips", "Fees", "Courses", "Stationery"),
+        life to lifeDetails,
         "Family" to listOf("Parents", "Children", "Pets"),
         "Finance" to listOf("Loan", "Investment", "Tax", "Zakat", "Bank Fees", "Fines"),
         "Income" to listOf("Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"),
@@ -55,7 +45,7 @@ object CategoryRules {
         "transport" to listOf("Car Insurance", "Car Loan", "Car Rental"),
         "shopping" to listOf("Postage & Courier"),
         "bills" to listOf("Gas"),
-        "home" to listOf("Home Services", "Household & Garden", "Tools & Hardware", "Home Insurance"),
+        "home" to listOf("Home Services", "Household & Garden", "Tools & Hardware"),
         "subscriptions" to listOf("Music & Audio"),
         "personal care" to listOf("Toiletries"),
         "entertainment" to listOf("Alcohol & Tobacco", "Lottery & Gambling"),
@@ -65,7 +55,47 @@ object CategoryRules {
         "finance" to listOf("Professional Advice"),
         "income" to listOf("Interest", "Grants & Aid", "Cashback & Vouchers", "Winnings", "Tax Refund", "Child Support", "Gifts"),
     )
-    const val starterVersion = 1
+    /**
+     * Subcategories that said nearly the same became one (version 2), by the category's key. The old names as [normalized] leaves them.
+     * Nothing is rewritten: [Category.subcategories] shows the new one and [Category.subcategory] finds it for older entries.
+     */
+    val merged: Map<String, List<Pair<String, List<String>>>> = mapOf(
+        "transport" to listOf("Road Tax & Insurance" to listOf("road tax", "car insurance")),
+        "shopping" to listOf("Clothes & Accessories" to listOf("clothes shoes", "accessories")),
+        "home" to listOf(
+            "Furniture & Household" to listOf("furniture", "household garden"),
+            "Repairs & Tools" to listOf("repairs", "tools hardware"),
+            "Cleaning & Laundry" to listOf("laundry", "home services"),
+        ),
+        "subscriptions" to listOf(
+            "Streaming & Music" to listOf("streaming", "music audio"),
+            "Apps & Cloud" to listOf("apps", "cloud storage"),
+        ),
+        "family" to listOf("Children" to listOf("child support")),
+        "finance" to listOf("Fees & Fines" to listOf("bank fees", "fines", "professional advice")),
+        "income" to listOf(
+            "Business & Freelance" to listOf("freelance", "business"),
+            "Dividends & Interest" to listOf("dividends", "interest"),
+            "Allowance" to listOf("child support"),
+            "Grants & Tax Refund" to listOf("grants aid", "tax refund"),
+            "Gifts & Winnings" to listOf("gifts", "winnings"),
+        ),
+        "life entertainment" to listOf(
+            "Health care, doctor" to listOf("clinic", "pharmacy", "dental", "eye care"),
+            "Wellness, beauty" to listOf("haircut", "skincare", "cosmetics", "spa massage", "toiletries"),
+            "Active sport, fitness" to listOf("fitness", "sports"),
+            "Culture, sport events" to listOf("events"),
+            "Life events" to listOf("weddings", "celebrations"),
+            "Hobbies, games" to listOf("hobbies", "games"),
+            "Education, development" to listOf("fees", "courses", "stationery"),
+            "Books, audio" to listOf("books audio subscriptions", "books"),
+            "Movies, TV" to listOf("tv streaming", "movies"),
+            "Holiday, trips, hotels" to listOf("hotels", "activities", "flights", "bus train", "business trips"),
+            "Charity, gifts" to listOf("gifts", "charity"),
+        ),
+    )
+    fun mergedName(name: String, categoryKey: String) = normalized(name).let { key -> merged[categoryKey]?.find { key in it.second }?.first }
+    const val starterVersion = 2
     /** Those that came later (0.11.7). Existing data gets them once. */
     val laterStarters = listOf("Home", "Family", "Finance", "Income")
     fun starter(name: String, now: Long, id: String = java.util.UUID.randomUUID().toString()) = Category(id, name, now, extra = CategoryExtra(details = starters[name]?.ifEmpty { null }))
@@ -382,9 +412,9 @@ object CategoryRules {
     private val detailIcons = listOf(
         "car.side.rear.and.collision.and.car.side.front" to listOf("car insurance", "motor insurance"),
         "lock.shield" to listOf("home insurance", "house insurance"),
+        "licenseplate" to listOf("road tax", "roadtax", "cukai jalan"),
         "umbrella" to listOf("insurance", "takaful"),
         "car.badge.gearshape" to listOf("car maintenance", "car service", "car repair", "car repairs", "workshop", "tyres", "bengkel"),
-        "licenseplate" to listOf("road tax", "roadtax", "cukai jalan"),
         "creditcard" to listOf("car loan", "credit card"),
         "car.2" to listOf("car rental"),
         "takeoutbag.and.cup.and.straw" to listOf("fast food", "takeaway", "take away", "tapau"),

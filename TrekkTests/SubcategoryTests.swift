@@ -23,7 +23,7 @@ import Testing
 
     @Test func newOnesAreOfferedOnceAndNeverComeBack() {
         let old = category("Transport", CategoryExtra(details: ["Fuel", "Mine"]))
-        #expect(old.choices.map(\.name) == ["Fuel", "Mine"] + (CategoryRules.newDetails["transport"] ?? []))
+        #expect(old.choices.map(\.name) == ["Fuel", "Mine", "Road Tax & Insurance", "Car Loan", "Car Rental"])
         #expect(old.ownSubcategories.map(\.name) == ["Fuel", "Mine"])
         // A category without subcategories stays without; one of the user's own gets none.
         #expect(category("Transport").choices.isEmpty)
@@ -61,6 +61,29 @@ import Testing
         for (key, names) in CategoryRules.newDetails {
             #expect(CategoryRules.starters.contains { CategoryRules.categoryKey($0.name) == key } || CategoryRules.grouped.contains { $0.key == key }, "\(key)")
             #expect(Set(names).count == names.count)
+        }
+    }
+
+    /// Android's SubcategoryTest has the same cases.
+    @Test func nearlyTheSameOnesBecomeOne() {
+        func sub(_ name: String, _ id: UUID? = nil, archived: Bool? = nil) -> Subcategory { Subcategory(id: id ?? Subcategory.id(CategoryRules.normalizedName(name), in: self.id), name: name, archived: archived) }
+        var life = category(CategoryRules.life, CategoryExtra())
+        life.extra = CategoryExtra(subs: [sub("Wellness, beauty"), sub("Hobbies"), sub("TV, Streaming"), sub("Clinic", archived: true), sub("Haircut"), sub("Barber", UUID()), sub("Games"), sub("Fees"), sub("Own one")], starters: 1)
+        #expect(life.choices.map(\.name) == ["Wellness, beauty", "Hobbies, games", "Movies, TV", "Barber", "Education, development", "Own one"])
+        #expect(Set(life.subcategories.map(\.id)).count == life.subcategories.count)
+        let beauty = life.choices[0].id
+        for old in [entry("Haircut"), entry("Haircut", Subcategory.id("haircut", in: id)), entry("Skincare")] { #expect(life.subcategory(of: old)?.id == beauty) }
+        // Its own one was removed before, so nothing takes its place.
+        #expect(life.label(of: entry("Clinic")) == "Clinic" && life.label(of: entry("Barber")) == "Barber")
+        // Stored with the next change. What the user adds again later stays, and older entries have it back.
+        life.extra.keep(life.subcategories(from: life.choices.map { ($0.id, $0.name, $0.symbol) } + [(nil, "Haircut", nil)]))
+        #expect(life.choices.map(\.name).suffix(2) == ["Own one", "Haircut"] && life.label(of: entry("Haircut")) == "Haircut" && life.label(of: entry("Games")) == "Hobbies, games")
+
+        let transport = category("Transport", CategoryExtra(details: CategoryRules.starters.first { $0.name == "Transport" }!.details))
+        #expect(transport.choices.map(\.name) == ["Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax & Insurance", "Car Loan", "Car Rental"])
+        for (key, all) in CategoryRules.merged {
+            let old = all.flatMap(\.old)
+            #expect(Set(old).count == old.count && old.allSatisfy { $0 == CategoryRules.normalizedName($0) } && !all.contains { old.contains(CategoryRules.normalizedName($0.name)) }, "\(key)")
         }
     }
 
@@ -223,8 +246,8 @@ import Testing
         let account = try repo.createAccount(name: "Synthetic", provider: .cash)
         func id(_ name: String) throws -> UUID { try #require(try repo.categories().first { $0.name == name }).id }
         var expected: [UUID: String?] = [:]
-        for (category, detail, name) in [("Health", nil, "Health care, doctor"), ("Health", "Fitness", "Active sport, fitness"), ("Health", "Clinic", "Clinic"), ("Personal Care", nil, "Wellness, beauty"),
-                                         ("Personal Care", "Haircut", "Haircut"), ("Education, development", nil, "Education, development"), ("Education, development", "Books", "Books, audio, subscriptions"),
+        for (category, detail, name) in [("Health", nil, "Health care, doctor"), ("Health", "Fitness", "Active sport, fitness"), ("Health", "Clinic", "Health care, doctor"), ("Personal Care", nil, "Wellness, beauty"),
+                                         ("Personal Care", "Haircut", "Wellness, beauty"), ("Education, development", nil, "Education, development"), ("Education, development", "Books", "Books, audio"),
                                          ("Education, development", "Own one", "Own one"), ("Entertainment", nil, nil), ("Personal Care", "Not in the list", "Not in the list")] as [(String, String?, String?)] {
             let row = try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 100, occurredAt: clock.time, accountID: account.id, categoryID: id(category), extra: TransactionExtra(detail: detail)))
             expected[row.id] = .some(name)
@@ -247,7 +270,7 @@ import Testing
             #expect(life.id == UUID(stable: "category|life entertainment"))
             #expect(Set(categories.map(\.name)).isDisjoint(with: ["Education, development", "Personal Care", "Health"]) && categories.contains { $0.name == "Entertainment" })
             #expect(life.choices.prefix(13).map(\.name) == CategoryRules.lifeDetails)
-            #expect(life.choices.dropFirst(13).map(\.name) == ["Clinic", "Haircut", "Skincare", "Toiletries", "Fees", "Own one"])
+            #expect(life.choices.dropFirst(13).map(\.name) == ["Own one"])
             let rows = try phone.repo.transactions()
             #expect(rows.count == before.count && rows.compactMap(\.amountSen).reduce(0, +) == before.compactMap(\.amountSen).reduce(0, +))
             for row in rows where row.id != food.id && row.categoryID == life.id { #expect(life.subcategory(of: row.extra)?.name == expected[row.id]!, "\(String(describing: row.extra.detail))") }
@@ -277,14 +300,14 @@ import Testing
     }
 
     @Test func rulesAndFilesFindTheirPlace() {
-        let life = Trekk.Category(id: UUID(), name: CategoryRules.life, createdAt: .now, updatedAt: .now, extra: CategoryExtra(details: CategoryRules.lifeDetails + ["Haircut"]))
+        let life = Trekk.Category(id: UUID(), name: CategoryRules.life, createdAt: .now, updatedAt: .now, extra: CategoryExtra(details: CategoryRules.lifeDetails))
         let all = [life]
         #expect(all.pick(named: "Health")?.detail == "Health care, doctor" && all.pick(named: "Entertainment") == CategoryPick(life))
-        #expect(all.pick(named: "Personal Care", detail: "Haircut")?.detail == "Haircut" && all.pick(named: "Education", detail: "Books")?.detail == "Books, audio, subscriptions")
+        #expect(all.pick(named: "Personal Care", detail: "Haircut")?.detail == "Wellness, beauty" && all.pick(named: "Education", detail: "Books")?.detail == "Books, audio")
         #expect(all.pick(named: "Travel", detail: "Never seen")?.detail == "Never seen" && all.pick(named: "Shopping") == nil)
         var less = life
-        less.extra.keep(life.subcategories(from: [(nil, "Hobbies", nil)]))
+        less.extra.keep(life.subcategories(from: [(nil, "Own one", nil)]))
         #expect([less].pick(named: "Health") == CategoryPick(less))
-        for group in CategoryRules.grouped { for name in group.same.values + [group.home].compactMap(\.self) { #expect(CategoryRules.lifeDetails.contains(name), "\(name)") } }
+        for name in CategoryRules.grouped.compactMap(\.home) + CategoryRules.merged["life entertainment"]!.map(\.name) { #expect(CategoryRules.lifeDetails.contains(name), "\(name)") }
     }
 }

@@ -183,7 +183,7 @@ final class Repository {
         let lifeKey = CategoryRules.categoryKey(CategoryRules.life), newID = UUID(stable: "category|\(lifeKey)"), t = now()
         var target = models.first { $0.id == newID } ?? models.first { CategoryRules.categoryKey($0.name) == lifeKey }
         var budgets = try budgetModels().filter { budget in budget.categoryID != nil && budget.categoryID == target?.id }
-        var old: [(model: CategoryModel, group: CategoryRules.Grouped)] = []
+        var old: [(model: CategoryModel, home: String?)] = []
         // Another phone did it before: what is called Health now is the user's own.
         if target?.id != newID {
             for group in CategoryRules.grouped {
@@ -191,7 +191,7 @@ final class Repository {
                     let own = try budgetModels().filter { $0.categoryID == model.id }
                     if let one = own.first, let first = budgets.first, one.value.extra != first.value.extra { continue }
                     budgets += own
-                    old.append((model, group))
+                    old.append((model, group.home))
                 }
             }
         }
@@ -201,15 +201,15 @@ final class Repository {
             let own = life.subcategories, names = Set(own.map { CategoryRules.normalizedName($0.name) })
             life.extra.keep(own + CategoryRules.lifeDetails.map { (CategoryRules.normalizedName($0), $0) }.filter { !names.contains($0.0) }
                 .map { Subcategory(id: Subcategory.id($0.0, in: life.id), name: $0.1) })
-            for (model, group) in old { life.takeIn(model.value, group) }
+            for (model, _) in old { life.takeIn(model.value) }
             if let target { target.extraData = life.extra.stored; target.updatedAt = t } else {
                 let model = CategoryModel(life)
                 context.insert(model)
                 target = model
             }
-            let moved = Dictionary(uniqueKeysWithValues: old.map { ($0.model.id, (category: $0.model.value, group: $0.group)) })
+            let moved = Dictionary(uniqueKeysWithValues: old.map { ($0.model.id, (category: $0.model.value, home: $0.home)) })
             func pick(_ id: UUID?, _ entry: some Subcategorised) -> CategoryPick? {
-                id.flatMap { moved[$0] }.map { life.pick(entry, from: $0.category, $0.group) }
+                id.flatMap { moved[$0] }.map { life.pick(entry, from: $0.category, home: $0.home) }
             }
             for row in try allTransactionModels() {
                 guard let pick = pick(row.categoryID, row.details) else { continue }

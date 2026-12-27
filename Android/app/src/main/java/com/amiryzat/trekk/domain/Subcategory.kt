@@ -48,7 +48,9 @@ fun CategoryExtra.keep(all: List<Subcategory>) =
     copy(subs = all.ifEmpty { null }, details = all.filter { it.isOffered }.map { it.name }.ifEmpty { null }, starters = CategoryRules.starterVersion)
 
 /** Those of this category itself, without the ones that came with a newer Trekk. */
-val Category.ownSubcategories: List<Subcategory>
+val Category.ownSubcategories: List<Subcategory> get() = joined(stored)
+
+private val Category.stored: List<Subcategory>
     get() = extra.subs ?: extra.details.orEmpty().distinctBy(CategoryRules::normalized).map { Subcategory(Subcategory.id(CategoryRules.normalized(it), id), it) }
 
 /**
@@ -57,13 +59,36 @@ val Category.ownSubcategories: List<Subcategory>
  */
 val Category.subcategories: List<Subcategory>
     get() {
-        val all = ownSubcategories
-        if ((extra.starters ?: 0) >= CategoryRules.starterVersion || all.none { it.isOffered }) return all
+        val all = stored
+        if ((extra.starters ?: 0) >= 1 || all.none { it.isOffered }) return joined(all)
         return CategoryRules.newDetails[CategoryRules.categoryKey(name)].orEmpty().fold(all) { list, name ->
             val key = CategoryRules.normalized(name)
             if (list.any { CategoryRules.normalized(it.name) == key }) list else list + Subcategory(freeId(key, list), name)
+        }.let(::joined)
+    }
+
+/**
+ * With those that became one ([CategoryRules.merged]) in the place of the first. The old ones are put away like removed ones, so
+ * what the user adds again later stays. One whose old ones were all removed doesn't come.
+ */
+private fun Category.joined(stored: List<Subcategory>): List<Subcategory> {
+    val merged = CategoryRules.merged[CategoryRules.categoryKey(name)]
+    if ((extra.starters ?: 0) >= 2 || merged == null) return stored
+    val all = stored.toMutableList()
+    val keys = all.mapTo(mutableListOf()) { CategoryRules.normalized(it.name) }
+    for ((name, old) in merged) {
+        val found = keys.indices.filter { keys[it] in old }
+        if (found.none { all[it].isOffered }) continue
+        for (index in found) all[index] = all[index].copy(archived = true)
+        val key = CategoryRules.normalized(name)
+        val index = keys.indexOf(key)
+        if (index >= 0) all[index] = all[index].copy(archived = null) else {
+            all.add(found[0], Subcategory(freeId(key, all), name))
+            keys.add(found[0], key)
         }
     }
+    return all
+}
 
 /** The ones to choose from. */
 val Category.choices get() = subcategories.filter { it.isOffered }
@@ -75,11 +100,21 @@ private fun Category.freeId(key: String, all: List<Subcategory>): String {
     return free
 }
 
-/** The subcategory of an entry in this category: by its id, else by its name. One that isn't here any more is still named. */
+/**
+ * The subcategory of an entry in this category: by its id, else by its name. One that became part of another is that one, and
+ * one that isn't here any more is still named.
+ */
 fun Category.subcategory(entry: Subcategorised?): Subcategory? {
+    val all = subcategories
+    val one = subcategory(entry, all)
+    if (one == null || one.isOffered) return one
+    val key = CategoryRules.normalized(CategoryRules.mergedName(one.name, CategoryRules.categoryKey(name)) ?: return one)
+    return all.find { it.isOffered && CategoryRules.normalized(it.name) == key } ?: one
+}
+
+private fun Category.subcategory(entry: Subcategorised?, all: List<Subcategory>): Subcategory? {
     val name = entry?.detail.orEmpty().trim()
     if (entry == null || (entry.subcategoryId == null && name.isEmpty())) return null
-    val all = subcategories
     fun named(name: String) = CategoryRules.normalized(name).let { key -> all.filter { CategoryRules.normalized(it.name) == key }.minByOrNull { !it.isOffered } }
     all.find { it.id == entry.subcategoryId }?.let { return if (it.isOffered) it else named(it.name) }
     if (name.isEmpty()) return null
@@ -116,9 +151,9 @@ fun Category.subcategories(lines: List<SubcategoryLine>): List<Subcategory> {
 }
 
 /** With the subcategories of a category this one takes the place of, without those it already has. */
-fun Category.takeIn(old: Category, group: CategoryRules.Grouped): Category {
+fun Category.takeIn(old: Category): Category {
     val all = old.subcategories.fold(subcategories) { all, one ->
-        val key = CategoryRules.normalized(group.same[CategoryRules.normalized(one.name)] ?: one.name)
+        val key = CategoryRules.normalized(CategoryRules.mergedName(one.name, CategoryRules.categoryKey(name)) ?: one.name)
         val same = all.find { CategoryRules.normalized(it.name) == key }
         if (same == null) all + one else if (one.isOffered && !same.isOffered) all.map { if (it.id == same.id) it.copy(archived = null) else it } else all
     }
@@ -126,9 +161,9 @@ fun Category.takeIn(old: Category, group: CategoryRules.Grouped): Category {
 }
 
 /** Where an entry of that category belongs here. */
-fun Category.pick(entry: Subcategorised?, old: Category, group: CategoryRules.Grouped): CategoryPick {
+fun Category.pick(entry: Subcategorised?, old: Category, home: String?): CategoryPick {
     val one = old.subcategory(entry)
-    val key = CategoryRules.normalized((if (one == null) group.home else group.same[CategoryRules.normalized(one.name)] ?: one.name) ?: return CategoryPick(this))
+    val key = CategoryRules.normalized((if (one == null) home else CategoryRules.mergedName(one.name, CategoryRules.categoryKey(name)) ?: one.name) ?: return CategoryPick(this))
     return CategoryPick(this, subcategories.find { CategoryRules.normalized(it.name) == key } ?: one)
 }
 
@@ -137,8 +172,8 @@ fun List<Category>.pick(name: String, detail: String = ""): CategoryPick? {
     val key = CategoryRules.categoryKey(name)
     fun main(key: String) = filter { CategoryRules.categoryKey(it.name) == key }.minWithOrNull(CategoryRules.preferred)
     main(key)?.let { return CategoryPick(it, it.subcategory(CategoryPick(detail = detail.ifEmpty { null }))) }
-    val group = CategoryRules.grouped.find { it.key == key } ?: return null
+    if (key !in CategoryRules.grouped) return null
     val life = main(CategoryRules.categoryKey(CategoryRules.life)) ?: return null
-    val one = life.subcategory(CategoryPick(detail = if (detail.isEmpty()) group.home else group.same[CategoryRules.normalized(detail)] ?: detail))
+    val one = life.subcategory(CategoryPick(detail = detail.ifEmpty { CategoryRules.grouped[key] }))
     return CategoryPick(life, one.takeIf { detail.isNotEmpty() || it?.isOffered != false })
 }
