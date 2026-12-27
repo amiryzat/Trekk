@@ -133,6 +133,9 @@ private class MovingState<T> {
     var clock: Animatable<Float, *>? = null
     val rested = mutableIntStateOf(0)
     private var started = false
+    /** One row was taken out, such as a deleted one: it is gone before the row below has come up to its place. */
+    private var quick = false
+    fun alpha(row: MovingRow<T>, at: Float) = row.alpha(if (quick && row.leaves) (at * 2.5f).coerceAtMost(1f) else at)
 
     fun change(items: List<T>, key: (T) -> Any) {
         val first = !started
@@ -143,9 +146,10 @@ private class MovingState<T> {
         if (first || rows.filter { !it.leaves } == stay) { rows = rows.filter { it.leaves } + stay; return }
         // From where everything is seen now, also in the middle of the last change.
         val at = Snapshot.withoutReadObservation { clock?.value } ?: 1f
-        for (row in rows) { val alpha = row.alpha(at); row.from = row.y(at); row.alphaFrom = alpha }
+        for (row in rows) { val alpha = alpha(row, at); row.from = row.y(at); row.alphaFrom = alpha }
         val kept = stay.toSet()
         for (row in rows) row.leaves = row !in kept
+        quick = rows.count { it.leaves } == 1 && rows.containsAll(stay)
         rows = rows.filter { it.leaves } + stay
         clock = Animatable(0f)
     }
@@ -180,7 +184,7 @@ fun <T> MovingRows(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifie
         val at = clock?.value ?: 1f
         if (inset != null) for (one in rows) {
             val y = one.y(at)
-            if (if (one.leaves) y > 0.5f else one.y > 0f) drawLine(line, Offset(inset.toPx(), y), Offset(size.width, y), 1f, alpha = one.alpha(at))
+            if (if (one.leaves) y > 0.5f else one.y > 0f) drawLine(line, Offset(inset.toPx(), y), Offset(size.width, y), 1f, alpha = state.alpha(one, at))
         }
     }) { children, limits ->
         val placed = children.map { it.measure(limits.copy(minWidth = limits.maxWidth, minHeight = 0)) }
@@ -190,7 +194,7 @@ fun <T> MovingRows(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifie
             rows.forEachIndexed { i, one ->
                 val still = clock == null || !one.leaves && one.alphaFrom == 1f && (one.from ?: one.y) == one.y
                 if (still) placed[i].place(0, one.y.toInt())
-                else placed[i].placeWithLayer(0, 0) { val at = clock!!.value; translationY = one.y(at); alpha = one.alpha(at); compositingStrategy = CompositingStrategy.ModulateAlpha }
+                else placed[i].placeWithLayer(0, 0) { val at = clock!!.value; translationY = one.y(at); alpha = state.alpha(one, at); compositingStrategy = CompositingStrategy.ModulateAlpha }
             }
         }
     }

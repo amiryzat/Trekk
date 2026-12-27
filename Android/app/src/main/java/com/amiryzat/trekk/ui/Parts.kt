@@ -36,7 +36,6 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -273,24 +272,6 @@ fun Ask(title: String, text: String, confirm: String, danger: Boolean = true, cl
     dismissButton = { TextButton(close) { Text("Cancel", style = F.subhead.semi, color = c.muted) } },
     title = { Text(title, style = F.title3) }, text = { Text(text, style = F.subhead, color = c.muted) }, containerColor = c.card)
 
-/** Swiping left asks before deleting. Screen readers get it as an action. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SwipeDelete(name: String, onDelete: () -> Unit, message: String? = null, content: @Composable () -> Unit) {
-    var asking by remember { mutableStateOf(false) }
-    val swipe = rememberSwipeToDismissBoxState()
-    val scope = rememberCoroutineScope()
-    val delete = { if (message == null) onDelete() else asking = true }
-    SwipeToDismissBox(swipe, {
-        // Only while swiping, or its corners show around a rounder card.
-        if (swipe.dismissDirection != SwipeToDismissBoxValue.Settled) Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(c.error).padding(end = 22.dp), Arrangement.End, Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_delete), null, tint = c.onError)
-        }
-    }, Modifier.semantics { customActions = listOf(CustomAccessibilityAction("Delete $name") { delete(); true }) }, enableDismissFromStartToEnd = false,
-        onDismiss = { delete(); scope.launch { swipe.reset() } }) { content() }
-    if (asking) Ask("Delete $name?", message.orEmpty(), "Delete", close = { asking = false }, action = onDelete)
-}
-
 // MARK: Rows
 
 @Composable
@@ -369,8 +350,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     } }
-    // Kept inside the card, and with its colour, or the red would shine through the words.
-    if (duplicates) Box(Modifier.clipToBounds()) { SwipeDelete(title, { gone() }, "This transaction will be permanently removed.") { Box(Modifier.background(c.card)) { row() } } } else row()
+    if (duplicates) SwipeDelete(title, { gone() }, 18.dp) { row() } else row()
 }
 
 /** A page with nothing to show says so in its middle, in one line: no explanation and no buttons. */

@@ -107,6 +107,7 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
     var loggedPayment by mutableStateOf<Pair<List<Transaction>, (String) -> Unit>?>(null)
     /** The filters of the Statistics tab are pulled up, over the place of the bar that says what was logged. */
     var panelOpen by mutableStateOf(false)
+    var swiped by mutableStateOf<Swiped?>(null)
     var busy by mutableStateOf(false)
         private set
 

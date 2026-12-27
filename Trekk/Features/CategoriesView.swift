@@ -41,13 +41,7 @@ struct CategoriesView: View {
                     }
                     .buttonStyle(.press)
                     .cardListRow()
-                    .swipeActions(allowsFullSwipe: false) {
-                        // A destructive swipe button removes the row before reassignment is confirmed.
-                        Button { delete(category) } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        .tint(.red)
-                    }
+                    .swipeToDelete { delete(category) }
                 }
             }
             .listStyle(.plain)

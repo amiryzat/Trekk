@@ -170,7 +170,7 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
             item { Text(chosen.show("EEEE d MMMM"), Modifier.padding(top = 6.dp).semantics { heading() }, style = F.headline, color = c.text) }
             item {
                 if (rows.isEmpty()) Note("Nothing on this day.")
-                else Rows(Modifier.card(24.dp).padding(horizontal = 18.dp, vertical = 6.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = false, duplicates = true) } }
+                else MovingRows(rows, { it.id }, Modifier.movingCard(24.dp).padding(horizontal = 18.dp, vertical = 6.dp)) { TransactionRow(it, showDate = false, duplicates = true) }
             }
         }
     }

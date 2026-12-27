@@ -27,7 +27,7 @@ struct TemplatesView: View {
                     .cardListRow()
                     .accessibilityHint("Opens a new transaction")
                     .swipeActions(allowsFullSwipe: false) {
-                        Button("Delete", systemImage: "trash", role: .destructive) { delete(template) }
+                        DeleteBehindRow { delete(template) }
                         Button("Edit", systemImage: "pencil") { form = TemplateForm(template: template, isNew: false) }
                     }
                     .contextMenu {

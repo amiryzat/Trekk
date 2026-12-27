@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                             val reveal = remember { Reveal() }
                             AnimatedVisibility(!closed || reveal.built, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
                                 val nearer = if (reveal.built) Modifier.graphicsLayer { scaleX = 1 + 0.06f * reveal.cover.value; scaleY = scaleX } else Modifier
-                                key(store) { Box(nearer) { Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this@MainActivity) } } }
+                                key(store) { Box(nearer.closesSwiped(ui)) { Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this@MainActivity) } } }
                             }
                             AnimatedVisibility(closed, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) { Welcome(reveal) { reveal.built = false; signingIn = false } }
                             // The first sync only worked after the page was left.
