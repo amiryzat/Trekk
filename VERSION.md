@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 142); Android 0.13.4
+- **Version:** 1.0 (build 143); Android 0.13.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 143) and Android 0.13.5, one way to swipe and delete
+
+- Both phones: a swipe to the left shows a red Delete and stops there. A tap on it deletes, without another question. This is the same for payments, templates, categories, learned names, savings goals and recurring items.
+- A swiped payment stays inside its card and fades towards the edge. When it is deleted it fades out, and the card closes over the gap.
+- Android: a touch anywhere else closes an open row, as on the iPhone.
 
 ### 1.0 (build 142) and Android 0.13.4, swipe to delete, a keyboard that closes, a tidier transaction form
 

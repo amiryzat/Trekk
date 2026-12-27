@@ -67,6 +67,8 @@ enum Theme {
 
     static let income = adaptive(light: 0x146638, dark: 0x4ADE80)
     static let error = adaptive(light: 0xB42318, dark: 0xFF6B60)
+    /// The button behind a swiped row, with white words. The same in both appearances and on Android.
+    static let delete = adaptive(light: 0xD92D20, dark: 0xD92D20)
     static let warning = adaptive(light: 0xB42318, dark: Brand.darkSoft)
     /// Nearly used up. Apart from `warning`, which is as red as `error` in Light.
     static let caution = adaptive(light: 0x854D0E, dark: 0xFACC15)
@@ -264,7 +266,22 @@ private struct KeyboardCloser: UIViewRepresentable {
     }
 }
 
+/// Delete in the `swipeActions` of a row. What is below moves up when the row is gone.
+struct DeleteBehindRow: View {
+    let delete: () -> Void
+
+    var body: some View {
+        Button("Delete", systemImage: "trash") { withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .snappy) { delete() } }.tint(Theme.delete)
+    }
+}
+
 extension View {
+    /// A swipe to the left shows Delete and stops there: it never deletes by itself. Android's is `SwipeDelete`.
+    /// Not a destructive role: a list would take the row away even when the delete is refused.
+    func swipeToDelete(_ delete: @escaping () -> Void) -> some View {
+        swipeActions(allowsFullSwipe: false) { DeleteBehindRow(delete: delete) }
+    }
+
     /// The words of one of two buttons that stand side by side at the end of a page.
     func besideButton(_ color: Color, fill: Color = Theme.card) -> some View {
         font(Theme.font(.body, weight: .semibold)).foregroundStyle(color)

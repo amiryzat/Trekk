@@ -93,7 +93,7 @@ fun GoalsTab() {
         if (shown.isNotEmpty()) item("budgets") { BudgetsCard(shown) }
         if (book.goals.isNotEmpty()) item { Heading("Savings Goals") }
         items(book.goals, { it.id }) { goal ->
-            SwipeDelete(goal.name, { ui.write("Couldn't delete") { remove(Kinds.goals, goal.id) } }, "This goal will be removed. Your transactions stay.") {
+            SwipeDelete(goal.name, { ui.write("Couldn't delete") { remove(Kinds.goals, goal.id) } }) {
                 ProgressCard(R.drawable.ic_target, goal.name, goal.savedSen, goal.targetSen, "Saved", "Goal", c.income, c.income, { AddPill("Add to ${goal.name}") { adding = goal } }, goalNotes(goal, today)) { ui.push(form = true) { GoalForm(goal) } }
             }
         }
@@ -804,7 +804,7 @@ fun RecurringPage() {
             val to = book.account(item.extra.destinationId)?.name
             val name = item.merchant ?: if (transfer) "${from ?: "Unknown account"} → ${to ?: "Unknown account"}" else item.type.label
             val state = when { !item.isRunning -> "Paused"; transfer && to == null -> "Choose an account"; else -> "Next: ${item.nextDue.short}" }
-            SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.recurring, item.id) } }, "Trekk stops adding it. Transactions already recorded stay.") {
+            SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.recurring, item.id) } }) {
                 CardRow(if (income) R.drawable.ic_arrow_circle_down else if (transfer) R.drawable.ic_swap_horiz else R.drawable.ic_autorenew, name,
                     (if (item.isPlainMonthly) "" else "${(item.extra.cycle ?: RepeatCycle.MONTHLY).label} · ") + state, highlighted = income, amount = Money.format(item.amountSen),
                     caption = if (transfer) "Transfer" else from, shrink = transfer) { ui.push(form = true) { RecurringForm(item) } }

@@ -448,7 +448,7 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
                     Rows {
                         for (item in saved) key(item.id) {
                             val usable = item.known(book).let { if (sorts) it else it.copy(sort = TransactionSort.NEWEST) }
-                            SwipeDelete(item.name, { ui.write("Couldn't delete") { deleteItem(item.id) } }) {
+                            SwipeDelete(item.name, { ui.write("Couldn't delete") { deleteItem(item.id) } }, 0.dp) {
                                 Column(Modifier.fillMaxWidth().background(c.background).clickable(role = Role.Button) { onChange(usable); close() }.padding(16.dp, 10.dp), Arrangement.spacedBy(3.dp)) {
                                     Text(item.name, style = F.body, color = c.text)
                                     Note(usable.summary(book))

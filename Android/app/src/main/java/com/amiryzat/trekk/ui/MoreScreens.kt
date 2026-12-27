@@ -411,7 +411,7 @@ private fun CategoriesPage() {
         if (book.categories.isEmpty()) emptyPage("No categories", R.drawable.ic_sell)
         items(categories, { it.id }) { item ->
             val linked = book.uses(item) > 0 || book.budgets.any { it.categoryId == item.id }
-            SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }, if (linked) null else "This category will be permanently removed.") {
+            SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }) {
                 CardRow(symbolIcon(item.symbol), item.name, item.extra.details?.joinToString(), iconColor = c.category(item.color)) { ui.push(form = true) { CategoryForm(item) } }
             }
         }

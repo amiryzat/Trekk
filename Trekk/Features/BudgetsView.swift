@@ -51,7 +51,7 @@ struct GoalsView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { editingGoal = goal }
                                 .accessibilityAddTraits(.isButton)
-                                .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) } }
+                                .swipeToDelete { delete(goal) }
                         }
                     }
                 }

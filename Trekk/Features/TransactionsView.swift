@@ -258,6 +258,7 @@ struct TransactionDayCard: View {
     var showDate = false
     @Binding var form: TxFormTarget?
     @Binding var errorMessage: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -273,25 +274,30 @@ struct TransactionDayCard: View {
                                    showDate: showDate, grouped: true, compact: true, smallText: true)
                 }
                 .buttonStyle(.press)
-                // Never deleted by the swipe alone: it can't be undone.
-                .swipeActions(allowsFullSwipe: false) {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(transaction) }.tint(.red)
-                }
+                .swipeToDelete { delete(transaction) }
                 .contextMenu {
                     if transaction.type?.isBalanceAdjustment != true {
                         Button("Duplicate", systemImage: "plus.square.on.square") { form = TxFormTarget(copy: transaction.duplicate(at: .now)) }
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) { delete(transaction) }
                 }
+                // Gone before the row below has come up to its place.
+                .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.12))))
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
+        // A swiped row stays inside the card and fades out towards its edge.
+        .overlay(alignment: .leading) {
+            LinearGradient(colors: [Theme.card, Theme.card.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 18).allowsHitTesting(false)
+        }
+        .clipShape(.rect(cornerRadius: 24))
         .card(radius: 24)
     }
 
     private func delete(_ transaction: Transaction) {
-        do { try repository.deleteTransaction(id: transaction.id) } catch { errorMessage = userMessage(for: error) }
+        do { try withAnimation(reduceMotion ? nil : .snappy) { try repository.deleteTransaction(id: transaction.id) } } catch { errorMessage = userMessage(for: error) }
     }
 }
 

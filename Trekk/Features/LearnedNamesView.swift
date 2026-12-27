@@ -20,9 +20,7 @@ struct LearnedNamesView: View {
                 .buttonStyle(.press)
                 .cardListRow()
                 .accessibilityHint("Changes the name")
-                .swipeActions(allowsFullSwipe: false) {
-                    Button("Delete", systemImage: "trash", role: .destructive) { change { try repository.forgetLearnedNames([learned.id]) } }
-                }
+                .swipeToDelete { change { try repository.forgetLearnedNames([learned.id]) } }
                 .contextMenu {
                     Button("Delete", systemImage: "trash", role: .destructive) { change { try repository.forgetLearnedNames([learned.id]) } }
                 }
