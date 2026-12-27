@@ -46,7 +46,7 @@ final class LoanFormDraftUITests: XCTestCase {
         for _ in 0..<4 where !card.isHittable { app.swipeUp() }
         card.tap()
         app.buttons["Debt"].tap()
-        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add loan or PayLater plan"].waitForExistence(timeout: 5))
     }
 
     private func openSheet(_ app: XCUIApplication) {

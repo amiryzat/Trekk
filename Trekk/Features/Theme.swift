@@ -247,6 +247,94 @@ private struct CardPlace: ViewModifier {
     }
 }
 
+/// A card that unfolds: what most people don't need every time.
+struct FoldCard<Content: View>: View {
+    let title: String
+    var note: String?
+    /// Until it is tapped.
+    var opensByItself = false
+    @ViewBuilder let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var choice: Bool?
+
+    var body: some View {
+        let isOpen = choice ?? opensByItself
+        VStack(spacing: 0) {
+            Button { withAnimation(reduceMotion ? nil : .snappy) { choice = !isOpen } } label: {
+                HStack(spacing: 8) {
+                    Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                    Spacer(minLength: 8)
+                    if let note { RollingText(note, font: Theme.font(.subheadline), color: Theme.muted) }
+                    Image(systemName: "chevron.down").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.press)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            if isOpen { content.padding(.bottom, 8).transition(.opacity) }
+        }
+        .padding(.horizontal, 16)
+        .rowsCard(radius: 20, edge: 16)
+    }
+}
+
+/// A small link to a page with more, in or above a card.
+struct MoreLink: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                Image(systemName: "chevron.right").font(Theme.font(.caption2, weight: .semibold)).accessibilityHidden(true)
+            }
+            .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
+            .padding(.vertical, 8).contentShape(Rectangle())
+        }
+        .buttonStyle(.press)
+    }
+}
+
+/// The one button a page is about, at its bottom.
+struct BottomButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.font(.headline, weight: .semibold))
+                .foregroundStyle(Theme.onAction)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Theme.actionFill, in: .rect(cornerRadius: 16))
+        }
+        .buttonStyle(.press)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background {
+            Theme.canvas.ignoresSafeArea()
+                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+        }
+    }
+}
+
 /// Every form in Trekk, instead of SwiftUI's own: the rows of a card are held together by its space, without lines.
 /// The keyboard closes when the form is dragged or something else is tapped. Not `.interactively`: another maker's
 /// keyboard, such as Google's, doesn't follow the finger.

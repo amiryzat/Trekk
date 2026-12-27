@@ -83,9 +83,12 @@ final class AppearanceUITests: XCTestCase {
             billsCard.tap()
             let bills = app.navigationBars["Bills & Debt"]
             XCTAssertTrue(bills.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.staticTexts["Bills by account"].exists)
-            XCTAssertTrue(app.staticTexts["No account set"].exists)
             capture("Bills · \(mode)", in: app)
+            app.buttons["Details"].tap()
+            XCTAssertTrue(app.staticTexts["By account"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["No account set"].exists)
+            capture("Bills by account · \(mode)", in: app)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
             app.staticTexts[billName].tap()
             let edit = app.navigationBars["Edit Subscription"]
             XCTAssertTrue(edit.waitForExistence(timeout: 5))

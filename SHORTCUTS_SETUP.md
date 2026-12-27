@@ -49,4 +49,4 @@ After changing a subscription's payment mode, scroll below **Category** and tap 
 
 ## PayLater and loan instalments
 
-Adding a plan in **Goals → Loans & BNPL** doesn't log anything; each instalment counts as spending when it's paid. If your bank's notification already logs the instalment payment (for example a Ryt transfer to Shopee or TikTok), set the plan's **How is it paid?** to **Reminder only** and tick it in **Bills**. Otherwise **When I tick it** and the bank alert would each log the same payment.
+Adding a plan in **Bills & Debt → Debt** doesn't log anything; each instalment counts as spending when it's paid. If your bank's notification already logs the instalment payment (for example a Ryt transfer to Shopee or TikTok), set the plan's **How is it paid?** to **Reminder only** and tick it in **Bills**. Otherwise **When I tick it** and the bank alert would each log the same payment.

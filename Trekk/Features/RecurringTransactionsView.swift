@@ -15,7 +15,7 @@ struct RecurringTransactionsView: View {
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
 
     var body: some View {
-        List {
+        CardPage {
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories, form: $subscription)
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories, bills: true, form: $subscription)
             if items.isEmpty {
@@ -31,7 +31,7 @@ struct RecurringTransactionsView: View {
                     .cardListRow()
             }
         }
-        .listStyle(.plain).themedScroll().navigationTitle("Recurring")
+        .themedScroll().navigationTitle("Recurring")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { form = newItem() } label: { Label("Add recurring transaction", systemImage: "plus") }.disabled(accounts.isEmpty) } }
         .sheet(item: $subscription) {
             SubscriptionForm(repository: repository, accounts: accounts, categories: categories, presentation: $0)

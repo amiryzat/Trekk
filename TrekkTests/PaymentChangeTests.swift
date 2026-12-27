@@ -20,11 +20,11 @@ struct PaymentChangeTests {
     }
 
     @Test func aPageBehindAnotherKeepsItsFiguresUntilItsTurn() {
-        let resting = Resting<Int>()
+        let resting = Resting<Int>(PaymentChange())  // its own: other tests save payments meanwhile
         #expect(resting.value(1) { 10 } == 10)
         #expect(resting.value(1) { 20 } == 10)
         #expect(resting.value(2) { 20 } == 20)
-        #expect(resting.value(nil) { 30 } == 30 || PaymentChange.shared.isHeld)
+        #expect(resting.value(nil) { 30 } == 30)
     }
 
     @Test func figuresMeetHalfwayAlsoWhenADayComesOrGoes() {

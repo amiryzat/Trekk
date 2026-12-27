@@ -18,7 +18,7 @@ struct PeopleView: View {
         let people = ledger.people
         let open = people.filter { !$0.isSettled }.sorted { abs($0.netSen) > abs($1.netSen) }
         let settled = people.filter(\.isSettled)
-        List {
+        CardPage {
             if lent + owed > 0 {
                 NavigationLink { BillSplitView(repository: repository) } label: {
                     CardRow(symbol: "divide.circle", highlighted: true, title: "Bill Splits", subtitle: "You owe " + Money.format(owed),
@@ -39,7 +39,6 @@ struct PeopleView: View {
                 Section { ForEach(settled) { row($0, ledger) } } header: { Text("Settled").foregroundStyle(Theme.muted).cardAlignedHeader() }
             }
         }
-        .listStyle(.plain)
         .navigationTitle("Who Owes Who")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()

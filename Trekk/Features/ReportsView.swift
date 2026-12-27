@@ -353,6 +353,7 @@ struct FigureRow: View {
     var note: String?
     var color = Theme.text
     var large = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -361,9 +362,12 @@ struct FigureRow: View {
                 RollingText(value, font: Theme.font(.title, weight: .bold), color: color)
                     .lineLimit(1).minimumScaleFactor(0.6)
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                // The largest texts stand below each other, as in a `CardRow`.
+                let stacks = textSize.isAccessibilitySize
+                let layout = stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                layout {
                     Text(label).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                    Spacer(minLength: 8)
+                    if !stacks { Spacer(minLength: 8) }
                     RollingText(value, font: Theme.font(.callout, weight: .semibold), color: color)
                         .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 }

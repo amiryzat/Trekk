@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
 import androidx.compose.ui.focus.focusProperties
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -66,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -183,9 +183,10 @@ private fun BackButton(back: () -> Unit) =
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** Stays above the list. */ top: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, subtitle = subtitle, actions = actions)
+        if (top != null) Box(Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp)) { top() }
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
         LazyColumn(Modifier.weight(1f).fillMaxWidth().closesKeyboard(state.interactionSource), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
@@ -419,7 +420,8 @@ fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 
     val shape = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
     picture(logo)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
     Box(shape.background(if (selected) Color.Black.copy(alpha = 0.12f) else c.badge), Alignment.Center) {
-        Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onSelected else c.accentIcon)
+        if (provider == null || provider == PayLaterProvider.CUSTOM) return@Box Icon(painterResource(R.drawable.ic_account_balance), null, Modifier.size(size * 0.5f), if (selected) c.onSelected else c.accentIcon)
+        Text(provider.initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onSelected else c.accentIcon)
     }
 }
 
@@ -650,25 +652,80 @@ fun MomentRow(label: String, ms: Long, onChange: (Long) -> Unit) = FormRow {
 
 /** Something to tick, with its row beside it. */
 @Composable
-fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, badge: @Composable () -> Unit, status: String, warn: Boolean, amount: Long, onClick: (() -> Unit)? = null) =
-    TickRow(done, name, enabled, onTick, badge, status, warn, Money.format(amount), onClick)
-
-@Composable
-fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, badge: @Composable () -> Unit, status: String, warn: Boolean, amount: String, onClick: (() -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, badge: @Composable () -> Unit, status: String, warn: Boolean, amount: String, onClick: () -> Unit) =
+    Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onTick, enabled = enabled) {
             Icon(painterResource(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked), if (done) "Undo payment for $name" else "Mark $name paid", Modifier.size(26.dp),
                 if (done) c.income else if (enabled) c.accentIcon else c.muted.copy(alpha = 0.4f))
         }
-        Row(Modifier.weight(1f).heightIn(min = 54.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            badge()
-            Column(Modifier.weight(1f)) {
-                Text(name, style = F.subhead.semi.copy(textDecoration = if (done) TextDecoration.LineThrough else null), color = if (done) c.muted else c.text)
-                Note(status, color = if (warn) c.warning else c.muted)
-            }
-            Text(amount, style = F.subhead.semi, color = if (done) c.muted else c.text, maxLines = 1)
-        }
+        DueRow(badge, name, status, warn, amount, Modifier.weight(1f).clickable(onClick = onClick), done)
     }
+
+/** A logo, a name, one line about it and an amount. [quiet]: nothing left to do. */
+@Composable
+fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warns: Boolean, amount: String?, modifier: Modifier = Modifier, quiet: Boolean = false) =
+    Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        val stacked = LocalDensity.current.fontScale >= 1.5f
+        val ink = if (quiet) c.muted else c.text
+        badge?.invoke()
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(title, style = F.subhead.semi, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            DueText(status, warns)
+            if (stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
+        }
+        if (!stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
+    }
+
+/** When something is due. What needs attention has a sign beside its colour. */
+@Composable
+fun DueText(text: String, warns: Boolean, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    if (warns) Icon(painterResource(R.drawable.ic_error_fill), null, Modifier.size(14.dp), c.warning)
+    RollingText(text, F.caption, if (warns) c.warning else c.muted)
+}
+
+/** How far away a due date is: near ones in days, others by their date. */
+fun LocalDate.dueText(today: LocalDate): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(today, this).toInt()
+    return when {
+        days < 0 -> "${plural(-days, "day")} overdue"
+        days == 0 -> "Due today"
+        days == 1 -> "Due tomorrow"
+        days <= 7 -> "Due in $days days"
+        days <= 300 -> "Due $dayText"
+        else -> "Due ${show("d MMM yyyy")}"
+    }
+}
+
+/** A small button beside a row. */
+@Composable
+fun Pill(title: String, label: String, onClick: () -> Unit) = Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)) {
+    Text(title, Modifier.clip(CircleShape).background(c.raised).padding(12.dp, 8.dp).semantics { contentDescription = label }, style = F.caption.semi, color = c.apricot, maxLines = 1)
+}
+
+/** A small link to a page with more, in or above a card. */
+@Composable
+fun MoreLink(title: String, onClick: () -> Unit) = Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp).padding(start = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+    Text(title, style = F.subhead.semi, color = c.apricot)
+    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp), c.apricot)
+}
+
+/** A card that shows what is in it when its title is tapped. */
+@Composable
+fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier, /** Until it is tapped. */ opensByItself: Boolean = false, content: @Composable () -> Unit) {
+    var choice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val open = choice ?: opensByItself
+    val turn by animateFloatAsState(if (open) 180f else 0f, snappy(), label = "fold")
+    // At its full height at once: the edge of the card and the items below glide there.
+    Column(modifier.movingCard(20.dp).fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { choice = !open }.heightIn(min = 52.dp).padding(16.dp, 10.dp)
+            .semantics(mergeDescendants = true) { stateDescription = if (open) "Expanded" else "Collapsed" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = F.headline, color = c.text)
+            if (note != null) RollingText(note, F.subhead, c.muted)
+            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).rotate(turn), c.muted)
+        }
+        if (open) Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() }
+    }
+}
 
 /** Keeps a deleted record on screen while its page slides away. */
 @Composable fun <T : Any> lastKnown(value: T?): T? { val kept = remember { arrayOfNulls<Any>(1) }; if (value != null) kept[0] = value; @Suppress("UNCHECKED_CAST") return kept[0] as T? }

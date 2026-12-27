@@ -194,16 +194,9 @@ private struct HomePage: View, @MainActor Equatable {
 
     private var billsCard: some View {
         let data = shown.data
-        let summary = BillsMonth(containing: .now, subscriptions: shown.subscriptions, transactions: data.transactions)
-        let tracked = Set(data.purchases.filter(\.tracksInBills).map(\.id))
-        let month = Ledger.startOfMonth(containing: .now)
-        let ledger = data.ledger
-        let planLines = tracked.isEmpty ? [] : ledger.lines.filter {
-            tracked.contains($0.purchaseID) && Ledger.startOfMonth(containing: $0.dueDate) == month
-        }
-        let total = summary.totalSen + planLines.reduce(0) { $0 + $1.amountSen }
-        let remaining = summary.remainingSen + planLines.reduce(0) { $0 + $1.remainingSen }
-        let next = ledger.nextBill()
+        let bills = BillsOverview(month: .now, today: .now, subscriptions: shown.subscriptions, transactions: data.transactions,
+                                  purchases: data.purchases, ledger: data.ledger)
+        let next = data.ledger.nextBill()
         let overdue = next?.status(today: .now) == .overdue
         return Button { showingBills = true } label: {
             HStack(spacing: 12) {
@@ -212,11 +205,11 @@ private struct HomePage: View, @MainActor Equatable {
                     Text("Bills & Debt")
                         .font(Theme.font(.headline, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                    Text("\(Money.format(remaining)) remaining of \(Money.format(total)) this month")
+                    Text(bills.leftSen > 0 ? "\(Money.format(bills.leftSen)) left to pay this month" : bills.paid.isEmpty ? "No bills this month" : "All paid this month")
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.muted)
                     if let next {
-                        Text("\(Money.format(ledger.outstandingSen)) debt · \(Money.format(next.remainingSen)) \(overdue ? "overdue" : "due \(PayLaterFormat.day(next.dueDate))")")
+                        Text("\(Money.format(data.ledger.outstandingSen)) owed · \(Money.format(next.remainingSen)) \(overdue ? "overdue" : "due \(PayLaterFormat.day(next.dueDate))")")
                             .font(Theme.font(.caption))
                             .foregroundStyle(overdue ? Theme.warning : Theme.muted)
                     }

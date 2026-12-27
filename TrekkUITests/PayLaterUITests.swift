@@ -23,13 +23,11 @@ final class PayLaterUITests: XCTestCase {
         for _ in 0..<4 where !card.isHittable { app.swipeUp() }
         card.tap()
         app.buttons["Debt"].tap()
-        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add loan or PayLater plan"].waitForExistence(timeout: 5))
     }
 
     private func openAdd(_ app: XCUIApplication, _ option: String) {
-        let add = app.buttons["Add loan or PayLater plan"]
-        scrollTo(add, in: app)
-        add.tap()
+        app.buttons["Add loan or PayLater plan"].tap()
         app.buttons[option].tap()
         XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForExistence(timeout: 5))
     }
@@ -80,19 +78,36 @@ final class PayLaterUITests: XCTestCase {
         snap(app, "05-add-schedule-options")
         app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
 
-        let row = app.staticTexts[item]
+        XCTAssertTrue(app.staticTexts["Total owed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["RM313.50"].waitForExistence(timeout: 5))  // 300 and SPayLater's 1.5% a month for 3 months
+        // Its card, not its next payment above.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'remaining'", item)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         scrollTo(row, in: app)
         snap(app, "06-loans-card")
         row.tap()
-        XCTAssertTrue(app.staticTexts["Outstanding"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Manage plan"].waitForExistence(timeout: 5))
         snap(app, "07-plan-detail")
-        let settings = app.buttons["Provider settings, Due date, limits and reminders"]
-        scrollTo(settings, in: app)
-        settings.tap()
+        app.buttons["Manage plan"].tap()
+        app.buttons["Provider settings"].tap()
         XCTAssertTrue(app.staticTexts["Remind me before bills are due"].waitForExistence(timeout: 5) || app.switches["Remind me before bills are due"].exists)
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
-        app.swipeUp()
+        // Part of an instalment, for this plan only.
+        app.buttons["Record payment"].tap()
+        XCTAssertTrue(app.navigationBars["Record payment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[item].exists)
+        app.buttons["Clear amount"].firstMatch.tap()
+        let paidAmount = app.textFields.firstMatch
+        paidAmount.tap()
+        paidAmount.typeText("10")
+        app.navigationBars["Record payment"].buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Record payment"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["RM303.50"].waitForExistence(timeout: 5))
+        let schedule = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Schedule'")).firstMatch
+        scrollTo(schedule, in: app)
+        schedule.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'RM10.00 paid'")).firstMatch.waitForExistence(timeout: 5)
+            || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'RM10.00 paid'")).firstMatch.exists)
         snap(app, "08-plan-detail-more")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
@@ -106,11 +121,11 @@ final class PayLaterUITests: XCTestCase {
         snap(app, "09-running-balance-form")
         app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
         // Its row, not the account card of the same name on Home behind the page.
-        let grab = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Running balance ·'")).firstMatch
+        let grab = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Running balance'")).firstMatch
         XCTAssertTrue(grab.waitForExistence(timeout: 5))
         snap(app, "10-two-loans")
         grab.tap()
-        let pay = app.buttons["Pay RM45.00"]
+        let pay = app.buttons["Record payment"]
         XCTAssertTrue(pay.waitForExistence(timeout: 5))
         snap(app, "11-provider")
         pay.tap()
@@ -120,8 +135,8 @@ final class PayLaterUITests: XCTestCase {
         snap(app, "12-provider-paid")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-        // The bill that was just paid moves to Finished plans.
-        scrollTo(app.staticTexts["Finished plans"], in: app)
+        // Its line has nothing left, so it is folded away.
+        scrollTo(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Nothing owed'")).firstMatch, in: app)
         snap(app, "12b-finished")
         sheet.buttons["Done"].tap()
 
@@ -138,17 +153,17 @@ final class PayLaterUITests: XCTestCase {
         XCTAssertFalse(app.buttons["open-debt"].exists)
         XCTAssertTrue(app.staticTexts[item].exists)
         app.buttons["Debt"].tap()
-        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Total owed"].waitForExistence(timeout: 5))
         snap(app, "13b-debt")
         let debtBill = app.buttons.matching(identifier: "paylater-bill").firstMatch
         scrollTo(debtBill, in: app)
         debtBill.tap()
-        XCTAssertTrue(app.staticTexts["In this bill"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Manage plan"].waitForExistence(timeout: 5))  // one instalment opens its plan
         XCTAssertFalse(app.buttons["Debt"].isHittable)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         app.buttons["Bills"].tap()
-        XCTAssertTrue(app.staticTexts["Remaining"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Left to pay"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts[item].exists)
         sheet.buttons["Done"].tap()
 
@@ -162,7 +177,7 @@ final class PayLaterUITests: XCTestCase {
         scrollTo(row, in: app)
         snap(app, "14-other-debt")
         row.tap()
-        XCTAssertTrue(app.staticTexts["Outstanding"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Manage plan"].waitForExistence(timeout: 5))
         snap(app, "15-other-plan-detail")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         openAdd(app, "Loan or instalment (BNPL)")

@@ -258,6 +258,24 @@ data class PayLaterLine(val purchaseId: String, val accountId: String, val item:
     val key get() = "$purchaseId#$number"
 }
 
+/** How one instalment stands. What was paid towards an unpaid one is said beside it, so an overdue one always says so. */
+enum class LineStatus(val title: String) {
+    PAID("Paid"), PAID_EARLY("Paid early"), PAID_LATE("Paid late"), OVERDUE("Overdue"), DUE_TODAY("Due today"), UPCOMING("Upcoming")
+}
+
+fun PayLaterLine.status(today: LocalDate): LineStatus = when {
+    remainingSen <= 0 -> if (paidOn == null || paidOn == due) LineStatus.PAID else if (paidOn > due) LineStatus.PAID_LATE else LineStatus.PAID_EARLY
+    due < today -> LineStatus.OVERDUE
+    due == today -> LineStatus.DUE_TODAY
+    else -> LineStatus.UPCOMING
+}
+
+private val Purchase.isCancelled get() = adjustments.any { it.kind == AdjustmentKind.CANCELLATION }
+/** What a plan with nothing left to pay is called. */
+val Purchase.endTitle get() = if (isCancelled) "Cancelled" else if (totalRepaymentSen == 0L) "Refunded" else "Paid off"
+/** An instalment that a refund or cancellation brought to zero. */
+val Purchase.emptyInstalmentTitle get() = if (isCancelled) "Cancelled" else if (adjustments.any { it.kind == AdjustmentKind.REFUND }) "Refunded" else "Nothing due"
+
 /** A payment made for one plan or instalment goes there first, then to the oldest unpaid instalment. */
 data class PayLaterPayment(val id: String, val accountId: String, val at: Long, val amountSen: Long, val purchaseId: String? = null, val instalment: Int? = null)
 
@@ -336,6 +354,15 @@ class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>)
     /** The earliest bill with something left to pay, overdue ones first. */
     val nextBill get() = bills.firstOrNull { it.remainingSen > 0 }
 
+    /** What to pay next: every overdue bill, then each provider's next one, the nearest first. Later months of the same provider are in the full schedule. */
+    fun upcoming(today: LocalDate, limit: Int = 4): List<PayLaterBill> {
+        val (late, rest) = bills.filter { it.remainingSen > 0 }.partition { it.status(today) == BillStatus.OVERDUE }
+        return late + rest.distinctBy { it.accountId }.take(limit)
+    }
+
+    /** When the last unpaid instalment is due, of one plan or of everything. */
+    fun lastDue(purchaseId: String? = null) = lines.filter { it.remainingSen > 0 && (purchaseId == null || it.purchaseId == purchaseId) }.maxOfOrNull { it.due }
+
     /** Unpaid amounts due within [days], overdue included: confirmed to estimated. */
     fun dueWithin(days: Int, today: LocalDate): Pair<Long, Long> {
         val (estimated, confirmed) = lines.filter { it.due <= today.plusDays(days.toLong()) }.partition { it.isEstimate }
@@ -373,6 +400,19 @@ class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>)
             }
         }
     }
+}
+
+/** This month's instalments beside income and the repayment budget. Paid ones count too: it is the month's burden, not what is left. */
+data class RepaymentLoad(val dueSen: Long, /** Recurring income a month, or last month's when none is set up. 0 when neither is known. */ val incomeSen: Long, /** 0 when there is none. */ val budgetSen: Long) {
+    constructor(ledger: PayLaterLedger, recurring: List<RecurringItem>, transactions: List<Transaction>, budgetSen: Long, today: LocalDate) : this(
+        ledger.monthlyCommitments(today, 1).single().let { it.confirmedSen + it.estimatedSen },
+        recurring.filter { it.isRunning && it.type == TransactionType.INCOME }.sumOf { it.monthlySen }.takeIf { it > 0 }
+            ?: maxOf(Ledger.totals(transactions, YearMonth.from(today).minusMonths(1)).incomeSen, 0), budgetSen)
+
+    /** The debt service ratio in percent, null without an income. */
+    val ratio get() = if (incomeSen > 0) (dueSen * 100 + incomeSen / 2) / incomeSen else null
+    /** Below zero when the instalments are more than the budget. */
+    val budgetLeftSen get() = budgetSen - dueSen
 }
 
 /** The instalment a payment was made for, recorded here or matched. */

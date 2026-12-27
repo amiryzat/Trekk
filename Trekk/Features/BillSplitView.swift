@@ -19,7 +19,7 @@ struct BillSplitView: View {
         let bills = items.values(SharedBill.self).map { $0.including(payments) }.sorted { $0.date > $1.date }
         let open = bills.filter { (try? $0.calculate().dues.isEmpty) != true }
         let done = bills.filter { (try? $0.calculate().dues.isEmpty) == true }
-        List {
+        CardPage {
             VStack(spacing: 6) {
                 Button { scanning = true } label: {
                     Label("Scan Receipt", systemImage: "doc.viewfinder")
@@ -58,7 +58,6 @@ struct BillSplitView: View {
                 .cardListRow()
             }
         }
-        .listStyle(.plain)
         .navigationTitle("Bill Split")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()

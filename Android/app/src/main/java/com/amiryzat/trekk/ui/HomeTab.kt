@@ -185,16 +185,11 @@ private fun HomeTab(onProfile: () -> Unit) {
             }
         }
         item("bills") {
-            val (total, left) = remember(book, month) {
-                val bills = BillsMonth(month, book.subscriptions, book.transactions)
-                val tracked = book.purchases.filter { it.tracksInBills }.map { it.id }.toSet()
-                val lines = book.ledger.lines.filter { it.purchaseId in tracked && YearMonth.from(it.due) == month }
-                (bills.totalSen + lines.sumOf { it.amountSen }) to (bills.remainingSen + lines.sumOf { it.remainingSen })
-            }
+            val bills = remember(book, today) { book.bills(month, today) }
             val next = book.ledger.nextBill
             val late = next?.status(today) == BillStatus.OVERDUE
-            LinkCard(R.drawable.ic_event_available, "Bills & Debt", "${Money.format(left)} remaining of ${Money.format(total)} this month",
-                next?.let { "${Money.format(book.ledger.outstandingSen)} debt · ${Money.format(it.remainingSen)} ${if (late) "overdue" else "due ${it.due.dayText}"}" }, late) { ui.push { BillsPage() } }
+            LinkCard(R.drawable.ic_event_available, "Bills & Debt", if (bills.leftSen > 0) "${Money.format(bills.leftSen)} left to pay this month" else if (bills.paid.isEmpty()) "No bills this month" else "All paid this month",
+                next?.let { "${Money.format(book.ledger.outstandingSen)} owed · ${Money.format(it.remainingSen)} ${if (late) "overdue" else "due ${it.due.dayText}"}" }, late) { ui.push { BillsPage() } }
         }
         item("trend") { Trend() }
         if (book.confirmed.isEmpty()) item("empty") {

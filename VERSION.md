@@ -7,11 +7,23 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 152); Android 0.15.5
+- **Version:** 1.0 (build 153); Android 0.16.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 153) and Android 0.16.0, Bills & Debt redesigned
+
+- Bills: what is left to pay in the month, then the bills with overdue ones first, and what is paid folded away. Overdue bills from earlier months show too. Details has the month by account.
+- Debt: the total owed, the next 30 days and what is overdue; the next payments with a Record button; a card for each debt; completed ones folded.
+- A page for each plan with what remains, its facts and one Record payment button. The schedule, payments and cost unfold.
+- Repayments: the chart of the coming months, 7, 30 and 90 days, budget, debt service ratio and cash forecast. The full schedule can be read by month, provider or plan.
+- Headers scroll away with their section, also in Recurring, Who Owes Who and Bill Splits on the iPhone.
+- Paying one plan early pays that plan, not the provider's oldest one. Settling in full is saved in one go. A late charge can't be added twice. The coverage of an account counts its loan instalments.
+- iPhone: a form opened from Bills & Debt keeps what was typed when you look something up in another app. Most of them came back empty before.
+- Home and Bills & Debt use the same figures. No stored data changes.
+- Tests: unit tests in both apps, store tests on the emulator, UI tests of bills, loans, form drafts and Appearance on the simulator, and every page looked at with made-up debts.
 
 ### 1.0 (build 152) and Android 0.15.5, Trips and Reminders removed
 

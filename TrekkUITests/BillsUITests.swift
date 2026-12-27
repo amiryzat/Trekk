@@ -123,7 +123,7 @@ final class BillsUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         app.buttons["Debt"].tap()
-        XCTAssertTrue(app.staticTexts["PayLater debt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add loan or PayLater plan"].waitForExistence(timeout: 5))
         XCTAssertFalse(unpaid.exists)
         bills.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))

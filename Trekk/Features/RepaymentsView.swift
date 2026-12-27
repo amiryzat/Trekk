@@ -1,0 +1,289 @@
+import Charts
+import SwiftData
+import SwiftUI
+
+// The pages behind the Debt half of Bills & Debt: what the months ahead cost, and every instalment.
+
+/// The next twelve months as small bars, on the card that opens `RepaymentsView`.
+struct MonthBars: View {
+    let sen: [Int]
+
+    var body: some View {
+        Canvas { context, size in
+            let top = CGFloat(max(sen.max() ?? 0, 1)), step = size.width / CGFloat(max(sen.count, 1)), width = step * 0.6
+            for (i, amount) in sen.enumerated() {
+                let height = max(3, size.height * CGFloat(max(amount, 0)) / top)
+                let bar = CGRect(x: step * (CGFloat(i) + 0.5) - width / 2, y: size.height - height, width: width, height: height)
+                context.fill(Path(roundedRect: bar, cornerRadius: 3), with: .color(amount == 0 ? Theme.muted.opacity(0.3) : Theme.controlAccent.opacity(i == 0 ? 1 : 0.5)))
+            }
+        }
+    }
+}
+
+/// How this month's instalments stand against the repayment budget.
+struct BudgetLine: View {
+    let load: RepaymentLoad
+
+    var body: some View {
+        let over = load.budgetLeftSen < 0
+        VStack(alignment: .leading, spacing: 6) {
+            ProgressView(value: min(Double(load.dueSen) / Double(max(load.budgetSen, 1)), 1)).tint(over ? Theme.budgetOver : Theme.budgetWithin).accessibilityHidden(true)
+DueText("\(Money.format(abs(load.budgetLeftSen))) \(over ? "over your" : "left of your") \(Money.format(load.budgetSen)) budget", warns: over)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What the repayments mean for the months ahead: the chart, the coming weeks, the budget, the share of income and the cash forecast.
+struct RepaymentsView: View {
+    let repository: Repository
+
+    @Debts private var debts
+    @Query private var recurringModels: [RecurringTransactionModel]
+    @Query private var subscriptionModels: [SubscriptionModel]
+    @AppStorage(LoanSettings.repaymentBudgetKey) private var budgetSen = 0
+    @AppStorage(CashSettings.bufferKey) private var bufferSen = 0
+    @AppStorage(CashSettings.essentialKey) private var essentialMonthlySen = 0
+    @State private var route: PayLaterRoute?
+    @State private var editingBudget = false
+    @State private var editingCash = false
+    @State private var showsRatio = false
+
+    var body: some View {
+        let snapshot = debts
+        let ledger = snapshot.ledger
+        let today = Date.now
+        let load = RepaymentLoad(ledger: ledger, recurring: recurringModels.map(\.value), transactions: snapshot.transactions, budgetSen: budgetSen, today: today)
+        CardPage {
+            RepaymentChart(months: ledger.monthlyCommitments(from: today, months: Self.months(until: ledger.lastDue(), from: today))).cardListRow()
+
+            VStack(spacing: 14) {
+                ForEach([7, 30, 90], id: \.self) { days in
+                    let due = ledger.dueWithin(days: days, today: today)
+                    FigureRow(label: "Next \(days) days", value: Money.format(due.confirmedSen + due.estimatedSen),
+                              note: due.estimatedSen > 0 ? "\(Money.format(due.estimatedSen)) of it estimated" : nil)
+                }
+                if let last = ledger.lastDue() { FigureRow(label: "Debt-free by", value: PayLaterFormat.month(last)) }
+                HStack { MoreLink("Full schedule") { route = .schedule }; Spacer(minLength: 0) }.padding(.vertical, -6)
+            }
+            .padding(18)
+            .card(radius: 22)
+            .cardListRow()
+
+            card("Repayment budget", action: load.budgetSen > 0 ? "Edit" : "Set", { editingBudget = true }) {
+                if load.budgetSen > 0 {
+                    FigureRow(label: "This month", value: Money.format(load.dueSen))
+                    BudgetLine(load: load)
+                }
+            }
+
+            card("Debt service ratio", action: "About", { showsRatio = true }) {
+                FigureRow(label: "Instalments of income", value: load.ratio.map { "\($0)%" } ?? "No income yet",
+                          note: load.ratio == nil ? nil : "\(Money.format(load.dueSen)) of \(Money.format(load.incomeSen)) a month",
+                          color: load.ratio == nil ? Theme.muted : Theme.text)
+            }
+
+            forecastCard(snapshot, today: today)
+        }
+        .themedScroll()
+        .navigationTitle("Repayments")
+        .navigationBarTitleDisplayMode(.inline)
+        .debtPages($route, repository: repository)
+        .sheet(isPresented: $editingBudget) { RepaymentBudgetForm() }
+        .sheet(isPresented: $editingCash) { CashSettingsForm() }
+        .alert("Debt service ratio", isPresented: $showsRatio) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(load.incomeSen > 0
+                 ? "This month's instalments as a share of your monthly income. Income comes from More → Recurring, or from last month when none is set up."
+                 : "Add your salary in More → Recurring, or record income, to compare your instalments with what you earn.")
+        }
+    }
+
+    /// Up to the last instalment, at least half a year and at most two.
+    static func months(until last: Date?, from today: Date) -> Int {
+        guard let last else { return 6 }
+        let count = Ledger.calendar.dateComponents([.month], from: Ledger.startOfMonth(containing: today), to: Ledger.startOfMonth(containing: last)).month ?? 0
+        return min(max(count + 1, 6), 24)
+    }
+
+    private func card<Content: View>(_ title: String, action: String, _ perform: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Pill(action, action: perform).accessibilityLabel("\(action), \(title)")
+            }
+            .padding(.vertical, -6)
+            content()
+        }
+        .padding(18)
+        .card(radius: 22)
+        .cardListRow()
+    }
+
+    private func forecastCard(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
+        let forecast = snapshot.forecast(today: today, days: 90, recurring: recurringModels.map(\.value), subscriptions: subscriptionModels.map(\.value),
+                                         essentialMonthlySen: essentialMonthlySen, bufferSen: bufferSen)
+        let trouble = forecast.shortfalls.first.map { "Below zero from \(PayLaterFormat.day($0))" }
+            ?? forecast.bufferBreaches.first.map { "Below your \(Money.format(bufferSen)) buffer from \(PayLaterFormat.day($0))" }
+        return card("Cash forecast", action: "Edit", { editingCash = true }) {
+            if snapshot.hasCashAccount, let lowest = forecast.lowest {
+                FigureRow(label: "Lowest in 90 days", value: Money.format(lowest.balanceSen), note: PayLaterFormat.day(lowest.date), color: trouble == nil ? Theme.text : Theme.warning)
+                if let trouble { DueText(trouble, warns: true) }
+                if !forecast.assumesIncome { Text("No expected income").font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+            } else { Text("No bank or cash account").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted) }
+        }
+    }
+}
+
+/// The instalments due each month. Touching a bar shows its month and amount.
+private struct RepaymentChart: View {
+    let months: [(month: Date, confirmedSen: Int, estimatedSen: Int)]
+    @State private var touched: Date?
+
+    var body: some View {
+        let bars = months.map { DailySpend(day: $0.month, amountSen: $0.confirmedSen + $0.estimatedSen) }
+        let picked = touched.flatMap { date in bars.lastIndex { $0.day <= date } }
+        let every = max(1, (bars.count + 5) / 6)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Monthly repayments").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                .opacity(picked == nil ? 1 : 0)  // the touched bar's month and amount take its place
+            DrawnIn { at in
+                Chart(Array(bars.enumerated()), id: \.element.day) { i, bar in
+                    BarMark(x: .value("Month", bar.day, unit: .month, calendar: Ledger.calendar),
+                            y: .value("Amount", Double(bar.amountSen) * ChartDrawing.bar(i, of: bars.count, at: at)), width: .ratio(0.7))
+                        .foregroundStyle(Theme.controlAccent.opacity(picked == nil || picked == i ? 1 : 0.35))
+                        .cornerRadius(3)
+                        .accessibilityLabel(ReportPeriod.text(bar.day, "MMMM yyyy"))
+                        .accessibilityValue(Money.format(bar.amountSen))
+                }
+                .chartYScale(domain: 0...max(bars.map(\.amountSen).max() ?? 0, 1))
+                .chartXSelection(value: $touched)
+                .reportGrid(bars, months: true)
+                .chartBackground { proxy in
+                    GeometryReader { geometry in
+                        if let picked, let frame = proxy.plotFrame, let x = proxy.position(forX: bars[picked].day.addingTimeInterval(15 * 86_400)) {
+                            BarGuide(x: x, plot: geometry[frame], day: ReportPeriod.text(bars[picked].day, "MMM yyyy"), amount: Money.format(bars[picked].amountSen))
+                        }
+                    }
+                }
+                .chartOverlay { proxy in
+                    GeometryReader { geometry in
+                        if let frame = proxy.plotFrame {
+                            let plot = geometry[frame]
+                            ForEach(Array(stride(from: 0, to: bars.count, by: every)), id: \.self) { i in
+                                Text(ReportPeriod.text(bars[i].day, "MMM")).font(Theme.font(.caption2)).foregroundStyle(Theme.muted).fixedSize()
+                                    .position(x: plot.minX + (proxy.position(forX: bars[i].day.addingTimeInterval(15 * 86_400)) ?? 0), y: plot.maxY + 10)
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: picked) { $0 != nil && $1 != nil }
+            .padding(.bottom, 20)
+            .environment(\.calendar, Ledger.calendar)
+            .environment(\.timeZone, Ledger.timeZone)
+            .frame(height: 180)
+        }
+        .padding(18)
+        .card(radius: 22)
+    }
+}
+
+/// Every instalment, by month, by provider or by plan. What is paid is folded away at the end.
+struct RepaymentScheduleView: View {
+    let repository: Repository
+
+    enum Order: CaseIterable {
+        case month, provider, plan
+        var title: String {
+            switch self {
+            case .month: "Month"
+            case .provider: "Provider"
+            case .plan: "Plan"
+            }
+        }
+    }
+
+    struct Group: Identifiable {
+        let id: String
+        let title: String
+        let lines: [PayLaterLine]
+        var sen: Int { lines.reduce(0) { $0 + ($1.remainingSen > 0 ? $1.remainingSen : $1.amountSen) } }
+    }
+
+    @Debts private var debts
+    @State private var order = Order.month
+    @State private var route: PayLaterRoute?
+
+    var body: some View {
+        let snapshot = debts
+        let open = groups(snapshot, paid: false), paid = groups(snapshot, paid: true)
+        CardPage {
+            ForEach(open) { group in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(group.title).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Text(Money.format(group.sen)).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                }
+                .cardAlignedHeader()
+                rows(group.lines, snapshot).padding(.horizontal, 14).card(radius: 20).cardListRow()
+            }
+            if !paid.isEmpty {
+                let lines = paid.flatMap(\.lines)
+                FoldCard(title: "Paid", note: "\(lines.count)") { rows(lines, snapshot) }.cardListRow().padding(.top, 16)
+            }
+        }
+        .themedScroll()
+        .emptyPage(open.isEmpty && paid.isEmpty, "No instalments", systemImage: "calendar")
+        .safeAreaBar(edge: .top) {
+            SegmentedSelector("Group by", selection: $order, options: Order.allCases, onPage: true, title: \.title)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+        }
+        .navigationTitle("Schedule")
+        .navigationBarTitleDisplayMode(.inline)
+        .debtPages($route, repository: repository)
+    }
+
+    private func groups(_ snapshot: PayLaterSnapshot, paid: Bool) -> [Group] {
+        let lines = snapshot.ledger.lines.filter { ($0.remainingSen == 0) == paid }.sorted { ($0.dueDate, $0.item) < ($1.dueDate, $1.item) }
+        var keys: [String] = [], byKey: [String: [PayLaterLine]] = [:]
+        for line in lines {
+            let key = switch order {
+            case .month: PayLaterFormat.month(line.dueDate)
+            case .provider: line.accountID.uuidString
+            case .plan: line.purchaseID.uuidString
+            }
+            if byKey[key] == nil { keys.append(key) }
+            byKey[key, default: []].append(line)
+        }
+        return keys.map { key in
+            let mine = byKey[key] ?? []
+            let title = switch order {
+            case .month: key
+            case .provider: snapshot.name(mine.first?.accountID)
+            case .plan: mine.first?.item ?? ""
+            }
+            return Group(id: key, title: title, lines: mine)
+        }
+    }
+
+    private func rows(_ lines: [PayLaterLine], _ snapshot: PayLaterSnapshot) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(lines) { line in
+                let profile = snapshot.profile(line.accountID)
+                if line.id != lines.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, order == .month ? 52 : 0) }
+                Button { route = line.isCharge ? .bill(PayLaterBill.ID(accountID: line.accountID, month: Ledger.startOfMonth(containing: line.dueDate))) : .purchase(line.purchaseID) } label: {
+                    ScheduleRow(provider: order == .month ? profile?.provider ?? .custom : nil,
+                                logo: snapshot.purchases.first { $0.id == line.purchaseID }?.logo ?? profile?.logo,
+                                title: order == .plan && line.remainingSen > 0 ? "Instalment \(line.number)" : line.item, line: line)
+                }
+                .buttonStyle(.press)
+            }
+        }
+    }
+}
