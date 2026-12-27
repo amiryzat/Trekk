@@ -72,9 +72,12 @@ val Category.subcategories: List<Subcategory>
  * what the user adds again later stays. One whose old ones were all removed doesn't come.
  */
 private fun Category.joined(stored: List<Subcategory>): List<Subcategory> {
-    val merged = CategoryRules.merged[CategoryRules.categoryKey(name)]
-    if ((extra.starters ?: 0) >= 2 || merged == null) return stored
     val all = stored.toMutableList()
+    if ((extra.starters ?: 0) < 3) for ((old, new) in CategoryRules.renamed[CategoryRules.categoryKey(name)].orEmpty()) {
+        if (all.none { CategoryRules.normalized(it.name) == CategoryRules.normalized(new) }) all.replaceAll { if (CategoryRules.normalized(it.name) == old) it.copy(name = new) else it }
+    }
+    val merged = CategoryRules.merged[CategoryRules.categoryKey(name)]
+    if ((extra.starters ?: 0) >= 2 || merged == null) return all
     val keys = all.mapTo(mutableListOf()) { CategoryRules.normalized(it.name) }
     for ((name, old) in merged) {
         val found = keys.indices.filter { keys[it] in old }

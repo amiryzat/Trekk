@@ -24,7 +24,7 @@ object CategoryRules {
     val starters: Map<String, List<String>> = linkedMapOf(
         "Food" to listOf("Restaurant", "Coffee & Drinks", "Snacks", "Delivery"),
         "Groceries" to listOf(),
-        "Transport" to listOf("Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax"),
+        "Transport" to listOf("Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Maintenance", "Road Tax"),
         "Shopping" to listOf("Clothes & Shoes", "Electronics", "Accessories", "Online Shopping"),
         "Bills" to listOf("Electricity", "Water", "Internet", "Phone", "Insurance"),
         "Home" to listOf("Rent", "Mortgage", "Furniture", "Repairs", "Laundry"),
@@ -96,7 +96,9 @@ object CategoryRules {
     /** Defaults the user didn't want any more, put away together with those in [merged]. */
     val dropped = mapOf("life entertainment" to listOf("alcohol tobacco", "lottery gambling"))
     fun mergedName(name: String, categoryKey: String) = normalized(name).let { key -> merged[categoryKey]?.find { key in it.second }?.first }
-    const val starterVersion = 2
+    /** Defaults with a new name (version 3), by the category's key. They stay the same subcategory, so their entries follow. */
+    val renamed = mapOf("transport" to mapOf("car maintenance" to "Maintenance"))
+    const val starterVersion = 3
     /** Those that came later (0.11.7). Existing data gets them once. */
     val laterStarters = listOf("Home", "Family", "Finance", "Income")
     fun starter(name: String, now: Long, id: String = java.util.UUID.randomUUID().toString()) = Category(id, name, now, extra = CategoryExtra(details = starters[name]?.ifEmpty { null }))

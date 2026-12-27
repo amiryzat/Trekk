@@ -44,11 +44,11 @@ final class CategoryPickerUITests: XCTestCase {
         row.tap()
         app.textFields["Search"].tap()
         app.textFields["Search"].typeText("maint")
-        XCTAssertTrue(app.buttons["Car Maintenance, Transport"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Maintenance, Transport"].waitForExistence(timeout: 5))
         shot(app, "3 search")
-        app.buttons["Car Maintenance, Transport"].tap()
+        app.buttons["Maintenance, Transport"].tap()
         XCTAssertTrue(app.navigationBars["Category"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(row.value as? String, "Car Maintenance, Transport")
+        XCTAssertEqual(row.value as? String, "Maintenance, Transport")
 
         // From the icons, and still there after the app was ended.
         row.tap()

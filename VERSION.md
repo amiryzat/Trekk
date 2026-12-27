@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 156); Android 0.17.2
+- **Version:** 1.0 (build 157); Android 0.17.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 157) and Android 0.17.3, Maintenance
+
+- Transport: Car Maintenance is now Maintenance, for any vehicle, with a tool icon. Payments that had it keep it under the new name.
 
 ### 1.0 (build 156) and Android 0.17.2, movement of the chart, folded cards and months
 
