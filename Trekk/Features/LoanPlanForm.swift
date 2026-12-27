@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftData
 import SwiftUI
 
-/// Neutral provider mark: initials on the badge surface, or the user's cover image. No brand artwork.
+/// The user's own picture, else the provider's app icon.
 struct ProviderBadge: View {
     let provider: PayLaterProvider
     var logo: Data? = nil
@@ -13,9 +13,11 @@ struct ProviderBadge: View {
         Group {
             if let logo, let image = UIImage(data: logo) {
                 Image(uiImage: image).resizable().scaledToFill()
+            } else if let name = provider.imageName {
+                Image(name).resizable().scaledToFill()
             } else {
-                (provider == .custom ? Text(Image(systemName: "building.columns.fill")) : Text(provider.initials))
-                    .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
+                Image(systemName: "building.columns.fill")
+                    .font(.system(size: size * 0.36, weight: .bold))
                     .foregroundStyle(selected ? Theme.onSelected : Theme.accentIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(selected ? Color.black.opacity(0.12) : Theme.badgeFill)
@@ -27,6 +29,21 @@ struct ProviderBadge: View {
     }
 }
 
+/// Choices beside each other that scroll sideways. The chosen one is always in sight.
+private struct ChoiceStrip<Choice: Hashable, Content: View>: View {
+    let selection: Choice
+    @ViewBuilder let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { strip in
+            ScrollView(.horizontal, showsIndicators: false) { content }
+                .onAppear { strip.scrollTo(selection, anchor: .center) }
+                .onChange(of: selection) { withAnimation(reduceMotion ? nil : .snappy) { strip.scrollTo(selection, anchor: .center) } }
+        }
+    }
+}
+
 /// Rounded tenure tiles: "3 / mo · 0%", "6 / months", plus a Custom tile.
 private struct TenureTiles: View {
     let options: [Int]
@@ -34,18 +51,18 @@ private struct TenureTiles: View {
     @Binding var tenure: Int
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ChoiceStrip(selection: tenure) {
             HStack(spacing: 8) {
                 ForEach(options, id: \.self) { months in
                     let selected = months == tenure
                     Button { tenure = months } label: {
                         tile(top: Text("\(months)").font(Theme.font(.title2, weight: .bold)),
-                             bottom: Text(free.contains(months) ? "mo · 0%" : "months")
+                             bottom: Text(free.contains(months) ? "mo · 0%" : months == 1 ? "month" : "months")
                                 .foregroundStyle(selected ? Theme.onSelected : free.contains(months) ? Theme.income : Theme.muted),
                              selected: selected)
                     }
                     .buttonStyle(.press)
-                    .accessibilityLabel("\(months) months\(free.contains(months) ? ", no charges" : "")")
+                    .accessibilityLabel("\(months) month\(months == 1 ? "" : "s")\(free.contains(months) ? ", no charges" : "")")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
                 let custom = !options.contains(tenure)
@@ -60,6 +77,7 @@ private struct TenureTiles: View {
                          selected: custom)
                 }
                 .accessibilityLabel("Custom length")
+                .id(custom ? tenure : 0)
             }
             .padding(.vertical, 2)
         }
@@ -80,7 +98,7 @@ private struct ProviderChips: View {
     @Binding var provider: PayLaterProvider
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ChoiceStrip(selection: provider) {
             HStack(spacing: 8) {
                 ForEach(PayLaterProvider.allCases, id: \.self) { item in
                     let selected = item == provider
@@ -119,7 +137,7 @@ struct LoanFormDraft: Codable, Equatable {
     var item: String
     var merchant: String
     var purchaseDate: Date
-    var categoryID: UUID?
+    var category: CategoryPick?
     var amountText: String
     var discountText: String
     var downText: String
@@ -129,9 +147,7 @@ struct LoanFormDraft: Codable, Equatable {
     var firstDue: Date
     var chargeMode: PayLaterChargeMode
     var rateText: String
-    var usesRuleRate: Bool
-    var editingRate: Bool
-    var shopeeZero: Bool
+    var ownCharges: Bool?
     var monthlyText: String
     var firstText: String
     var totalText: String
@@ -181,7 +197,7 @@ struct PayLaterPurchaseForm: View {
     @State private var item: String
     @State private var merchant: String
     @State private var purchaseDate: Date
-    @State private var categoryID: UUID?
+    @State private var category: CategoryPick
     @State private var amountText: String
     @State private var discountText: String
     @State private var downText: String
@@ -191,8 +207,8 @@ struct PayLaterPurchaseForm: View {
     @State private var firstDue: Date
     @State private var chargeMode: PayLaterChargeMode
     @State private var rateText: String
-    @State private var usesRuleRate: Bool
-    @State private var shopeeZero = false
+    /// The user chose the charges, so another length doesn't change them.
+    @State private var ownCharges: Bool
     @State private var monthlyText = ""
     @State private var firstText = ""
     @State private var totalText = ""
@@ -203,9 +219,6 @@ struct PayLaterPurchaseForm: View {
     @State private var paymentMode: SubscriptionPayment
     @State private var logo: Data?
     @State private var chooser = PictureChooser(.logo)
-    @State private var showingDetails: Bool
-    @State private var comparing = false
-    @State private var editingRate = false
     @State private var errorMessage: String?
 
     init(repository: Repository, snapshot: PayLaterSnapshot, categories: [Category], editing: PayLaterPurchase?,
@@ -225,20 +238,21 @@ struct PayLaterPurchaseForm: View {
         _item = State(initialValue: editing?.item ?? "")
         _merchant = State(initialValue: editing?.merchant ?? "")
         _purchaseDate = State(initialValue: date)
-        _categoryID = State(initialValue: editing?.categoryID ?? categories.first { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey("Shopping") }?.id)
+        _category = State(initialValue: editing?.pick ?? CategoryPick(main: categories.first { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey("Shopping") }?.id))
         _amountText = State(initialValue: editing.map { Money.plain($0.financedSen) } ?? "")
         _discountText = State(initialValue: moneyText(editing?.discountSen))
         _downText = State(initialValue: moneyText(editing?.downPaymentSen))
         _downAccountID = State(initialValue: editing?.downPaymentAccountID)
         _paidFromID = State(initialValue: editing?.paidFromAccountID ?? snapshot.cashAccounts.first { $0.provider != .creditCard }?.id)
-        let tenure = editing?.tenure ?? 3
+        let tenure = editing?.tenure ?? provider.offered(3)
         _tenure = State(initialValue: tenure)
         _firstDue = State(initialValue: editing?.schedule.first?.dueDate
-            ?? Self.suggestedFirstDue(provider: provider, purchase: date, profiles: snapshot.profiles, preferred: accountID))
-        let rule = PayLaterRule.latest(for: provider)
-        _chargeMode = State(initialValue: editing?.chargeMode ?? (rule == nil ? .none : .perMonth))
-        _rateText = State(initialValue: (editing?.monthlyRateBasisPoints ?? rule?.monthlyRateBasisPoints).map { Money.plain($0) } ?? "")
-        _usesRuleRate = State(initialValue: editing.map { $0.ruleID != nil || $0.method != .estimate } ?? (rule != nil))
+            ?? Self.suggestedFirstDue(provider: provider, purchase: date, tenure: tenure, profiles: snapshot.profiles, preferred: accountID))
+        let usual = PayLaterChargeChoice.usual(provider, tenure: tenure)
+        let charges = editing.map { PayLaterChargeChoice.saved($0, provider) } ?? usual
+        _chargeMode = State(initialValue: charges.mode)
+        _rateText = State(initialValue: charges.rateBasisPoints.map { Money.plain($0) } ?? "")
+        _ownCharges = State(initialValue: charges != usual)
         let schedule = editing?.schedule ?? []
         let exact = editing?.method == .exactSchedule && Set(schedule.dropFirst().map(\.amountSen)).count > 1
         _eachMonth = State(initialValue: exact)
@@ -252,7 +266,6 @@ struct PayLaterPurchaseForm: View {
         _tracksInBills = State(initialValue: editing?.tracksInBills ?? true)
         _paymentMode = State(initialValue: editing?.paymentMode ?? .onCheck)
         _logo = State(initialValue: editing?.logo)
-        _showingDetails = State(initialValue: (editing?.discountSen ?? 0) > 0 || (editing?.downPaymentSen ?? 0) > 0)
 
         // Pick up where the user left off if the sheet was closed by the system or the app restarted.
         if let draft = LoanFormDraft.load(editing: editing?.id, defaults: repository.defaults) {
@@ -261,7 +274,7 @@ struct PayLaterPurchaseForm: View {
             _item = State(initialValue: draft.item)
             _merchant = State(initialValue: draft.merchant)
             _purchaseDate = State(initialValue: draft.purchaseDate)
-            _categoryID = State(initialValue: draft.categoryID)
+            _category = State(initialValue: draft.category ?? _category.wrappedValue)
             _amountText = State(initialValue: draft.amountText)
             _discountText = State(initialValue: draft.discountText)
             _downText = State(initialValue: draft.downText)
@@ -271,9 +284,7 @@ struct PayLaterPurchaseForm: View {
             _firstDue = State(initialValue: draft.firstDue)
             _chargeMode = State(initialValue: draft.chargeMode)
             _rateText = State(initialValue: draft.rateText)
-            _usesRuleRate = State(initialValue: draft.usesRuleRate)
-            _editingRate = State(initialValue: draft.editingRate)
-            _shopeeZero = State(initialValue: draft.shopeeZero)
+            _ownCharges = State(initialValue: draft.ownCharges ?? true)
             _monthlyText = State(initialValue: draft.monthlyText)
             _firstText = State(initialValue: draft.firstText)
             _totalText = State(initialValue: draft.totalText)
@@ -288,10 +299,9 @@ struct PayLaterPurchaseForm: View {
 
     private var draft: LoanFormDraft {
         LoanFormDraft(kind: kind, provider: provider, item: item, merchant: merchant, purchaseDate: purchaseDate,
-                      categoryID: categoryID, amountText: amountText, discountText: discountText, downText: downText,
+                      category: category, amountText: amountText, discountText: discountText, downText: downText,
                       downAccountID: downAccountID, paidFromID: paidFromID, tenure: tenure, firstDue: firstDue,
-                      chargeMode: chargeMode, rateText: rateText, usesRuleRate: usesRuleRate, editingRate: editingRate,
-                      shopeeZero: shopeeZero, monthlyText: monthlyText, firstText: firstText, totalText: totalText,
+                      chargeMode: chargeMode, rateText: rateText, ownCharges: ownCharges, monthlyText: monthlyText, firstText: firstText, totalText: totalText,
                       eachMonth: eachMonth, rows: rows.map { LoanFormDraft.Row(date: $0.date, amountText: $0.amountText) },
                       paidBeforeText: paidBeforeText, tracksInBills: tracksInBills, paymentModeRaw: paymentMode.rawValue,
                       logo: logo)
@@ -311,18 +321,23 @@ struct PayLaterPurchaseForm: View {
         dismiss()
     }
 
-    /// The provider's own cycle when its account exists, else TikTok's first published cycle, else a month later.
-    private static func suggestedFirstDue(provider: PayLaterProvider, purchase: Date, profiles: [PayLaterAccount], preferred: UUID?) -> Date {
-        let profile = profiles.first { $0.id == preferred } ?? profiles.first { $0.provider == provider && !$0.isRunningBalance }
-        if let profile { return PayLaterMath.firstDueDate(purchase: purchase, billingDay: profile.billingDay, dueDay: profile.dueDay) }
-        if provider == .tiktok { return PayLaterMath.firstDueDate(purchase: purchase, billingDay: 1, dueDay: 10) }
-        return Ledger.calendar.date(byAdding: .month, value: 1, to: Ledger.calendar.startOfDay(for: purchase)) ?? purchase
+    private static func suggestedFirstDue(provider: PayLaterProvider, purchase: Date, tenure: Int, profiles: [PayLaterAccount], preferred: UUID?) -> Date {
+        PayLaterMath.firstDue(provider, purchase: purchase, tenure: tenure, account: profiles.first { $0.id == preferred && $0.provider == provider }
+                                ?? profiles.first { $0.provider == provider && !$0.isRunningBalance })
     }
 
     private var cashAccounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater } }
     private var rule: PayLaterRule? { PayLaterRule.latest(for: provider) }
-    private var isFreeTenure: Bool {
-        rule?.freeTenures.contains(tenure) == true || (provider == .spaylater && tenure == 3 && shopeeZero)
+    /// Down payments, discounts and yearly rates exist at a shop or a bank, never at a PayLater. A figure that was entered always shows.
+    private var isLender: Bool { provider == .custom }
+    private var chargeModes: [PayLaterChargeMode] {
+        isLender || chargeMode == .perYear || chargeMode == .reducing ? PayLaterChargeMode.allCases : [.none, .perMonth]
+    }
+    private var charges: PayLaterChargeChoice { PayLaterChargeChoice(mode: chargeMode, rateBasisPoints: rateBasisPoints) }
+    /// Days between instalments.
+    private var step: Int? {
+        if let editing, provider == originalProvider { return PayLaterMath.daysApart(editing.schedule, provider) }
+        return provider.daysApart
     }
     private var paidBefore: Int { min(max(Int(paidBeforeText.filter(\.isNumber)) ?? 0, 0), tenure) }
 
@@ -338,19 +353,16 @@ struct PayLaterPurchaseForm: View {
     }
 
     private var taxBasisPoints: Int {
-        // An existing estimate keeps the tax rate it was made with.
-        if let editing, editing.method == .estimate, let tax = editing.taxBasisPoints { return tax }
+        // A saved plan keeps the tax rate it was made with.
+        if provider == originalProvider, let tax = editing?.taxBasisPoints { return tax }
         return rule?.taxBasisPoints ?? 0
     }
 
     private var workedOut: (feeSen: Int, taxSen: Int, schedule: [PayLaterInstalment])? {
         guard let financed = financedSen else { return nil }
-        let mode = isFreeTenure ? .none : chargeMode
-        let charges = mode == .none ? (feeSen: 0, taxSen: 0)
-            : PayLaterMath.charges(financedSen: financed, tenure: tenure, mode: mode,
-                                   rateBasisPoints: rateBasisPoints ?? 0, taxBasisPoints: taxBasisPoints)
-        return (charges.feeSen, charges.taxSen,
-                PayLaterMath.schedule(total: financed + charges.feeSen + charges.taxSen, count: tenure, firstDue: firstDue))
+        let sum = charges.charges(financedSen: financed, tenure: tenure, taxBasisPoints: taxBasisPoints, provider: provider)
+        return (sum.feeSen, sum.taxSen,
+                PayLaterMath.schedule(total: financed + sum.feeSen + sum.taxSen, count: tenure, firstDue: firstDue, every: step))
     }
 
     private struct PlanError: Error { let text: String }
@@ -370,7 +382,7 @@ struct PayLaterPurchaseForm: View {
         }
         if !totalText.isEmpty {
             guard case .success(let total) = Money.parse(totalText) else { return .failure(PlanError(text: "Enter the lender's total as an amount.")) }
-            guard let schedule = keepBilled(PayLaterMath.schedule(total: total, count: tenure, firstDue: firstDue), total: total) else {
+            guard let schedule = keepBilled(PayLaterMath.schedule(total: total, count: tenure, firstDue: firstDue, every: step), total: total) else {
                 return .failure(PlanError(text: "Every instalment is already billed. Turn on Different amount each month to change them."))
             }
             return .success((schedule, .confirmedTotal, max(total - financed, 0), 0))
@@ -384,11 +396,11 @@ struct PayLaterPurchaseForm: View {
             }
             let monthly = typedMonthly ?? worked.schedule.dropFirst().first?.amountSen ?? worked.schedule.first?.amountSen ?? 0
             let first = typedFirst ?? typedMonthly ?? worked.schedule.first?.amountSen ?? 0
-            let schedule = PayLaterMath.schedule(first: first, monthly: monthly, count: tenure, firstDue: firstDue)
+            let schedule = PayLaterMath.schedule(first: first, monthly: monthly, count: tenure, firstDue: firstDue, every: step)
             let total = schedule.reduce(0) { $0 + $1.amountSen }
             return .success((keepBilled(schedule, total: nil) ?? schedule, .exactSchedule, max(total - financed, 0), 0))
         }
-        if chargeMode != .none, !isFreeTenure, rateBasisPoints == nil { return .failure(PlanError(text: "Enter the rate.")) }
+        if chargeMode != .none, rateBasisPoints == nil { return .failure(PlanError(text: "Enter the rate.")) }
         let total = worked.schedule.reduce(0) { $0 + $1.amountSen }
         guard let schedule = keepBilled(worked.schedule, total: total) else {
             return .failure(PlanError(text: "Every instalment is already billed. Turn on Different amount each month to change them."))
@@ -400,7 +412,7 @@ struct PayLaterPurchaseForm: View {
     private func keepBilled(_ schedule: [PayLaterInstalment], total: Int?) -> [PayLaterInstalment]? {
         guard let editing else { return schedule }
         if let total {
-            return PayLaterMath.rebuild(existing: editing.schedule, total: total, count: tenure, firstDue: firstDue, today: .now)
+            return PayLaterMath.rebuild(existing: editing.schedule, total: total, count: tenure, firstDue: firstDue, today: .now, every: step)
         }
         let today = Ledger.calendar.startOfDay(for: .now)
         return schedule.map { line in
@@ -417,21 +429,13 @@ struct PayLaterPurchaseForm: View {
                 }
                 heroSection
                 providerSection
-                Section("Name") {
-                    HStack(spacing: 14) {
-                        LogoButton(chooser: chooser, logo: $logo)
-                        ClearableTextField(title: kind == .plan ? "e.g. Atome, iPhone 15" : "e.g. Grab PayLater", text: $item)
-                    }
-                    .padding(.vertical, 4)
-                }
-                .listRowBackground(Theme.card)
-                paidFromSection
                 if kind == .plan {
+                    purchaseSection
                     tenureSection
                     chargesSection
                     scheduleSection
-                    detailsSection
                 } else {
+                    nameSection
                     Section {
                         DatePicker("Due date", selection: $firstDue, displayedComponents: .date)
                             .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
@@ -440,6 +444,7 @@ struct PayLaterPurchaseForm: View {
                     }
                     .listRowBackground(Theme.card)
                 }
+                paidFromSection
                 optionsSection
             }
             .themedForm()
@@ -449,12 +454,14 @@ struct PayLaterPurchaseForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
                 ToolbarItem(placement: .confirmationAction) { Button(editing == nil ? "Add" : "Save", action: save) }
             }
-            .navigationDestination(isPresented: $comparing) {
-                CompareRatesView(amountText: $amountText, tenure: $tenure, provider: $provider, onPick: { comparing = false })
-            }
             .onChange(of: provider) { _, new in providerChanged(new) }
             .onChange(of: purchaseDate) { suggestFirstDue() }
-            .onChange(of: tenure) { syncRows(resetDates: false) }
+            .onChange(of: tenure) { old, _ in
+                useUsualCharges()
+                // Grab takes the first of several instalments at once, but not a plan of one.
+                if editing == nil, Ledger.calendar.isDate(firstDue, inSameDayAs: suggested(tenure: old)) { suggestFirstDue() }
+                syncRows(resetDates: false)
+            }
             .onChange(of: firstDue) { syncRows(resetDates: true) }
             .onChange(of: eachMonth) { _, on in if on { fillRowsFromPlan() } }
             .onChange(of: kind) { _, new in
@@ -504,19 +511,32 @@ struct PayLaterPurchaseForm: View {
     }
 
     private var providerSection: some View {
-        Section {
-            ProviderChips(provider: $provider)
-        } header: {
-            HStack {
-                Text("Provider").foregroundStyle(Theme.muted)
-                Spacer()
-                if kind == .plan {
-                    Button { comparing = true } label: {
-                        Label("Compare rates", systemImage: "arrow.left.arrow.right")
-                            .font(Theme.font(.caption, weight: .semibold))
-                    }
-                    .textCase(nil)
-                }
+        Section("Provider") { ProviderChips(provider: $provider) }.listRowBackground(Theme.card)
+    }
+
+    private var nameRow: some View {
+        HStack(spacing: 14) {
+            LogoButton(chooser: chooser, logo: $logo)
+            ClearableTextField(title: kind == .plan ? "e.g. iPhone 15" : "e.g. Grab PayLater", text: $item)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var nameSection: some View {
+        Section("Name") { nameRow }.listRowBackground(Theme.card)
+    }
+
+    private var purchaseSection: some View {
+        Section("Purchase") {
+            nameRow
+            if !provider.isOwnShop || !merchant.isEmpty { ClearableTextField(title: "Merchant (optional)", text: $merchant) }
+            CategoryPicker(categories: categories, selection: $category)
+            DatePicker("Purchase date", selection: $purchaseDate, displayedComponents: .date)
+                .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
+            if isLender || !discountText.isEmpty { LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) } }
+            if isLender || !downText.isEmpty { LabeledContent("Down payment") { MoneyField(title: "0.00", text: $downText) } }
+            if optionalSen(downText).map({ $0 > 0 }) == true {
+                AccountPicker(title: "Down payment from", accounts: cashAccounts, selection: $downAccountID, none: "Not recorded")
             }
         }
         .listRowBackground(Theme.card)
@@ -534,79 +554,29 @@ struct PayLaterPurchaseForm: View {
         let free = rule?.freeTenures ?? []
         return Section {
             TenureTiles(options: options, free: free, tenure: $tenure)
-            if provider == .spaylater && tenure == 3 {
-                Toggle("Shopee marketplace checkout (0% profit)", isOn: $shopeeZero).tint(Theme.controlAccent)
-            }
-        } header: {
-            HStack {
-                Text("Tenure").foregroundStyle(Theme.muted)
-                Spacer()
-                if !free.isEmpty || provider == .spaylater {
-                    Text("0% available").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.income)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Theme.tint(Theme.income), in: .capsule)
-                        .textCase(nil)
-                }
-            }
-        }
+        } header: { Text("Tenure").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
 
+    /// By the user's own hand: Trekk changing them must not count as that.
+    private func chosen<Value>(_ value: Binding<Value>) -> Binding<Value> {
+        Binding { value.wrappedValue } set: { value.wrappedValue = $0; ownCharges = true }
+    }
+
     private var chargesSection: some View {
-        Section {
-            if isFreeTenure && !editingRate {
-                Label { Text("No charges at this tenure") } icon: {
-                    Image(systemName: "checkmark").foregroundStyle(Theme.income)
+        Section("Charges") {
+            SegmentedSelector("Charges", selection: chosen($chargeMode), options: chargeModes) { $0.title }
+            if chargeMode != .none {
+                LabeledContent(chargeMode == .perMonth ? "Rate per month (%)" : "Rate per year (%)") {
+                    ClearableTextField(title: "0.00", text: chosen($rateText)).keyboardType(.decimalPad).numbersOnly($rateText)
                 }
-            } else if usesRuleRate && !editingRate, let rule {
-                // The provider's default, as a one-line summary until the user asks to change it.
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(Money.plain(rule.monthlyRateBasisPoints))% a month\(rule.taxBasisPoints > 0 ? " + \(Money.plain(rule.taxBasisPoints))% SST on the fee" : "")")
-                        if let worked = workedOut {
-                            Text("\(Money.format(worked.feeSen + worked.taxSen)) charges on this plan").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                } icon: { Image(systemName: "percent").foregroundStyle(Theme.accentIcon) }
-            } else if chargeMode == .none && !editingRate && rule == nil {
-                Label { Text("No charges entered") } icon: { Image(systemName: "checkmark").foregroundStyle(Theme.income) }
-            } else {
-                SegmentedSelector("Charges", selection: $chargeMode, options: PayLaterChargeMode.allCases) { $0.title }
-                if chargeMode != .none {
-                    LabeledContent(chargeMode == .perMonth ? "Rate per month (%)" : "Rate per year (%)") {
-                        ClearableTextField(title: "0.00", text: $rateText).keyboardType(.decimalPad).numbersOnly($rateText)
-                    }
-                    if taxBasisPoints > 0 { LabeledContent("Tax on the fee", value: "\(Money.plain(taxBasisPoints))%") }
-                }
+                if taxBasisPoints > 0 { LabeledContent("Tax on the fee", value: "\(Money.plain(taxBasisPoints))%") }
                 if let worked = workedOut, worked.feeSen + worked.taxSen > 0 {
-                    LabeledContent("Worked-out charges", value: Money.format(worked.feeSen + worked.taxSen))
+                    LabeledContent("Charges", value: Money.format(worked.feeSen + worked.taxSen))
                 }
             }
-        } header: {
-            HStack {
-                Text("Charges").foregroundStyle(Theme.muted)
-                Spacer()
-                Button(rule != nil && (editingRate || !usesRuleRate) ? "Use default" : "Change rate") {
-                    if let rule, editingRate || !usesRuleRate {
-                        usesRuleRate = true
-                        chargeMode = .perMonth
-                        rateText = Money.plain(rule.monthlyRateBasisPoints)
-                        editingRate = false
-                    } else {
-                        editingRate = true
-                    }
-                }
-                .font(Theme.font(.caption, weight: .semibold))
-                .textCase(nil)
-            }
-        } footer: {
-            FormFooterNote(text: rule == nil ? "Enter the charges from your checkout." : usesRuleRate ? "Estimated from \(provider.title)'s published rate." : "Estimated from your own rate.")
         }
         .listRowBackground(Theme.card)
-        .onChange(of: rateText) { _, value in
-            if let rule, value != Money.plain(rule.monthlyRateBasisPoints) { usesRuleRate = false }
-        }
-        .onChange(of: chargeMode) { _, mode in if rule != nil, mode != .perMonth { usesRuleRate = false } }
     }
 
     private var scheduleSection: some View {
@@ -629,11 +599,11 @@ struct PayLaterPurchaseForm: View {
                         MoneyField(title: workedMonthly.map(Money.plain) ?? "0.00", text: $monthlyText)
                             .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))
                     }
-                    VStack(alignment: .leading, spacing: 6) {
+                    if isLender || !firstText.isEmpty { VStack(alignment: .leading, spacing: 6) {
                         Text("First payment").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                         MoneyField(title: (worked?.schedule.first?.amountSen).map(Money.plain) ?? "0.00", text: $firstText)
                             .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))
-                    }
+                    } }
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -648,7 +618,7 @@ struct PayLaterPurchaseForm: View {
             DatePicker("First payment date", selection: $firstDue, displayedComponents: .date)
                 .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
             Toggle("Different amount each month", isOn: $eachMonth).tint(Theme.controlAccent)
-            if !eachMonth {
+            if !eachMonth, isLender || !totalText.isEmpty {
                 LabeledContent("Lender's total") { MoneyField(title: "Optional", text: $totalText) }
             }
             if case .success(let plan) = plan {
@@ -671,25 +641,6 @@ struct PayLaterPurchaseForm: View {
         .listRowBackground(Theme.card)
     }
 
-    private var detailsSection: some View {
-        Section {
-            DisclosureGroup("Purchase details", isExpanded: $showingDetails) {
-                ClearableTextField(title: "Merchant (optional)", text: $merchant)
-                DatePicker("Purchase date", selection: $purchaseDate, displayedComponents: .date)
-                    .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                CategoryPicker(categories: categories, main: $categoryID)
-                LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) }
-                LabeledContent("Down payment") { MoneyField(title: "0.00", text: $downText) }
-                if optionalSen(downText).map({ $0 > 0 }) == true {
-                    AccountPicker(title: "Down payment from", accounts: cashAccounts, selection: $downAccountID, none: "Not recorded")
-                }
-            }
-        } footer: {
-            FormFooterNote(text: "Each instalment counts as spending when you pay it, and a down payment on the purchase date.")
-        }
-        .listRowBackground(Theme.card)
-    }
-
     private var optionsSection: some View {
         Section("Payment") {
             Toggle("Track monthly in Bills", isOn: $tracksInBills).tint(Theme.controlAccent)
@@ -706,33 +657,37 @@ struct PayLaterPurchaseForm: View {
     // MARK: Actions
 
     private func providerChanged(_ new: PayLaterProvider) {
-        if editing == nil || new != originalProvider {
-            if let rule = PayLaterRule.latest(for: new) {
-                chargeMode = .perMonth
-                rateText = Money.plain(rule.monthlyRateBasisPoints)
-                usesRuleRate = true
-            } else {
-                chargeMode = .none
-                rateText = ""
-                usesRuleRate = false
-            }
-            editingRate = false
-            shopeeZero = false
+        if editing == nil { tenure = new.offered(tenure) }
+        if let editing, new == originalProvider {
+            let saved = PayLaterChargeChoice.saved(editing, new)
+            chargeMode = saved.mode
+            rateText = saved.rateBasisPoints.map { Money.plain($0) } ?? ""
+            ownCharges = saved != .usual(new, tenure: tenure)
+        } else {
+            ownCharges = false
+            useUsualCharges()
         }
         if kind == .runningBalance && (item.isEmpty || PayLaterProvider.allCases.contains { $0.title == item }) { item = new.title }
         suggestFirstDue()
     }
 
+    private func useUsualCharges() {
+        guard !ownCharges else { return }
+        let usual = PayLaterChargeChoice.usual(provider, tenure: tenure)
+        chargeMode = usual.mode
+        rateText = usual.rateBasisPoints.map { Money.plain($0) } ?? ""
+    }
+
+    private func suggested(tenure: Int) -> Date {
+        Self.suggestedFirstDue(provider: provider, purchase: purchaseDate, tenure: tenure, profiles: profileModels.map(\.value), preferred: preferredAccount)
+    }
+
     private func suggestFirstDue() {
-        guard editing == nil else { return }
-        firstDue = Self.suggestedFirstDue(provider: provider, purchase: purchaseDate, profiles: profileModels.map(\.value),
-                                          preferred: preferredAccount.flatMap { id in
-                                              profileModels.first { $0.id == id && $0.providerRaw == provider.rawValue }?.id
-                                          })
+        if editing == nil { firstDue = suggested(tenure: tenure) }
     }
 
     private func syncRows(resetDates: Bool) {
-        let dates = PayLaterMath.monthlyDates(from: firstDue, count: tenure)
+        let dates = PayLaterMath.dueDates(from: firstDue, count: tenure, every: step)
         var next = Array(rows.prefix(tenure))
         while next.count < tenure { next.append(Row(date: dates[next.count], amountText: next.last?.amountText ?? "")) }
         if resetDates { for index in next.indices { next[index].date = dates[index] } }
@@ -769,8 +724,9 @@ struct PayLaterPurchaseForm: View {
                 errorMessage = "Enter the discount and down payment as amounts."
                 return
             }
+            let name = item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? provider.title : item
             // Check the name before any provider account is created, so a failed save leaves nothing behind.
-            if case .failure(let problem) = NameRules.validate(item, existing: []) {
+            if case .failure(let problem) = NameRules.validate(name, existing: []) {
                 errorMessage = userMessage(for: RepositoryError.invalidName(problem))
                 return
             }
@@ -790,10 +746,10 @@ struct PayLaterPurchaseForm: View {
             }
             var purchase = editing ?? PayLaterPurchase(accountID: accountID)
             purchase.accountID = accountID
-            purchase.item = item
+            purchase.item = name
             purchase.merchant = merchant
             purchase.purchaseDate = purchaseDate
-            purchase.categoryID = categoryID
+            purchase.pick = category
             purchase.originalPriceSen = amount + discount + down
             purchase.discountSen = discount
             purchase.downPaymentSen = down
@@ -802,11 +758,11 @@ struct PayLaterPurchaseForm: View {
             purchase.taxSen = result.taxSen
             purchase.method = result.method
             purchase.schedule = result.schedule
-            purchase.chargeMode = isFreeTenure ? .none : chargeMode
-            let estimated = result.method == .estimate && !isFreeTenure && chargeMode != .none
-            purchase.ruleID = estimated && usesRuleRate ? rule?.id : nil
-            purchase.monthlyRateBasisPoints = estimated ? rateBasisPoints : nil
-            purchase.taxBasisPoints = estimated ? taxBasisPoints : nil
+            purchase.chargeMode = chargeMode
+            // Kept with typed amounts too, so that the form opens again as it was saved.
+            purchase.monthlyRateBasisPoints = chargeMode == .none ? nil : rateBasisPoints
+            purchase.taxBasisPoints = chargeMode == .none ? nil : taxBasisPoints
+            purchase.ruleID = result.method == .estimate && chargeMode != .none && charges == .usual(provider, tenure: tenure) ? rule?.id : nil
             purchase.paidFromAccountID = paidFromID
             purchase.paidBeforeCount = min(paidBefore, result.schedule.count)
             purchase.tracksInBills = tracksInBills
@@ -816,136 +772,6 @@ struct PayLaterPurchaseForm: View {
             if tracksInBills && paymentMode == .automatic { try repository.generateDuePayLaterPayments() }
             close()
         } catch { errorMessage = userMessage(for: error) }
-    }
-}
-
-// MARK: - Compare rates
-
-/// Ranks providers with a sourced rule by total cost for an amount and tenure. Providers without a source are
-/// listed but never given invented numbers.
-struct CompareRatesView: View {
-    @Binding var amountText: String
-    @Binding var tenure: Int
-    @Binding var provider: PayLaterProvider
-    let onPick: () -> Void
-
-    private static let tenures = [3, 6, 12, 24, 36]
-
-    var body: some View {
-        let financed: Int? = { if case .success(let sen) = Money.parse(amountText) { return sen } else { return nil } }()
-        Form {
-            Section {
-                VStack(spacing: 10) {
-                    Text("AMOUNT FINANCED").font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
-                    MoneyField(text: $amountText, large: true).fixedSize()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-            }
-            .listRowBackground(Color.clear)
-
-            Section("Tenure (months)") {
-                ChoiceChips(items: Self.tenures.contains(tenure) ? Self.tenures : Self.tenures + [tenure], selection: $tenure,
-                            title: { "\($0)" })
-            }
-            .listRowBackground(Theme.card)
-
-            if let financed {
-                let ranked = ranking(financed)
-                Section {
-                    ForEach(Array(ranked.enumerated()), id: \.element.provider) { index, row in
-                        Button {
-                            provider = row.provider
-                            onPick()
-                        } label: {
-                            HStack(spacing: 12) {
-                                ProviderBadge(provider: row.provider, size: 36)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(row.provider.title).font(Theme.font(.subheadline, weight: .semibold))
-                                        if index == 0 { Text("Cheapest").font(Theme.font(.caption2, weight: .semibold)).foregroundStyle(Theme.income) }
-                                    }
-                                    Text("\(Money.format(row.monthlySen))/mo · \(row.chargesSen == 0 ? "no charges" : "\(Money.format(row.chargesSen)) charges")")
-                                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    Text(Money.format(row.totalSen)).font(Theme.font(.subheadline, weight: .semibold))
-                                    AmountKindTag(kind: .estimate)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.press)
-                    }
-                    let notOffered = PayLaterRule.all.filter { !$0.tenures.contains(tenure) }.map(\.provider)
-                    ForEach(notOffered, id: \.self) { item in
-                        HStack(spacing: 12) {
-                            ProviderBadge(provider: item, size: 36)
-                            Text(item.title).font(Theme.font(.subheadline, weight: .semibold))
-                            Spacer()
-                            Text("No \(tenure)-month plan").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                } header: { Text("Ranked by total cost").foregroundStyle(Theme.muted) } footer: {
-                    Text("Estimates from each provider's published rate (\(PayLaterRule.all.map(\.sourceDate).joined(separator: "; "))). Your checkout may differ.")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                }
-                .listRowBackground(Theme.card)
-
-                Section {
-                    ForEach(PayLaterProvider.allCases.filter { PayLaterRule.latest(for: $0) == nil }, id: \.self) { item in
-                        Button { provider = item; onPick() } label: {
-                            HStack(spacing: 12) {
-                                ProviderBadge(provider: item, size: 36)
-                                Text(item.title).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                                Spacer()
-                                Text("Rate not sourced").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.press)
-                    }
-                } header: { Text("Check at checkout").foregroundStyle(Theme.muted) } footer: {
-                    Text("Trekk has no published rate for these, so it doesn't rank them. Pick one and enter the charges your checkout shows.")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                }
-                .listRowBackground(Theme.card)
-            } else {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(systemName: "function").font(Theme.font(.title)).foregroundStyle(Theme.muted)
-                        Text("Enter an amount above").font(Theme.font(.headline)).foregroundStyle(Theme.muted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 30)
-                }
-                .listRowBackground(Color.clear)
-            }
-        }
-        .themedForm()
-        .navigationTitle("Compare rates")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private struct RankRow {
-        let provider: PayLaterProvider
-        let chargesSen: Int
-        let totalSen: Int
-        let monthlySen: Int
-    }
-
-    private func ranking(_ financed: Int) -> [RankRow] {
-        PayLaterRule.all.filter { $0.tenures.contains(tenure) }.map { rule in
-            let free = rule.freeTenures.contains(tenure)
-            let charges = free ? (feeSen: 0, taxSen: 0)
-                : PayLaterMath.charges(financedSen: financed, tenure: tenure, mode: .perMonth,
-                                       rateBasisPoints: rule.monthlyRateBasisPoints, taxBasisPoints: rule.taxBasisPoints)
-            let total = financed + charges.feeSen + charges.taxSen
-            return RankRow(provider: rule.provider, chargesSen: charges.feeSen + charges.taxSen, totalSen: total,
-                           monthlySen: PayLaterMath.split(total, into: tenure).first ?? total)
-        }
-        .sorted { $0.totalSen == $1.totalSen ? $0.provider.title < $1.provider.title : $0.totalSen < $1.totalSen }
     }
 }
 

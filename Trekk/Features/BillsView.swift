@@ -5,21 +5,25 @@ import SwiftUI
 struct BillsAndDebtView: View {
     let repository: Repository
 
-    @State private var showsDebt = false
+    @State var showsDebt = false
     /// Kept here, so a look at Debt doesn't lose the chosen month.
     @State private var month = Ledger.startOfMonth(containing: .now)
     @State private var bill: SubscriptionForm.Presentation?
     @State private var debt: DebtSheet?
 
     var body: some View {
-        ZStack {  // not a Group, which would give each half a bar of its own
-            if showsDebt { PayLaterView(repository: repository, sheet: $debt).transition(.swap) } else { BillsView(repository: repository, month: $month, form: $bill).transition(.swap) }
+        ScrollView {
+            VStack(spacing: 5) {
+                // It scrolls with the page, so that nothing slides under it.
+                SegmentedSelector("Show", selection: $showsDebt, options: [false, true], onPage: true) { $0 ? "Debt" : "Bills" }.padding(.horizontal, 20)
+                ZStack(alignment: .top) {  // not a Group, which would give each half a bar of its own
+                    if showsDebt { PayLaterView(repository: repository, sheet: $debt).transition(.swap) } else { BillsView(repository: repository, month: $month, form: $bill).transition(.swap) }
+                }
+            }
+            .padding(.top, 5)
         }
-        .safeAreaBar(edge: .top) {
-            SegmentedSelector("Show", selection: $showsDebt, options: [false, true], onPage: true) { $0 ? "Debt" : "Bills" }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-        }
+        .solidTop()
+        .themedScroll()
         // Here and not in a half: under the switch, iOS builds a form anew when Trekk comes back, and what was typed is gone.
         .sheet(item: $bill) { BillForm(repository: repository, presentation: $0) }
         .sheet(item: $debt) { DebtSheetForm(repository: repository, sheet: $0) }
@@ -81,8 +85,7 @@ struct BillsView: View {
                           purchases: debts.purchases, ledger: debts.ledger)
         }
         let isEmpty = overview.toPay.isEmpty && overview.paid.isEmpty
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 20) {
                 overviewCard(overview, isEmpty: isEmpty)
                 if isEmpty { ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark").belowCards() }
                 if !overview.toPay.isEmpty {
@@ -103,8 +106,6 @@ struct BillsView: View {
             .padding(.bottom, 12)
             // A bill that is only ticked saves no payment, so nothing else would move it.
             .animation(reduceMotion ? nil : .snappy, value: overview.toPay.map(\.id))
-        }
-        .themedScroll()
         .debtPages($route, repository: repository)
         .sensoryFeedback(.success, trigger: paidCount)
         .toolbar {
@@ -340,16 +341,20 @@ private struct BillRow<Logo: View>: View {
 struct DueText: View {
     let text: String
     let warns: Bool
+    /// "Paid", with a green tick before the rest.
+    let paid: String?
 
-    init(_ text: String, warns: Bool) {
+    init(_ text: String, warns: Bool, paid: String? = nil) {
         self.text = text
         self.warns = warns
+        self.paid = paid
     }
 
     var body: some View {
-        (warns ? Text("\(Image(systemName: "exclamationmark.circle.fill")) \(text)") : Text(text))
+        (warns ? Text("\(Image(systemName: "exclamationmark.circle.fill")) \(text)")
+            : paid.map { Text("\(Text("\(Image(systemName: "checkmark.circle.fill")) \($0)").foregroundStyle(Theme.income)) · \(text)") } ?? Text(text))
             .font(Theme.font(.caption)).foregroundStyle(warns ? Theme.warning : Theme.muted)
-            .accessibilityLabel(text)
+            .accessibilityLabel([paid, text].compactMap { $0 }.joined(separator: " · "))
     }
 }
 

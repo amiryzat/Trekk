@@ -145,6 +145,8 @@ enum PayLaterRoute: Hashable {
     case schedule
     case repayments
     case month(Date)
+    /// All of Debt, from a page that shows a part of it.
+    case debt
 }
 
 extension View {
@@ -158,6 +160,7 @@ extension View {
             case .schedule: RepaymentScheduleView(repository: repository)
             case .repayments: RepaymentsView(repository: repository)
             case .month(let month): BillsMonthView(month: month)
+            case .debt: BillsAndDebtView(repository: repository, showsDebt: true)
             }
         }
     }
@@ -231,8 +234,8 @@ struct PayLaterView: View {
         let upcoming = snapshot.ledger.upcoming(today: today)
         let active = DebtCard.all(in: snapshot)
         let isEmpty = snapshot.payLaterAccounts.isEmpty && snapshot.purchases.isEmpty
-        CardPage {
-            if !isEmpty {
+        CardStack {
+            if isEmpty { ContentUnavailableView("No debts", systemImage: "creditcard").belowCards() } else {
                 overviewCard(snapshot, today: today).cardListRow()
                 ForEach(snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today), id: \.bill.id) {
                     lateChargeCard($0.bill, sen: $0.sen, snapshot).cardListRow().transition(.opacity)
@@ -261,7 +264,7 @@ struct PayLaterView: View {
                         }
                     }
                     ForEach(showsAll ? active : Array(active.prefix(Self.visibleDebts))) { debt in
-                        Button { open(debt, snapshot) } label: { debt }.buttonStyle(.press).cardListRow().transition(.opacity)
+                        Button { open(debt) } label: { debt }.buttonStyle(.press).cardListRow().transition(.opacity)
                     }
                 }
                 if snapshot.ledger.outstandingSen > 0 {
@@ -273,8 +276,6 @@ struct PayLaterView: View {
         }
         // A payment outside Trekk changes only the plan, so nothing else would move it.
         .animation(reduceMotion ? nil : .snappy, value: upcoming.map(\.id))
-        .themedScroll()
-        .emptyPage(isEmpty, "No debts", systemImage: "creditcard")
         .debtPages($route, repository: repository)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -302,13 +303,8 @@ struct PayLaterView: View {
         .cardAlignedHeader()
     }
 
-    private func open(_ debt: DebtCard, _ snapshot: PayLaterSnapshot) {
-        switch debt.kind {
-        case .plan(let id): route = .purchase(id)
-        case .charge(let bill): route = .bill(bill)
-        case .running(let id): route = .provider(id)
-        case .unfinished(let account): sheet = .editAccount(account)
-        }
+    private func open(_ debt: DebtCard) {
+        if case .unfinished(let account) = debt.kind { sheet = .editAccount(account) } else { route = debt.route }
     }
 
     // MARK: Cards
@@ -485,6 +481,7 @@ struct DebtRow: View {
     let title: String
     let status: String
     let warns: Bool
+    var paid: String?
     let amount: String?
     var quiet = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -496,7 +493,7 @@ struct DebtRow: View {
             texts {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text).lineLimit(2)
-                    DueText(status, warns: warns)
+                    DueText(status, warns: warns, paid: paid)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let amount {
@@ -535,6 +532,16 @@ struct DebtCard: View, Identifiable {
     var paid: (count: Int, of: Int)?
     @Environment(\.dynamicTypeSize) private var textSize
 
+    /// Its page. An account without its settings has none.
+    var route: PayLaterRoute? {
+        switch kind {
+        case .plan(let id): .purchase(id)
+        case .charge(let bill): .bill(bill)
+        case .running(let id): .provider(id)
+        case .unfinished: nil
+        }
+    }
+
     /// Every debt, the nearest payment first. Together they are the total owed.
     static func all(in snapshot: PayLaterSnapshot) -> [DebtCard] {
         let ledger = snapshot.ledger
@@ -565,7 +572,7 @@ struct DebtCard: View, Identifiable {
                 texts {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)
-                        if let lender { Text(lender).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
+                        if let lender, lender != title { Text(lender).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if remainingSen > 0 {
@@ -704,7 +711,7 @@ struct ScheduleRow: View {
         let status = line.status(today: .now)
         let number = line.count > 1 && !title.hasPrefix("Instalment") ? "\(line.number) of \(line.count)" : nil
         let state: String? = switch status {
-        case .paid, .paidEarly, .paidLate: status.title
+        case .paid, .paidEarly, .paidLate: nil
         case .overdue: "Overdue"
         case .dueToday: "Due today"
         case .upcoming: nil
@@ -713,7 +720,7 @@ struct ScheduleRow: View {
                      line.remainingSen > 0 && line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid" : nil,
                      line.isEstimate && line.remainingSen > 0 ? "Estimate" : nil]
         DebtRow(provider: provider, logo: logo, title: title, status: words.compactMap { $0 }.joined(separator: " · "), warns: status == .overdue,
-                amount: Money.format(line.remainingSen > 0 ? line.remainingSen : line.amountSen), quiet: line.remainingSen == 0)
+                paid: line.remainingSen == 0 ? status.title : nil, amount: Money.format(line.remainingSen > 0 ? line.remainingSen : line.amountSen), quiet: line.remainingSen == 0)
     }
 }
 
@@ -793,7 +800,7 @@ struct PayLaterPurchaseDetailView: View {
                         ProviderBadge(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, size: 34)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(plan.item).font(Theme.font(.headline, weight: .semibold)).lineLimit(1)
-                            Text(snapshot.name(plan.accountID)).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
+                            if snapshot.name(plan.accountID) != plan.item { Text(snapshot.name(plan.accountID)).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -853,7 +860,7 @@ struct PayLaterPurchaseDetailView: View {
             HStack {
                 Text("Remaining").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                 Spacer()
-                if plan.method.isEstimate && left > 0 { AmountKindTag(kind: .estimate) }
+                if plan.isEstimate && left > 0 { AmountKindTag(kind: .estimate) }
             }
             RollingText(left > 0 ? Money.format(left) : plan.endTitle, font: Theme.font(.largeTitle, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
             if lines.count > 1 {
@@ -922,7 +929,7 @@ struct PayLaterPurchaseDetailView: View {
                 FigureRow(label: "Deposit", value: Money.format(-plan.downPaymentSen), note: plan.downPaymentAccountID.map { snapshot.name($0) })
             }
             if plan.financedSen != plan.originalPriceSen { FigureRow(label: "Financed", value: Money.format(plan.financedSen)) }
-            if plan.extraCostSen != 0 { FigureRow(label: plan.method.isEstimate ? "Estimated fees" : "Fees", value: Money.format(plan.extraCostSen)) }
+            if plan.extraCostSen != 0 { FigureRow(label: plan.isEstimate ? "Estimated fees" : "Fees", value: Money.format(plan.extraCostSen)) }
             FigureRow(label: "Total to repay", value: Money.format(plan.totalRepaymentSen), note: methodNote(plan))
         }
         .padding(.vertical, 6)
@@ -931,7 +938,7 @@ struct PayLaterPurchaseDetailView: View {
     private func about(_ provider: PayLaterProvider) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(provider.summary)
-            if let warning = lateChargeWarning(provider) { Text(warning) }
+            if let late = provider.lateCharge { Text(late) }
             if let rule = PayLaterRule.latest(for: provider) {
                 ForEach(rule.notes, id: \.self) { Text($0) }
                 Text("Source: \(rule.sourceDate)").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -942,21 +949,14 @@ struct PayLaterPurchaseDetailView: View {
         .padding(.vertical, 4)
     }
 
-    private func lateChargeWarning(_ provider: PayLaterProvider) -> String? {
-        switch provider {
-        case .spaylater: "Miss a payment and SPayLater charges RM10, or the bill principal if that's lower. The account is frozen until it's paid."
-        case .tiktok: "Miss a payment and TikTok PayLater charges RM10 for each missed bill or instalment."
-        case .atome, .grab, .lazada, .boost, .custom: nil
-        }
-    }
-
     /// Where the total comes from, so an estimate is never taken for the lender's figure.
     private func methodNote(_ plan: PayLaterPurchase) -> String {
         switch plan.method {
         case .exactSchedule: return "Instalments you entered"
         case .confirmedTotal: return "Total you entered, split equally"
         case .estimate:
-            let rate = plan.monthlyRateBasisPoints.map { "\(Money.plain($0))% a month" } ?? "your own rate"
+            if plan.chargeMode == .none { return "No charges" }
+            let rate = plan.monthlyRateBasisPoints.map { "\(Money.plain($0))% a \(plan.chargeMode == .perMonth ? "month" : "year")" } ?? "your own rate"
             return "Estimate at \(rate)\(plan.taxBasisPoints.map { $0 > 0 ? " plus \(Money.plain($0))% tax on the fee" : "" } ?? "")"
         }
     }

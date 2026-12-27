@@ -460,6 +460,10 @@ final class Repository {
                 var extra = SubscriptionExtra.read(item.extraData)
                 if follow(&extra) { item.extraData = extra.stored }
             }
+            for plan in try payLaterPurchaseModels() where plan.categoryID == id {
+                var extra = PayLaterExtra.read(plan.extraData)
+                if follow(&extra) { plan.extraData = extra.stored; plan.updatedAt = stamp }
+            }
             for var template in try items(Template.self) where template.categoryID == id {
                 if follow(&template) { try put(template) }
             }

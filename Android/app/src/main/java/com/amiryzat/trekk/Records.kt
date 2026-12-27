@@ -116,8 +116,10 @@ object Kinds {
         set("is_charge", it.isCharge); set("charge_mode", it.chargeMode.wire); set("paid_from_account_id", it.paidFromAccountId); set("paid_before_count", it.paidBeforeCount)
         set("tracks_in_bills", it.tracksInBills); set("payment_mode", it.paymentMode.wire); set("reminder_paid_numbers", JSONArray(it.reminderPaidNumbers))
         set("auto_processed_through", it.autoProcessedThrough?.wire); set("logo", it.logo); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
+        extra { putPick(it) }
     }, {
         val created = ms("created_at") ?: 0
+        val pick = optJSONObject("extra")
         val schedule = optJSONArray("schedule").list().map { it as JSONObject; Instalment(it.getInt("number"), Ledger.day(it.appleMs("dueDate")), it.getLong("amountSen")) }
         val adjustments = optJSONArray("adjustments").list().map { it as JSONObject
             Adjustment(it.getString("id").lowercase(), it.case("kind", AdjustmentKind.FEE_CORRECTION), it.appleMs("date"), it.getLong("principalDeltaSen"),
@@ -127,7 +129,7 @@ object Kinds {
             case("method", AmountMethod.CONFIRMED_TOTAL), text("rule_id"), int("monthly_rate_basis_points"), int("tax_basis_points"), schedule, adjustments,
             text("category_id"), text("expense_transaction_id"), text("down_payment_transaction_id"), bool("is_charge") ?: false, case("charge_mode", ChargeMode.PER_MONTH),
             text("paid_from_account_id"), int("paid_before_count") ?: 0, bool("tracks_in_bills") ?: false, case("payment_mode", BillPayment.ON_CHECK),
-            optJSONArray("reminder_paid_numbers").list().map { (it as Number).toInt() }, day("auto_processed_through"), text("logo"), created, ms("edited_at") ?: created)
+            optJSONArray("reminder_paid_numbers").list().map { (it as Number).toInt() }, day("auto_processed_through"), text("logo"), created, ms("edited_at") ?: created, pick?.text("detail"), pick?.id("subcategoryID"))
     })
 
     val subscriptions = Kind<Subscription>("subscriptions", {

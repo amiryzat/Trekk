@@ -11,7 +11,11 @@ struct GoalsView: View {
     @Query private var categoryModels: [CategoryModel]
     @Query private var transactionModels: [TransactionModel]
     @State private var subscription: SubscriptionForm.Presentation?
-    @State private var editingBudget: Budget?
+    @State private var openBudget: Budget.ID?
+    @Namespace private var cards
+    @Debts private var debts
+    @State private var route: PayLaterRoute?
+    @State private var debtSheet: DebtSheet?
     @State private var editingGoal: SavingsGoal?
     @State private var showingAddBudget = false
     @State private var showingAddGoal = false
@@ -36,12 +40,9 @@ struct GoalsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     SubscriptionCards(repository: repository, accounts: accountModels.map(\.value), categories: categories, form: $subscription)
-                    if shown.isEmpty && goals.isEmpty {
-                        ContentUnavailableView("No budgets or goals", systemImage: "target")
-                            .belowCards()
-                    }
+                    PlansCard(debts: debts, open: { route = $0 }, form: { debtSheet = $0 })
                     if !shown.isEmpty {
-                        BudgetCards(rows: shown, add: { showingAddBudget = true }, edit: { editingBudget = $0 }, move: moveBudget, isDragging: $movingBudget)
+                        BudgetCards(rows: shown, add: { showingAddBudget = true }, open: { openBudget = $0.id }, move: moveBudget, isDragging: $movingBudget, cards: cards)
                             .zIndex(movingBudget ? 1 : 0)
                             .transition(.opacity)
                     }
@@ -61,6 +62,11 @@ struct GoalsView: View {
             }
             .scrollDisabled(movingBudget)
             .themedScroll().navigationTitle("Goals")
+            .debtPages($route, repository: repository)
+            // The card opens into its page, as in Statistics.
+            .navigationDestination(item: $openBudget) { id in
+                BudgetPage(repository: repository, id: id).navigationTransition(.zoom(sourceID: id, in: cards))
+            }
             .task(id: rows) {
                 guard let shownBudgets, shownBudgets != rows else { self.shownBudgets = rows; return }
                 let previous = shownBudgets.map(\.id), next = rows.map(\.id)
@@ -81,7 +87,7 @@ struct GoalsView: View {
                 SubscriptionForm(repository: repository, accounts: accountModels.map(\.value), categories: categories, presentation: $0)
             }
             .sheet(isPresented: $showingAddBudget) { BudgetFormView(repository: repository, categories: categories, budget: nil) }
-            .sheet(item: $editingBudget) { BudgetFormView(repository: repository, categories: categories, budget: $0) }
+            .sheet(item: $debtSheet) { DebtSheetForm(repository: repository, sheet: $0) }
             .sheet(isPresented: $showingAddGoal) { GoalFormView(repository: repository, goal: nil) }
             .sheet(item: $editingGoal) { GoalFormView(repository: repository, goal: $0) }
             .alert("Add to \(addingToGoal?.name ?? "goal")", isPresented: Binding(get: { addingToGoal != nil }, set: { if !$0 { addingToGoal = nil } })) {
@@ -133,10 +139,11 @@ private struct BudgetRow: Equatable, Identifiable {
 private struct BudgetCards: View {
     let rows: [BudgetRow]
     let add: () -> Void
-    let edit: (Budget) -> Void
+    let open: (Budget) -> Void
     /// Whether the new order was saved.
     let move: (UUID, UUID) -> Bool
     @Binding var isDragging: Bool
+    let cards: Namespace.ID
     @State private var isExpanded = false
     @State private var width = 321.0
     @State private var places = Places()
@@ -223,6 +230,7 @@ private struct BudgetCards: View {
     private func tile(_ row: BudgetRow, index: Int, visible: [BudgetRow], saved: [BudgetRow], grid: BudgetGrid) -> some View {
         let held = drag.flatMap { $0.id == row.id ? $0 : nil }
         return BudgetCard(row: row, beside: grid.beside(index), width: grid.width(of: index, in: width))
+            .matchedTransitionSource(id: row.id, in: cards) { $0.background(Theme.raised).clipShape(.rect(cornerRadius: 16)) }
             .geometryGroup()
             .scaleEffect(held == nil ? 1 : 1.03)
             .shadow(color: .black.opacity(held == nil ? 0 : 0.25), radius: 8, y: 3)
@@ -235,10 +243,10 @@ private struct BudgetCards: View {
             }
             .zIndex(lifted == row.id ? 1 : -Double(index))  // a new one lies under those that still make room for it
             .contentShape(.rect)
-            .onTapGesture { edit(row.budget) }
+            .onTapGesture { open(row.budget) }
             .gesture(HoldToMove(space: Self.gridSpace, isEnabled: visible.count > 1) { hold($0, id: row.id, visible: visible.map(\.id), saved: saved.map(\.id)) })
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { edit(row.budget) }
+            .accessibilityAction { open(row.budget) }
             .accessibilityActions {
                 if index > 0 { Button("Move earlier") { _ = move(row.id, visible[index - 1].id) } }
                 if index + 1 < visible.count { Button("Move later") { _ = move(row.id, visible[index + 1].id) } }
@@ -329,6 +337,8 @@ private struct BudgetCard: View {
     let beside: Int
     /// The one it ends up with, so that no line changes while the card resizes.
     let width: Double
+    /// On its own page it is a card there, not one inside another.
+    var isPage = false
 
     var body: some View {
         let status = row.status
@@ -365,8 +375,8 @@ private struct BudgetCard: View {
                 .foregroundStyle(status.health == .fine ? Theme.muted : color).lineLimit(1).fixedSize()
         }
         .padding(inset)
-        .background(Theme.raised)
-        .clipShape(.rect(cornerRadius: 16))
+        .background(isPage ? Theme.card : Theme.raised)
+        .clipShape(.rect(cornerRadius: isPage ? 22 : 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(percent)%")
         .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.health == .near ? "Almost used up. " : "")\(status.note)")
@@ -399,6 +409,118 @@ private struct BudgetRing: View {
             }
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+/// The plans with the nearest payments, and a way to add one. All of them are in Bills & Debt.
+private struct PlansCard: View {
+    let debts: PayLaterSnapshot
+    let open: (PayLaterRoute) -> Void
+    let form: (DebtSheet) -> Void
+    private static let visible = 3
+
+    var body: some View {
+        let active = DebtCard.all(in: debts)
+        let shown = Array(active.prefix(Self.visible))
+        Text("Loans & BNPL").foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader).padding(.top, 14)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                RollingText("\(Money.format(debts.ledger.outstandingSen)) owed", font: Theme.font(.headline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
+                AddPill { form(.addPlan) }.accessibilityLabel("Add plan")
+            }
+            ForEach(shown) { debt in
+                VStack(spacing: 4) {
+                    if debt.id != shown.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
+                    Button { tap(debt) } label: { row(debt) }.buttonStyle(.press)
+                }
+                .transition(.opacity)
+            }
+            if !debts.purchases.isEmpty || !active.isEmpty {
+                MoreLink(active.count > shown.count ? "Show all \(active.count)" : "Bills & Debt") { open(.debt) }.frame(maxWidth: .infinity)
+            }
+        }
+        .padding(16)
+        .card(radius: 18)
+    }
+
+    /// What is due next. What is left stands on the plan's page.
+    private func row(_ debt: DebtCard) -> some View {
+        let next = debt.next
+        return DebtRow(provider: debt.provider, logo: debt.logo, title: debt.title,
+                       status: [next.map { PayLaterFormat.due($0.dueDate) }, debt.paid.map { "\($0.count) of \($0.of) paid" }, next == nil ? debt.lender : nil]
+                           .compactMap { $0 }.joined(separator: " · "),
+                       warns: next?.status(today: .now) == .overdue, amount: next.map { Money.format($0.remainingSen) })
+    }
+
+    private func tap(_ debt: DebtCard) {
+        if case .unfinished(let account) = debt.kind { form(.editAccount(account)) } else if let route = debt.route { open(route) }
+    }
+}
+
+/// A budget opened: how it stands, two buttons, and what was spent on it in its period.
+private struct BudgetPage: View {
+    let repository: Repository
+    @State var id: Budget.ID
+
+    @Environment(\.dismiss) private var dismiss
+    @Payments private var payments
+    @Query private var budgetModels: [BudgetModel]
+    @Query private var accountModels: [AccountModel]
+    @Query private var categoryModels: [CategoryModel]
+    @State private var editing: Transaction?
+    @State private var form: Budget?
+    @State private var confirmingDelete = false
+    @State private var errorMessage: String?
+    @State private var width = 353.0
+
+    var body: some View {
+        let accounts = accountModels.map(\.value).inOrder
+        let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
+        let budget = budgetModels.first { $0.id == id }?.value
+        let category = categories.first { $0.id == budget?.categoryID }
+        CardPage {
+            if let budget {
+                let rows = BudgetPlan.payments(of: budget, on: .now, transactions: payments)
+                BudgetCard(row: BudgetRow(budget: budget, category: category, status: BudgetPlan.status(of: budget, on: .now, transactions: payments)), beside: 1, width: width, isPage: true)
+                    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                    .cardListRow()
+                HStack(spacing: 12) {
+                    Button { form = budget } label: { Text("Edit Budget").besideButton(Theme.apricot, fill: Theme.amberWash) }
+                    Button { confirmingDelete = true } label: { Text("Delete Budget").besideButton(Theme.error) }
+                        .confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                            Button("Delete Budget", role: .destructive, action: delete)
+                        } message: { Text("Your transactions stay.") }
+                }
+                .buttonStyle(.press)
+                .cardListRow()
+                if rows.isEmpty { ContentUnavailableView("No spending \(BudgetPlan.status(of: budget, on: .now, transactions: []).when)", systemImage: "tray").belowCards() }
+                ForEach(Ledger.groupedByDay(rows)) { group in
+                    ReportCard(title: ReportPeriod.text(group.day, "EEEE d MMMM")) {
+                        ReportRows(rows: group.transactions, accounts: accounts, categories: categories, repository: repository, showDate: false) { editing = $0 }
+                    }
+                    .cardListRow()
+                    .transition(.opacity)
+                }
+            }
+        }
+        .themedScroll()
+        .navigationTitle(category?.name ?? (budget == nil ? "" : "Overall budget"))
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $form) { BudgetFormView(repository: repository, categories: categories, budget: $0) { id = $0 } }
+        .sheet(item: $editing) { TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: $0) }
+        .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    /// The page closes into its card first, and then the card goes: without one to close into, it would empty itself on the way.
+    private func delete() {
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            do { try repository.deleteBudget(id: id) } catch { errorMessage = userMessage(for: error) }
+        }
     }
 }
 
@@ -466,6 +588,8 @@ private struct BudgetFormView: View {
     let repository: Repository
     let categories: [Category]
     let budget: Budget?
+    /// The id it has now: a budget for another category is another budget.
+    private let saved: (Budget.ID) -> Void
     private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var categoryID: UUID?
@@ -474,10 +598,9 @@ private struct BudgetFormView: View {
     @Kept private var days: Set<Int>
     @AppStorage(BudgetAlerts.enabledKey) private var alerts = true
     @State private var errorMessage: String?
-    @State private var confirmingDelete = false
 
-    init(repository: Repository, categories: [Category], budget: Budget?) {
-        self.repository = repository; self.categories = categories; self.budget = budget
+    init(repository: Repository, categories: [Category], budget: Budget?, saved: @escaping (Budget.ID) -> Void = { _ in }) {
+        self.repository = repository; self.categories = categories; self.budget = budget; self.saved = saved
         let draft = FormDraft("budget", budget?.id.uuidString, of: budget, in: repository.defaults)
         self.draft = draft
         _categoryID = Kept(budget?.categoryID, "categoryID", draft)
@@ -504,14 +627,8 @@ private struct BudgetFormView: View {
                 } footer: {
                     Text("At 80%, 95% and 100%, for all your budgets on this phone.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }.listRowBackground(Theme.card)
-                if budget != nil {
-                    Section { Button("Delete Budget", role: .destructive) { confirmingDelete = true }.frame(maxWidth: .infinity) }.listRowBackground(Theme.card)
-                }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
-                .confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                    Button("Delete Budget", role: .destructive) { delete() }
-                } message: { Text("Your transactions stay.") }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -521,17 +638,12 @@ private struct BudgetFormView: View {
         .ends(draft)
     }
 
-    private func delete() {
-        guard let budget else { return }
-        do { try repository.deleteBudget(id: budget.id); dismiss() } catch { errorMessage = userMessage(for: error) }
-    }
-
     private func save() {
         switch Money.parse(amountText) {
         case .failure(let error): errorMessage = message(for: error)
         case .success(let sen):
             do {
-                try repository.setBudget(categoryID: categoryID, limitSen: sen, extra: BudgetExtra(period: period, days: days.sorted()))
+                saved(try repository.setBudget(categoryID: categoryID, limitSen: sen, extra: BudgetExtra(period: period, days: days.sorted())).id)
                 if let budget, budget.categoryID != categoryID { try repository.deleteBudget(id: budget.id) }
                 dismiss()
             } catch { errorMessage = userMessage(for: error) }

@@ -136,6 +136,24 @@ class StoreTest {
         }
     }
 
+    /** The down payment and every payment carry the plan's subcategory. One the user gave a single payment stays until the plan's own changes. */
+    @Test fun paymentsCarryTheSubcategoryOfThePlan() = plan(down = 2_000).run {
+        val transport = store.book().categories.first { it.name == "Transport" }
+        val (one, other) = CategoryPick(transport, transport.choices.first()) to CategoryPick(transport, transport.choices.last())
+        fun saved() = store.book().purchases.single()
+        fun picks() = store.book().confirmed.map { it.pick }.toSet()
+        store.write { savePurchase(saved().with(one)) }
+        assertEquals(one, saved().pick); assertEquals(setOf(one), picks())
+        store.write { tickInstalment(purchase.id, 1) }
+        assertEquals(setOf(one), picks())
+        val payment = store.book().confirmed.first { it.id != purchase.downPaymentTransactionId }
+        store.write { saveTransaction(payment.copy(extra = payment.extra.copy(subcategoryId = other.subcategoryId, detail = other.detail))) }
+        store.write { savePurchase(saved()) }
+        assertEquals(setOf(one, other), picks())
+        store.write { savePurchase(saved().with(CategoryPick(transport.id))) }
+        assertEquals(setOf(CategoryPick(transport.id)), picks())
+    }
+
     @Test fun onlyPaidInstalmentsAndTheDownPaymentAreSpending() = plan(down = 2_000).run {
         assertEquals(98_000L, store.book().balances[bank.id])
         assertEquals(-30_000L, store.book().balances[account])

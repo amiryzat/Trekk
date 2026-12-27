@@ -10,17 +10,38 @@ import java.util.UUID
 // Port of PayLater.swift; change both. Buy now, pay later debt in whole sen.
 // Adding a plan spends nothing. Each instalment payment is an expense from the paying account when it is paid.
 
-enum class PayLaterProvider(val title: String, /** Neutral mark for the badge: no brand artwork. */ val initials: String) {
-    SPAYLATER("SPayLater", "SP"), TIKTOK("TikTok PayLater", "TT"), ATOME("Atome", "A"), GRAB("Grab PayLater", "G"),
-    LAZADA("Lazada PayLater", "L"), BOOST("Boost PayFlex", "B"), CUSTOM("Other lender", "•");
+enum class PayLaterProvider(val title: String, /** Its app's icon, a drawable. Null for a lender Trekk doesn't know. */ val imageName: String?) {
+    SPAYLATER("SPayLater", "logo_shopee"), TIKTOK("TikTok PayLater", "logo_tiktok"), ATOME("Atome", "logo_atome"), GRAB("Grab PayLater", "logo_grab"),
+    LAZADA("Lazada PayLater", "logo_lazada"), BOOST("Boost PayFlex", "logo_boost"), CUSTOM("Other lender", null);
 
     val rule get() = PayLaterRule.latest(this)
+    /** Plans offered, or common lengths for any other lender. */
     val tenures get() = rule?.tenures ?: listOf(1, 3, 6, 9, 12, 18, 24, 36)
-    /** Only sourced rules carry rates. */
+    /** The length closest to [tenure] that it offers. */
+    fun offered(tenure: Int) = if (this == CUSTOM) tenure else tenures.minBy { kotlin.math.abs(it - tenure) }
+    /** It only pays for what is bought in its own shop, so nobody has to say where. */
+    val isOwnShop get() = this == SPAYLATER || this == TIKTOK || this == LAZADA
+    /** Days from one instalment to the next. Null is the same day of every month. */
+    val daysApart get() = if (this == ATOME) 30 else null
+    /** What Trekk knows about the provider's charges. */
     val summary get() = when (this) {
-        SPAYLATER -> "1 month free · 1.5%/mo profit for 3–48 months · 3 months can be 0% at Shopee checkout"
-        TIKTOK -> "1.5% processing fee per month of tenure + 8% SST on the fee (check your checkout)"
-        else -> "No sourced rate in Trekk. Enter the charges from your checkout or statement."
+        SPAYLATER -> "1 and 3 months free · 1.5% a month for longer plans"
+        TIKTOK -> "1.5% processing fee per month of tenure + 8% SST on the fee"
+        ATOME -> "3 payments free · 1.5% a month for longer plans"
+        GRAB -> "Pay next month free · 1.5% for each instalment on 4, 8 or 12"
+        LAZADA -> "1.5% a month, also on 1 month"
+        BOOST -> "2.5% a month, plus RM5 below RM100 or RM10 from RM100"
+        CUSTOM -> "The charges are the ones you entered."
+    }
+    /** What a missed payment costs. */
+    val lateCharge get() = when (this) {
+        SPAYLATER -> "Miss a payment and SPayLater charges RM10, or the bill principal if that's lower. The account is frozen until it's paid."
+        TIKTOK -> "Miss a payment and TikTok PayLater charges RM10 for each missed bill or instalment."
+        ATOME -> "Miss a payment and Atome charges up to RM23 for it."
+        GRAB -> "Miss a payment and Grab charges RM10 for each overdue bill, at most RM30 for an instalment plan."
+        LAZADA -> "Miss a payment and Lazada PayLater charges RM30."
+        BOOST -> "Miss a payment and Boost charges 1% a year on what is overdue."
+        CUSTOM -> null
     }
     /** Published billing cycles as bill day to due day. Empty means the user chooses. */
     val publishedCycles get() = if (this == TIKTOK) listOf(1 to 10, 21 to 1) else emptyList()
@@ -32,23 +53,49 @@ enum class PayLaterProvider(val title: String, /** Neutral mark for the badge: n
  */
 data class PayLaterRule(val id: String, val provider: PayLaterProvider, /** Per month of tenure. 150 is 1.5%. */ val monthlyRateBasisPoints: Int,
     val taxBasisPoints: Int, val freeTenures: Set<Int>, val tenures: List<Int>, val sourceUrl: String, val sourceDate: String, val notes: List<String>) {
+    /** A fixed fee on top of the rate, by the amount. */
+    fun flatFeeSen(financedSen: Long) = if (provider != PayLaterProvider.BOOST) 0L else if (financedSen < 10_000) 500L else 1_000L
+
     companion object {
-        val spaylater2026 = PayLaterRule("spaylater-2026-12-12", PayLaterProvider.SPAYLATER, 150, 0, setOf(1), listOf(1, 3, 6, 12, 18, 24, 36, 48),
-            "https://help.shopee.com.my/portal/4/article/169159-%5BSPayLater%5D-What-are-the-charges-to-use-SPayLater",
-            "Read 12 Dec 2026 (the page shows no update date)", listOf(
-                "Nominal profit rate 1.5% per month on the original purchase amount for 3 to 48 months.",
-                "1 month has no charge. 3-month plans at Shopee marketplace checkout can show 0% profit.",
-                "The effective profit rate is another way of showing the same cost. It is never added on top.",
-                "Late charge: the lower of RM10 and the bill principal."))
+        val spaylater2026 = PayLaterRule("spaylater-2026-12-28", PayLaterProvider.SPAYLATER, 150, 0, setOf(1, 3), listOf(1, 3, 6, 12, 18, 24, 36, 48),
+            "https://shopeepay.com.my/en/spaylater", "shopeepay.com.my, read 28 Dec 2026", listOf(
+                "3 months is free on Shopee only, not for ShopeeFood, insurance, prepaid, bills or tickets.",
+                "The profit rate is on the original purchase amount. The effective rate is the same cost shown another way."))
         val tiktok2026 = PayLaterRule("tiktok-2026-11-11", PayLaterProvider.TIKTOK, 150, 800, emptySet(), listOf(1, 3, 6, 9, 12),
-            "https://seller-my.tiktok.com/university/essay?knowledge_id=1243424507447056&lang=en",
-            "Page updated 11 Nov 2026, read 12 Dec 2026", listOf(
-                "Buyer processing fee read as 1.5% per month of tenure on the order amount, plus 8% SST on the fee. Check it against your checkout.",
-                "Buyer fees are not the seller transaction fees on the same page.",
+            "https://seller-my.tiktok.com/university/essay?knowledge_id=1243424507447056&lang=en", "seller-my.tiktok.com, page updated 11 Nov 2026", listOf(
+                "No down payment. Some offers are free: choose 0% then.",
                 "Bills on the 1st (due the 10th) or the 21st (due the 1st).",
-                "RM10 for each missed bill or instalment. Paying early does not waive the processing fee."))
-        val all = listOf(spaylater2026, tiktok2026)
+                "Paying early does not waive the processing fee."))
+        val atome2026 = PayLaterRule("atome-2026-12-28", PayLaterProvider.ATOME, 150, 0, setOf(3), listOf(3, 6, 9, 12, 18, 24),
+            "https://help.atome.my/hc/en-gb/articles/8269403505049-What-are-the-Flexible-Payment-Options-available",
+            "help.atome.my, and stashaway.my for the rate, read 28 Dec 2026", listOf("The first payment is taken one day after the purchase, the others 30 days apart."))
+        val grab2026 = PayLaterRule("grab-2026-12-28", PayLaterProvider.GRAB, 150, 0, setOf(1), listOf(1, 4, 8, 12),
+            "https://www.grab.com/my/finance/pay-later/", "grab.com, and ringgitplus.com for the rate, read 28 Dec 2026",
+            listOf("The first instalment is taken at once. 4 instalments are free at some shops: choose 0% then."))
+        val lazada2026 = PayLaterRule("lazada-2026-12-28", PayLaterProvider.LAZADA, 150, 0, emptySet(), listOf(1, 3, 6, 9, 12),
+            "https://ringgitplus.com/en/blog/online-shopping/lazada-imposes-1-5-service-fee-on-lazpaylater-one-month-bnpl-payment-plan.html",
+            "ringgitplus.com, read 28 Dec 2026. Lazada's own page couldn't be read.", emptyList())
+        val boost2026 = PayLaterRule("boost-2026-12-28", PayLaterProvider.BOOST, 250, 0, emptySet(), listOf(3, 6, 9, 12, 18, 24),
+            "https://myboost.co/feature/boost-payflex", "myboost.co, and stashaway.my for the fees, read 28 Dec 2026",
+            listOf("Nothing is paid upfront. The first instalment is due a month later."))
+        val all = listOf(spaylater2026, tiktok2026, atome2026, grab2026, lazada2026, boost2026)
         fun latest(provider: PayLaterProvider) = all.find { it.provider == provider }
+    }
+}
+
+/** Where a plan's charges come from: a mode, and the rate for it. */
+data class ChargeChoice(val mode: ChargeMode, val rateBasisPoints: Int? = null) {
+    /** Fee and tax on an amount. A provider's fixed fee comes with its monthly rate. */
+    fun charges(financedSen: Long, tenure: Int, taxBasisPoints: Int, provider: PayLaterProvider): Charges {
+        val charges = PayLaterMath.charges(financedSen, tenure, mode, rateBasisPoints ?: 0, taxBasisPoints)
+        return if (mode == ChargeMode.PER_MONTH && financedSen > 0) charges.copy(feeSen = charges.feeSen + (provider.rule?.flatFeeSen(financedSen) ?: 0)) else charges
+    }
+
+    companion object {
+        /** What the provider usually asks for a plan of this length. */
+        fun usual(provider: PayLaterProvider, tenure: Int) = provider.rule?.let { ChargeChoice(if (tenure in it.freeTenures) ChargeMode.NONE else ChargeMode.PER_MONTH, it.monthlyRateBasisPoints) } ?: ChargeChoice(ChargeMode.NONE)
+        /** What was chosen for a saved plan, whichever way its amounts were entered. Before 0.17.0 the rate was only kept with an estimate. */
+        fun saved(plan: Purchase, provider: PayLaterProvider) = ChargeChoice(plan.chargeMode, plan.monthlyRateBasisPoints ?: provider.rule?.monthlyRateBasisPoints)
     }
 }
 
@@ -116,7 +163,14 @@ data class Purchase(
     val logo: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
-) : Record {
+    override val detail: String? = null,
+    override val subcategoryId: String? = null,
+) : Record, Subcategorised {
+    /** The category with its subcategory, for the plan and every payment made for it. */
+    val pick get() = CategoryPick.of(categoryId, this)
+    fun with(pick: CategoryPick) = copy(categoryId = pick.categoryId, detail = pick.detail, subcategoryId = pick.subcategoryId)
+    /** Without charges there is nothing to guess. */
+    val isEstimate get() = method == AmountMethod.ESTIMATE && chargeMode != ChargeMode.NONE
     val financedSen get() = originalPriceSen - discountSen - downPaymentSen
     val agreedTotalSen get() = schedule.sumOf { it.amountSen }
     val totalRepaymentSen get() = agreedTotalSen + adjustments.sumOf { it.totalDeltaSen }
@@ -155,11 +209,11 @@ object PayLaterMath {
     }
 
     /** From the lender's figures: the first payment, then the monthly payment. */
-    fun schedule(first: Long, monthly: Long, count: Int, firstDue: LocalDate) =
-        monthlyDates(firstDue, count).mapIndexed { i, date -> Instalment(i + 1, date, if (i == 0) first else monthly) }
+    fun schedule(first: Long, monthly: Long, count: Int, firstDue: LocalDate, every: Int? = null) =
+        dueDates(firstDue, count, every).mapIndexed { i, date -> Instalment(i + 1, date, if (i == 0) first else monthly) }
 
-    fun schedule(total: Long, count: Int, firstDue: LocalDate) =
-        monthlyDates(firstDue, count).zip(split(total, count)).mapIndexed { i, (date, sen) -> Instalment(i + 1, date, sen) }
+    fun schedule(total: Long, count: Int, firstDue: LocalDate, every: Int? = null) =
+        dueDates(firstDue, count, every).zip(split(total, count)).mapIndexed { i, (date, sen) -> Instalment(i + 1, date, sen) }
 
     /** Equal parts that sum exactly to [total]; the last carries the leftover sen. */
     fun split(total: Long, count: Int): List<Long> {
@@ -171,16 +225,36 @@ object PayLaterMath {
     /** Monthly on the first date's day, clamped to short months (31 Jan, 28 Feb, 31 Mar). */
     fun monthlyDates(first: LocalDate, count: Int): List<LocalDate> = (0 until maxOf(count, 0)).map { YearMonth.from(first).plusMonths(it.toLong()).on(first.dayOfMonth) }
 
+    /** [every] so many days, or monthly. */
+    fun dueDates(first: LocalDate, count: Int, every: Int?) = if (every == null) monthlyDates(first, count) else List(maxOf(count, 0)) { first.plusDays(it.toLong() * every) }
+
+    /** An edited plan keeps the steps its dates have. */
+    fun daysApart(schedule: List<Instalment>, provider: PayLaterProvider): Int? =
+        provider.daysApart?.takeIf { days -> schedule.size < 2 || schedule.map { it.due } == dueDates(schedule.first().due, schedule.size, days) }
+
+    /** When a new plan's first instalment falls. [account]: the provider's, with its billing cycle. */
+    fun firstDue(provider: PayLaterProvider, purchase: LocalDate, tenure: Int, account: PayLaterAccount?): LocalDate {
+        val nextMonth = YearMonth.from(purchase).plusMonths(1).on(purchase.dayOfMonth)
+        return when {
+            provider == PayLaterProvider.ATOME -> purchase.plusDays(1)
+            provider == PayLaterProvider.GRAB && tenure > 1 -> purchase
+            provider == PayLaterProvider.BOOST -> nextMonth
+            account != null -> firstDueDate(purchase, account.billingDay, account.dueDay)
+            provider == PayLaterProvider.TIKTOK -> firstDueDate(purchase, 1, 10)
+            else -> nextMonth
+        }
+    }
+
     /**
      * After an edit: instalments due before [today] were billed and stay as they were; the rest of [total] is spread over
      * the others. Null when every instalment is billed but the totals differ.
      */
-    fun rebuild(existing: List<Instalment>, total: Long, count: Int, firstDue: LocalDate, today: LocalDate): List<Instalment>? {
+    fun rebuild(existing: List<Instalment>, total: Long, count: Int, firstDue: LocalDate, today: LocalDate, every: Int? = null): List<Instalment>? {
         val kept = existing.sortedBy { it.number }.takeWhile { it.due < today && it.number <= count }
         val keptSum = kept.sumOf { it.amountSen }
         val remaining = count - kept.size
         if (remaining == 0) return kept.takeIf { keptSum == total }
-        return kept + monthlyDates(firstDue, count).drop(kept.size).zip(split(total - keptSum, remaining))
+        return kept + dueDates(firstDue, count, every).drop(kept.size).zip(split(total - keptSum, remaining))
             .mapIndexed { i, (date, sen) -> Instalment(kept.size + i + 1, date, sen) }
     }
 
@@ -226,7 +300,9 @@ object PayLaterMath {
     fun possibleLateCharge(provider: PayLaterProvider, unpaidSen: Long): Long? = when {
         unpaidSen <= 0 -> null
         provider == PayLaterProvider.SPAYLATER -> minOf(1_000, unpaidSen)
-        provider == PayLaterProvider.TIKTOK -> 1_000
+        provider == PayLaterProvider.TIKTOK || provider == PayLaterProvider.GRAB -> 1_000
+        provider == PayLaterProvider.ATOME -> 2_300
+        provider == PayLaterProvider.LAZADA -> 3_000
         else -> null
     }
 
@@ -317,7 +393,7 @@ class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>)
                 instalments.map {
                     val paid = it.number in outside
                     PayLaterLine(p.id, accountId, if (p.isCharge) "Late charge" else p.item, it.number, instalments.size, it.due, it.amountSen,
-                        p.method == AmountMethod.ESTIMATE, p.isCharge, if (paid) it.amountSen else 0, if (paid) it.due else null, paid)
+                        p.isEstimate, p.isCharge, if (paid) it.amountSen else 0, if (paid) it.due else null, paid)
                 }
             }.filter { it.amountSen > 0 }.sortedWith(compareBy({ it.due }, { it.purchaseId }, { it.number })).toMutableList()
             for (payment in payments.filter { it.accountId == accountId }.sortedWith(compareBy({ it.at }, { it.id }))) {

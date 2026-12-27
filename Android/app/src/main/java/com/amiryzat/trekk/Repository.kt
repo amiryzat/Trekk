@@ -143,6 +143,7 @@ fun Edit.saveCategory(id: String?, name: String, symbol: String, color: Int, ext
     for (t in book.transactions) if (t.categoryId == id) follow(t.extra)?.let { put(Kinds.transactions, t.with(it).copy(updatedAt = now)) }
     for (item in book.recurring) if (item.categoryId == id) follow(item.extra)?.let { put(Kinds.recurring, item.copy(extra = item.extra.with(it), updatedAt = now)) }
     for (item in book.subscriptions) if (item.categoryId == id) follow(item.extra)?.let { put(Kinds.subscriptions, item.copy(extra = item.extra.with(it))) }
+    for (plan in book.purchases) if (plan.categoryId == id) follow(plan)?.let { put(Kinds.purchases, plan.with(it).copy(updatedAt = now)) }
     for (t in book.items(TemplateType)) if (t.categoryId == id) follow(t)?.let { saveItem(TemplateType, t.copy(detail = it.detail, subcategoryId = it.subcategoryId)) }
     for (bill in book.items(SharedBillType)) if (bill.categoryId == id) follow(bill)?.let { saveItem(SharedBillType, bill.copy(detail = it.detail, subcategoryId = it.subcategoryId)) }
 }

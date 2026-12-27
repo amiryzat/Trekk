@@ -1,6 +1,6 @@
 # Trekk cloud copy
 
-Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All nine migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
+Supabase project **Trekk** (`rnfbwkezotwdwdqletms`, Singapore, free plan). All ten migrations and the functions [username](functions/username/index.ts) and [account](functions/account/index.ts) are applied. Each phone keeps its own full database; these tables only hold what it syncs.
 
 ## Google login
 

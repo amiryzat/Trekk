@@ -23,28 +23,54 @@ enum PayLaterProvider: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// Short neutral mark for the provider badge (no brand artwork).
-    var initials: String {
+    /// Its app's icon, in the asset catalog under this name in both apps. Nil for a lender Trekk doesn't know.
+    var imageName: String? {
         switch self {
-        case .spaylater: "SP"
-        case .tiktok: "TT"
-        case .atome: "A"
-        case .grab: "G"
-        case .lazada: "L"
-        case .boost: "B"
-        case .custom: "•"
+        case .spaylater: "logo_shopee"
+        case .tiktok: "logo_tiktok"
+        case .atome: "logo_atome"
+        case .grab: "logo_grab"
+        case .lazada: "logo_lazada"
+        case .boost: "logo_boost"
+        case .custom: nil
         }
     }
 
-    /// Plans offered: the rule's tenures where Trekk has a sourced rule, else common lengths.
+    /// Plans offered, or common lengths for any other lender.
     var tenures: [Int] { PayLaterRule.latest(for: self)?.tenures ?? [1, 3, 6, 9, 12, 18, 24, 36] }
 
-    /// What Trekk knows about the provider's charges. Only sourced rules carry rates.
+    /// The length closest to `tenure` that it offers.
+    func offered(_ tenure: Int) -> Int { self == .custom ? tenure : tenures.min { abs($0 - tenure) < abs($1 - tenure) } ?? tenure }
+
+    /// It only pays for what is bought in its own shop, so nobody has to say where.
+    var isOwnShop: Bool { self == .spaylater || self == .tiktok || self == .lazada }
+
+    /// Days from one instalment to the next. Nil is the same day of every month.
+    var daysApart: Int? { self == .atome ? 30 : nil }
+
+    /// What Trekk knows about the provider's charges.
     var summary: String {
         switch self {
-        case .spaylater: "1 month free · 1.5%/mo profit for 3–48 months · 3 months can be 0% at Shopee checkout"
-        case .tiktok: "1.5% processing fee per month of tenure + 8% SST on the fee (check your checkout)"
-        case .atome, .grab, .lazada, .boost, .custom: "No sourced rate in Trekk. Enter the charges from your checkout or statement."
+        case .spaylater: "1 and 3 months free · 1.5% a month for longer plans"
+        case .tiktok: "1.5% processing fee per month of tenure + 8% SST on the fee"
+        case .atome: "3 payments free · 1.5% a month for longer plans"
+        case .grab: "Pay next month free · 1.5% for each instalment on 4, 8 or 12"
+        case .lazada: "1.5% a month, also on 1 month"
+        case .boost: "2.5% a month, plus RM5 below RM100 or RM10 from RM100"
+        case .custom: "The charges are the ones you entered."
+        }
+    }
+
+    /// What a missed payment costs.
+    var lateCharge: String? {
+        switch self {
+        case .spaylater: "Miss a payment and SPayLater charges RM10, or the bill principal if that's lower. The account is frozen until it's paid."
+        case .tiktok: "Miss a payment and TikTok PayLater charges RM10 for each missed bill or instalment."
+        case .atome: "Miss a payment and Atome charges up to RM23 for it."
+        case .grab: "Miss a payment and Grab charges RM10 for each overdue bill, at most RM30 for an instalment plan."
+        case .lazada: "Miss a payment and Lazada PayLater charges RM30."
+        case .boost: "Miss a payment and Boost charges 1% a year on what is overdue."
+        case .custom: nil
         }
     }
 
@@ -74,39 +100,63 @@ struct PayLaterRule: Identifiable, Equatable, Sendable {
     let sourceDate: String
     let notes: [String]
 
+    /// A fixed fee on top of the rate, by the amount.
+    func flatFeeSen(financedSen: Int) -> Int { provider == .boost ? (financedSen < 10_000 ? 500 : 1_000) : 0 }
+
     static let spaylater2026 = PayLaterRule(
-        id: "spaylater-2026-12-12", provider: .spaylater, monthlyRateBasisPoints: 150, taxBasisPoints: 0,
-        freeTenures: [1], tenures: [1, 3, 6, 12, 18, 24, 36, 48],
-        sourceURL: "https://help.shopee.com.my/portal/4/article/169159-%5BSPayLater%5D-What-are-the-charges-to-use-SPayLater",
-        sourceDate: "Read 12 Dec 2026 (the page shows no update date)",
+        id: "spaylater-2026-12-28", provider: .spaylater, monthlyRateBasisPoints: 150, taxBasisPoints: 0,
+        freeTenures: [1, 3], tenures: [1, 3, 6, 12, 18, 24, 36, 48],
+        sourceURL: "https://shopeepay.com.my/en/spaylater",
+        sourceDate: "shopeepay.com.my, read 28 Dec 2026",
         notes: [
-            "Nominal profit rate 1.5% per month on the original purchase amount for 3 to 48 months.",
-            "1 month has no charge. 3-month plans at Shopee marketplace checkout can show 0% profit.",
-            "The effective profit rate is another way of showing the same cost. It is never added on top.",
-            "Late charge: the lower of RM10 and the bill principal.",
+            "3 months is free on Shopee only, not for ShopeeFood, insurance, prepaid, bills or tickets.",
+            "The profit rate is on the original purchase amount. The effective rate is the same cost shown another way.",
         ])
 
     static let tiktok2026 = PayLaterRule(
         id: "tiktok-2026-11-11", provider: .tiktok, monthlyRateBasisPoints: 150, taxBasisPoints: 800,
         freeTenures: [], tenures: [1, 3, 6, 9, 12],
         sourceURL: "https://seller-my.tiktok.com/university/essay?knowledge_id=1243424507447056&lang=en",
-        sourceDate: "Page updated 11 Nov 2026, read 12 Dec 2026",
+        sourceDate: "seller-my.tiktok.com, page updated 11 Nov 2026",
         notes: [
-            "Buyer processing fee read as 1.5% per month of tenure on the order amount, plus 8% SST on the fee. Check it against your checkout.",
-            "Buyer fees are not the seller transaction fees on the same page.",
+            "No down payment. Some offers are free: choose 0% then.",
             "Bills on the 1st (due the 10th) or the 21st (due the 1st).",
-            "RM10 for each missed bill or instalment. Paying early does not waive the processing fee.",
+            "Paying early does not waive the processing fee.",
         ])
 
+    static let atome2026 = PayLaterRule(
+        id: "atome-2026-12-28", provider: .atome, monthlyRateBasisPoints: 150, taxBasisPoints: 0,
+        freeTenures: [3], tenures: [3, 6, 9, 12, 18, 24],
+        sourceURL: "https://help.atome.my/hc/en-gb/articles/8269403505049-What-are-the-Flexible-Payment-Options-available",
+        sourceDate: "help.atome.my, and stashaway.my for the rate, read 28 Dec 2026",
+        notes: ["The first payment is taken one day after the purchase, the others 30 days apart."])
+
+    static let grab2026 = PayLaterRule(
+        id: "grab-2026-12-28", provider: .grab, monthlyRateBasisPoints: 150, taxBasisPoints: 0,
+        freeTenures: [1], tenures: [1, 4, 8, 12],
+        sourceURL: "https://www.grab.com/my/finance/pay-later/",
+        sourceDate: "grab.com, and ringgitplus.com for the rate, read 28 Dec 2026",
+        notes: ["The first instalment is taken at once. 4 instalments are free at some shops: choose 0% then."])
+
+    static let lazada2026 = PayLaterRule(
+        id: "lazada-2026-12-28", provider: .lazada, monthlyRateBasisPoints: 150, taxBasisPoints: 0,
+        freeTenures: [], tenures: [1, 3, 6, 9, 12],
+        sourceURL: "https://ringgitplus.com/en/blog/online-shopping/lazada-imposes-1-5-service-fee-on-lazpaylater-one-month-bnpl-payment-plan.html",
+        sourceDate: "ringgitplus.com, read 28 Dec 2026. Lazada's own page couldn't be read.",
+        notes: [])
+
+    static let boost2026 = PayLaterRule(
+        id: "boost-2026-12-28", provider: .boost, monthlyRateBasisPoints: 250, taxBasisPoints: 0,
+        freeTenures: [], tenures: [3, 6, 9, 12, 18, 24],
+        sourceURL: "https://myboost.co/feature/boost-payflex",
+        sourceDate: "myboost.co, and stashaway.my for the fees, read 28 Dec 2026",
+        notes: ["Nothing is paid upfront. The first instalment is due a month later."])
+
     static func latest(for provider: PayLaterProvider) -> PayLaterRule? {
-        switch provider {
-        case .spaylater: spaylater2026
-        case .tiktok: tiktok2026
-        case .atome, .grab, .lazada, .boost, .custom: nil
-        }
+        all.first { $0.provider == provider }
     }
 
-    static let all = [spaylater2026, tiktok2026]
+    static let all = [spaylater2026, tiktok2026, atome2026, grab2026, lazada2026, boost2026]
 }
 
 /// How a purchase's repayment amount was entered. Checkout or statement figures beat estimates.
@@ -122,6 +172,30 @@ enum PayLaterAmountMethod: String, CaseIterable, Codable, Sendable {
     }
 
     var isEstimate: Bool { self == .estimate }
+}
+
+/// Where a plan's charges come from: a mode, and the rate for it.
+struct PayLaterChargeChoice: Equatable, Sendable {
+    var mode: PayLaterChargeMode
+    var rateBasisPoints: Int?
+
+    /// What the provider usually asks for a plan of this length.
+    static func usual(_ provider: PayLaterProvider, tenure: Int) -> Self {
+        guard let rule = PayLaterRule.latest(for: provider) else { return Self(mode: .none) }
+        return Self(mode: rule.freeTenures.contains(tenure) ? .none : .perMonth, rateBasisPoints: rule.monthlyRateBasisPoints)
+    }
+
+    /// What was chosen for a saved plan, whichever way its amounts were entered. Before build 154 the rate was only kept with an estimate.
+    static func saved(_ plan: PayLaterPurchase, _ provider: PayLaterProvider) -> Self {
+        Self(mode: plan.chargeMode, rateBasisPoints: plan.monthlyRateBasisPoints ?? PayLaterRule.latest(for: provider)?.monthlyRateBasisPoints)
+    }
+
+    /// Fee and tax on an amount. A provider's fixed fee comes with its monthly rate.
+    func charges(financedSen: Int, tenure: Int, taxBasisPoints: Int, provider: PayLaterProvider) -> (feeSen: Int, taxSen: Int) {
+        var charges = PayLaterMath.charges(financedSen: financedSen, tenure: tenure, mode: mode, rateBasisPoints: rateBasisPoints ?? 0, taxBasisPoints: taxBasisPoints)
+        if mode == .perMonth, financedSen > 0 { charges.feeSen += PayLaterRule.latest(for: provider)?.flatFeeSen(financedSen: financedSen) ?? 0 }
+        return charges
+    }
 }
 
 /// How charges are worked out when Trekk estimates them.
@@ -236,7 +310,16 @@ struct PayLaterPurchase: Identifiable, Equatable, Sendable {
     var logo: Data?
     var createdAt = Date.now
     var updatedAt = Date.now
+    var extra = PayLaterExtra()
 
+    /// The category with its subcategory, for the plan and every payment made for it.
+    var pick: CategoryPick {
+        get { CategoryPick(categoryID, extra) }
+        set { categoryID = newValue.categoryID; extra.take(newValue) }
+    }
+
+    /// Without charges there is nothing to guess.
+    var isEstimate: Bool { method.isEstimate && chargeMode != .none }
     var financedSen: Int { originalPriceSen - discountSen - downPaymentSen }
     var agreedTotalSen: Int { schedule.reduce(0) { $0 + $1.amountSen } }
     var adjustmentTotalSen: Int { adjustments.reduce(0) { $0 + $1.totalDeltaSen } }
@@ -285,8 +368,8 @@ enum PayLaterMath {
     }
 
     /// A schedule from the lender's figures: the first payment, then the monthly payment.
-    static func schedule(first: Int, monthly: Int, count: Int, firstDue: Date) -> [PayLaterInstalment] {
-        monthlyDates(from: firstDue, count: count).enumerated().map {
+    static func schedule(first: Int, monthly: Int, count: Int, firstDue: Date, every days: Int? = nil) -> [PayLaterInstalment] {
+        dueDates(from: firstDue, count: count, every: days).enumerated().map {
             PayLaterInstalment(number: $0.offset + 1, dueDate: $0.element, amountSen: $0.offset == 0 ? first : monthly)
         }
     }
@@ -312,8 +395,35 @@ enum PayLaterMath {
         }
     }
 
-    static func schedule(total: Int, count: Int, firstDue: Date) -> [PayLaterInstalment] {
-        zip(monthlyDates(from: firstDue, count: count), split(total, into: count)).enumerated().map {
+    /// Every so many days, or monthly.
+    static func dueDates(from first: Date, count: Int, every days: Int?, calendar: Calendar = Ledger.calendar) -> [Date] {
+        guard let days else { return monthlyDates(from: first, count: count, calendar: calendar) }
+        let start = calendar.startOfDay(for: first)
+        return (0..<max(count, 0)).compactMap { calendar.date(byAdding: .day, value: $0 * days, to: start) }
+    }
+
+    /// An edited plan keeps the steps its dates have.
+    static func daysApart(_ schedule: [PayLaterInstalment], _ provider: PayLaterProvider) -> Int? {
+        guard let days = provider.daysApart, let first = schedule.first, schedule.count > 1 else { return provider.daysApart }
+        return schedule.map(\.dueDate) == dueDates(from: first.dueDate, count: schedule.count, every: days) ? days : nil
+    }
+
+    /// When a new plan's first instalment falls. `account`: the provider's, with its billing cycle.
+    static func firstDue(_ provider: PayLaterProvider, purchase: Date, tenure: Int, account: PayLaterAccount?) -> Date {
+        let day = Ledger.calendar.startOfDay(for: purchase)
+        let nextMonth = Ledger.calendar.date(byAdding: .month, value: 1, to: day) ?? day
+        switch provider {
+        case .atome: return Ledger.calendar.date(byAdding: .day, value: 1, to: day) ?? day
+        case .grab where tenure > 1: return day
+        case .boost: return nextMonth
+        default: break
+        }
+        if let account { return firstDueDate(purchase: purchase, billingDay: account.billingDay, dueDay: account.dueDay) }
+        return provider == .tiktok ? firstDueDate(purchase: purchase, billingDay: 1, dueDay: 10) : nextMonth
+    }
+
+    static func schedule(total: Int, count: Int, firstDue: Date, every days: Int? = nil) -> [PayLaterInstalment] {
+        zip(dueDates(from: firstDue, count: count, every: days), split(total, into: count)).enumerated().map {
             PayLaterInstalment(number: $0.offset + 1, dueDate: $0.element.0, amountSen: $0.element.1)
         }
     }
@@ -322,9 +432,9 @@ enum PayLaterMath {
     /// were; the rest of `total` is spread over the remaining instalments. Nil if every instalment is billed
     /// but the totals differ (the user then enters the exact schedule).
     static func rebuild(existing: [PayLaterInstalment], total: Int, count: Int, firstDue: Date,
-                        today: Date, calendar: Calendar = Ledger.calendar) -> [PayLaterInstalment]? {
+                        today: Date, every days: Int? = nil, calendar: Calendar = Ledger.calendar) -> [PayLaterInstalment]? {
         let startOfToday = calendar.startOfDay(for: today)
-        let dates = monthlyDates(from: firstDue, count: count, calendar: calendar)
+        let dates = dueDates(from: firstDue, count: count, every: days, calendar: calendar)
         let kept = existing.sorted { $0.number < $1.number }
             .prefix { $0.dueDate < startOfToday && $0.number <= count }
         let keptSum = kept.reduce(0) { $0 + $1.amountSen }
@@ -382,8 +492,10 @@ enum PayLaterMath {
         guard unpaidSen > 0 else { return nil }
         switch provider {
         case .spaylater: return min(1_000, unpaidSen)
-        case .tiktok: return 1_000
-        case .atome, .grab, .lazada, .boost, .custom: return nil
+        case .tiktok, .grab: return 1_000
+        case .atome: return 2_300
+        case .lazada: return 3_000
+        case .boost, .custom: return nil
         }
     }
 
@@ -563,7 +675,7 @@ struct PayLaterLedger: Equatable, Sendable {
                                             item: purchase.isCharge ? "Late charge" : purchase.item,
                                             number: $0.number, count: instalments.count,
                                             dueDate: calendar.startOfDay(for: $0.dueDate), amountSen: $0.amountSen,
-                                            isEstimate: purchase.method.isEstimate, isCharge: purchase.isCharge)
+                                            isEstimate: purchase.isEstimate, isCharge: purchase.isCharge)
                     if outside.contains($0.number) {
                         line.paidSen = line.amountSen
                         line.paidOn = line.dueDate

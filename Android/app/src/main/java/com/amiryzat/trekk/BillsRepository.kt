@@ -191,7 +191,7 @@ fun Edit.savePurchase(input: Purchase): Purchase {
     if (p.downPaymentSen > 0 && p.downPaymentAccountId != null) {
         val t = (down ?: Transaction(newId(), TransactionType.EXPENSE, 0, 0, "", createdAt = now, updatedAt = now)).copy(type = TransactionType.EXPENSE, amountSen = p.downPaymentSen,
             occurredAt = p.purchasedAt, accountId = p.downPaymentAccountId!!, categoryId = p.categoryId, autoCategory = p.categoryId?.let { false }, merchant = p.merchant ?: p.item,
-            note = "Down payment", status = Status.CONFIRMED, updatedAt = now).let { if (it.categoryId == down?.categoryId) it else it.with(CategoryPick(p.categoryId)) }
+            note = "Down payment", status = Status.CONFIRMED, updatedAt = now).with(p.pick)
         check(t)
         put(Kinds.transactions, t)
         p = p.copy(downPaymentTransactionId = t.id)
@@ -202,7 +202,9 @@ fun Edit.savePurchase(input: Purchase): Purchase {
     // Payments follow the plan's category (a plan that never had one leaves theirs alone) and, for transfers from old builds, its provider account.
     for (t in book.transactions) if (t.payLaterPurchaseId == p.id) {
         var moved = t
-        if (t.type == TransactionType.EXPENSE && t.categoryId != p.categoryId && (p.categoryId != null || old?.categoryId != null)) moved = moved.with(CategoryPick(p.categoryId)).copy(autoCategory = null)
+        if (t.type == TransactionType.EXPENSE && (p.categoryId != null || old?.categoryId != null)
+            // A subcategory the user gave one payment stays until the plan's own changes.
+            && (t.categoryId != p.categoryId || old?.pick != p.pick && t.pick != p.pick)) moved = moved.with(p.pick).copy(autoCategory = null)
         if (old != null && old.accountId != p.accountId && t.destinationId == old.accountId) moved = moved.copy(destinationId = p.accountId)
         if (moved != t) put(Kinds.transactions, moved.copy(updatedAt = now))
     }
@@ -289,14 +291,15 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
         if (answer != null && answer != ANOTHER_PAYMENT) {
             val t = found.find { it.id == answer } ?: throw Problem(gone)
             val plan = parts.keys.single()
-            return put(Kinds.transactions, (if (plan.categoryId == null || plan.categoryId == t.categoryId) t else t.with(CategoryPick(plan.categoryId))).let { it.copy(payLaterPurchaseId = plan.id,
+            return put(Kinds.transactions, // One already in the plan's category keeps the subcategory it has.
+                (if (plan.categoryId == null || plan.categoryId == t.categoryId && plan.detail == null) t else t.with(plan.pick)).let { it.copy(payLaterPurchaseId = plan.id,
                 autoCategory = if (plan.categoryId != null) false else t.autoCategory, extra = it.extra.copy(matchedPayment = instalment ?: 0), updatedAt = now) })
         }
     }
     val label = "${book.account(accountId)?.name} instalment"
     for ((plan, part) in parts) {
         val t = Transaction(stableName?.let { freeId(it) } ?: newId(), TransactionType.EXPENSE, part, at, payer, categoryId = plan.categoryId, merchant = plan.merchant ?: plan.item,
-            note = note.clean() ?: label, autoCategory = plan.categoryId?.let { false }, createdAt = now, updatedAt = now, payLaterPurchaseId = plan.id, payLaterInstalment = instalment)
+            note = note.clean() ?: label, autoCategory = plan.categoryId?.let { false }, createdAt = now, updatedAt = now, payLaterPurchaseId = plan.id, payLaterInstalment = instalment).with(plan.pick)
         check(t)
         put(Kinds.transactions, t)
     }

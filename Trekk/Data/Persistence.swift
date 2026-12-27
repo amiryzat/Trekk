@@ -331,6 +331,7 @@ import SwiftData
     @Attribute(.externalStorage) var logo: Data?
     var createdAt = Date.now
     var updatedAt = Date.now
+    var extraData: Data?
 
     init(_ purchase: PayLaterPurchase) {
         id = purchase.id
@@ -351,7 +352,7 @@ import SwiftData
         downPaymentTransactionID = p.downPaymentTransactionID; isCharge = p.isCharge; updatedAt = p.updatedAt
         chargeModeRaw = p.chargeMode.rawValue; paidFromAccountID = p.paidFromAccountID
         paidBeforeCount = p.paidBeforeCount; tracksInBills = p.tracksInBills; paymentModeRaw = p.paymentMode.rawValue
-        reminderPaidNumbers = p.reminderPaidNumbers; autoProcessedThrough = p.autoProcessedThrough; logo = p.logo
+        reminderPaidNumbers = p.reminderPaidNumbers; autoProcessedThrough = p.autoProcessedThrough; logo = p.logo; extraData = p.extra.stored
     }
 
     var value: PayLaterPurchase {
@@ -369,7 +370,7 @@ import SwiftData
             paidFromAccountID: paidFromAccountID, paidBeforeCount: paidBeforeCount, tracksInBills: tracksInBills,
             paymentMode: SubscriptionPayment(rawValue: paymentModeRaw) ?? .onCheck,
             reminderPaidNumbers: reminderPaidNumbers ?? [], autoProcessedThrough: autoProcessedThrough, logo: logo,
-            createdAt: createdAt, updatedAt: updatedAt)
+            createdAt: createdAt, updatedAt: updatedAt, extra: .read(extraData))
     }
 }
 

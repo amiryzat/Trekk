@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,8 +37,8 @@ import java.time.YearMonth
 private fun draftKey(id: String?) = "trekk.loanFormDraft." + (id ?: "new")
 
 private fun LoanDraft.json() = JSONObject().put("running", running).put("provider", provider.name).put("item", item).put("merchant", merchant).put("purchased", purchased.toString())
-    .putOpt("category", category).put("amount", amount).put("discount", discount).put("down", down).putOpt("downFrom", downFrom).putOpt("payer", payer).put("tenure", tenure).put("firstDue", firstDue.toString())
-    .put("mode", mode.name).put("rate", rate).put("usesRule", usesRule).put("editingRate", editingRate).put("shopeeZero", shopeeZero).put("monthly", monthly).put("first", first).put("total", total)
+    .putOpt("category", category.categoryId).putOpt("subcategory", category.subcategoryId).putOpt("detail", category.detail).put("amount", amount).put("discount", discount).put("down", down).putOpt("downFrom", downFrom).putOpt("payer", payer).put("tenure", tenure).put("firstDue", firstDue.toString())
+    .put("mode", mode.name).put("rate", rate).put("ownCharges", ownCharges).put("monthly", monthly).put("first", first).put("total", total)
     .put("eachMonth", eachMonth).put("rows", JSONArray(rows.map { JSONArray(listOf(it.first.toString(), it.second)) })).put("paidBefore", paidBefore).put("tracks", tracks).put("payment", payment.name).putOpt("logo", logo).toString()
 
 private fun SharedPreferences.loanDraft(id: String?): LoanDraft? = getString(draftKey(id), null)?.let { text ->
@@ -44,9 +46,9 @@ private fun SharedPreferences.loanDraft(id: String?): LoanDraft? = getString(dra
         JSONObject(text).run {
             fun id(name: String) = if (has(name)) getString(name) else null
             fun day(name: String) = LocalDate.parse(getString(name))
-            LoanDraft(getBoolean("running"), PayLaterProvider.valueOf(getString("provider")), getString("item"), getString("merchant"), day("purchased"), id("category"), getString("amount"),
-                getString("discount"), getString("down"), id("downFrom"), id("payer"), getInt("tenure"), day("firstDue"), ChargeMode.valueOf(getString("mode")), getString("rate"), getBoolean("usesRule"),
-                getBoolean("editingRate"), getBoolean("shopeeZero"), getString("monthly"), getString("first"), getString("total"), getBoolean("eachMonth"),
+            LoanDraft(getBoolean("running"), PayLaterProvider.valueOf(getString("provider")), getString("item"), getString("merchant"), day("purchased"), CategoryPick(id("category"), id("subcategory"), id("detail")), getString("amount"),
+                getString("discount"), getString("down"), id("downFrom"), id("payer"), getInt("tenure"), day("firstDue"), ChargeMode.valueOf(getString("mode")), getString("rate"), optBoolean("ownCharges", true),
+                getString("monthly"), getString("first"), getString("total"), getBoolean("eachMonth"),
                 getJSONArray("rows").let { rows -> List(rows.length()) { i -> rows.getJSONArray(i).let { LocalDate.parse(it.getString(0)) to it.getString(1) } } },
                 getString("paidBefore"), getBoolean("tracks"), BillPayment.valueOf(getString("payment")), id("logo"))
         }
@@ -68,13 +70,14 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
         if (editing != null) LoanDraft.editing(editing, original!!)
         else {
             val provider = accountId?.let { book[Kinds.payLaterAccounts][it]?.provider } ?: PayLaterProvider.SPAYLATER
-            LoanDraft(provider = provider, purchased = today, firstDue = LoanDraft.firstDue(provider, today, book.payLaterAccounts, accountId),
-                category = book.categories.find { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey("Shopping") }?.id,
-                payer = book.payable.find { it.provider != Provider.CREDIT_CARD }?.id).withRule().withRunning(running)
+            val tenure = provider.offered(3)
+            LoanDraft(provider = provider, tenure = tenure, purchased = today, firstDue = LoanDraft.firstDue(provider, today, tenure, book.payLaterAccounts, accountId),
+                category = CategoryPick(book.categories.find { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey("Shopping") }?.id),
+                payer = book.payable.find { it.provider != Provider.CREDIT_CARD }?.id).usual().withRunning(running)
         }
     }
     var d by remember {
-        mutableStateOf(prefs.loanDraft(editing?.id)?.let { it.copy(running = it.running && editing == null, category = it.category?.takeIf { id -> book.category(id) != null },
+        mutableStateOf(prefs.loanDraft(editing?.id)?.let { it.copy(running = it.running && editing == null, original = original, category = it.category.takeIf { pick -> book.category(pick.categoryId) != null } ?: CategoryPick(),
             payer = it.payer?.takeIf { id -> book.account(id) != null }, downFrom = it.downFrom?.takeIf { id -> book.account(id) != null }) } ?: start)
     }
     val typed = if (editing == null) d.amount.isNotBlank() || (d.item.isNotBlank() && d.item != start.item) else d != start
@@ -83,12 +86,11 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     val close = { if (typed) discarding = true else ui.close(screen) }
     BackHandler(typed && ui.stack.lastOrNull() === screen, close)
     /** New plans follow the provider's cycle; an edited plan keeps its dates. */
-    fun LoanDraft.dated() = if (editing != null) this else withFirstDue(LoanDraft.firstDue(provider, purchased, book.payLaterAccounts, accountId))
-    val setProvider = { p: PayLaterProvider -> d = d.withProvider(p, original).dated() }
+    fun LoanDraft.suggested() = LoanDraft.firstDue(provider, purchased, tenure, book.payLaterAccounts, accountId)
+    fun LoanDraft.dated() = if (editing != null) this else withFirstDue(suggested())
 
     val plan = remember(d, today) { d.plan(editing, today) }
     val worked = remember(d) { d.worked(editing) }
-    var details by remember { mutableStateOf(d.discount.isNotBlank() || d.down.isNotBlank()) }
     var listing by remember { mutableStateOf(false) }
     val chooser = rememberPictureChooser(CropUse.LOGO) { d = d.copy(logo = it) }
 
@@ -108,14 +110,15 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 accountId != null && this.book[Kinds.payLaterAccounts][accountId]?.provider == d.provider -> accountId
                 else -> payLaterAccountId(d.provider, d.firstDue)
             }
-            val estimated = plan.method == AmountMethod.ESTIMATE && !d.isFree && d.mode != ChargeMode.NONE
-            savePurchase((editing ?: Purchase(accountId = account, purchasedAt = now, createdAt = now, updatedAt = now)).copy(accountId = account, item = d.item, merchant = d.merchant,
+            savePurchase((editing ?: Purchase(accountId = account, purchasedAt = now, createdAt = now, updatedAt = now)).copy(accountId = account, item = d.item.ifBlank { d.provider.title }, merchant = d.merchant,
                 // The time of day only changes with the date.
                 purchasedAt = (editing?.purchasedAt ?: now).takeIf { Ledger.day(it) == d.purchased } ?: d.purchased.startMs,
-                categoryId = d.category, originalPriceSen = sen + off + down, discountSen = off, downPaymentSen = down, downPaymentAccountId = d.downFrom.takeIf { down > 0 },
-                feesSen = plan.charges.feeSen, taxSen = plan.charges.taxSen, method = plan.method, schedule = plan.schedule, tenure = plan.schedule.size, chargeMode = if (d.isFree) ChargeMode.NONE else d.mode,
-                ruleId = d.rule?.id.takeIf { estimated && d.usesRule }, monthlyRateBasisPoints = d.rateBasisPoints.takeIf { estimated }, taxBasisPoints = d.taxBasisPoints(editing).takeIf { estimated },
-                paidFromAccountId = d.payer, paidBeforeCount = minOf(d.paidCount, plan.schedule.size), tracksInBills = d.tracks, paymentMode = d.payment, logo = d.logo))
+                originalPriceSen = sen + off + down, discountSen = off, downPaymentSen = down, downPaymentAccountId = d.downFrom.takeIf { down > 0 },
+                feesSen = plan.charges.feeSen, taxSen = plan.charges.taxSen, method = plan.method, schedule = plan.schedule, tenure = plan.schedule.size, chargeMode = d.mode,
+                // Kept with typed amounts too, so that the form opens again as it was saved.
+                ruleId = d.rule?.id.takeIf { plan.method == AmountMethod.ESTIMATE && d.mode != ChargeMode.NONE && d.isUsual }, monthlyRateBasisPoints = d.rateBasisPoints.takeIf { d.mode != ChargeMode.NONE },
+                taxBasisPoints = d.taxBasisPoints(editing).takeIf { d.mode != ChargeMode.NONE },
+                paidFromAccountId = d.payer, paidBeforeCount = minOf(d.paidCount, plan.schedule.size), tracksInBills = d.tracks, paymentMode = d.payment, logo = d.logo).with(d.category))
             if (d.tracks && d.payment == BillPayment.AUTOMATIC) payDueInstalments()
         }
     }
@@ -132,13 +135,11 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
             }
         }
-        Section("Provider", trailing = if (d.running) null else ({
-            Small("Compare rates", R.drawable.ic_swap_horiz) { ui.push { ComparePage({ d }, { d = d.copy(amount = it) }, { d = d.withTenure(it) }, setProvider) } }
-        })) {
+        Section("Provider") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
                 for (p in PayLaterProvider.entries) {
                     val on = p == d.provider
-                    Row(Modifier.clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { if (!on) setProvider(p) }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    Row(Modifier.inSight(on).clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { if (!on) d = d.withProvider(p, editing).dated() }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                         Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         ProviderBadge(p, size = 28.dp, selected = on)
                         Text(p.title, style = F.subhead.semi, color = if (on) c.onSelected else c.text)
@@ -146,13 +147,21 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 }
             }
         }
-        Section("Name") { NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, if (d.running) "e.g. Grab PayLater" else "e.g. Atome, iPhone 15") { d = d.copy(item = it) } }
-        Section("Paid from") { AccountChips(book.payable, d.payer) { d = d.copy(payer = it) } }
-        if (d.running) Section("Bill", "Add a new bill each month. It counts as spending when you pay it.") { DateRow("Due date", d.firstDue) { d = d.withFirstDue(it) } }
+        if (d.running) Section("Name") { NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. Grab PayLater") { d = d.copy(item = it) } }
+        if (d.running) Section("Bill", "Add a new bill each month. It counts as spending when you pay it.") { DateRow("Due date", d.firstDue) { d = d.withFirstDue(it, editing) } }
         else {
-            Section("Tenure", trailing = if (d.rule?.freeTenures?.isNotEmpty() == true) ({ Tag("0% available", c.income) }) else null) {
-                Tenures(d) { d = d.withTenure(it) }
-                if (d.provider == PayLaterProvider.SPAYLATER && d.tenure == 3) SwitchRow("Shopee marketplace checkout (0% profit)", d.shopeeZero) { d = d.copy(shopeeZero = it) }
+            Section("Purchase") {
+                NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. iPhone 15") { d = d.copy(item = it) }
+                if (!d.provider.isOwnShop || d.merchant.isNotEmpty()) InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
+                CategoryPicker(d.category) { d = d.copy(category = it) }
+                DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
+                if (d.isLender || d.discount.isNotEmpty()) LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
+                if (d.isLender || d.down.isNotEmpty()) LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
+                if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }
+            }
+            Section("Tenure") {
+                // Grab takes the first of several instalments at once, but not a plan of one.
+                Tenures(d) { n -> d = (d.firstDue == d.suggested()).let { follows -> d.withTenure(n, editing).let { if (follows) it.dated() else it } } }
             }
             Charges(d, worked, d.taxBasisPoints(editing)) { d = it }
             Section("Schedule") {
@@ -165,7 +174,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 } else Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = worked?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.copy(monthly = it) } }
-                        Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = worked?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
+                        if (d.isLender || d.first.isNotEmpty()) Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = worked?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
                     }
                 }
                 Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
@@ -177,9 +186,9 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     }
                     if (d.paidCount > 0) Note("No past transactions are created.")
                 }
-                DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it) }
+                DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it, editing) }
                 SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) }
-                if (!d.eachMonth) LabelRow("Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
+                if (!d.eachMonth && (d.isLender || d.total.isNotEmpty())) LabelRow("Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
                 if (plan.problem == null) {
                     ValueRow("Total payable", Money.format(plan.totalSen))
                     val last = plan.schedule.last()
@@ -188,18 +197,8 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     if (listing) for (line in plan.schedule) ValueRow("${line.number}. ${line.due.short}" + if (line.number <= d.paidCount) " · paid" else if (editing != null && line.due < today) " · billed" else "", Money.format(line.amountSen))
                 } else if (d.financedSen != null) FormText(plan.problem, c.warning)
             }
-            Section(footer = "Each instalment counts as spending when you pay it, and a down payment on the purchase date.") {
-                Expander("Purchase details", details) { details = !details }
-                if (details) {
-                    InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
-                    DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
-                    MainCategoryPicker(d.category) { d = d.copy(category = it) }
-                    LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
-                    LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
-                    if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }
-                }
-            }
         }
+        Section("Paid from") { AccountChips(book.payable, d.payer) { d = d.copy(payer = it) } }
         Section("Payment") {
             SwitchRow("Track monthly in Bills", d.tracks) { d = d.copy(tracks = it) }
             if (d.tracks) PaymentChoice(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, d.payer != null || d.payment != BillPayment.AUTOMATIC) { d = d.copy(payment = it) }
@@ -211,10 +210,12 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     }
 }
 
+/** Scrolls a strip of choices to the chosen one. */
 @Composable
-private fun Small(title: String, icon: Int? = null, onClick: () -> Unit) = Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(8.dp, 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-    if (icon != null) Icon(painterResource(icon), null, Modifier.size(16.dp), c.amber)
-    Text(title, style = F.caption.semi, color = c.amber)
+private fun Modifier.inSight(chosen: Boolean): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(chosen) { if (chosen) { withFrameNanos {}; view.bringIntoView() } }
+    return bringIntoViewRequester(view)
 }
 
 @Composable
@@ -236,7 +237,7 @@ private fun Tenures(d: LoanDraft, onSelect: (Int) -> Unit) {
     val free = d.rule?.freeTenures.orEmpty()
     var choosing by remember { mutableStateOf(false) }
     @Composable fun Tile(on: Boolean, label: String, below: String, isFree: Boolean, onClick: () -> Unit, top: @Composable () -> Unit) =
-        Column(Modifier.size(74.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on; role = Role.RadioButton; onClick { onClick(); true } },
+        Column(Modifier.inSight(on).size(74.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on; role = Role.RadioButton; onClick { onClick(); true } },
             Arrangement.Center, Alignment.CenterHorizontally) {
             top()
             Text(below, style = F.caption.semi, color = if (on) c.onSelected else if (isFree) c.income else c.muted, maxLines = 1)
@@ -244,7 +245,7 @@ private fun Tenures(d: LoanDraft, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
         for (n in options) {
             val on = n == d.tenure
-            Tile(on, plural(n, "month") + if (n in free) ", no charges" else "", if (n in free) "mo · 0%" else "months", n in free, { onSelect(n) }) { Text("$n", style = F.title2.bold, color = if (on) c.onSelected else c.text) }
+            Tile(on, plural(n, "month") + if (n in free) ", no charges" else "", if (n in free) "mo · 0%" else if (n == 1) "month" else "months", n in free, { onSelect(n) }) { Text("$n", style = F.title2.bold, color = if (on) c.onSelected else c.text) }
         }
         val custom = d.tenure !in options
         Box {
@@ -259,79 +260,12 @@ private fun Tenures(d: LoanDraft, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun Charges(d: LoanDraft, worked: LoanDraft.Plan?, tax: Int, set: (LoanDraft) -> Unit) {
-    val rule = d.rule
-    val own = rule != null && (d.editingRate || !d.usesRule)
-    fun percent(points: Int) = Money.plain(points.toLong()) + "%"
-    @Composable fun Line(icon: Int, text: String, note: String? = null, good: Boolean = false) = FormRow {
-        Icon(painterResource(icon), null, Modifier.size(22.dp), if (good) c.income else c.accentIcon)
-        Column { Text(text, style = F.body, color = c.text); if (note != null) Note(note) }
-    }
-    Section("Charges", when {
-        rule == null -> "Enter the charges from your checkout."
-        d.usesRule -> "Estimated from ${d.provider.title}'s published rate."
-        else -> "Estimated from your own rate."
-    }, { Small(if (own) "Use default" else "Change rate") { set(if (own) d.withRule() else d.copy(editingRate = true)) } }) {
-        when {
-            d.isFree && !d.editingRate -> Line(R.drawable.ic_check, "No charges at this tenure", good = true)
-            rule != null && d.usesRule && !d.editingRate -> Line(R.drawable.ic_percent, "${percent(rule.monthlyRateBasisPoints)} a month" + if (rule.taxBasisPoints > 0) " + ${percent(rule.taxBasisPoints)} SST on the fee" else "",
-                worked?.let { "${Money.format(it.charges.totalSen)} charges on this plan" })
-            rule == null && d.mode == ChargeMode.NONE && !d.editingRate -> Line(R.drawable.ic_check, "No charges entered", good = true)
-            else -> {
-                SegmentRow(ChargeMode.entries, d.mode, { it.title }) { set(d.withMode(it)) }
-                if (d.mode != ChargeMode.NONE) {
-                    LabelRow(if (d.mode == ChargeMode.PER_MONTH) "Rate per month (%)" else "Rate per year (%)") { Input(d.rate, "0.00", keyboard = KeyboardType.Decimal, label = "Rate") { set(d.withRate(Money.limitDecimals(it))) } }
-                    if (tax > 0) ValueRow("Tax on the fee", percent(tax))
-                }
-                if (worked != null && worked.charges.totalSen > 0) ValueRow("Worked-out charges", Money.format(worked.charges.totalSen))
-            }
-        }
-    }
-}
-
-// MARK: Compare rates
-
-/** Ranks the providers with a sourced rule by total cost. The others are listed, never with invented numbers. */
-@Composable
-private fun ComparePage(draft: () -> LoanDraft, setAmount: (String) -> Unit, setTenure: (Int) -> Unit, pick: (PayLaterProvider) -> Unit) {
-    val ui = LocalUi.current
-    val screen = LocalScreen.current
-    val d = draft()
-    val choose = { p: PayLaterProvider -> pick(p); ui.close(screen) }
-    @Composable fun Line(p: PayLaterProvider, note: String? = null, right: @Composable () -> Unit = {}, cheapest: Boolean = false, onClick: (() -> Unit)?) =
-        FormRow(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier) {
-            ProviderBadge(p, size = 36.dp)
-            Column(Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Text(p.title, style = F.subhead.semi, color = c.text); if (cheapest) Text("Cheapest", style = F.caption2.semi, color = c.income) }
-                if (note != null) Note(note)
-            }
-            right()
-        }
-    Page("Compare rates", gap = 22.dp) {
-        item { HeroAmount("Amount financed", d.amount, setAmount) }
-        item { Section("Tenure (months)") { Chips((listOf(3, 6, 12, 24, 36) + d.tenure).distinct(), d.tenure, { "$it" }, onSelect = setTenure) } }
-        val sen = d.financedSen
-        if (sen == null) item { Empty("Enter an amount above", R.drawable.ic_function) }
-        else {
-            item {
-                val ranked = PayLaterRule.all.filter { d.tenure in it.tenures }.map { rule ->
-                    rule.provider to PayLaterMath.estimatedCharges(sen, d.tenure, rule.monthlyRateBasisPoints, rule.taxBasisPoints, d.tenure in rule.freeTenures).totalSen
-                }.sortedWith(compareBy({ it.second }, { it.first.title }))
-                Section("Ranked by total cost", "Estimates from each provider's published rate (${PayLaterRule.all.joinToString("; ") { it.sourceDate }}). Your checkout may differ.") {
-                    ranked.forEachIndexed { i, (p, charges) ->
-                        Line(p, "${Money.format(PayLaterMath.split(sen + charges, d.tenure).first())}/mo · ${if (charges == 0L) "no charges" else "${Money.format(charges)} charges"}", {
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) { Text(Money.format(sen + charges), style = F.subhead.semi, color = c.text); KindTag(AmountKind.ESTIMATE) }
-                        }, i == 0) { choose(p) }
-                    }
-                    for (rule in PayLaterRule.all) if (d.tenure !in rule.tenures) Line(rule.provider, right = { Note("No ${d.tenure}-month plan") }, onClick = null)
-                }
-            }
-            item {
-                Section("Check at checkout", "Trekk has no published rate for these, so it doesn't rank them. Pick one and enter the charges your checkout shows.") {
-                    for (p in PayLaterProvider.entries) if (p.rule == null) Line(p, right = { Note("Rate not sourced") }) { choose(p) }
-                }
-            }
-        }
+private fun Charges(d: LoanDraft, worked: LoanDraft.Plan?, tax: Int, set: (LoanDraft) -> Unit) = Section("Charges") {
+    SegmentRow(d.modes, d.mode, { it.title }) { set(d.withMode(it)) }
+    if (d.mode != ChargeMode.NONE) {
+        LabelRow(if (d.mode == ChargeMode.PER_MONTH) "Rate per month (%)" else "Rate per year (%)") { Input(d.rate, "0.00", keyboard = KeyboardType.Decimal, label = "Rate") { set(d.withRate(Money.limitDecimals(it))) } }
+        if (tax > 0) ValueRow("Tax on the fee", Money.plain(tax.toLong()) + "%")
+        if (worked != null && worked.charges.totalSen > 0) ValueRow("Charges", Money.format(worked.charges.totalSen))
     }
 }
 
