@@ -54,8 +54,6 @@ struct CategoryExtra: Extra {
     var subs: [Subcategory]?
     /// How many of `CategoryRules.newDetails` this list has been offered, so a removed one stays away.
     var starters: Int?
-    /// True: a need, false: a want, nil: not decided. For the Money Plan.
-    var isNeed: Bool?
 }
 
 struct AccountExtra: Extra {

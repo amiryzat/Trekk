@@ -13,13 +13,9 @@ enum CategoryRules {
         ("Bills", ["Electricity", "Water", "Internet", "Phone", "Insurance"]),
         ("Home", ["Rent", "Mortgage", "Furniture", "Repairs", "Laundry"]),
         ("Subscriptions", ["Streaming", "Apps", "Cloud Storage", "Membership"]),
-        ("Health", ["Clinic", "Pharmacy", "Dental", "Eye Care", "Fitness"]),
-        ("Personal Care", ["Haircut", "Skincare", "Cosmetics", "Spa & Massage"]),
-        ("Entertainment", ["Movies", "Games", "Events", "Sports", "Hobbies"]),
-        ("Travel", ["Flights", "Hotels", "Activities"]),
-        ("Education", ["Fees", "Courses", "Books", "Stationery"]),
+        (life, lifeDetails + ["Clinic", "Pharmacy", "Dental", "Eye Care", "Haircut", "Skincare", "Cosmetics", "Spa & Massage", "Toiletries",
+                              "Movies", "Games", "Flights", "Bus & Train", "Business Trips", "Fees", "Courses", "Stationery"]),
         ("Family", ["Parents", "Children", "Pets"]),
-        ("Gifts & Donations", ["Gifts", "Charity", "Weddings"]),
         ("Finance", ["Loan", "Investment", "Tax", "Zakat", "Bank Fees", "Fines"]),
         ("Income", ["Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"]),
         ("Other", []),
@@ -42,8 +38,34 @@ enum CategoryRules {
         "income": ["Interest", "Grants & Aid", "Cashback & Vouchers", "Winnings", "Tax Refund", "Child Support", "Gifts"],
     ]
     static let starterVersion = 1
+
+    // MARK: Life & Entertainment (build 146)
+
+    static let life = "Life & Entertainment"
+    static let lifeDetails = [
+        "Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies",
+        "Education, development", "Books, audio, subscriptions", "TV, Streaming", "Holiday, trips, hotels", "Charity, gifts",
+        "Alcohol, tobacco", "Lottery, gambling",
+    ]
+    /// The categories it took the place of, by their key. `home`: the subcategory of a payment that only had the category.
+    /// `same`: subcategories that one of `lifeDetails` already covers. All others move along as they are.
+    struct Grouped: Sendable {
+        let key: String
+        let home: String?
+        var same: [String: String] = [:]
+    }
+    static let grouped = [
+        Grouped(key: "health", home: "Health care, doctor", same: ["fitness": "Active sport, fitness"]),
+        Grouped(key: "personal care", home: "Wellness, beauty"),
+        Grouped(key: "entertainment", home: nil, same: ["events": "Culture, sport events", "sports": "Active sport, fitness"]),
+        Grouped(key: "travel", home: "Holiday, trips, hotels", same: ["hotels": "Holiday, trips, hotels", "activities": "Holiday, trips, hotels"]),
+        Grouped(key: "education", home: "Education, development", same: ["books": "Books, audio, subscriptions"]),
+        Grouped(key: "gifts donations", home: "Charity, gifts", same: ["gifts": "Charity, gifts", "charity": "Charity, gifts",
+                                                                       "weddings": "Life events", "celebrations": "Life events"]),
+    ]
+
     /// Those that came later (build 119). Existing data gets them once.
-    static let laterStarters = ["Home", "Personal Care", "Travel", "Education", "Family", "Gifts & Donations", "Finance", "Income"]
+    static let laterStarters = ["Home", "Family", "Finance", "Income"]
 
     /// Generic words plus common chains (Malaysia first, then big global names). Keywords are written the way
     /// `normalizedName` leaves them (lowercase, punctuation as spaces: "7-Eleven" → "7 eleven", "McDonald's" →
@@ -366,6 +388,7 @@ enum CategoryRules {
         ("arrow.triangle.2.circlepath", ["subscription", "subscriptions", "langganan"]),
         ("doc.text", ["bill", "bills", "utilities", "electricity", "water", "bil"]),
         ("bag", ["shopping", "clothes", "clothing", "fashion"]),
+        ("figure.stand", ["life entertainment", "life and entertainment"]),
         ("film", ["entertainment", "cinema", "movies", "games"]),
         ("house", ["home", "housing", "rent", "mortgage", "sewa"]),
         ("gift", ["gift", "gifts", "donation", "charity", "hadiah"]),
@@ -418,7 +441,10 @@ enum CategoryRules {
         ("square.grid.2x2", ["apps", "app", "software"]),
         ("cloud", ["cloud"]),
         ("person.text.rectangle", ["membership", "memberships"]),
+        ("book", ["books", "book", "buku"]),
         ("headphones", ["music", "audio", "podcasts"]),
+        ("heart", ["health care", "weddings", "wedding", "kahwin"]),
+        ("scissors", ["wellness beauty"]),
         ("stethoscope", ["clinic", "doctor", "hospital", "medical", "klinik"]),
         ("pills", ["pharmacy", "medicine", "farmasi", "ubat"]),
         ("mouth", ["dental", "dentist", "gigi"]),
@@ -431,27 +457,27 @@ enum CategoryRules {
         ("shower", ["toiletries"]),
         ("movieclapper", ["movies", "movie", "cinema", "wayang"]),
         ("gamecontroller", ["games", "game", "gaming"]),
+        ("party.popper", ["celebrations", "celebration", "party", "birthday", "birthdays", "kenduri", "life events"]),
         ("ticket", ["events", "event", "concerts", "tickets"]),
         ("soccerball", ["sports", "sport", "sukan"]),
         ("paintpalette", ["hobbies", "hobby"]),
         ("wineglass", ["alcohol", "tobacco", "cigarettes"]),
         ("dice", ["lottery", "gambling"]),
         ("airplane.departure", ["flights", "flight"]),
+        ("airplane", ["holiday", "holidays", "vacation"]),
         ("bed.double", ["hotels", "hotel", "accommodation"]),
         ("map", ["activities", "tours", "sightseeing"]),
         ("suitcase.rolling", ["business trips", "business trip", "outstation"]),
         ("briefcase", ["business", "perniagaan"]),
         ("play.rectangle", ["courses", "course", "classes", "kursus"]),
-        ("book", ["books", "book", "buku"]),
         ("pencil.and.ruler", ["stationery", "alat tulis"]),
         ("figure.2", ["parents", "ibu bapa"]),
         ("stroller", ["child support", "baby", "nafkah"]),
         ("figure.child", ["children", "child", "kids", "anak"]),
         ("pawprint", ["pets", "pet", "cat", "dog", "kucing"]),
+        ("gift", ["charity gifts"]),
         ("giftcard", ["gifts", "gift", "hadiah"]),
         ("hands.and.sparkles", ["charity", "donation", "donations", "sedekah", "grants", "aid", "bantuan"]),
-        ("heart", ["weddings", "wedding", "kahwin"]),
-        ("party.popper", ["celebrations", "celebration", "party", "birthday", "birthdays", "kenduri"]),
         ("signature", ["loan", "loans", "pinjaman"]),
         ("chart.line.uptrend.xyaxis", ["investment", "investments", "stocks", "pelaburan"]),
         ("doc.text", ["tax refund"]),
@@ -485,7 +511,7 @@ enum CategoryRules {
         "ellipsis.circle": 0x94A3B8, "wifi": 0x60A5FA, "arrow.uturn.backward": 0x94A3B8, "arrow.up.right.circle": 0xFDBA74,
         "arrow.down.circle": 0x34D399, "heart.circle": 0xFB7185, "heart": 0xFB7185, "scissors": 0xE879F9,
         "cart": 0x4ADE80, "fork.knife": 0xFF7938, "airplane": 0x22D3EE, "car": 0x60A5FA,
-        "arrow.triangle.2.circlepath": 0xA78BFA, "doc.text": 0xFACC15, "bag": 0xF472B6, "film": 0x818CF8,
+        "arrow.triangle.2.circlepath": 0xA78BFA, "doc.text": 0xFACC15, "bag": 0xF472B6, "film": 0x818CF8, "figure.stand": 0xA3E635,
         "house": 0x2DD4BF, "gift": 0xF87171, "graduationcap": 0xA3E635, "figure.and.child.holdinghands": 0xFDBA74,
         "banknote": 0x94A3B8,
     ]
@@ -511,6 +537,8 @@ enum CategoryRules {
             return "food"
         case "education development", "education and development":
             return "education"
+        case "life and entertainment":
+            return "life entertainment"
         default:
             return key
         }

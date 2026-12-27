@@ -13,7 +13,7 @@ class AiReadingTest {
         assertEquals("Food", AiReading.category(" BAKERY | food.\nMerchant: X", shop, names))
         // No category, one that isn't there, no word, a word that says nothing, and one the shop's name doesn't have.
         for (answer in listOf("BAKERY | Unknown", "BAKERY | Drinks", "", "Food", "- | Food", "STUDIO | Food", "CINEMA | Food", "BAKERY | Food or Health")) assertNull(answer, AiReading.category(answer, shop, names))
-        val prompt = AiReading.categoryPrompt(shop, CategoryRules.spendingChoices(listOf(CategoryRules.starter("Personal Care", 0), Category("o", "Other"), Category("i", "Income"))))
+        val prompt = AiReading.categoryPrompt(shop, CategoryRules.spendingChoices(listOf(Category("p", "Personal Care", extra = CategoryExtra(listOf("Haircut", "Skincare", "Cosmetics", "Spa & Massage"))), Category("o", "Other"), Category("i", "Income"))))
         assertTrue(prompt, "Personal Care (Haircut, Skincare, Cosmetics, Spa & Massage, Toiletries)\nUnknown" in prompt && "ROSE HAIR STUDIO" in prompt && "KLINIK" !in prompt)
     }
 

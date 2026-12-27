@@ -59,7 +59,7 @@ import Testing
         try await second.logIn()
         let categories = try first.repo.categories()
         let food = try #require(categories.first { $0.name == "Food" })
-        let travel = try #require(categories.first { $0.name == "Travel" })
+        let travel = try #require(categories.first { $0.name == "Transport" })
         let overall = try first.repo.setBudget(categoryID: nil, limitSen: 10_000)
         let a = try first.repo.setBudget(categoryID: food.id, limitSen: 1_000)
         let b = try first.repo.setBudget(categoryID: travel.id, limitSen: 2_000)

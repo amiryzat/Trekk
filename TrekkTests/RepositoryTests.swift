@@ -59,18 +59,17 @@ struct RepositoryTests {
 
     @Test func existingDataGetsTheNewCategoriesOnce() throws {
         let repo = try makeRepo()
-        let education = try repo.createCategory(name: "Education, development")
+        let bills = try repo.createCategory(name: "bills")
         let food = try repo.createCategory(name: "Food")
-        try repo.updateCategory(id: food.id, name: "Food", extra: CategoryExtra(details: ["Mine"], isNeed: true))
-        try repo.updateCategory(id: education.id, name: education.name, extra: CategoryExtra(isNeed: true))
+        try repo.updateCategory(id: food.id, name: "Food", extra: CategoryExtra(details: ["Mine"]))
         try repo.seedDefaultCategoriesIfNeeded()
         let all = try repo.categories()
         #expect(all.first { $0.id == food.id }?.extra.details == ["Mine"])
-        #expect(all.first { $0.id == education.id }?.extra == CategoryExtra(details: ["Fees", "Courses", "Books", "Stationery"], isNeed: true))
-        #expect(!all.contains { $0.name == "Education" } && !all.contains { $0.name == "Shopping" })  // a match, and an old one the user had deleted
-        let care = try #require(all.first { $0.name == "Personal Care" })
-        #expect(care.id == UUID(stable: "category|personal care") && care.extra.details?.first == "Haircut")
-        try repo.deleteCategory(id: care.id)
+        #expect(all.first { $0.id == bills.id }?.extra.details == ["Electricity", "Water", "Internet", "Phone", "Insurance"])
+        #expect(!all.contains { $0.name == "Bills" } && !all.contains { $0.name == "Shopping" })  // a match, and an old one the user had deleted
+        let family = try #require(all.first { $0.name == "Family" })
+        #expect(family.id == UUID(stable: "category|family") && family.extra.details?.first == "Parents")
+        try repo.deleteCategory(id: family.id)
         try repo.seedDefaultCategoriesIfNeeded()
         // The same for a phone that signs in later.
         repo.defaults.removeObject(forKey: Repository.laterStartersKey)
@@ -83,7 +82,7 @@ struct RepositoryTests {
         try repo.seedDefaultCategoriesIfNeeded()
         let all = try repo.categories()
         #expect(try repo.suggestedCategory(for: "Mawar Hair Studio", type: .income)?.categoryID == all.first { $0.name == "Income" }?.id)
-        #expect(try repo.suggestedCategory(for: "Mawar Hair Studio", type: .expense)?.categoryID == all.first { $0.name == "Personal Care" }?.id)
+        #expect(try repo.suggestedCategory(for: "Mawar Hair Studio", type: .expense)?.categoryID == all.first { $0.name == CategoryRules.life }?.id)
     }
 
     // MARK: names

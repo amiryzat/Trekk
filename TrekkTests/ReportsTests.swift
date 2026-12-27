@@ -7,7 +7,7 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
     Ledger.calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
 }
 
-/// Reports, the health score, the Money Plan and Net Worth. Android's ReportsTest has the same cases. All data is synthetic.
+/// Reports, the health score and Net Worth. Android's ReportsTest has the same cases. All data is synthetic.
 @Suite("Reports and plans") struct ReportsTests {
     let bank = Account(id: UUID(), name: "Synthetic Bank", provider: .ryt, startingBalanceSen: 0, createdAt: day(2026, 9, 1), updatedAt: day(2026, 9, 1))
     let cash = Account(id: UUID(), name: "Synthetic Cash", provider: .cash, startingBalanceSen: 0, createdAt: day(2026, 9, 1), updatedAt: day(2026, 9, 1))
@@ -102,22 +102,6 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
         #expect(monthly([], accounts: []).score == nil)
     }
 
-    @Test func planSharesOutIncome() throws {
-        #expect(MoneyPlan.current([]) == MoneyPlan())
-        let own = MoneyPlan(needsPercent: 60, wantsPercent: 20), stray = MoneyPlan(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, needsPercent: 10, wantsPercent: 10, savingsPercent: 80)
-        #expect(MoneyPlan.current([stray, own]) == own && MoneyPlan.current([own, stray]) == own)
-        #expect(!MoneyPlan(needsPercent: 60).isValid && !MoneyPlan(needsPercent: 130, wantsPercent: -50).isValid)
-
-        let rows = rows + [row(100, day(2026, 12, 2), .expense, other)]
-        let month = MoneyPlanMonth(MoneyPlan(), month: today, transactions: rows, categories: [food, fun, other])
-        let parts: [Int?] = [month.needsSen, month.wantsSen, month.undecidedSen, month.savedSen]
-        #expect(parts == [3_000, 4_000, 800, 292_200])
-        var hobby = other
-        hobby.extra.isNeed = false
-        let odd = MoneyPlanMonth(MoneyPlan(incomeSen: 101), month: today, transactions: rows, categories: [food, fun, hobby])
-        #expect(odd.wantsSen == 4_100 && [odd.needsTargetSen, odd.wantsTargetSen, odd.savingsTargetSen] == [50, 30, 21])
-    }
-
     func worth(_ accounts: [Account], _ rows: [Transaction], purchases: [PayLaterPurchase] = [], payLater: Set<UUID> = [], assets: [Asset] = [], debts: [Debt] = []) -> NetWorth {
         NetWorth(accounts: accounts, transactions: rows, purchases: purchases, payments: PayLaterLedger.payments(from: rows, purchases: purchases, accountIDs: payLater),
                  payLaterIDs: payLater, assets: assets, debts: debts, today: today)
@@ -171,8 +155,6 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
         asset.set(900_000, on: day(2026, 12, 25))
         #expect(String(decoding: try encoder.encode(asset), as: UTF8.self)
             == #"{"id":"11111111-2222-4333-8444-55555555AAAA","isDebt":false,"name":"Synthetic Car","values":[{"amountSen":900000,"date":819820800}]}"#)
-        #expect(String(decoding: try encoder.encode(MoneyPlan(id: asset.id, incomeSen: 500)), as: UTF8.self)
-            == #"{"id":"11111111-2222-4333-8444-55555555AAAA","incomeSen":500,"needsPercent":50,"savingsPercent":20,"wantsPercent":30}"#)
     }
 
     @MainActor @Test func pdfFitsOnTwoPages() throws {
@@ -182,7 +164,7 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
     }
 }
 
-/// Through the store: the switch, the choice and the plan, and what an edit must keep.
+/// Through the store: what an edit must keep.
 @MainActor @Suite("Plans in the store") struct PlanStoreTests {
     @Test func detailsAreSavedAndKept() throws {
         let phone = try Phone(FakeServer(), clock: Clock())
@@ -191,14 +173,6 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
             let account = try repo.createAccount(name: "Synthetic Child", provider: .cash, extra: AccountExtra(leftOutOfNetWorth: true, note: "Synthetic", order: 3))
             try repo.updateAccount(id: account.id, name: "Synthetic Child 2", provider: .cash)
             #expect(try repo.accounts().first { $0.id == account.id }?.extra == AccountExtra(leftOutOfNetWorth: true, note: "Synthetic", order: 3))
-            let category = try repo.createCategory(name: "Synthetic Hobby")
-            try repo.setNeed(true, categoryID: category.id)
-            #expect(try repo.categories().first { $0.id == category.id }?.countsAsNeed == true)
-            try repo.setNeed(nil, categoryID: category.id)
-            #expect(try repo.categories().first { $0.id == category.id }?.countsAsNeed == nil)
-            try repo.save(MoneyPlan(needsPercent: 60, wantsPercent: 20))
-            try repo.save(MoneyPlan(needsPercent: 70, wantsPercent: 10))
-            #expect(try repo.items(MoneyPlan.self) == [MoneyPlan(needsPercent: 70, wantsPercent: 10)])
         }
     }
 }

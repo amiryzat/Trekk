@@ -146,6 +146,17 @@ class DomainTest {
         assertEquals("i", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all, TransactionType.INCOME)?.categoryId)
     }
 
+    @Test fun rulesAndFilesFindTheirPlace() {
+        val life = Category("11111111-2222-4333-8444-555555555555", CategoryRules.life, extra = CategoryExtra(CategoryRules.lifeDetails + "Haircut"))
+        val all = listOf(life)
+        assertEquals("Health care, doctor", all.pick("Health")?.detail); assertEquals(CategoryPick(life), all.pick("Entertainment"))
+        assertEquals("Haircut", all.pick("Personal Care", "Haircut")?.detail); assertEquals("Books, audio, subscriptions", all.pick("Education", "Books")?.detail)
+        assertEquals("Never seen", all.pick("Travel", "Never seen")?.detail); assertNull(all.pick("Shopping"))
+        val less = life.copy(extra = life.extra.keep(life.subcategories(listOf(SubcategoryLine(null, "Hobbies")))))
+        assertEquals(CategoryPick(less), listOf(less).pick("Health"))
+        for (group in CategoryRules.grouped) assertTrue(group.key, CategoryRules.lifeDetails.containsAll(group.same.values + listOfNotNull(group.home)))
+    }
+
     @Test fun categoryOrderAndLooks() {
         val all = listOf("Other", "Zoo", "Income", "Transport", "Apples", "Food").map { Category(it, it) }
         assertEquals(listOf("Food", "Transport", "Apples", "Zoo", "Income", "Other"), CategoryRules.ordered(all).map { it.name })

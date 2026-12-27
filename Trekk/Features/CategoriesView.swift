@@ -240,7 +240,6 @@ private struct CategoryFormView: View {
     @Kept private var symbol: String
     @Kept private var colorHex: Int
     @Kept private var details: [DetailLine]
-    @Kept private var isNeed: Bool?
     @State private var errorMessage: String?
     /// The line whose icon is being chosen.
     @State private var choosing: DetailLine?
@@ -258,7 +257,6 @@ private struct CategoryFormView: View {
         _symbol = Kept(category?.symbolName ?? "tag", "symbol", draft)
         _colorHex = Kept(category?.displayColor ?? 0xFF7938, "colorHex", draft)
         _details = Kept((category?.choices ?? []).map { DetailLine(subcategory: $0.id, name: $0.name, symbol: $0.symbol) }, "subcategories", draft)
-        _isNeed = Kept(category?.extra.isNeed, "isNeed", draft)
     }
 
     var body: some View {
@@ -316,14 +314,6 @@ private struct CategoryFormView: View {
                     Text(details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.").foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
-                Section {
-                    SegmentedSelector("Need or want", selection: $isNeed, options: [nil, true, false]) { $0.map { $0 ? "Need" : "Want" } ?? "Not set" }
-                } header: {
-                    Text("Need or want").foregroundStyle(Theme.muted)
-                } footer: {
-                    Text("Used by Money Plan.").foregroundStyle(Theme.muted)
-                }
-                .listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm().tint(Theme.amber)
@@ -351,7 +341,6 @@ private struct CategoryFormView: View {
         let category = category ?? Category(id: UUID(), name: name, createdAt: .now, updatedAt: .now)
         var extra = category.extra
         extra.keep(category.subcategories(from: details.map { ($0.subcategory, $0.name, $0.symbol) }))
-        extra.isNeed = isNeed
         do {
             if self.category != nil {
                 try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra)

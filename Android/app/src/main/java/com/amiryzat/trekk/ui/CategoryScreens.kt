@@ -47,11 +47,14 @@ private fun PickerRow(selected: CategoryPick, label: String, none: String, incom
         ui.push(form = true) { CategoryChoice(label, selected, none, income, onlyMain) { choose(it); ui.back() } }
     }.semantics(mergeDescendants = true) {}) {
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
-        Row(Modifier.widthIn(max = 230.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            if (category != null) Icon(painterResource(symbolIcon(category.symbol(selected))), null, Modifier.size(20.dp), c.category(category.color))
+        Row(Modifier.widthIn(max = 230.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f, false), horizontalAlignment = Alignment.End) {
                 Text(detail?.name ?: category?.name ?: none, style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (detail != null) Text(category.name, style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // As it looks on the page that chooses it. One size, so the words always end at the same place.
+            if (category != null) Box(Modifier.size(32.dp).background(Color(0xFF000000 or category.color.toLong()), CircleShape), Alignment.Center) {
+                Icon(painterResource(symbolIcon(category.symbol(selected))), null, Modifier.size(18.dp), c.onSwatch)
             }
             Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
         }

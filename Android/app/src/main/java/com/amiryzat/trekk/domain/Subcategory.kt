@@ -114,3 +114,31 @@ fun Category.subcategories(lines: List<SubcategoryLine>): List<Subcategory> {
     }
     return result + old.filter { one -> result.none { it.id == one.id } }.map { it.copy(archived = true) }
 }
+
+/** With the subcategories of a category this one takes the place of, without those it already has. */
+fun Category.takeIn(old: Category, group: CategoryRules.Grouped): Category {
+    val all = old.subcategories.fold(subcategories) { all, one ->
+        val key = CategoryRules.normalized(group.same[CategoryRules.normalized(one.name)] ?: one.name)
+        val same = all.find { CategoryRules.normalized(it.name) == key }
+        if (same == null) all + one else if (one.isOffered && !same.isOffered) all.map { if (it.id == same.id) it.copy(archived = null) else it } else all
+    }
+    return copy(extra = extra.keep(all))
+}
+
+/** Where an entry of that category belongs here. */
+fun Category.pick(entry: Subcategorised?, old: Category, group: CategoryRules.Grouped): CategoryPick {
+    val one = old.subcategory(entry)
+    val key = CategoryRules.normalized((if (one == null) group.home else group.same[CategoryRules.normalized(one.name)] ?: one.name) ?: return CategoryPick(this))
+    return CategoryPick(this, subcategories.find { CategoryRules.normalized(it.name) == key } ?: one)
+}
+
+/** By the name a rule or a file uses. One of the categories that Life & Entertainment took the place of is found in there. */
+fun List<Category>.pick(name: String, detail: String = ""): CategoryPick? {
+    val key = CategoryRules.categoryKey(name)
+    fun main(key: String) = filter { CategoryRules.categoryKey(it.name) == key }.minWithOrNull(CategoryRules.preferred)
+    main(key)?.let { return CategoryPick(it, it.subcategory(CategoryPick(detail = detail.ifEmpty { null }))) }
+    val group = CategoryRules.grouped.find { it.key == key } ?: return null
+    val life = main(CategoryRules.categoryKey(CategoryRules.life)) ?: return null
+    val one = life.subcategory(CategoryPick(detail = if (detail.isEmpty()) group.home else group.same[CategoryRules.normalized(detail)] ?: detail))
+    return CategoryPick(life, one.takeIf { detail.isNotEmpty() || it?.isOffered != false })
+}

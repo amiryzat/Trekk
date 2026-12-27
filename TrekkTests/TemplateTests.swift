@@ -8,7 +8,7 @@ import Testing
     @MainActor @Test func subcategoriesFollowTheirRows() throws {
         let phone = try Phone(FakeServer(), clock: Clock()), repo = phone.repo
         let account = try repo.createAccount(name: "Synthetic", provider: .cash)
-        let old = try repo.createCategory(name: "Synthetic car", extra: CategoryExtra(details: ["Petrol", "Toll"], isNeed: true))
+        let old = try repo.createCategory(name: "Synthetic car", extra: CategoryExtra(details: ["Petrol", "Toll"]))
         let new = try repo.createCategory(name: "Synthetic travel", extra: CategoryExtra(details: ["Toll", "Hotel"]))
         func row(_ category: Trekk.Category, _ detail: String) throws -> UUID {
             try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 100, occurredAt: .now, accountID: account.id, categoryID: category.id,

@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 145); Android 0.14.0
+- **Version:** 1.0 (build 146); Android 0.15.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 146) and Android 0.15.0, Life & Entertainment, tidier form rows, Money Plan removed
+
+- A new main category, Life & Entertainment, with 13 subcategories from Health care to Lottery. Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations became part of it: their payments keep their subcategory or get the matching one, and finer ones such as Haircut stay. Their budgets became one, with the limits added up. Subscriptions stays a category of its own.
+- In forms, the icon of a category and of a payment method stands on the right of its name, always in the same place. None has an icon too.
+- iPhone: the payment method row no longer disappears while its menu is open.
+- Money Plan is gone, and with it Need or Want in a category. Nothing else used them.
+- Update both phones.
 
 ### 1.0 (build 145), swiped payments stay in their card on report pages
 

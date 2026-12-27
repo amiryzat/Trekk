@@ -53,7 +53,6 @@ struct MoreView: View {
                         row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
                     }
                     SettingsGroup("Planning") {
-                        row("Money Plan", "Needs, wants and savings", "chart.pie") { MoneyPlanView(repository: repository) }
                         row("Trips", "One trip's spending in one place", "airplane") { TripsView(repository: repository) }
                         row("Reminders", "Dates you don't want to miss", "bell") { RemindersView(repository: repository) }
                     }

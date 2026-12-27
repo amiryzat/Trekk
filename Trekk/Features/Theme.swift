@@ -419,30 +419,34 @@ struct PaymentMethodPicker: View {
 
     var body: some View {
         // Not a Picker by itself: its row draws an icon larger and right against the word.
-        Menu {
-            Picker(title, selection: $selection) {
-                Text("None").tag(PaymentMethod?.none)
-                ForEach(PaymentMethod.allCases, id: \.self) { Label($0.displayName, systemImage: $0.symbol).tag(PaymentMethod?.some($0)) }
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(Theme.text)
+            Spacer(minLength: 8)
+            Group {
+                Text(selection?.displayName ?? "None").lineLimit(1)
+                Image(systemName: selection?.symbol ?? "nosign").frame(width: 32)  // below the category's
+                Image(systemName: "chevron.up.chevron.down").font(Theme.font(.caption, weight: .semibold))
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            HStack(spacing: 8) {
-                Text(title).foregroundStyle(Theme.text)
-                Spacer(minLength: 8)
-                Group {
-                    if let selection { Image(systemName: selection.symbol) }
-                    Text(selection?.displayName ?? "None").lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(Theme.font(.caption, weight: .semibold))
-                }
-                .foregroundStyle(Theme.muted)
-            }
-            .contentShape(.rect)
+            .foregroundStyle(Theme.muted)
         }
-        .buttonStyle(.plain)
-        .tint(Theme.muted)  // the icons in the menu
-        .accessibilityLabel(title)
-        .accessibilityValue(selection?.displayName ?? "None")
+        .accessibilityHidden(true)
+        // iOS turns a menu's label into the menu, so the row lies below it instead: it stays while the menu is open.
+        .overlay {
+            Menu {
+                Picker(title, selection: $selection) {
+                    Label("None", systemImage: "nosign").tag(PaymentMethod?.none)
+                    ForEach(PaymentMethod.allCases, id: \.self) { Label($0.displayName, systemImage: $0.symbol).tag(PaymentMethod?.some($0)) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                Color.clear.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .tint(Theme.muted)  // the icons in the menu
+            .accessibilityLabel(title)
+            .accessibilityValue(selection?.displayName ?? "None")
+        }
     }
 }
 

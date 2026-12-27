@@ -2,15 +2,10 @@ package com.amiryzat.trekk
 
 import com.amiryzat.trekk.domain.Asset
 import com.amiryzat.trekk.domain.AssetValue
-import com.amiryzat.trekk.domain.MoneyPlan
 import org.json.JSONArray
 import org.json.JSONObject
 
-// How the Money Plan and the things added to Net Worth are stored: the names of MoneyPlan.swift and NetWorth.swift.
-
-val MoneyPlanType = ItemType<MoneyPlan>("moneyPlan", {
-    put("needsPercent", it.needsPercent); put("wantsPercent", it.wantsPercent); put("savingsPercent", it.savingsPercent); put("incomeSen", it.incomeSen)
-}, { id -> MoneyPlan(id, getInt("needsPercent"), getInt("wantsPercent"), getInt("savingsPercent"), long("incomeSen")) })
+// How the things added to Net Worth are stored: the names of NetWorth.swift.
 
 val AssetType = ItemType<Asset>("asset", { asset ->
     put("name", asset.name); put("isDebt", asset.isDebt); put("note", asset.note)

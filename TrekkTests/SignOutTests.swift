@@ -194,7 +194,7 @@ import Testing
         let a = try Phone(server, clock: clock), b = try Phone(server, clock: clock)
         try await b.logIn()
         try b.repo.setUsername("From the account")
-        try b.repo.deleteCategory(id: try #require(try b.repo.categories().first { $0.name == "Health" }).id)
+        try b.repo.deleteCategory(id: try #require(try b.repo.categories().first { $0.name == "Shopping" }).id)
         await b.engine.sync()
 
         try a.repo.setUsername("Typed before")
@@ -212,7 +212,7 @@ import Testing
         for phone in [a, b] {
             let names = try Dictionary(uniqueKeysWithValues: phone.repo.categories().map { ($0.id, $0.name) })
             #expect(try Set(phone.confirmed().map { names[$0.categoryID ?? UUID()] }) == ["Zz own", "Food"])
-            #expect(!names.values.contains("Health") && names.values.count { $0 == "Food" } == 1)
+            #expect(!names.values.contains("Shopping") && names.values.count { $0 == "Food" } == 1)
             #expect(phone.repo.username == "From the account")
         }
     }

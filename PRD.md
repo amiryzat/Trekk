@@ -69,7 +69,7 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 **Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, creditCard, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
 
-**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults, most with subcategories: Food, Groceries, Transport, Shopping, Bills, Home, Subscriptions, Health, Personal Care, Entertainment, Travel, Education, Family, Gifts & Donations, Finance, Income, Other. Existing data gets the newer ones once.
+**Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults, most with subcategories: Food, Groceries, Transport, Shopping, Bills, Home, Subscriptions, Life & Entertainment, Family, Finance, Income, Other. Existing data gets the newer ones once, and its Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become Life & Entertainment.
 
 **Budget:** `id: UUID`, optional `categoryID` (nil means the overall budget), `limitSen`, `createdAt`, `updatedAt`.
 
@@ -107,9 +107,9 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 A draft may have missing fields. A confirmed transaction must have a type, an amount above zero, a date and an account. A confirmed transfer needs two different accounts. An incomplete review item must be able to exist without a made-up amount.
 
-**Extra fields:** accounts, categories, budgets, goals, recurring items, subscriptions and transactions carry an optional JSON `extra` (card order, subcategories, need or want, budget length, goal deadline, repeat cycle, item lines, left out of spending).
+**Extra fields:** accounts, categories, budgets, goals, recurring items, subscriptions and transactions carry an optional JSON `extra` (card order, subcategories, budget length, goal deadline, repeat cycle, item lines, left out of spending).
 
-**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, trip, reminder, asset, money plan, budget order.
+**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, trip, reminder, asset, budget order.
 
 ## 7. Calculation rules
 
@@ -263,7 +263,6 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date. Reminders are separate from payments.
 - While the iPhone app is signed with a free Apple account, the user's Mac renews it by itself over Wi-Fi. If that fails, the app says so the day before it stops opening.
 - A notification on the phone says when a new version has been installed.
-- A money plan compares needs, wants and savings with income (50/30/20 unless changed).
 
 ### FR14: People
 - Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. Open Bill Splits from More → People. Home has no Bill Split shortcut. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification. Trips total the spending between two dates.

@@ -69,7 +69,7 @@ object AlertPipeline {
             method = PaymentMethod.BANK_TRANSFER, autoCategory = null).with(null))
     }
 
-    /** The category last confirmed for this shop, also its subcategory, then keyword rules, then Other. The rules only know main categories: a name isn't enough for more. */
+    /** The category last confirmed for this shop, also its subcategory, then keyword rules, then Other. The rules only know main categories, and what became of them in Life & Entertainment. */
     fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE): CategoryPick? {
         val key = CategoryRules.merchantKey(merchant) ?: return null
         val byId = categories.associateBy { it.id }
@@ -84,7 +84,6 @@ object AlertPipeline {
                 CategoryRules.categoryKey(byId.getValue(it.categoryId!!).name) == subscriptions) }
             ?.let { t -> val category = byId.getValue(t.categoryId!!); return CategoryPick(category, category.subcategory(t.extra)?.takeIf { it.isOffered }) }
         // Who paid says nothing about what money in is for.
-        return ((if (type == TransactionType.INCOME) listOf("Income", "Salary") else listOfNotNull(keyword)) + CategoryRules.other).firstNotNullOfOrNull { name ->
-            categories.filter { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(name) }.minWithOrNull(CategoryRules.preferred)?.let { CategoryPick(it) } }
+        return ((if (type == TransactionType.INCOME) listOf("Income", "Salary") else listOfNotNull(keyword)) + CategoryRules.other).firstNotNullOfOrNull { categories.pick(it) }
     }
 }

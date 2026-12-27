@@ -12,7 +12,7 @@ class TemplateStoreTest {
 
     @Test fun subcategoriesFollowTheirRows() {
         val account = store.write { createAccount("Synthetic", Provider.CASH) }.id
-        store.write { saveCategory(null, "Synthetic car", "tag", 1, CategoryExtra(listOf("Petrol", "Toll"), true)); saveCategory(null, "Synthetic travel", "tag", 1, CategoryExtra(listOf("Toll", "Hotel"))) }
+        store.write { saveCategory(null, "Synthetic car", "tag", 1, CategoryExtra(listOf("Petrol", "Toll"))); saveCategory(null, "Synthetic travel", "tag", 1, CategoryExtra(listOf("Toll", "Hotel"))) }
         val old = store.book().categories.first { it.name == "Synthetic car" }.id
         val new = store.book().categories.first { it.name == "Synthetic travel" }.id
         fun row(id: String, category: String) = store.write { saveTransaction(Transaction(id, TransactionType.EXPENSE, 100, now, account, categoryId = category, createdAt = now, updatedAt = now,
