@@ -113,25 +113,6 @@ struct CashForecastTests {
                                     essentialMonthlySen: 100_001, bufferSen: 0, horizonDays: 28)
         #expect(forecast.endBalanceSen == -100_001)
     }
-
-    @Test func verdictsUseCashNotCreditLimits() {
-        var proposal = AffordabilityProposal(priceSen: 30_000, provider: .spaylater, tenure: 3,
-                                             checkoutFeesSen: 0, firstDueDate: day(2027, 1, 10))
-        let salary = (0..<6).map {
-            CashEvent(date: Ledger.calendar.date(byAdding: .month, value: $0, to: day(2027, 1, 25))!,
-                      amountSen: 200_000, label: "Synthetic salary", kind: .confirmed)
-        }
-        func check(cash: Int, events: [CashEvent]) -> AffordabilityVerdict {
-            AffordabilityResult(proposal: proposal, today: day(2027, 1, 1), cashBalanceSen: cash, hasCashAccount: true,
-                                existingEvents: events, essentialMonthlySen: 0, bufferSen: 20_000).verdict
-        }
-        #expect(check(cash: 100_000, events: salary) == .affordableWithBuffer)
-        #expect(check(cash: 25_000, events: salary) == .tight)
-        #expect(check(cash: 5_000, events: salary) == .shortfallProjected)
-        #expect(check(cash: 5_000, events: []) == .insufficientInformation)
-        proposal.priceSen = 0
-        #expect(check(cash: 100_000, events: salary) == .insufficientInformation)
-    }
 }
 
 @MainActor

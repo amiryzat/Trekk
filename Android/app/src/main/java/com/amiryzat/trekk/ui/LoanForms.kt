@@ -360,99 +360,7 @@ fun StatementForm(accountId: String, editing: Purchase? = null) {
     }
 }
 
-// MARK: Can I afford it?
-
-/** Days in a row as "3 Feb – 9 Feb". */
-private fun ranges(days: List<LocalDate>): List<String> {
-    val found = mutableListOf<Pair<LocalDate, LocalDate>>()
-    for (day in days) if (found.lastOrNull()?.second?.plusDays(1) == day) found[found.lastIndex] = found.last().first to day else found += day to day
-    return found.map { (a, b) -> if (a == b) a.dayText else "${a.dayText} – ${b.dayText}" }
-}
-
-@Composable
-fun AffordPage() {
-    val ui = LocalUi.current
-    val book = LocalBook.current
-    val today = Ledger.today()
-    var price by remember { mutableStateOf("") }
-    var provider by remember { mutableStateOf(PayLaterProvider.SPAYLATER) }
-    var tenure by remember { mutableIntStateOf(3) }
-    var fees by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf("") }
-    var shopeeZero by remember { mutableStateOf(false) }
-    var firstDue by remember { mutableStateOf(today.plusMonths(1)) }
-    val buffer = book.setting(MoneySetting.buffer)
-    val essential = book.setting(MoneySetting.essential)
-    val cash = remember(book) { CashForecast.cashBalanceSen(book.accounts, book.transactions) }
-    val events = remember(book, today) { CashForecast.events(today, today.plusDays(800), book.recurring, book.subscriptions, book.ledger) }
-    val proposal = Proposal(Money.parse(price) ?: 0, provider, tenure, fees.takeIf { it.isNotBlank() }?.let(::optionalSen), optionalSen(rate)?.coerceAtMost(1_000_000)?.toInt() ?: 0, shopeeZero, firstDue)
-    val result = remember(proposal, events, cash, buffer, essential) { Affordability(proposal, today, cash, CashForecast.cashAccounts(book.accounts).isNotEmpty(), events, essential, buffer) }
-    val settings = { ui.push(form = true) { CashForm() } }
-
-    Page("Can I afford it?", gap = 22.dp) {
-        item {
-            Section("Proposed instalment") {
-                LabelRow("Price") { MoneyInput(price, label = "Price") { price = it } }
-                Picker("Provider", PayLaterProvider.entries, provider, { it.title }) { provider = it }
-                Chips((provider.tenures + tenure).distinct().sorted(), tenure, { "$it mo" }, detail = { if (it in provider.rule?.freeTenures.orEmpty()) "0%" else null }) { tenure = it }
-                Picker("Other length", (1..60).toList(), tenure, { plural(it, "month") }) { tenure = it }
-                LabelRow("Checkout fees") { MoneyInput(fees, hint = "Optional", label = "Checkout fees") { fees = it } }
-                if (provider == PayLaterProvider.CUSTOM && fees.isBlank()) LabelRow("Rate per month (%)") { Input(rate, "1.50", keyboard = KeyboardType.Decimal, label = "Rate per month") { rate = Money.limitDecimals(it) } }
-                if (provider == PayLaterProvider.SPAYLATER && tenure == 3 && fees.isBlank()) SwitchRow("Shopee marketplace checkout (0% profit)", shopeeZero) { shopeeZero = it }
-                DateRow("First due date", firstDue) { firstDue = it }
-            }
-        }
-        item {
-            Section("Your numbers", "PayLater available limits are never treated as proof that you can afford a purchase.") {
-                ValueRow("Cash buffer", Money.format(buffer), onClick = settings)
-                ValueRow("Essential spending / month", Money.format(essential), onClick = settings)
-                ValueRow("Cash now", Money.format(cash))
-                ValueRow("Existing PayLater debt", Money.format(book.ledger.outstandingSen))
-            }
-        }
-        item {
-            Section("Result") {
-                Column(Modifier.padding(16.dp, 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
-                    Text(result.verdict.title, style = F.title2.bold, color = when (result.verdict) { Verdict.AFFORDABLE -> c.income; Verdict.TIGHT -> c.amber; Verdict.SHORTFALL -> c.error; Verdict.UNKNOWN -> c.muted })
-                    for (reason in result.reasons) Text(reason, style = F.subhead, color = c.text)
-                }
-            }
-        }
-        if (proposal.priceSen > 0) {
-            item {
-                Section("Payment schedule") {
-                    FormRow {
-                        Text("Extra cost", Modifier.weight(1f), style = F.subhead.semi, color = c.text)
-                        KindTag(if (result.feesAreEstimate) AmountKind.ESTIMATE else AmountKind.CONFIRMED)
-                        Text(Money.format(result.extraCostSen), style = F.subhead.semi, color = c.text)
-                    }
-                    for (line in result.schedule) ValueRow("${line.number}. ${line.due.short}", Money.format(line.amountSen))
-                }
-            }
-            item {
-                Section("Cash forecast with this purchase", "Runs to a month after the last instalment. Possible late fees are not included.") {
-                    result.withProposal.lowest.let { ValueRow("Lowest balance", "${Money.format(it.balanceSen)} on ${it.date.dayText}") }
-                    val low = ranges(result.withProposal.bufferBreaches)
-                    if (low.isEmpty()) FormText("Never below your buffer in this forecast.", c.income) else for (range in low.take(5)) FormText("Below buffer: $range", c.warning)
-                }
-            }
-            item {
-                Section("Effect on future months", "PayLater instalments due each month: now → with this purchase. Each instalment counts as spending in the month you pay it.") {
-                    ValueRow("Total to repay", Money.format(proposal.priceSen + result.extraCostSen))
-                    val first = result.schedule.first()
-                    book.budgets.find { it.categoryId == null }?.let { BudgetPlan.status(it, today, book.confirmed) }?.takeIf { !it.isRestDay }?.let { ValueRow("Overall budget left ${it.`when`}", Money.format(it.remainingSen - if (first.due in it) first.amountSen else 0)) }
-                    for (month in book.ledger.monthlyCommitments(first.due, result.schedule.size)) {
-                        val have = month.confirmedSen + month.estimatedSen
-                        ValueRow(month.month.show("MMM yyyy"), "${Money.format(have)} → ${Money.format(have + result.schedule.filter { YearMonth.from(it.due) == month.month }.sumOf { it.amountSen })}")
-                    }
-                }
-            }
-        }
-        item { ExplainCard(listOf(result.verdict.title) + result.reasons) }
-    }
-}
-
-// MARK: Spending insights
+// MARK: On-device explanation
 
 /** Plain words for the figures above it. Trekk does every calculation; the phone's model only rewords. */
 @Composable
@@ -476,31 +384,5 @@ fun ExplainCard(facts: List<String>) {
             }
             if (failed) Note("Couldn't create an explanation. The figures above are unaffected.")
         }
-    }
-}
-
-@Composable
-fun InsightsPage() {
-    val book = LocalBook.current
-    val today = Ledger.today()
-    val result = remember(book, today) {
-        SpendingInsights.build(book.transactions, book.categories, CashForecast.events(today, today.plusDays(30), book.recurring, book.subscriptions, book.ledger),
-            book.forecast(today).takeIf { CashForecast.cashAccounts(book.accounts).isNotEmpty() }, today)
-    }
-    Page("Spending insights") {
-        if (result.insights.isEmpty()) item { Text("No patterns stand out yet.", style = F.subhead, color = c.muted) }
-        items(result.insights) { insight ->
-            Column(Modifier.card(18.dp).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                Text(insight.title, Modifier.semantics { heading() }, style = F.headline, color = c.text)
-                for (figure in insight.figures) Text(figure, style = F.subhead, color = c.text)
-                Text(insight.period, style = F.caption.semi, color = c.apricot)
-                for (note in insight.assumptions) Note(note)
-            }
-        }
-        if (result.notEnoughData.isNotEmpty()) {
-            item { Heading("Not enough data yet") }
-            item { Column(Modifier.card(18.dp).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(6.dp)) { for (line in result.notEnoughData) Text(line, style = F.subhead, color = c.muted) } }
-        }
-        item { ExplainCard(result.insights.flatMap { listOf(it.title) + it.figures + "Period: ${it.period}" + it.assumptions } + result.notEnoughData.map { "Not enough data: $it" }) }
     }
 }

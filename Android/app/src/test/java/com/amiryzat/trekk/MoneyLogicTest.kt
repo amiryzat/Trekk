@@ -101,15 +101,10 @@ class MoneyLogicTest {
         assertEquals(0L, late.outstandingSen)
     }
 
-    @Test fun forecastAndVerdicts() {
-        val salary = (0L until 6).map { CashEvent(day(2027, 1, 25).plusMonths(it), 200_000, "Synthetic salary") }
+    @Test fun cashForecast() {
         val forecast = CashForecast(day(2027, 1, 1), 50_000, listOf(CashEvent(day(2027, 1, 10), -60_000, "Bill"), CashEvent(day(2027, 1, 25), 300_000, "Pay")), 0, 10_000, 31)
         assertEquals(290_000L, forecast.endBalanceSen); assertEquals(day(2027, 1, 10), forecast.shortfalls[0]); assertEquals(-10_000L, forecast.lowest.balanceSen)
         assertEquals(-100_001L, CashForecast(day(2027, 2, 1), 0, emptyList(), 100_001, 0, 28).endBalanceSen)
-        fun verdict(cash: Long, events: List<CashEvent> = salary, price: Long = 30_000) =
-            Affordability(Proposal(price, tenure = 3, checkoutFeesSen = 0, firstDue = day(2027, 1, 10)), day(2027, 1, 1), cash, true, events, 0, 20_000).verdict
-        assertEquals(Verdict.AFFORDABLE, verdict(100_000)); assertEquals(Verdict.TIGHT, verdict(25_000)); assertEquals(Verdict.SHORTFALL, verdict(5_000))
-        assertEquals(Verdict.UNKNOWN, verdict(5_000, emptyList())); assertEquals(Verdict.UNKNOWN, verdict(100_000, price = 0))
     }
 
     @Test fun billsMonth() {
@@ -120,16 +115,6 @@ class MoneyLogicTest {
         val paid = tx("p", TransactionType.EXPENSE, 900, day(2027, 1, 30)).copy(subscription = SubscriptionLink("s", day(2027, 1, 31), null))
         assertEquals(900L to 0L, bills(1, listOf(paid)).let { it.paidSen to it.remainingSen })
         assertEquals(4_333L, Subscription.monthlyTotal(listOf(s.copy(cycle = BillingCycle.WEEKLY))))
-    }
-
-    @Test fun insightsFindARisingCategoryAndABusyWeek() {
-        val today = day(2026, 12, 23)
-        val rows = listOf(tx("old", TransactionType.EXPENSE, 100, today.minusDays(80)), tx("before", TransactionType.EXPENSE, 10_000, today.minusDays(40), category = "f"),
-            tx("now", TransactionType.EXPENSE, 20_000, today.minusDays(3), category = "f"))
-        val events = (1L..3).map { CashEvent(today.plusDays(it), -1_000, "Bill $it") }
-        val found = SpendingInsights.build(rows, listOf(Category("f", "Food")), events, null, today)
-        assertEquals(listOf(InsightKind.RISING_CATEGORY, InsightKind.BILL_CLUSTER), found.insights.map { it.kind })
-        assertTrue("Change: +RM100.00 (+100%)" in found.insights[0].figures)
     }
 
     private fun file(amount: String = "-12.34", type: String = "Expenses", date: String = "2026-10-04 13:14:15", currency: String = "MYR", method: String = "DEBIT_CARD") =

@@ -154,9 +154,6 @@ fun DebtHalf(switch: @Composable () -> Unit) {
         items(finished, { "plan ${it.id}" }) { p ->
             CardRow(R.drawable.ic_shopping_bag, p.item, "${book.nameOf(p.accountId)} · ${if (p.totalRepaymentSen == 0L) "Cancelled or refunded" else "Fully paid"}", amount = Money.format(p.totalRepaymentSen)) { ui.push { PlanPage(p.id) } }
         }
-        item { Heading("Tools") }
-        item { CardRow(R.drawable.ic_balance, "Can I afford it?", "Check a new instalment against your cash") { ui.push { AffordPage() } } }
-        item { CardRow(R.drawable.ic_lightbulb, "Spending insights", "Patterns, bill clusters and low-cash dates") { ui.push { InsightsPage() } } }
     }
 }
 
