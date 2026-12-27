@@ -68,8 +68,7 @@ fun TransactionsPage() {
     val onTop by remember(days, above) { derivedStateOf { days.getOrNull(state.firstVisibleItemIndex - above)?.first } }
 
     FilterPanel(filter, found.size, sorts = true, rises = true, { all = it }) {
-        Page("Transactions", actions = {
-            Text(onTop?.dayText.orEmpty(), Modifier.semantics { onTop?.let { contentDescription = it.show("EEEE d MMMM yyyy") } }, style = F.caption.semi, color = c.muted)
+        Page("Transactions", subtitle = { TopDay(onTop) }, actions = {
             MenuButton(R.drawable.ic_swap_vert, "Sort and calendar", listOf(MenuItem("Calendar", R.drawable.ic_calendar_today) { val start = all; ui.push { TransactionCalendarPage(start) } }) +
                 TransactionSort.entries.map { MenuItem(it.title, if (it == filter.sort) R.drawable.ic_check else R.drawable.ic_swap_vert) { all = all.copy(sort = it) } })
             if (book.accounts.isNotEmpty()) IconButton({ ui.push(form = true) { TransactionForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add transaction", tint = c.amber) }
@@ -92,6 +91,14 @@ fun TransactionsPage() {
             if (found.isEmpty()) emptyBelow("No transactions found", R.drawable.ic_search)
         }
     }
+}
+
+/** The day at the top of the list. The title makes room for it once there is one. */
+@Composable
+private fun TopDay(day: LocalDate?) {
+    val shown = remember { mutableStateOf(day) }
+    if (day != null) shown.value = day // still there while it fades out
+    Unfold(day != null) { shown.value?.let { d -> RollingText(d.dayText, F.caption, c.muted, Modifier.semantics { contentDescription = d.show("EEEE d MMMM yyyy") }, maxLines = 1) } }
 }
 
 @Composable
