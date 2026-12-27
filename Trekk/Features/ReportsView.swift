@@ -325,7 +325,7 @@ struct ReportCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .card(radius: 22)
+        .rowsCard(radius: 22)  // it can hold payments, which are swiped
     }
 }
 
