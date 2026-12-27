@@ -29,7 +29,6 @@ enum CategoryRules {
         "home": ["Home Services", "Household & Garden", "Tools & Hardware"],
         "subscriptions": ["Music & Audio"],
         "personal care": ["Toiletries"],
-        "entertainment": ["Alcohol & Tobacco", "Lottery & Gambling"],
         "travel": ["Bus & Train", "Business Trips"],
         "family": ["Child Support"],
         "gifts donations": ["Celebrations"],
@@ -73,6 +72,8 @@ enum CategoryRules {
             ("Charity, gifts", ["gifts", "charity"]),
         ],
     ]
+    /// Defaults the user didn't want any more, put away together with those in `merged`.
+    static let dropped = ["life entertainment": ["alcohol tobacco", "lottery gambling"]]
     static func mergedName(of name: String, in categoryKey: String) -> String? {
         let key = normalizedName(name)
         return merged[categoryKey]?.first { $0.old.contains(key) }?.name
@@ -84,7 +85,7 @@ enum CategoryRules {
     static let life = "Life & Entertainment"
     static let lifeDetails = [
         "Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies, games",
-        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling", "Stationery",
+        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Stationery",
     ]
     /// The categories it took the place of, by their key, and the subcategory of a payment that only had the category. `merged` says what
     /// became of their subcategories; the user's own ones move along as they are.

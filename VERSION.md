@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 149); Android 0.15.2
+- **Version:** 1.0 (build 150); Android 0.15.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 150) and Android 0.15.3, two subcategories removed
+
+- Life & Entertainment no longer has Alcohol, tobacco and Lottery, gambling.
 
 ### 1.0 (build 149) and Android 0.15.2, Stationery
 
