@@ -18,20 +18,21 @@ struct RecurringTransactionsView: View {
         CardPage {
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories, form: $subscription)
             SubscriptionCards(repository: repository, accounts: accounts, categories: categories, bills: true, form: $subscription)
-            if items.isEmpty {
-                ContentUnavailableView("No recurring transactions", systemImage: "calendar.badge.clock")
-                    .belowCards()
-                    .cardListRow()
-            }
-            ForEach(items) { item in
-                Button { form = item } label: { row(item) }.buttonStyle(.press)
-                    .swipeToDelete {
-                        do { try repository.deleteRecurringTransaction(id: item.id) } catch { errorMessage = userMessage(for: error) }
+            if !items.isEmpty {
+                Section {
+                    ForEach(items) { item in
+                        Button { form = item } label: { row(item) }.buttonStyle(.press)
+                            .swipeToDelete {
+                                do { try repository.deleteRecurringTransaction(id: item.id) } catch { errorMessage = userMessage(for: error) }
+                            }
+                            .cardListRow()
                     }
-                    .cardListRow()
+                } header: {
+                    Text("Income, expenses and transfers").foregroundStyle(Theme.muted).cardAlignedHeader().accessibilityAddTraits(.isHeader)
+                }
             }
         }
-        .themedScroll().navigationTitle("Recurring")
+        .themedScroll().navigationTitle("Recurring").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { form = newItem() } label: { Label("Add recurring transaction", systemImage: "plus") }.disabled(accounts.isEmpty) } }
         .sheet(item: $subscription) {
             SubscriptionForm(repository: repository, accounts: accounts, categories: categories, presentation: $0)

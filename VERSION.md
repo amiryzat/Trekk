@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 157); Android 0.17.3
+- **Version:** 1.0 (build 158); Android 0.17.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 158) and Android 0.17.4, Recurring tidied
+
+- iPhone: the section titles stand on the left above their cards, and the page has a small title.
+- Income, expenses and transfers have their own title and show only when there are some. The empty message and the swipe hint are gone.
 
 ### 1.0 (build 157) and Android 0.17.3, Maintenance
 

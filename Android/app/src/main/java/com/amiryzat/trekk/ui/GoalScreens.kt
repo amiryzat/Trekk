@@ -870,8 +870,7 @@ fun RecurringPage() {
         item { SubscriptionCard() }
         item { Heading("Bills") }
         item { SubscriptionCard(bills = true) }
-        item { Heading("Income, expenses and transfers") }
-        if (book.recurring.isEmpty()) emptyBelow("No recurring transactions", R.drawable.ic_calendar_clock)
+        if (book.recurring.isNotEmpty()) item { Heading("Income, expenses and transfers") }
         items(book.recurring, { it.id }) { item ->
             val income = item.type == TransactionType.INCOME
             val transfer = item.type == TransactionType.TRANSFER
@@ -885,7 +884,6 @@ fun RecurringPage() {
                     caption = if (transfer) "Transfer" else from, shrink = transfer) { ui.push(form = true) { RecurringForm(item) } }
             }
         }
-        if (book.recurring.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }
     }
 }
 
