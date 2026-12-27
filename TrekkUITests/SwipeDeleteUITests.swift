@@ -83,9 +83,9 @@ final class SwipeDeleteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Food"].firstMatch.waitForExistence(timeout: 3), "the page of categories")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Edit transaction"].waitForExistence(timeout: 3))
-        for _ in 0..<3 where !note.isHittable { app.swipeUp() }
-        note.tap(); XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
-        merchant.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1)).press(forDuration: 0.05, thenDragTo: merchant.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2)))
+        if !keyboard.waitForExistence(timeout: 2) { app.textFields["Amount in ringgit"].tap(); XCTAssertTrue(keyboard.waitForExistence(timeout: 3)) }
+        let words = app.staticTexts["Paid from"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        words.press(forDuration: 0.05, thenDragTo: words.withOffset(CGVector(dx: 0, dy: 90)))
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "a drag down")
         app.swipeUp(); app.swipeUp(); sleep(1)
         shot(app, "Form end")

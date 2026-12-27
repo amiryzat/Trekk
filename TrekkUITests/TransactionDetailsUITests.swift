@@ -36,7 +36,7 @@ final class TransactionDetailsUITests: XCTestCase {
         app.tabBars.buttons["Add"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         amount.tap()
-        amount.typeText("ab6c.5x0")
+        for letter in "ab6c.5x0" { amount.typeText(String(letter)) }  // all at once is faster than the field can refuse them
         XCTAssertEqual(amount.value as? String, "6.50", "an amount must only take numbers")
         merchant.tap()
         merchant.typeText("Test Restaurant")
