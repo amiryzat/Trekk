@@ -16,6 +16,9 @@ final class FormDraftUITests: XCTestCase {
         app.activate()
     }
     private func expect(_ field: String, _ text: String, line: UInt = #line) {
+        // A form only has the rows near the screen.
+        if !app.textFields[field].waitForExistence(timeout: 2) { app.swipeUp() }
+        for _ in 0..<2 where !app.textFields[field].exists { app.swipeDown() }
         XCTAssertTrue(app.textFields[field].waitForExistence(timeout: 5), "form closed", line: line)
         XCTAssertEqual(app.textFields[field].value as? String, text, line: line)
     }
