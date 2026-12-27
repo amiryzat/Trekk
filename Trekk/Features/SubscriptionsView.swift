@@ -220,7 +220,7 @@ struct SubscriptionForm: View {
                             ForEach(PaymentMethod.allCases, id: \.self) { method in
                                 Text(method.displayName).tag(Optional(method))
                             }
-                        }
+                        }.tint(Theme.muted)
                     }
                 }
                 .listRowBackground(Theme.card)

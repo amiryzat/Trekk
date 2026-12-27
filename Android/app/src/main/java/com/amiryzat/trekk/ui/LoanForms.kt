@@ -138,10 +138,10 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
                 for (p in PayLaterProvider.entries) {
                     val on = p == d.provider
-                    Row(Modifier.clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { if (!on) setProvider(p) }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    Row(Modifier.clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { if (!on) setProvider(p) }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                         Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         ProviderBadge(p, size = 28.dp, selected = on)
-                        Text(p.title, style = F.subhead.semi, color = if (on) c.onAction else c.text)
+                        Text(p.title, style = F.subhead.semi, color = if (on) c.onSelected else c.text)
                     }
                 }
             }
@@ -236,20 +236,20 @@ private fun Tenures(d: LoanDraft, onSelect: (Int) -> Unit) {
     val free = d.rule?.freeTenures.orEmpty()
     var choosing by remember { mutableStateOf(false) }
     @Composable fun Tile(on: Boolean, label: String, below: String, isFree: Boolean, onClick: () -> Unit, top: @Composable () -> Unit) =
-        Column(Modifier.size(74.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on; role = Role.RadioButton; onClick { onClick(); true } },
+        Column(Modifier.size(74.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on; role = Role.RadioButton; onClick { onClick(); true } },
             Arrangement.Center, Alignment.CenterHorizontally) {
             top()
-            Text(below, style = F.caption.semi, color = if (on) c.onAction else if (isFree) c.income else c.muted, maxLines = 1)
+            Text(below, style = F.caption.semi, color = if (on) c.onSelected else if (isFree) c.income else c.muted, maxLines = 1)
         }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
         for (n in options) {
             val on = n == d.tenure
-            Tile(on, plural(n, "month") + if (n in free) ", no charges" else "", if (n in free) "mo · 0%" else "months", n in free, { onSelect(n) }) { Text("$n", style = F.title2.bold, color = if (on) c.onAction else c.text) }
+            Tile(on, plural(n, "month") + if (n in free) ", no charges" else "", if (n in free) "mo · 0%" else "months", n in free, { onSelect(n) }) { Text("$n", style = F.title2.bold, color = if (on) c.onSelected else c.text) }
         }
         val custom = d.tenure !in options
         Box {
             Tile(custom, "Custom length" + if (custom) ", ${plural(d.tenure, "month")}" else "", if (custom) "months" else "Custom", false, { choosing = true }) {
-                if (custom) Text("${d.tenure}", style = F.title2.bold, color = c.onAction) else Icon(painterResource(R.drawable.ic_edit_square), null, Modifier.size(24.dp), c.text)
+                if (custom) Text("${d.tenure}", style = F.title2.bold, color = c.onSelected) else Icon(painterResource(R.drawable.ic_edit_square), null, Modifier.size(24.dp), c.text)
             }
             DropdownMenu(choosing, { choosing = false }, Modifier.heightIn(max = 420.dp), containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
                 for (n in 1..60) DropdownMenuItem({ Text(plural(n, "month"), style = F.subhead, color = if (n == d.tenure) c.apricot else c.text) }, { choosing = false; onSelect(n) })

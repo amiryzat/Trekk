@@ -153,12 +153,12 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
                         else {
                             val sen = spent[date] ?: 0L
                             val on = date == day
-                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.actionFill else c.card)
+                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.selected else c.card)
                                 .clickable(role = Role.Button) { day = date }
                                 .clearAndSetSemantics { contentDescription = "${date.show("d MMMM")}, ${if (sen == 0L) "nothing spent" else "spent ${Money.format(sen)}"}"; selected = on; role = Role.Button; onClick { day = date; true } },
                                 Arrangement.Center, Alignment.CenterHorizontally) {
-                                Text("${date.dayOfMonth}", style = if (date == today) F.subhead.bold else F.subhead, color = if (on) c.onAction else if (date == today) c.amber else c.text)
-                                Fit(if (sen == 0L) " " else Money.plain(sen), F.caption2, if (on) c.onAction else if (sen < 0) c.income else c.muted, least = 0.6f)
+                                Text("${date.dayOfMonth}", style = if (date == today) F.subhead.bold else F.subhead, color = if (on) c.onSelected else if (date == today) c.amber else c.text)
+                                Fit(if (sen == 0L) " " else Money.plain(sen), F.caption2, if (on) c.onSelected else if (sen < 0) c.income else c.muted, least = 0.6f)
                             }
                         }
                     }

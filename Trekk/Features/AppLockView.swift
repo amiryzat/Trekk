@@ -180,7 +180,7 @@ struct AppLockView: View {
                         Text("Immediately").tag(0)
                         Text("After 1 minute").tag(60)
                         Text("After 5 minutes").tag(300)
-                    }
+                    }.tint(Theme.muted)
                 }
             } footer: {
                 Text(hasPasscode

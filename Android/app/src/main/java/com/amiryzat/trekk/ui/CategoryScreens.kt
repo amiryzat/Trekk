@@ -42,7 +42,7 @@ fun CategoryPicker(selected: String?, label: String = "Category", none: String =
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
         Row(Modifier.widthIn(max = 230.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (category != null) Icon(painterResource(symbolIcon(category.symbol)), null, Modifier.size(20.dp), c.category(category.color))
-            Text(category?.name ?: none, Modifier.weight(1f, false), style = F.body, color = c.apricot, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(category?.name ?: none, Modifier.weight(1f, false), style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
         }
     }

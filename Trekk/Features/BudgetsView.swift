@@ -493,7 +493,7 @@ private struct BudgetFormView: View {
                     MoneyField(title: period == .fortnightly ? "2-week limit" : "\(period.title) limit", text: $amountText)
                 }.listRowBackground(Theme.card)
                 Section {
-                    Picker("Period", selection: $period) { ForEach(BudgetExtra.periods, id: \.self) { Text($0.title).tag($0) } }
+                    Picker("Period", selection: $period) { ForEach(BudgetExtra.periods, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                     if period == .daily { WeekdayRow(days: $days) }
                 } footer: {
                     if period == .daily { Text("Only spending on these days counts.").font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
@@ -552,9 +552,9 @@ struct WeekdayRow: View {
                 } label: {
                     Text(Self.names[day - 1].prefix(1))
                         .font(Theme.font(.subheadline, weight: .semibold))
-                        .foregroundStyle(isOn ? Theme.onAction : Theme.text)
+                        .foregroundStyle(isOn ? Theme.onSelected : Theme.text)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(isOn ? Theme.actionFill : Theme.raised, in: .capsule)
+                        .background(isOn ? Theme.selected : Theme.raised, in: .capsule)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel(Self.names[day - 1])
@@ -621,7 +621,7 @@ private struct GoalFormView: View {
                     Toggle("Save automatically", isOn: $savesItself).tint(Theme.controlAccent)
                     if savesItself {
                         MoneyField(title: "Amount to add", text: $autoText)
-                        Picker("How often", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }
+                        Picker("How often", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                         DatePicker("Next date", selection: $next, in: min(next, Ledger.calendar.startOfDay(for: .now))..., displayedComponents: .date)
                     }
                 } footer: {

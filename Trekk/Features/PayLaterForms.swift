@@ -104,7 +104,7 @@ struct PayLaterAccountForm: View {
                             ForEach([0, 1, 2, 3, 5, 7], id: \.self) { days in
                                 Text(days == 0 ? "On the due date" : "\(days) day\(days == 1 ? "" : "s") before").tag(days)
                             }
-                        }
+                        }.tint(Theme.muted)
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -189,20 +189,20 @@ struct ChoiceChips<Item: Hashable>: View {
                     let selected = item == selection
                     Button { selection = item } label: {
                         HStack(spacing: 6) {
-                            if let style = style(item) { AccountLogo(style: style, ink: selected ? Theme.onAction : Theme.text, size: 24) }
+                            if let style = style(item) { AccountLogo(style: style, ink: selected ? Theme.onSelected : Theme.text, size: 24) }
                             VStack(spacing: 1) {
                                 Text(title(item)).font(Theme.font(.subheadline, weight: .semibold))
                                 if let detail = detail(item) {
                                     Text(detail).font(Theme.font(.caption2, weight: .semibold))
-                                        .foregroundStyle(selected ? Theme.onAction : Theme.income)
+                                        .foregroundStyle(selected ? Theme.onSelected : Theme.income)
                                 }
                             }
                         }
-                        .foregroundStyle(selected ? Theme.onAction : Theme.text)
+                        .foregroundStyle(selected ? Theme.onSelected : Theme.text)
                         .padding(.leading, style(item) == nil ? 14 : 8)
                         .padding(.trailing, 14)
                         .frame(minHeight: 40)
-                        .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
+                        .background(selected ? Theme.selected : Theme.raised, in: .capsule)
                     }
                     .buttonStyle(.press)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -224,9 +224,10 @@ struct AccountChips: View {
     var none: String? = "None"
 
     var body: some View {
-        ChoiceChips(items: accounts.map { Optional($0.id) } + (none == nil ? [] : [nil]), selection: $selection,
+        ChoiceChips(items: (none == nil ? [] : [nil]) + accounts.map { Optional($0.id) }, selection: $selection,
                     title: { id in accounts.first { $0.id == id }?.name ?? none ?? "" },
                     style: { id in accounts.first { $0.id == id }?.style })
+            .scrollClipDisabled()  // to the edge of the card, which cuts them
     }
 }
 

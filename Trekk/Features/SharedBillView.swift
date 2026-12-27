@@ -212,7 +212,7 @@ private struct BillShareView: View {
                         Text("Itemised").tag("full")
                         Text("Payment summary").tag("summary")
                         ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id.uuidString) }
-                    }
+                    }.tint(Theme.muted)
                     Text(message).textSelection(.enabled).monospacedDigit()
                 }.listRowBackground(Theme.card)
                 Section {
@@ -272,8 +272,8 @@ private struct BillSettlementView: View {
         return NavigationStack {
             Form {
                 Section {
-                    Picker("From", selection: $payment.from) { ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id) } }
-                    Picker("To", selection: $payment.to) { ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id) } }
+                    Picker("From", selection: $payment.from) { ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id) } }.tint(Theme.muted)
+                    Picker("To", selection: $payment.to) { ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id) } }.tint(Theme.muted)
                     SplitAmount("Amount", $payment.amountSen)
                     DatePicker("Paid", selection: $payment.date)
                     if mine {

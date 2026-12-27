@@ -143,7 +143,7 @@ struct TransactionFormView: View {
                             ForEach(PaymentMethod.allCases, id: \.self) { method in
                                 Text(method.displayName).tag(PaymentMethod?.some(method))
                             }
-                        }
+                        }.tint(Theme.muted)
                     }
                     if let metadata = editing?.csvMetadata?.data(using: .utf8),
                        let fields = try? JSONDecoder().decode([String: String].self, from: metadata),

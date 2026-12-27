@@ -130,7 +130,7 @@ struct AccountEditView: View {
             }
             Picker("Provider", selection: Binding(get: { provider }, set: { provider = $0; pickedProvider = true })) {
                 ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
-            }
+            }.tint(Theme.muted)
 
             unfolding("Logo", .logo) { Text(style.logo?.name ?? "None") }
             if unfolded == .logo { logos(style) }

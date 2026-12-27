@@ -51,9 +51,9 @@ struct ThemeTests {
                 #expect(ratio >= 4.5, "\(name) on \(place): \(ratio)")
             }
         }
-        for (name, ink, surface) in [("a button's label", Theme.onAction, [Theme.actionFill]), ("burntOrange on a card", Theme.burntOrange, [Theme.card]),
+        for (name, ink, surface) in [("a button's label", Theme.onAction, [Theme.actionFill]), ("a chosen word", Theme.onSelected, [Theme.selected]), ("burntOrange on a card", Theme.burntOrange, [Theme.card]),
                                      ("amber on its wash", Theme.amber, [Theme.card, Theme.amberWash]), ("apricot on its wash", Theme.apricot, [Theme.canvas, Theme.amberWash]),
-                                     ("a provider's initials when chosen", Theme.onAction, [Theme.actionFill, .black.opacity(0.12)]),
+                                     ("a provider's initials when chosen", Theme.onSelected, [Theme.selected, .black.opacity(0.12)]),
                                      ("a tag", Theme.apricot, [Theme.card, Theme.tint(Theme.apricot)]), ("a rising tag", Theme.warning, [Theme.card, Theme.tint(Theme.warning)]),
                                      ("a falling tag", Theme.income, [Theme.card, Theme.tint(Theme.income)]), ("an even tag", Theme.muted, [Theme.card, Theme.tint(Theme.muted)]),
                                      ("text on its wash", Theme.text, [Theme.card, Theme.amberWash]), ("a finished step", .white, [Theme.success]),
@@ -67,7 +67,7 @@ struct ThemeTests {
         var pairs = Self.pages.flatMap { place, surface in
             [("accentIcon on \(place)", Theme.accentIcon, surface), ("controlAccent on \(place)", Theme.controlAccent, surface),
              ("the dot of another page on \(place)", Theme.inactive, surface),
-             ("expenseIcon on \(place)", Theme.expenseIcon, surface), ("a selected chip on \(place)", Theme.actionFill, surface)]
+             ("expenseIcon on \(place)", Theme.expenseIcon, surface), ("a selected chip on \(place)", Theme.selected, surface)]
         }
         pairs += Theme.chartColors.enumerated().map { ("chart colour \($0)", $1, [Theme.card]) }
         pairs += [("no category in a chart", Theme.categoryIcon(nil), [Theme.card])]

@@ -103,7 +103,7 @@ private struct RecurringFormView: View {
                 KindSelector("Type", selection: $item.type, options: [.expense, .income, .transfer]) { $0.rawValue.capitalized }
                 Section {
                     MoneyField(title: "Amount", text: $amountText)
-                    Picker("Repeat", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    Picker("Repeat", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                     if cycle == .daily { dayPicker }
                     DatePicker(editing ? "Next date" : "First date", selection: $item.nextDueDate,
                                in: min(item.nextDueDate, Ledger.calendar.startOfDay(for: .now))..., displayedComponents: .date)
@@ -152,9 +152,9 @@ private struct RecurringFormView: View {
                     Text(name)
                         .font(Theme.font(.caption, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(on ? Theme.onAction : Theme.muted)
+                        .foregroundStyle(on ? Theme.onSelected : Theme.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(on ? Theme.actionFill : Theme.raised, in: .rect(cornerRadius: 10))
+                        .background(on ? Theme.selected : Theme.raised, in: .rect(cornerRadius: 10))
                 }
                 .buttonStyle(.press)
                 .accessibilityAddTraits(on ? .isSelected : [])

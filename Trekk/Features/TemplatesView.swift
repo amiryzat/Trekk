@@ -138,7 +138,7 @@ struct TemplateFormView: View {
                         Picker("Payment method", selection: $template.paymentMethod) {
                             Text("None").tag(PaymentMethod?.none)
                             ForEach(PaymentMethod.allCases, id: \.self) { Text($0.displayName).tag(PaymentMethod?.some($0)) }
-                        }
+                        }.tint(Theme.muted)
                     }
                 }
                 .listRowBackground(Theme.card)

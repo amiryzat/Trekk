@@ -28,9 +28,11 @@ Pages slide sideways in 0.42 s while the button glides to its new place; a mista
 | Background | `#181818` (Light `#F5F5F5`) |
 | Card surface | `#242424` (Light `#FFFFFF`) |
 | Elevated surface | `#303030` (Light `#EDEDED`) |
-| Primary accent | `#FF8248` with `#171717` on it (Light `#C9501B` with white on it) |
-| Accent text and icons | `#FFAA70` (Light `#B84412`) |
-| Burnt orange | `#F26A2E` |
+| Primary accent | `#F2935F` (Light `#C55E30`) |
+| Main button | `#F4B28A` (Light `#F2A87E`) with `#171717` on it |
+| Chosen | `#F0E2D9` with `#171717` on it (Light `#3A2F29` with white on it) |
+| Accent text and icons | `#F5B185` (Light `#A84A20`) |
+| Burnt orange | `#E87A48` |
 | Primary text | `#F5F5F5` (Light `#171717`) |
 | Secondary text | `#A6A6A6` (Light `#606060`) |
 | Subtle borders | `#3A3A3A` (Light `#DADADA`) |
@@ -111,7 +113,7 @@ Create an elegant, immersive expense tracker with dimensional frosted-glass bank
 
 The brief above is the original direction. What shipped differs in these ways; `CLAUDE.md` ("UI decisions") has the rules.
 
-- Both appearances use a plain neutral canvas on every page, with no glow or other decorative background (the user, 26 December 2026). Cards are one step lighter with a hairline border. Orange is for buttons, links, selected things and charts only.
+- Both appearances use a plain neutral canvas on every page, with no glow or other decorative background (the user, 26 December 2026). Cards are one step lighter with a hairline border. Orange is for the main button, links, switches and charts only; what is chosen is cream, or dark brown in Light.
 - Light pairs warm coral orange controls and chart marks with peach badges and a stronger orange for readable links.
 - Shared cards use solid theme surfaces and subtle borders. The native tab bar and navigation controls follow the selected appearance.
 - Account cards are near-black with a soft glow in the bottom right corner, in the colour of the bank's logo or of the chosen design, and a thin edge in the same colour. They show the logo, name, kind, balance, and this month's income and spending, and look the same in Dark and Light.
@@ -133,7 +135,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Numbers that follow a filter, a search or a period roll to their new value in 0.9 s, digit by digit: up when they grow, down when they shrink. What stands beside them glides along.
 - Categories have one colour everywhere, on icons and in charts. In their ring the picked part grows and the others fade to 30%, while its name, amount and share stand in the middle. A held finger goes from part to part.
 - Budgets share one card with its title and Add. The preview shows up to three budgets in their saved order. When more are available, the first two share a row and the third fills the next row. Show more reveals all budgets in pairs, with any lone tile filling its row. The card expands and collapses smoothly.
-- Hold a budget tile and drag it onto another to rearrange the budgets. The order saves when the tile is dropped and follows the account across phones. Budget tiles keep their category symbols. The icon, ring and remaining amount use muted sage within the limit and soft coral when over it.
+- Hold a budget tile and drag it onto another to rearrange the budgets. The others make room while it moves. The order saves when the tile is dropped and follows the account across phones. Budget tiles keep their category symbols. The icon, ring and remaining amount use muted sage within the limit and soft coral when over it.
 - On Android lists and cards change with SwiftUI's `.snappy` spring (0.5 s, bounce 0.15): new rows fade in at their place, removed ones fade out where they were, the rest glides and the card's edge with it.
 - Home "Recent Activity" is one card with a `View >` link. It opens Transactions like any other page. Transactions shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
 - An empty page says so in its middle, with an icon and a short title: no explanation and no buttons. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
@@ -143,13 +145,14 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Transaction rows are always two lines. Transfers are titled with the accounts (`Touch N Go → Aeon Bank`), not a person's name. The amount sits in its own column, at least 80 pt wide, so rows line up.
 - Secondary screens, sheets, and add/edit forms use solid theme backgrounds.
 - Spending by Category shows the selected period beneath its heading. It defaults to the current month and follows the filters while any is on, with one more line for the number of payments, income and transfers. With only income chosen it is Income by Category; with only transfers just that line stays, on its own card. Opening the filter slides this card down in one piece and uncovers the dates behind it.
-- In the open panel the four types are equally wide pills, filled orange when chosen. Below, one box lists Accounts, Categories, Amount, Sort and Saved filters: name on the left, the choice on the right (grey for all, orange when something is chosen) and a small arrow. A row opens in place into two even columns with a logo or icon, the name and an orange tick on a faint orange. Filters that are on are orange text on a card-coloured capsule with an ×, in one row that scrolls sideways under the search field, with a round × for all of them at the end.
+- In the open panel the four types are equally wide pills, filled in the colour of chosen things. Below, one box lists Accounts, Categories, Amount, Sort and Saved filters: name on the left, the choice on the right (grey for all, orange when something is chosen) and a small arrow. A row opens in place into two even columns with a logo or icon, the name and an orange tick on a faint orange. Filters that are on are orange text on a card-coloured capsule with an ×, in one row that scrolls sideways under the search field, with a round × for all of them at the end.
 - The More page groups related settings into shared cards with a small grey title above each. Rows show the icon badge, title and subtitle, and the lines between them start at the text.
 - Content that scrolls under the status bar blurs and fades. There is no hard edge, and the clock stays readable in Dark and Light.
 - On iPhone the large Transactions title collapses into the navigation bar. The trailing date follows the day at the top of the list and updates independently of the title.
 - The Appearance card in More shows the active mode and has no trailing chevron but a small switch: a moon and a sun change places, and the knob slides over while the pill fades (about 0.4 s). The choice persists on the device, with Dark as the default.
 - Goals starts with a title-case Subscriptions section. Its card shows the monthly MYR total beside the shared Add pill, and each row opens its settings.
-- The Subscription and Bill forms are three cards without lines between their rows: the logo beside the name with amount and category, then Billing, then Payment with one short sentence. An account is a chip with its bank's logo (24 pt) and name, orange when chosen. Save changes and the centered Delete Subscription action scroll below them.
+- Forms are cards without lines between their rows, on both phones. What a form is about is a selector above the cards. An account is chosen from chips with each bank's logo.
+- The Subscription and Bill forms are three cards without lines between their rows: the logo beside the name with amount and category, then Billing, then Payment with one short sentence. An account is a chip with its bank's logo (24 pt) and name. Save changes and the centered Delete Subscription action scroll below them.
 - A chosen picture opens a crop page: a square that is always filled, the rest of the picture dimmed around it, and below it a preview in its final shape (a rounded tile for logos, a circle for the profile). Pinch, drag or double tap; Cancel and Done are at the top.
 - Home has one Bills & Debt card: what is left this month, then the debt and its next bill (in the warning colour when overdue). It opens one page with a Bills / Debt switch at the top. Bills has a month selector, payment summary, coverage by account, and a checklist with a checkmark and strikethrough for paid bills. Unpaid due dates use English ordinals, such as `Due 5th`.
 - Home's spending card: "Spent this week" and the W / M / Y switch in one row, the amount in large bold digits, a small label with the change against the period before, and the chart across the whole card with a faint dashed line for each label. It opens on the current Monday–Sunday week. The line and labels glide to the new range, the amount rolls, and the dot at the end has a thin ring in the card's colour.

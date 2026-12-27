@@ -17,10 +17,10 @@ enum Theme {
     /// The brand colour, in the shades each appearance needs. A new brand colour only changes these; `ThemeTests` measures
     /// every pair of colours the app uses. Android has the same values in `ui/Theme.kt`; change both.
     private enum Brand {
-        static let dark: UInt32 = 0xFF8248, darkSoft: UInt32 = 0xFFAA70, darkDeep: UInt32 = 0xF26A2E
-        static let light: UInt32 = 0xC9501B, lightText: UInt32 = 0xB84412, lightStrong: UInt32 = 0x8F330B
-        /// What stands on a surface filled with it.
-        static let onDark: UInt32 = 0x171717, onLight: UInt32 = 0xFFFFFF
+        static let dark: UInt32 = 0xF2935F, darkSoft: UInt32 = 0xF5B185, darkDeep: UInt32 = 0xE87A48
+        static let light: UInt32 = 0xC55E30, lightText: UInt32 = 0xA84A20, lightStrong: UInt32 = 0x8F330B
+        /// A main button, lighter than the rest, and what stands on it.
+        static let darkFill: UInt32 = 0xF4B28A, lightFill: UInt32 = 0xF2A87E, onFill: UInt32 = 0x171717
     }
 
     // MARK: Surfaces, from the page up
@@ -52,9 +52,12 @@ enum Theme {
     static let expenseIcon = adaptive(light: Brand.light, dark: Brand.darkDeep)
     /// Switches, rings, progress and chart lines.
     static let controlAccent = adaptive(light: Brand.light, dark: Brand.dark)
-    /// Main buttons and what is selected, with `onAction` on it.
-    static let actionFill = adaptive(light: Brand.light, dark: Brand.dark)
-    static let onAction = adaptive(light: Brand.onLight, dark: Brand.onDark)
+    /// Main buttons, with `onAction` on it.
+    static let actionFill = adaptive(light: Brand.lightFill, dark: Brand.darkFill)
+    static let onAction = Color(hex: Brand.onFill)
+    /// What is chosen, with `onSelected` on it. Not orange: beside a bank's logo that was too much, and it is left for the main button.
+    static let selected = adaptive(light: 0x3A2F29, dark: 0xF0E2D9)
+    static let onSelected = adaptive(light: 0xFFFFFF, dark: 0x171717)
     static let amberWash = adaptive(light: Brand.light, dark: Brand.dark, lightAlpha: 0.06, darkAlpha: 0.14)
     static let badgeFill = adaptive(light: 0xFFF3EC, dark: 0x303030)
     /// On `accountSurface`.
@@ -85,10 +88,10 @@ enum Theme {
 
     // MARK: Charts
 
-    static let lightTrendStroke = Color(hex: 0xEA6A2A)
-    static let lightTrendFill = Color(hex: 0xF97316)
+    static let lightTrendStroke = Color(hex: 0xD9713C)
+    static let lightTrendFill = Color(hex: 0xE88A55)
     static let chartColors = [
-        adaptive(light: 0xEA6A2A, dark: Brand.darkSoft),
+        adaptive(light: 0xD9713C, dark: Brand.darkSoft),
         adaptive(light: 0xCC5337, dark: Brand.dark, darkAlpha: 0.82),
         adaptive(light: 0xCC7814, dark: 0xE95D20, darkAlpha: 0.82),
         adaptive(light: 0xBC5D76, dark: 0xC58E76),
@@ -576,8 +579,8 @@ struct SlidingChoice<Words: View>: View {
         if let index {
             let shape = Place(at: Double(index), count: count, stacked: stacked, radius: radius)
             ZStack {
-                shape.fill(Theme.actionFill)
-                words.foregroundStyle(Theme.onAction).mask { shape }
+                shape.fill(Theme.selected)
+                words.foregroundStyle(Theme.onSelected).mask { shape }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

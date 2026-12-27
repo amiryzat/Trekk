@@ -16,7 +16,7 @@ struct ProviderBadge: View {
             } else {
                 Text(provider.initials)
                     .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
-                    .foregroundStyle(selected ? Theme.onAction : Theme.accentIcon)
+                    .foregroundStyle(selected ? Theme.onSelected : Theme.accentIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(selected ? Color.black.opacity(0.12) : Theme.badgeFill)
             }
@@ -41,7 +41,7 @@ private struct TenureTiles: View {
                     Button { tenure = months } label: {
                         tile(top: Text("\(months)").font(Theme.font(.title2, weight: .bold)),
                              bottom: Text(free.contains(months) ? "mo · 0%" : "months")
-                                .foregroundStyle(free.contains(months) ? Theme.income : selected ? Theme.onAction : Theme.muted),
+                                .foregroundStyle(selected ? Theme.onSelected : free.contains(months) ? Theme.income : Theme.muted),
                              selected: selected)
                     }
                     .buttonStyle(.press)
@@ -56,7 +56,7 @@ private struct TenureTiles: View {
                 } label: {
                     tile(top: custom ? Text("\(tenure)").font(Theme.font(.title2, weight: .bold))
                                      : Text(Image(systemName: "square.and.pencil")).font(Theme.font(.title3, weight: .semibold)),
-                         bottom: Text(custom ? "months" : "Custom").foregroundStyle(custom ? Theme.onAction : Theme.muted),
+                         bottom: Text(custom ? "months" : "Custom").foregroundStyle(custom ? Theme.onSelected : Theme.muted),
                          selected: custom)
                 }
                 .accessibilityLabel("Custom length")
@@ -67,11 +67,11 @@ private struct TenureTiles: View {
 
     private func tile(top: Text, bottom: Text, selected: Bool) -> some View {
         VStack(spacing: 2) {
-            top.foregroundStyle(selected ? Theme.onAction : Theme.text)
+            top.foregroundStyle(selected ? Theme.onSelected : Theme.text)
             bottom.font(Theme.font(.caption, weight: .semibold))
         }
         .frame(width: 72, height: 72)
-        .background(selected ? Theme.actionFill : Theme.raised, in: .rect(cornerRadius: 18))
+        .background(selected ? Theme.selected : Theme.raised, in: .rect(cornerRadius: 18))
     }
 }
 
@@ -89,9 +89,9 @@ private struct ProviderChips: View {
                             ProviderBadge(provider: item, size: 28, selected: selected)
                             Text(item.title).font(Theme.font(.subheadline, weight: .semibold))
                         }
-                        .foregroundStyle(selected ? Theme.onAction : Theme.text)
+                        .foregroundStyle(selected ? Theme.onSelected : Theme.text)
                         .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
-                        .background(selected ? Theme.actionFill : Theme.raised, in: .capsule)
+                        .background(selected ? Theme.selected : Theme.raised, in: .capsule)
                     }
                     .buttonStyle(.press)
                     .accessibilityAddTraits(selected ? .isSelected : [])

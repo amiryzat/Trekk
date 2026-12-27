@@ -419,7 +419,7 @@ fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 
     val shape = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
     picture(logo)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
     Box(shape.background(if (selected) Color.Black.copy(alpha = 0.12f) else c.badge), Alignment.Center) {
-        Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onAction else c.accentIcon)
+        Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onSelected else c.accentIcon)
     }
 }
 
@@ -511,8 +511,8 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
         Box(Modifier.widthIn(max = 220.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.apricot, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.apricot)
+                Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp), containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
                 for (item in options) DropdownMenuItem({ Text(title(item), style = F.subhead, color = if (item == selected) c.apricot else c.text) }, { open = false; onSelect(item) },
@@ -529,11 +529,11 @@ fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: 
     val stacked = LocalDensity.current.fontScale >= 1.5f && options.size > 2
     // One size for all of them: long or many words take the smaller one.
     val font = if (options.size * options.maxOf { title(it).length } > 36) F.footnote.semi else F.subhead.semi
-    val fill = if (selected in options) c.actionFill else Color.Transparent
+    val fill = if (selected in options) c.selected else Color.Transparent
     val shape = RoundedCornerShape(9.dp)
     val option = @Composable { item: T, place: Modifier ->
         // As much in the other colour as the orange one covers it, so they always fit together.
-        val ink = lerp(c.text, c.onAction, if (selected in options) (1 - abs(at.value - options.indexOf(item))).coerceIn(0f, 1f) else 0f)
+        val ink = lerp(c.text, c.onSelected, if (selected in options) (1 - abs(at.value - options.indexOf(item))).coerceIn(0f, 1f) else 0f)
         Box(place.heightIn(min = 42.dp).clip(shape).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = item == selected }.padding(4.dp, 6.dp), Alignment.Center) {
             Fit(title(item), font, ink, least = 0.6f)
         }
@@ -569,12 +569,12 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
         for (item in items) {
             val on = item == selected
             Row((if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); place = x - it.size.height / 2..x + it.size.width + it.size.height } else Modifier)
-                .clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
+                .clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
                 .heightIn(min = 42.dp).padding(start = if (style(item) == null) 14.dp else 9.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                style(item)?.let { CardLogo(it, 24.dp, if (on) Color.Black.copy(alpha = 0.12f) else c.badge, if (on) c.onAction else c.text) }
+                style(item)?.let { CardLogo(it, 24.dp, if (on) Color.Black.copy(alpha = 0.12f) else c.badge, if (on) c.onSelected else c.text) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title(item), style = F.subhead.semi, color = if (on) c.onAction else c.text)
-                    detail(item)?.let { Text(it, style = F.caption2.semi, color = if (on) c.onAction else c.income) }
+                    Text(title(item), style = F.subhead.semi, color = if (on) c.onSelected else c.text)
+                    detail(item)?.let { Text(it, style = F.caption2.semi, color = if (on) c.onSelected else c.income) }
                 }
             }
         }
@@ -584,7 +584,7 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
 /** The accounts, each with its bank's logo. [none]: what no account is called, or null where one is needed. */
 @Composable
 fun AccountChips(accounts: List<Account>, selected: String?, none: String? = "None", onSelect: (String?) -> Unit) =
-    Chips(accounts.map { it.id } + (if (none == null) emptyList() else listOf(null)), selected, { id -> accounts.find { it.id == id }?.name ?: none.orEmpty() }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
+    Chips((if (none == null) emptyList() else listOf(null)) + accounts.map { it.id }, selected, { id -> accounts.find { it.id == id }?.name ?: none.orEmpty() }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
 
 /** The only way a form asks for an account. */
 @Composable
@@ -600,7 +600,7 @@ fun TransferAccounts(accounts: List<Account>, from: String?, to: String?, none: 
     AccountPicker("To account", accounts.filter { it.id != from }, to, none) { onSelect(from, it) }
 }
 
-@Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.apricot)
+@Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.text)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -614,7 +614,7 @@ fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, 
     })
     DatePickerDialog({ open = false }, { TextButton({ open = false; state.selectedDateMillis?.let { onChange(LocalDate.ofEpochDay(Math.floorDiv(it, day))) } }) { Text("OK", color = c.amber) } },
         dismissButton = { TextButton({ open = false }) { Text("Cancel", color = c.muted) } }, colors = DatePickerDefaults.colors(containerColor = c.card)) {
-        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.actionFill, selectedDayContentColor = c.onAction, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
+        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.selected, selectedDayContentColor = c.onSelected, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
     }
 }
 @Composable

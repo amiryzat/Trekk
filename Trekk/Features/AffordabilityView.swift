@@ -120,13 +120,13 @@ struct AffordabilityView: View {
                 LabeledContent("Price") { MoneyField(text: $priceText) }
                 Picker("Provider", selection: $provider) {
                     ForEach(PayLaterProvider.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
+                }.tint(Theme.muted)
                 ChoiceChips(items: Array(Set(provider.tenures + [tenure])).sorted(), selection: $tenure,
                             title: { "\($0) mo" },
                             detail: { PayLaterRule.latest(for: provider)?.freeTenures.contains($0) == true ? "0%" : nil })
                 Picker("Other length", selection: $tenure) {
                     ForEach(1...60, id: \.self) { Text("\($0) month\($0 == 1 ? "" : "s")").tag($0) }
-                }
+                }.tint(Theme.muted)
                 LabeledContent("Checkout fees") { MoneyField(title: "Optional", text: $feesText) }
                 if provider == .custom && feesText.isEmpty {
                     LabeledContent("Rate per month (%)") {

@@ -465,10 +465,10 @@ fun WeekdayRow(days: List<Int>, onChange: (List<Int>) -> Unit) = Row(Modifier.fi
     for (day in java.time.DayOfWeek.entries) {
         val on = day.value in days
         val name = day.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
-        Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.actionFill else c.raised)
+        Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.selected else c.raised)
             .clickable(role = Role.Checkbox) { if (!on) onChange((days + day.value).sorted()) else if (days.size > 1) onChange(days - day.value) }
             .semantics { contentDescription = name; selected = on }, Alignment.Center) {
-            Text(name.take(1), Modifier.clearAndSetSemantics {}, style = F.subhead.semi, color = if (on) c.onAction else c.text)
+            Text(name.take(1), Modifier.clearAndSetSemantics {}, style = F.subhead.semi, color = if (on) c.onSelected else c.text)
         }
     }
 }
@@ -850,9 +850,9 @@ private fun RecurringForm(start: RecurringItem?) {
                 for ((i, label) in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex()) {
                     val on = i + 1 !in skipped
                     // At least one day has to stay.
-                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(if (on) c.actionFill else c.raised)
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(if (on) c.selected else c.raised)
                         .clickable(role = Role.Checkbox) { if (!on) skipped -= i + 1 else if (skipped.size < 6) skipped += i + 1 }.semantics { selected = on }, Alignment.Center) {
-                        Fit(label, F.caption.semi, if (on) c.onAction else c.muted)
+                        Fit(label, F.caption.semi, if (on) c.onSelected else c.muted)
                     }
                 }
             }

@@ -145,7 +145,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - A category is chosen from a grid of coloured icons, with a search that also finds subcategories.
 - Transaction history can be searched, filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
 - The user can set one overall monthly budget and category-specific monthly limits.
-- The Goals tab has one budget card and user-managed savings-goal cards. The budget card shows up to three budgets in the saved order and expands to show every budget. Holding and dragging reorders them and saves their order across devices. Each tile shows a progress ring and the category symbol. Category management lives under More.
+- The Goals tab has one budget card and user-managed savings-goal cards. The budget card shows up to three budgets in the saved order and expands to show every budget. Holding and dragging reorders them, with the others making room, and saves their order across devices. Each tile shows a progress ring and the category symbol. Category management lives under More.
 - Monthly recurring expenses and income are generated as confirmed transactions when Trekk opens and an item is due.
 - Spending analytics include a current filtered category breakdown and week/month/year trend.
 
