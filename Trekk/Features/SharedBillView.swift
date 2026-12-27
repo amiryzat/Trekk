@@ -277,7 +277,7 @@ private struct BillSettlementView: View {
                     SplitAmount("Amount", $payment.amountSen)
                     DatePicker("Paid", selection: $payment.date)
                     if mine {
-                        BillAccountPicker(accounts: moneyAccounts(accounts), account: $account)
+                        AccountPicker(accounts: moneyAccounts(accounts), selection: $account)
                     }
                 }.listRowBackground(Theme.card)
                 if !matches.isEmpty {
@@ -320,17 +320,6 @@ private struct BillSettlementView: View {
             try repository.settle(payment, on: bill, accountID: account)
             dismiss()
         } catch { problem = userMessage(for: error) }
-    }
-}
-
-struct BillAccountPicker: View {
-    let accounts: [Account]
-    @Binding var account: UUID?
-    var body: some View {
-        Picker("Account", selection: $account) {
-            Text("Choose").tag(UUID?.none)
-            ForEach(accounts) { Text($0.name).tag(Optional($0.id)) }
-        }
     }
 }
 

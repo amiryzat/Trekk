@@ -151,7 +151,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             }
             if (bill.me!!.paidSen > 0 || payer == bill.me!!.id || multiple) {
                 if (bill.linked) ValueRow("Paid from", book.account(bill.accountId)?.name.orEmpty())
-                else RecordPicker("Paid from", book.payable, bill.accountId, { it.name }, "Choose") { bill = bill.copy(accountId = it) }
+                else AccountPicker("Paid from", book.payable, bill.accountId) { bill = bill.copy(accountId = it) }
                 if (book.payable.isEmpty()) ActionRow("Add account") { ui.push(form = true) { AccountForm() } }
             }
         }

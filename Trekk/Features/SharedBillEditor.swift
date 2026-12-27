@@ -227,7 +227,7 @@ struct SharedBillEditor: View {
             if bill.linked {
                 Label("Linked to the original expense", systemImage: "link")
             } else if (bill.me?.paidSen ?? 0) > 0 && match == nil {
-                BillAccountPicker(accounts: accounts, account: $bill.accountID)
+                AccountPicker(accounts: accounts, selection: $bill.accountID)
                 if accounts.isEmpty {
                     Button("Add account") { addingAccount = true }
                 }

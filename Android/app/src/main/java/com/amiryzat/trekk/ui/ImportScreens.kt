@@ -131,7 +131,7 @@ fun StatementImportPage() {
         if (rows.isNotEmpty()) {
             item {
                 Section {
-                    RecordPicker("Account", accounts, account, { it.name }, "Choose…") { mark(it) }
+                    AccountPicker("Account", accounts, account) { mark(it) }
                     if (undated > 0) FormText("${plural(undated, "more line has", "more lines have")} an amount but no date, so ${if (undated == 1) "it isn't" else "they aren't"} listed.", c.warning)
                 }
             }
@@ -139,7 +139,7 @@ fun StatementImportPage() {
                 Section("${picked.size} of ${rows.size} ticked", "Tap an amount to switch between money in and money out.", trailing = {
                     TextButton({ picked = if (picked.isEmpty()) rows.map { it.id }.toSet() else emptySet() }) { Text(if (picked.isEmpty()) "Tick all" else "Untick all", style = F.subhead, color = c.amber) }
                 }) {
-                    for (row in rows) key(row.id) {
+                    Rows { for (row in rows) key(row.id) {
                         val on = row.id in picked
                         val hint = if (row.id in known) "Already in Trekk?" else if (row.guess) "In or out?" else null
                         val sen = Money.format(row.amountSen)
@@ -160,7 +160,7 @@ fun StatementImportPage() {
                             }.heightIn(min = 44.dp).wrapContentHeight().semantics { contentDescription = "$sen ${if (row.incoming) "in" else "out"}" },
                                 style = F.subhead.semi, color = if (row.incoming) c.income else c.text, maxLines = 1)
                         }
-                    }
+                    } }
                 }
             }
             item {

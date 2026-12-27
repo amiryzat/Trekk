@@ -290,8 +290,8 @@ private struct DebtForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                KindSelector("Direction", selection: $direction, options: [.lent, .borrowed]) { $0 == .lent ? "I lent" : "I borrowed" }
                 Section {
-                    SegmentedSelector("Direction", selection: $direction, options: [.lent, .borrowed]) { $0 == .lent ? "I lent" : "I borrowed" }
                     MoneyField(text: $amountText, large: true)
                     ClearableTextField(title: direction == .lent ? "Who owes you" : "Who you owe", text: $person)
                 }
@@ -306,7 +306,7 @@ private struct DebtForm: View {
                 .environment(\.timeZone, Ledger.timeZone)
                 .listRowBackground(Theme.card)
                 Section {
-                    DebtAccountPicker(title: direction == .lent ? "Paid from" : "Received in", accounts: accounts, selection: $accountID)
+                    AccountPicker(title: direction == .lent ? "Paid from" : "Received in", accounts: accounts, selection: $accountID, none: "No account")
                 } footer: {
                     FormFooterNote(text: "With an account, its balance moves. It never counts as spending or income. If a bank alert already logged this payment, delete that entry, or it moves the balance twice.")
                 }
@@ -333,19 +333,6 @@ private struct DebtForm: View {
             saved.person = person; saved.direction = direction; saved.amountSen = sen; saved.date = date; saved.note = note
             saved.dueDate = hasDue ? Ledger.calendar.startOfDay(for: due) : nil
             do { try repository.saveDebt(saved, accountID: accountID); dismiss() } catch { errorMessage = userMessage(for: error) }
-        }
-    }
-}
-
-private struct DebtAccountPicker: View {
-    let title: String
-    let accounts: [Account]
-    @Binding var selection: UUID?
-
-    var body: some View {
-        Picker(title, selection: $selection) {
-            Text("No account").tag(UUID?.none)
-            ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
         }
     }
 }
@@ -390,7 +377,7 @@ private struct DebtPaymentForm: View {
                     DatePicker("Date", selection: $date)
                         .environment(\.calendar, Ledger.calendar)
                         .environment(\.timeZone, Ledger.timeZone)
-                    DebtAccountPicker(title: debt.direction == .lent ? "Received in" : "Paid from", accounts: accounts, selection: $accountID)
+                    AccountPicker(title: debt.direction == .lent ? "Received in" : "Paid from", accounts: accounts, selection: $accountID, none: "No account")
                 } footer: {
                     FormFooterNote(text: "With an account, its balance moves. It never counts as spending or income. If a bank alert already logged this payment, delete that entry, or it moves the balance twice.")
                 }

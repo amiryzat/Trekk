@@ -101,14 +101,14 @@ fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable 
     }
 }
 
-/** A form section: small title, a card of rows, a note below. [lines] between the rows; without them only the space holds them together. */
+/** A form section: small title, a card of rows held together by its space, without lines, and a note below. */
 @Composable
-fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, lines: Boolean = true, content: @Composable () -> Unit) = Column {
+fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) = Column {
     if (title != null || trailing != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = F.subhead.semi, color = c.muted)
         trailing?.invoke()
     }
-    if (lines) Rows(Modifier.fillMaxWidth().card(), content = content) else Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) { content() }
+    Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) { content() }
     if (footer != null) Note(footer, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
@@ -522,12 +522,6 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
     }
 }
 
-/** An account, category and so on, or none. */
-@Composable
-fun <T : Record> RecordPicker(label: String, options: List<T>, selected: String?, title: (T) -> String, none: String? = "None", onSelect: (String?) -> Unit) =
-    Picker(label, (if (none != null || options.none { it.id == selected }) listOf(null) else emptyList()) + options.map { it.id }, selected?.takeIf { id -> options.any { it.id == id } },
-        { id -> options.find { it.id == id }?.let(title) ?: none ?: "Choose…" }, onSelect)
-
 /** One of a few things side by side, the only such control in the app. The chosen one is orange and slides to its place. [inCard]: on a card instead of directly on the page.
  *  [at]: where it is, kept by a page that is made anew when the choice changes. */
 @Composable
@@ -587,10 +581,24 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
     }
 }
 
-/** The accounts, each with its bank's logo, and none. */
+/** The accounts, each with its bank's logo. [none]: what no account is called, or null where one is needed. */
 @Composable
-fun AccountChips(accounts: List<Account>, selected: String?, onSelect: (String?) -> Unit) =
-    Chips(accounts.map { it.id } + null, selected, { id -> accounts.find { it.id == id }?.name ?: "None" }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
+fun AccountChips(accounts: List<Account>, selected: String?, none: String? = "None", onSelect: (String?) -> Unit) =
+    Chips(accounts.map { it.id } + (if (none == null) emptyList() else listOf(null)), selected, { id -> accounts.find { it.id == id }?.name ?: none.orEmpty() }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
+
+/** The only way a form asks for an account. */
+@Composable
+fun AccountPicker(title: String, accounts: List<Account>, selected: String?, none: String? = null, onSelect: (String?) -> Unit) = Column(Modifier.padding(top = 8.dp)) {
+    Text(title, Modifier.padding(horizontal = 16.dp), style = F.body, color = c.text)
+    AccountChips(accounts, selected, none, onSelect)
+}
+
+/** Where a transfer comes from and where it goes. They can't be the same: choosing the other one's account swaps them. */
+@Composable
+fun TransferAccounts(accounts: List<Account>, from: String?, to: String?, none: String? = null, onSelect: (from: String?, to: String?) -> Unit) = Column {
+    AccountPicker("From account", accounts, from, none) { onSelect(it, if (it != null && it == to) from else to) }
+    AccountPicker("To account", accounts.filter { it.id != from }, to, none) { onSelect(from, it) }
+}
 
 @Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.apricot)
 

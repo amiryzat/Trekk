@@ -549,8 +549,8 @@ private fun AssetForm(old: Asset?) {
             }
         }
     }) {
+        Segments(listOf(false, true), asset.isDebt, { if (it) "I owe it" else "I own it" }) { asset = asset.copy(isDebt = it) }
         Section(footer = "For things no account in Trekk holds, such as a car, a house or a car loan.") {
-            SegmentRow(listOf(false, true), asset.isDebt, { if (it) "I owe it" else "I own it" }) { asset = asset.copy(isDebt = it) }
             InputRow(asset.name, "Name") { asset = asset.copy(name = it) }
             InputRow(note, "Note (optional)", 4) { note = it }
         }

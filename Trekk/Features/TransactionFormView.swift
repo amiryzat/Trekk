@@ -97,21 +97,8 @@ struct TransactionFormView: View {
                     }
                         .listRowBackground(Theme.card)
                 }
-                // A header, because a row is cut to the rounder corners of the form's cards.
-                Section {} header: {
-                    SegmentedSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund], onPage: true) { $0.rawValue.capitalized }
-                        .listRowInsets(EdgeInsets())
-                        .onChange(of: type) { _, new in
-                            if new == .transfer {
-                                categoryID = nil
-                                showsAutomaticCategory = false
-                            } else {
-                                destinationID = nil
-                                suggestCategory()
-                            }
-                        }
-                }
-                Section("Amount (RM)") {
+                KindSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
+                Section("Amount") {
                     MoneyField(text: $amountText, large: true)
                     // Hide the hint while the user is mid-entry ("12." is still being typed).
                     if !amountText.isEmpty, !amountText.hasSuffix("."),
@@ -124,16 +111,10 @@ struct TransactionFormView: View {
                     DatePicker("Date", selection: $date)
                         .environment(\.calendar, Ledger.calendar)
                         .environment(\.timeZone, Ledger.timeZone)
-                    Picker(accountLabel, selection: $accountID) {
-                        Text("Choose…").tag(UUID?.none)
-                        ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }
                     if type == .transfer {
-                        Picker("To account", selection: $destinationID) {
-                            Text("Choose…").tag(UUID?.none)
-                            ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
-                        }
+                        TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID)
                     } else {
+                        AccountPicker(title: accountLabel, accounts: accounts, selection: $accountID)
                         CategoryPicker(categories: categories, selection: categorySelection, detail: $detail, income: type == .income)
                         SubcategoryPicker(category: category, detail: $detail)
                         if showsAutomaticCategory {
@@ -145,18 +126,23 @@ struct TransactionFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section("Details") {
-                    ClearableTextField(title: "Merchant (optional)", text: $merchant).focused($typing, equals: .merchant)
-                    if let detected = editing?.extra.detected, detected != merchant {
-                        Button { merchant = detected } label: {
-                            LabeledContent("Original", value: detected).font(Theme.font(.footnote)).foregroundStyle(Theme.muted)
+                    // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
+                    if type != .transfer {
+                        ClearableTextField(title: type.merchantTitle, text: $merchant).focused($typing, equals: .merchant)
+                        if let detected = editing?.extra.detected, detected != merchant {
+                            Button { merchant = detected } label: {
+                                LabeledContent("Original", value: detected).font(Theme.font(.footnote)).foregroundStyle(Theme.muted)
+                            }
+                            .accessibilityHint("Uses this name")
                         }
-                        .accessibilityHint("Uses this name")
                     }
                     ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
-                    Picker("Payment method", selection: $paymentMethod) {
-                        Text("None").tag(PaymentMethod?.none)
-                        ForEach(PaymentMethod.allCases, id: \.self) { method in
-                            Text(method.displayName).tag(PaymentMethod?.some(method))
+                    if type != .transfer {
+                        Picker("Payment method", selection: $paymentMethod) {
+                            Text("None").tag(PaymentMethod?.none)
+                            ForEach(PaymentMethod.allCases, id: \.self) { method in
+                                Text(method.displayName).tag(PaymentMethod?.some(method))
+                            }
                         }
                     }
                     if let metadata = editing?.csvMetadata?.data(using: .utf8),
@@ -166,11 +152,13 @@ struct TransactionFormView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
-                if let editing, editing.type == .expense, editing.availableForSplit {
+                if type == .expense, let editing, editing.type == .expense, editing.availableForSplit {
                     Button("Split this transaction", systemImage: "divide.circle") { splitting = true }
                         .listRowBackground(Theme.card)
                 }
-                if type != .transfer { itemsSection; leaveOutSection }
+                // Things are bought or brought back; money that comes in has none.
+                if type == .expense || type == .refund || (type == .income && !lines.isEmpty) { itemsSection }
+                if type != .transfer { leaveOutSection }
                 Section {
                     Button("Save as Template") { newTemplate = asTemplate }
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -189,6 +177,15 @@ struct TransactionFormView: View {
                 }
             }
             .onChange(of: merchant, initial: true) { suggestCategory() }
+            .onChange(of: type) { _, new in
+                if new == .transfer {
+                    categoryID = nil
+                    showsAutomaticCategory = false
+                } else {
+                    destinationID = nil
+                    suggestCategory()
+                }
+            }
             .onChange(of: type, initial: true) {
                 let rows = (try? repository.transactions()) ?? []
                 pastMerchants = PastDetails.list(rows, for: type, \.merchant)
@@ -354,7 +351,7 @@ struct TransactionFormView: View {
 
     private var leaveOutSection: some View {
         Section {
-            Toggle("Leave out of spending", isOn: $leftOut)
+            Toggle(type == .income ? "Leave out of income" : "Leave out of spending", isOn: $leftOut)
         }
         .listRowBackground(Theme.card)
     }
@@ -401,10 +398,9 @@ struct TransactionFormView: View {
 
     private var accountLabel: String {
         switch type {
-        case .transfer: "From account"
         case .expense: "Paid from"
         case .income, .refund: "Received in"
-        case .balanceIncrease, .balanceDecrease: "Account"
+        case .transfer, .balanceIncrease, .balanceDecrease: "Account"
         }
     }
 
@@ -450,4 +446,9 @@ struct TransactionFormView: View {
             }
         }
     }
+}
+
+extension TransactionType {
+    /// What the field for the other side of a payment is called.
+    var merchantTitle: String { self == .income ? "Received from (optional)" : "Merchant (optional)" }
 }

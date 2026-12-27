@@ -196,7 +196,7 @@ private fun SettlementForm(bill: SharedBill, due: BillDue, row: Transaction? = n
                 Picker("Received by", bill.people.map { it.id }, to, bill::label) { to = it }
                 MoneyRow(amount, "Repayment") { amount = it }
                 MomentRow("Date", date) { date = it }
-                if (me == from || me == to) RecordPicker(if (me == from) "Paid from" else "Received in", book.payable, account, { it.name }, "Choose") { account = it }
+                if (me == from || me == to) AccountPicker(if (me == from) "Paid from" else "Received in", book.payable, account) { account = it }
                 else FormText("Your accounts stay unchanged.")
             }
         }

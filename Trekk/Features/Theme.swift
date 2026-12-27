@@ -208,6 +208,36 @@ extension View {
     func belowCards() -> some View { frame(maxWidth: .infinity, minHeight: 330) }
 }
 
+/// Every form in Trekk, instead of SwiftUI's own: the rows of a card are held together by its space, without lines.
+struct Form<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        SwiftUI.Form { Group { content }.listRowSeparator(.hidden) }
+    }
+}
+
+/// What a form is about, such as Expense or Income, above its cards. A header, because a row is cut to the rounder corners of a card.
+struct KindSelector<Option: Hashable>: View {
+    let name: String
+    @Binding var selection: Option
+    let options: [Option]
+    let title: (Option) -> String
+
+    init(_ name: String, selection: Binding<Option>, options: [Option], title: @escaping (Option) -> String) {
+        self.name = name
+        _selection = selection
+        self.options = options
+        self.title = title
+    }
+
+    var body: some View {
+        Section {} header: {
+            SegmentedSelector(name, selection: $selection, options: options, onPage: true, title: title).listRowInsets(EdgeInsets())
+        }
+    }
+}
+
 struct AddPill: View {
     let action: () -> Void
 

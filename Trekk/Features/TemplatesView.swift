@@ -110,12 +110,9 @@ struct TemplateFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                KindSelector("Type", selection: $template.type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
                 Section("Name") { ClearableTextField(title: "Template name", text: $template.name) }
                     .listRowBackground(Theme.card)
-                Section {
-                    SegmentedSelector("Type", selection: $template.type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
-                }
-                .listRowBackground(Theme.card)
                 Section {
                     MoneyField(text: $amountText)
                 } header: {
@@ -125,21 +122,23 @@ struct TemplateFormView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    accountPicker(template.type == .transfer ? "From account" : "Account", $template.accountID)
                     if template.type == .transfer {
-                        accountPicker("To account", $template.destinationAccountID)
+                        TransferAccounts(accounts: accounts, from: $template.accountID, to: $template.destinationAccountID, none: "Not set")
                     } else {
+                        AccountPicker(title: template.type == .expense ? "Paid from" : "Received in", accounts: accounts, selection: $template.accountID, none: "Not set")
                         CategoryPicker(categories: categories, selection: $template.categoryID, detail: $template.detail, income: template.type == .income)
                         SubcategoryPicker(category: category, detail: $template.detail)
                     }
                 }
                 .listRowBackground(Theme.card)
                 Section("Details") {
-                    ClearableTextField(title: "Merchant (optional)", text: $merchant)
+                    if template.type != .transfer { ClearableTextField(title: template.type.merchantTitle, text: $merchant) }
                     ClearableTextField(title: "Note (optional)", text: $note)
-                    Picker("Payment method", selection: $template.paymentMethod) {
-                        Text("None").tag(PaymentMethod?.none)
-                        ForEach(PaymentMethod.allCases, id: \.self) { Text($0.displayName).tag(PaymentMethod?.some($0)) }
+                    if template.type != .transfer {
+                        Picker("Payment method", selection: $template.paymentMethod) {
+                            Text("None").tag(PaymentMethod?.none)
+                            ForEach(PaymentMethod.allCases, id: \.self) { Text($0.displayName).tag(PaymentMethod?.some($0)) }
+                        }
                     }
                 }
                 .listRowBackground(Theme.card)
@@ -164,13 +163,6 @@ struct TemplateFormView: View {
     }
 
     private var category: Category? { categories.first { $0.id == template.categoryID } }
-
-    private func accountPicker(_ title: String, _ selection: Binding<UUID?>) -> some View {
-        Picker(title, selection: selection) {
-            Text("Not set").tag(UUID?.none)
-            ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
-        }
-    }
 
     private func save() {
         var result = template

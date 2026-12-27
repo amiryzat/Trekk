@@ -196,11 +196,11 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     CategoryPicker(d.category) { id, _ -> d = d.copy(category = id) }
                     LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
                     LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
-                    if ((optionalSen(d.down) ?: 0) > 0) RecordPicker("Down payment from", book.payable, d.downFrom, { it.name }, "Not recorded") { d = d.copy(downFrom = it) }
+                    if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }
                 }
             }
         }
-        Section("Payment", lines = false) {
+        Section("Payment") {
             SwitchRow("Track monthly in Bills", d.tracks) { d = d.copy(tracks = it) }
             if (d.tracks) PaymentChoice(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, d.payer != null || d.payment != BillPayment.AUTOMATIC) { d = d.copy(payment = it) }
         }
@@ -355,7 +355,7 @@ fun StatementForm(accountId: String, editing: Purchase? = null) {
         HeroAmount("Bill amount", amount, { amount = it })
         Section(footer = "It counts as spending when you pay it.") {
             DateRow("Due date", due) { due = it }
-            AccountChips(book.payable, payer) { payer = it }
+            AccountPicker("Paid from", book.payable, payer, "None") { payer = it }
         }
     }
 }

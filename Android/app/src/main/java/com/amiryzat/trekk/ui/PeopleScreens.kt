@@ -190,7 +190,7 @@ private fun DebtForm(debt: Debt?, name: String = "", start: DebtLedger.Entry? = 
             if (hasDue) DateRow("Due", due) { due = it }
             InputRow(note, "Note (optional)") { note = it }
         }
-        Section(footer = accountNote) { RecordPicker(if (lent) "Paid from" else "Received in", book.payable, account, { it.name }, "No account") { account = it } }
+        Section(footer = accountNote) { AccountPicker(if (lent) "Paid from" else "Received in", book.payable, account, "No account") { account = it } }
     }
 }
 
@@ -214,7 +214,7 @@ private fun DebtPaymentForm(debt: Debt, left: Long) {
         }
         Section(footer = accountNote) {
             MomentRow("Date", at) { at = it }
-            RecordPicker(if (lent) "Received in" else "Paid from", book.payable, account, { it.name }, "No account") { account = it }
+            AccountPicker(if (lent) "Received in" else "Paid from", book.payable, account, "No account") { account = it }
         }
     }
 }

@@ -300,7 +300,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                 merchant = merchant, note = note, method = method, extra = extra))
         }
     }) {
-        if (current != null && book.canShare(current)) TransactionSplitActions(current)
+        if (current != null && type == current.type && book.canShare(current)) TransactionSplitActions(current)
         if (seed == null && scan == null) Section {
             Input(sentence, "Type it: lunch 15 at mamak", Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), onChange = ::read)
             val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
@@ -316,25 +316,27 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         }
         Section {
             MomentRow("Date", at) { at = it }
-            RecordPicker(when (type) { TransactionType.TRANSFER -> "From account"; TransactionType.EXPENSE -> "Paid from"; else -> "Received in" }, book.accounts, account, { it.name }, null) { account = it }
-            if (transfer) RecordPicker("To account", book.accounts, destination, { it.name }, null) { destination = it }
-            else CategoryPicker(category, income = type == TransactionType.INCOME) { id, name -> choose(id); if (name != null) detail = name; automatic = false; picked = true }
+            if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
+            else AccountPicker(if (type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, account) { account = it }
+            if (!transfer) CategoryPicker(category, income = type == TransactionType.INCOME) { id, name -> choose(id); if (name != null) detail = name; automatic = false; picked = true }
             if (!transfer) SubcategoryPicker(book.category(category), detail) { detail = it }
             if (automatic && !transfer) FormText("Auto · Save to confirm", style = F.caption)
         }
         Section("Details") {
-            PastInputRow(merchant, "Merchant (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
-            editing?.extra?.detected?.takeIf { it != merchant }?.let { detected ->
+            // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
+            if (!transfer) PastInputRow(merchant, type.merchantTitle, remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
+            editing?.extra?.detected?.takeIf { !transfer && it != merchant }?.let { detected ->
                 FormRow(Modifier.clickable(onClickLabel = "Use this name") { merchant = detected }) { Note("Original", Modifier.weight(1f)); Note(detected, Modifier.widthIn(max = 230.dp)) }
             }
             PastInputRow(note, "Note (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }) { note = it }
-            Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
+            if (!transfer) Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
             editing?.csvMetadata?.let { csvFields(it)["labels"] }?.takeIf { it.isNotEmpty() }?.let { ValueRow("Imported labels", it) }
         }
         if (!transfer) {
             val sum = lines.receipt()?.takeIf { it.isNotEmpty() }?.sumOf { it.amountSen }
             val total = Money.parse(amount)
-            Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
+            // Things are bought or brought back; money that comes in has none.
+            if (type != TransactionType.INCOME || lines.isNotEmpty()) Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
                 FormRow(Modifier.clickable(onClickLabel = if (showItems) "Hide items" else "Show items", role = Role.Button) { showItems = !showItems }) {
                     Text("Items", Modifier.weight(1f), style = F.body, color = c.text)
                     Text(if (lines.isEmpty()) "Optional" else "${lines.size}", style = F.body, color = c.muted)
@@ -355,7 +357,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                     ActionRow("Add item", icon = R.drawable.ic_add) { lines += ItemLine() }
                 }
             }
-            Section { SwitchRow("Leave out of spending", leftOut) { leftOut = it } }
+            Section { SwitchRow(if (type == TransactionType.INCOME) "Leave out of income" else "Leave out of spending", leftOut) { leftOut = it } }
         }
         Section { ActionRow("Save as Template", center = true) {
             val name = listOf(merchant, note, book.category(category)?.name.orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()

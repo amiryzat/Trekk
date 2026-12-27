@@ -217,15 +217,49 @@ struct ChoiceChips<Item: Hashable>: View {
     }
 }
 
-/// The accounts, each with its bank's logo, and none.
+/// The accounts, each with its bank's logo. `none`: what no account is called, or nil where one is needed.
 struct AccountChips: View {
     let accounts: [Account]
     @Binding var selection: UUID?
+    var none: String? = "None"
 
     var body: some View {
-        ChoiceChips(items: accounts.map { Optional($0.id) } + [nil], selection: $selection,
-                    title: { id in accounts.first { $0.id == id }?.name ?? "None" },
+        ChoiceChips(items: accounts.map { Optional($0.id) } + (none == nil ? [] : [nil]), selection: $selection,
+                    title: { id in accounts.first { $0.id == id }?.name ?? none ?? "" },
                     style: { id in accounts.first { $0.id == id }?.style })
+    }
+}
+
+/// The only way a form asks for an account.
+struct AccountPicker: View {
+    var title = "Account"
+    let accounts: [Account]
+    @Binding var selection: UUID?
+    var none: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).foregroundStyle(Theme.text)
+            AccountChips(accounts: accounts, selection: $selection, none: none)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}
+
+/// Where a transfer comes from and where it goes. They can't be the same: choosing the other one's account swaps them.
+struct TransferAccounts: View {
+    let accounts: [Account]
+    @Binding var from: UUID?
+    @Binding var to: UUID?
+    var none: String?
+
+    var body: some View {
+        AccountPicker(title: "From account", accounts: accounts, selection: Binding(get: { from }, set: { new in
+            if new != nil, new == to { to = from }
+            from = new
+        }), none: none)
+        AccountPicker(title: "To account", accounts: accounts.filter { $0.id != from }, selection: $to, none: none)
     }
 }
 
@@ -262,13 +296,8 @@ struct PayLaterPaymentForm: View {
         NavigationStack {
             Form {
                 Section("Pay") {
-                    Picker("PayLater account", selection: $accountID) {
-                        ForEach(snapshot.payLaterAccounts) { Text($0.name).tag($0.id) }
-                    }
-                    Picker("Paid from", selection: $fromAccountID) {
-                        if fromAccountID == nil { Text("Choose").tag(UUID?.none) }
-                        ForEach(snapshot.cashAccounts) { Text($0.name).tag(Optional($0.id)) }
-                    }
+                    AccountPicker(title: "PayLater account", accounts: snapshot.payLaterAccounts, selection: Binding(get: { accountID }, set: { if let id = $0 { accountID = id } }))
+                    AccountPicker(title: "Paid from", accounts: snapshot.cashAccounts, selection: $fromAccountID)
                     MoneyField(text: $amountText, large: true)
                     DatePicker("Paid on", selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)

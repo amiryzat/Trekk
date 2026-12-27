@@ -284,9 +284,7 @@ struct AccountEditView: View {
             if canSplit {
                 ChoiceChips(items: [false, true], selection: $splits, title: { $0 ? "Split from another account" : "New money" })
                 if splits {
-                    Picker("Take from", selection: Binding(get: { sourceID ?? sources.first?.id }, set: { sourceID = $0 })) {
-                        ForEach(sources) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }
+                    AccountPicker(title: "Take from", accounts: sources, selection: Binding(get: { sourceID ?? sources.first?.id }, set: { sourceID = $0 }))
                 }
             }
         } header: {

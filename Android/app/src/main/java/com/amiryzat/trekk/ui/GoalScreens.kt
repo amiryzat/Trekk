@@ -576,7 +576,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             val category = if (s.categoryId == usualCategory(book, isBill)) usualCategory(book, bill) else s.categoryId
             s = s.copy(categoryId = category, extra = s.extra.copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
         }
-        Section(lines = false) {
+        Section {
             NameRow(chooser, s.logo, { s = s.copy(logo = it) }, s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) }
             MoneyRow(amount, hint = if (varies) "Usual amount (optional)" else "0.00") { amount = it }
             SwitchRow("Amount changes every time", varies) { on ->
@@ -584,20 +584,17 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             }
             CategoryPicker(s.categoryId) { id, _ -> s = s.copy(categoryId = id) }
         }
-        Section("Billing", lines = false) {
+        Section("Billing") {
             SegmentRow(BillingCycle.entries, s.cycle, { it.title }) { s = s.copy(cycle = it) }
             DateRow("Next billing date", date) { date = it }
             SwitchRow("Has an end date", s.extra.endsOn != null) { on -> s = s.copy(extra = s.extra.copy(endsOn = if (on) date.plusYears(1) else null)) }
             s.extra.endsOn?.let { last -> DateRow("Last day", last) { s = s.copy(extra = s.extra.copy(endsOn = it)) } }
         }
-        Section("Payment", lines = false) {
+        Section("Payment") {
             if (!isBill) SwitchRow("Show in Bills", s.showsInBills) { s = s.copy(showsInBills = it) }
             if (s.showsInBills) {
                 PaymentChoice(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, s.accountId != null) { s = s.copy(payment = it) }
-                Column(Modifier.padding(top = 8.dp)) {
-                    Text("Account", Modifier.padding(horizontal = 16.dp), style = F.body, color = c.text)
-                    AccountChips(book.accounts, s.accountId) { s = s.copy(accountId = it) }
-                }
+                AccountPicker("Account", book.accounts, s.accountId, "None") { s = s.copy(accountId = it) }
                 Picker("Paid with", listOf(null) + PaymentMethod.entries, s.method, { it?.label ?: "None" }) { s = s.copy(method = it) }
             }
         }
@@ -845,8 +842,8 @@ private fun RecurringForm(start: RecurringItem?) {
                 ui.save { saveRecurring(item, !paused); generateDueRecurring() }
             } }
     }) {
+        Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER), type, { it.label }) { type = it }
         Section {
-            SegmentRow(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER), type, { it.label }) { type = it }
             MoneyRow(amount) { amount = it }
             Picker("Repeat", RepeatCycle.entries, cycle, { it.label }) { cycle = it }
             if (cycle == RepeatCycle.DAILY) Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), Arrangement.spacedBy(6.dp)) {
@@ -860,9 +857,9 @@ private fun RecurringForm(start: RecurringItem?) {
                 }
             }
             DateRow(if (start == null) "First date" else "Next date", next, from = today) { next = it }
-            RecordPicker(if (transfer) "From" else "Account", book.accounts, account, { it.name }, null) { account = it }
-            if (transfer) RecordPicker("To", book.accounts, destination, { it.name }, null) { destination = it }
-            else CategoryPicker(category, income = type == TransactionType.INCOME) { id, _ -> category = id }
+            if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
+            else AccountPicker(if (type == TransactionType.INCOME) "Received in" else "Paid from", book.accounts, account) { account = it }
+            if (!transfer) CategoryPicker(category, income = type == TransactionType.INCOME) { id, _ -> category = id }
         }
         Section("Details") { InputRow(name, "Name") { name = it }; InputRow(note, "Note (optional)") { note = it } }
         if (start != null) Section(footer = "Nothing is recorded while it is paused, or for that time afterwards.") { SwitchRow("Paused", paused) { paused = it } }

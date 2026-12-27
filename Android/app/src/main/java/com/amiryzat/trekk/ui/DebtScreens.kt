@@ -614,8 +614,8 @@ private fun PaymentForm(accountId: String, suggested: Long?) {
         when { from == null -> ui.problem = "Couldn't save" to "Choose the account the payment came from."; sen == null -> ui.problem = "Couldn't save" to Money.problem(amount); else -> ui.save { recordPayment(account, from, sen, at, note) } }
     }) {
         Section("Pay") {
-            RecordPicker("PayLater account", book.payLater, account, { it.name }, null) { if (it != null) account = it }
-            RecordPicker("Paid from", book.payable, payer, { it.name }, null) { payer = it }
+            AccountPicker("PayLater account", book.payLater, account) { if (it != null) account = it }
+            AccountPicker("Paid from", book.payable, payer) { payer = it }
             MoneyRow(amount, large = true) { amount = it }
             MomentRow("Paid on", at) { at = it }
             InputRow(note, "Note (optional)") { note = it }
@@ -677,7 +677,7 @@ private fun SettleForm(p: Purchase) {
             else -> " The extra ${Money.format(sen - left)} is recorded as a fee correction."
         }) {
             LabelRow("Amount quoted") { MoneyInput(quote, label = "Amount quoted") { quote = it } }
-            RecordPicker("Paid from", book.payable, payer, { it.name }, null) { payer = it }
+            AccountPicker("Paid from", book.payable, payer) { payer = it }
             DateRow("Paid on", date) { date = it }
         }
     }

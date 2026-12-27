@@ -40,10 +40,7 @@ struct StatementImportView: View {
 
             if !rows.isEmpty {
                 Section {
-                    Picker("Account", selection: $accountID) {
-                        Text("Choose…").tag(UUID?.none)
-                        ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }
+                    AccountPicker(accounts: accounts, selection: $accountID)
                     if undated > 0 {
                         Text("\(undated) more line\(undated == 1 ? " has" : "s have") an amount but no date, so \(undated == 1 ? "it isn't" : "they aren't") listed.")
                             .foregroundStyle(Theme.warning)

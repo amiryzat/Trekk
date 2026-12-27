@@ -413,10 +413,7 @@ struct PayLaterPurchaseForm: View {
         NavigationStack {
             Form {
                 if editing == nil {
-                    Section {} header: {
-                        SegmentedSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance], onPage: true) { $0 == .plan ? "Instalment plan" : "Running balance" }
-                            .listRowInsets(EdgeInsets())
-                    }
+                    KindSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance]) { $0 == .plan ? "Instalment plan" : "Running balance" }
                 }
                 heroSection
                 providerSection
@@ -684,10 +681,7 @@ struct PayLaterPurchaseForm: View {
                 LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) }
                 LabeledContent("Down payment") { MoneyField(title: "0.00", text: $downText) }
                 if optionalSen(downText).map({ $0 > 0 }) == true {
-                    Picker("Down payment from", selection: $downAccountID) {
-                        Text("Not recorded").tag(UUID?.none)
-                        ForEach(cashAccounts) { Text($0.name).tag(Optional($0.id)) }
-                    }
+                    AccountPicker(title: "Down payment from", accounts: cashAccounts, selection: $downAccountID, none: "Not recorded")
                 }
             }
         } footer: {
@@ -706,7 +700,6 @@ struct PayLaterPurchaseForm: View {
                 }
             }
         }
-        .listRowSeparator(.hidden)
         .listRowBackground(Theme.card)
     }
 
@@ -1009,7 +1002,7 @@ struct PayLaterStatementForm: View {
                 Section {
                     DatePicker("Due date", selection: $dueDate, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                    AccountChips(accounts: cashAccounts, selection: $paidFromID)
+                    AccountPicker(title: "Paid from", accounts: cashAccounts, selection: $paidFromID, none: "None")
                 } footer: {
                     FormFooterNote(text: "It counts as spending when you pay it.")
                 }
