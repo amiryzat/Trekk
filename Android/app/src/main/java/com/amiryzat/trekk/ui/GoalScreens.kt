@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -152,13 +153,23 @@ private class BudgetSpot(var row: BudgetRow?, shown: Boolean) {
     var leaves = false
 }
 
-private data class BudgetDrag(val id: String, val finger: Offset, val offset: Offset = Offset.Zero, val moved: Boolean = false)
+/** The held card. [grip]: where on it the finger is, as a part of its size, so it stays there when the card resizes. */
+private data class BudgetDrag(val id: String, val finger: Offset, val grip: Offset, val moved: Boolean = false) {
+    fun place(size: Size) = Offset(finger.x - grip.x * size.width, finger.y - grip.y * size.height)
+}
+
+/** How the others make room for a held card, and how it goes to its place. Without a bounce, or neighbours would overlap. */
+private fun <T> making(threshold: T? = null) = springy(0.32f, threshold = threshold)
+private const val HELD = 1.03f
 
 /** Rows of equally wide cards that fill the width. As in Moving.kt all are laid out in their new places at once, and what is drawn glides there. */
 @Composable
-private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, String) -> Unit, more: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val budgets = if (folds) visible + null else visible
-    val ids = visible.map { it.first.id }
+private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, String) -> Unit, more: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val ids = saved.map { it.first.id }
+    // The order while a card is held, and until the saved one arrives.
+    var order by remember(ids) { mutableStateOf(ids) }
+    val visible = remember(saved, order) { order.mapNotNull { id -> saved.find { it.first.id == id } } }
+    val budgets = remember(visible, folds) { if (folds) visible + null else visible }
     val room = maxWidth
     val gap = 8.dp
     // Large text gets fewer beside each other.
@@ -167,10 +178,22 @@ private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, 
     val haptic = LocalHapticFeedback.current
     val spots = remember { mutableListOf<BudgetSpot>() }
     var drag by remember(ids) { mutableStateOf<BudgetDrag?>(null) }
+    /** The held card, and the one on its way to its place. It stays above the others. */
+    var lifted by remember { mutableStateOf<String?>(null) }
+    val lift = animateFloatAsState(if (drag?.moved == true && ids.size > 1) HELD else 1f, making(), label = "lift")
+    // Where the cards belong, in order. The finger is compared with these and never with a card that still moves, or two cards would swap back and forth under it.
+    val places = remember { mutableListOf<Rect>() }
     val drop by rememberUpdatedState(move)
-    fun target(held: BudgetDrag): String? = spots.firstOrNull {
-        !it.leaves && it.id != null && it.id != held.id && it.at?.value?.contains(held.finger + held.offset) == true
-    }?.id
+    fun release(held: BudgetDrag) {
+        val spot = spots.find { it.id == held.id }
+        val at = spot?.at
+        if (at != null) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            at.snapTo(Rect(held.place(at.value.size), at.value.size))
+            drag = null
+            at.animateTo(spot.target, making(Rect.VisibilityThreshold))
+            if (drag == null && lifted == held.id) lifted = null
+        } else { drag = null; lifted = null }
+    }
     var gone by remember { mutableIntStateOf(0) }
     remember(budgets, rows, room, gone) {
         val first = spots.isEmpty()
@@ -188,7 +211,6 @@ private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, 
         }
     }
     val fill = c.raised
-    val outline = c.text.copy(alpha = 0.5f)
     Layout({
         for (spot in spots) key(spot.id) {
             val row = spot.row
@@ -201,14 +223,12 @@ private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, 
             }.then(if (spot.leaves) Modifier.clearAndSetSemantics {} else Modifier).then(if (row == null) Modifier else Modifier.drawWithContent {
                 val at = spot.at?.value ?: return@drawWithContent
                 // What unfolds comes out from behind Show more.
-                val held = drag
-                val edge = if (id == held?.id) at.bottom else spots.last().takeIf { it.row == null }?.at?.value?.top ?: at.bottom
+                val edge = if (id == lifted) at.bottom else spots.last().takeIf { it.row == null }?.at?.value?.top ?: at.bottom
                 val now = Size(at.width, minOf(at.height, edge - at.top).coerceAtLeast(0f))
                 val radius = CornerRadius(16.dp.toPx())
                 clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, now), radius)) }) {
                     drawRect(fill, size = now)
                     this@drawWithContent.drawContent()
-                    if (held != null && target(held) == id) drawRoundRect(outline, size = now, cornerRadius = radius, style = Stroke(3.dp.toPx()))
                 }
             }), propagateMinConstraints = true) {
                 if (row == null || id == null) more() else {
@@ -224,20 +244,26 @@ private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, 
                     val modifier = Modifier.clickable(enabled = !spot.leaves, onClick = edit).pointerInput(ids) {
                         // shortcut: drops use visible cards, use edge scrolling if moving across several screens in one drag becomes necessary.
                         detectDragGesturesAfterLongPress(onDragStart = { point ->
-                            if (index >= 0) {
-                                drag = BudgetDrag(id, (spot.at?.value?.topLeft ?: Offset.Zero) + point)
+                            val at = spot.at?.value
+                            if (index >= 0 && at != null && drag == null) {
+                                drag = BudgetDrag(id, at.topLeft + point, Offset(point.x / at.width, point.y / at.height))
+                                lifted = id
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                         }, onDragEnd = {
                             drag?.takeIf { it.id == id }?.let { held ->
-                                if (!held.moved) menu = true else target(held)?.let { drop(id, it) }
+                                if (!held.moved) menu = true
+                                val to = order.indexOf(id)
+                                release(held)
+                                if (to != index) drop(id, ids[to]) // `order` stays until the saved one arrives
                             }
-                            drag = null
-                        }, onDragCancel = { drag = null }) { change, by ->
+                        }, onDragCancel = { drag?.takeIf { it.id == id }?.let { order = ids; release(it) } }) { change, by ->
                             change.consume()
-                            drag?.takeIf { it.id == id }?.let { held ->
-                                drag = held.copy(offset = held.offset + by, moved = true)
-                            }
+                            val held = drag?.takeIf { it.id == id } ?: return@detectDragGesturesAfterLongPress
+                            val finger = held.finger + by * HELD
+                            drag = held.copy(finger = finger, moved = true)
+                            val to = places.indexOfFirst { it.contains(finger) }
+                            if (to in ids.indices && to != order.indexOf(id)) order = (order - id).toMutableList().apply { add(to, id) }
                         }
                     }
                     BudgetCard(row, spot.look, spot.width, modifier, edit, actions) { spot.at?.value?.width ?: 0f }
@@ -255,28 +281,29 @@ private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, 
             val goal = Rect(Offset(x.toFloat(), y.toFloat()), Size(placed[i].width.toFloat(), tall.toFloat()))
             val from = at
             if (from == null) at = Animatable(goal, Rect.VectorConverter)
-            else if (target != goal) scope.launch { from.animateTo(goal, snappy(Rect.VisibilityThreshold)) }
+            else if (target != goal) scope.launch { from.animateTo(goal, if (lifted != null) making(Rect.VisibilityThreshold) else snappy(Rect.VisibilityThreshold)) }
             target = goal
         }
         var y = 0
         var next = spots.count { it.leaves }
+        val first = next
         for (count in rows) {
             val tall = (next until next + count).maxOf { placed[it].height }
             repeat(count) { put(next, it * (placed[next].width + space), y, tall); next++ }
             y += tall + space
         }
         y -= space
+        places.clear(); for (i in first until next) places += spots[i].target
         if (next < spots.size) { put(next, 0, y + 6.dp.roundToPx(), placed[next].height); y += placed[next].height - 2.dp.roundToPx() }
         layout(limits.maxWidth, maxOf(0, y)) {
             // A new one lies under those that still make room for it.
-            val lifted = drag?.takeIf { it.moved && ids.size > 1 }
             spots.forEachIndexed { i, spot ->
-                val held = lifted?.takeIf { it.id == spot.id }
-                placed[i].placeWithLayer(0, 0, if (held != null) 1f else if (spot.isNew) -1f else 0f) {
+                placed[i].placeWithLayer(0, 0, if (spot.id != null && spot.id == lifted) 1f else if (spot.isNew) -1f else 0f) {
                     val frame = spot.at!!.value
-                    val offset = drag?.takeIf { it.id == spot.id && ids.size > 1 }?.offset ?: Offset.Zero
-                    translationX = frame.left + offset.x; translationY = frame.top + offset.y
-                    if (held != null) { scaleX = 1.02f; scaleY = scaleX }
+                    val held = drag?.takeIf { it.id == spot.id && it.moved && ids.size > 1 }
+                    val at = held?.place(frame.size) ?: frame.topLeft
+                    translationX = at.x; translationY = at.y
+                    if (spot.id == lifted) { scaleX = lift.value; scaleY = lift.value }
                 }
             }
         }

@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import Synchronization
 
 struct GoalsView: View {
     let repository: Repository
@@ -40,6 +41,7 @@ struct GoalsView: View {
                     }
                     if !shown.isEmpty {
                         BudgetCards(rows: shown, add: { showingAddBudget = true }, edit: { editingBudget = $0 }, move: moveBudget, isDragging: $movingBudget)
+                            .zIndex(movingBudget ? 1 : 0)
                             .transition(.opacity)
                     }
                     if !goals.isEmpty {
@@ -101,8 +103,8 @@ struct GoalsView: View {
         }
     }
 
-    private func moveBudget(_ id: UUID, _ target: UUID) {
-        do { try repository.moveBudget(id, to: target) } catch { errorMessage = userMessage(for: error) }
+    private func moveBudget(_ id: UUID, _ target: UUID) -> Bool {
+        do { try repository.moveBudget(id, to: target); return true } catch { errorMessage = userMessage(for: error); return false }
     }
 
     private func addToGoal() {
@@ -131,12 +133,17 @@ private struct BudgetCards: View {
     let rows: [BudgetRow]
     let add: () -> Void
     let edit: (Budget) -> Void
-    let move: (UUID, UUID) -> Void
+    /// Whether the new order was saved.
+    let move: (UUID, UUID) -> Bool
     @Binding var isDragging: Bool
     @State private var isExpanded = false
     @State private var width = 321.0
-    @State private var frames: [UUID: CGRect] = [:]
+    @State private var places = Places()
     @State private var drag: Drag?
+    /// The order while a card is held, and until the saved one arrives.
+    @State private var order: [UUID]?
+    /// The held card, and the one on its way to its place. It stays above the others.
+    @State private var lifted: UUID?
     @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -144,19 +151,31 @@ private struct BudgetCards: View {
     static let motion = Animation.smooth(duration: 0.45)
     nonisolated private static let gridSpace = "budget-grid"
 
+    /// How the others make room, and how a released card goes to its place.
+    private var making: Animation? { reduceMotion ? nil : .smooth(duration: 0.32) }
+
     private struct Drag {
         let id: UUID
-        let start: CGPoint
+        /// Where on the card the finger is, as a part of its size, so it stays there when the card resizes.
+        let grip: UnitPoint
         var point: CGPoint
-        var target: UUID?
+    }
+
+    /// Where the grid's cards belong, in order. The finger is compared with these and never with a card that still moves,
+    /// or two cards would swap back and forth under it.
+    fileprivate final class Places: Sendable {
+        let frames = Mutex<[CGRect]>([])
+        func index(at point: CGPoint) -> Int? { frames.withLock { $0.firstIndex { $0.contains(point) } } }
     }
 
     var body: some View {
         let folds = rows.count > BudgetPlan.shownFirst
-        let visible = folds && !isExpanded ? Array(rows.prefix(BudgetPlan.shownFirst)) : rows
+        let saved = folds && !isExpanded ? Array(rows.prefix(BudgetPlan.shownFirst)) : rows
+        let moved = order.map { ids in ids.compactMap { id in saved.first { $0.id == id } } }
+        let visible = moved?.count == saved.count ? moved! : saved
         // Large text gets fewer beside each other.
         let columns = width / scale >= 290 && !folds ? 3 : width / scale >= 230 ? 2 : 1
-        let grid = BudgetGrid(rows: BudgetPlan.rows(visible.count, atMost: columns))
+        let grid = BudgetGrid(rows: BudgetPlan.rows(visible.count, atMost: columns), places: places)
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Text(rows.allSatisfy { $0.status.period == .monthly } ? "Monthly Budgets" : "Budgets")
@@ -166,7 +185,7 @@ private struct BudgetCards: View {
             }
             grid {
                 ForEach(Array(visible.enumerated()), id: \.element.id) { index, row in
-                    tile(row, index: index, visible: visible, grid: grid)
+                    tile(row, index: index, visible: visible, saved: saved, grid: grid)
                         // Show less slides out of its way first.
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.94)).animation(.easeOut(duration: 0.25).delay(0.15)),
                                                 removal: .opacity.animation(.easeOut(duration: 0.15))))
@@ -174,10 +193,7 @@ private struct BudgetCards: View {
             }
             .coordinateSpace(name: Self.gridSpace)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-            .onChange(of: visible.map(\.id)) { _, ids in
-                frames = frames.filter { ids.contains($0.key) }
-                if let drag, !ids.contains(drag.id) { self.drag = nil }
-            }
+            .onChange(of: saved.map(\.id)) { drag = nil; order = nil }  // the saved order has arrived, or another phone's
             .sensoryFeedback(.impact, trigger: drag?.id) { _, id in id != nil }
             .onChange(of: drag?.id) { _, id in isDragging = id != nil }
             .onChange(of: folds) { _, folds in if !folds { isExpanded = false } }
@@ -196,57 +212,67 @@ private struct BudgetCards: View {
             }
         }
         .padding(16)
-        .clipShape(.rect(cornerRadius: 22))  // what unfolds comes out from behind the edge
+        // What unfolds comes out from behind the edge. A held card may leave it.
+        .clipShape(RoundedRectangle(cornerRadius: 22).inset(by: lifted == nil ? 0 : -1000))
         .card(radius: 22)
         .geometryGroup()
-        .onDisappear { drag = nil; isDragging = false }
+        .onDisappear { drag = nil; order = nil; lifted = nil; isDragging = false }
     }
 
-    private func tile(_ row: BudgetRow, index: Int, visible: [BudgetRow], grid: BudgetGrid) -> some View {
+    private func tile(_ row: BudgetRow, index: Int, visible: [BudgetRow], saved: [BudgetRow], grid: BudgetGrid) -> some View {
         let held = drag.flatMap { $0.id == row.id ? $0 : nil }
         return BudgetCard(row: row, beside: grid.beside(index), width: grid.width(of: index, in: width))
-            .overlay {
-                if drag?.target == row.id {
-                    RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.muted, lineWidth: 1.5)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
             .geometryGroup()
-            .offset(x: held.map { $0.point.x - $0.start.x } ?? 0, y: held.map { $0.point.y - $0.start.y } ?? 0)
+            .scaleEffect(held == nil ? 1 : 1.03)
             .shadow(color: .black.opacity(held == nil ? 0 : 0.25), radius: 8, y: 3)
-            .zIndex(held == nil ? 0 : 1)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.gridSpace)) } action: { frames[row.id] = $0 }
+            .animation(making, value: held == nil)
+            // Under the finger, wherever the grid has the card at that moment.
+            .visualEffect { [grip = held?.grip, point = held?.point] card, place in
+                let frame = place.frame(in: .named(Self.gridSpace))
+                let at = point ?? .zero, part = grip ?? .zero
+                return card.offset(point == nil ? .zero : CGSize(width: at.x - part.x * frame.width - frame.minX, height: at.y - part.y * frame.height - frame.minY))
+            }
+            .zIndex(lifted == row.id ? 1 : -Double(index))  // a new one lies under those that still make room for it
             .contentShape(.rect)
             .onTapGesture { edit(row.budget) }
-            .gesture(HoldToMove(space: Self.gridSpace, isEnabled: visible.count > 1) { hold($0, id: row.id) })
+            .gesture(HoldToMove(space: Self.gridSpace, isEnabled: visible.count > 1) { hold($0, id: row.id, visible: visible.map(\.id), saved: saved.map(\.id)) })
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { edit(row.budget) }
             .accessibilityActions {
-                if index > 0 { Button("Move earlier") { move(row.id, visible[index - 1].id) } }
-                if index + 1 < visible.count { Button("Move later") { move(row.id, visible[index + 1].id) } }
+                if index > 0 { Button("Move earlier") { _ = move(row.id, visible[index - 1].id) } }
+                if index + 1 < visible.count { Button("Move later") { _ = move(row.id, visible[index + 1].id) } }
             }
     }
 
-    private func hold(_ event: HoldToMove.Event, id: UUID) {
-        func target(at point: CGPoint) -> UUID? {
-            // shortcut: drops use visible cards, add edge scrolling if one drag must span several screens.
-            rows.first { $0.id != id && frames[$0.id]?.contains(point) == true }?.id
-        }
+    private func hold(_ event: HoldToMove.Event, id: UUID, visible: [UUID], saved: [UUID]) {
         switch event {
         case .began(let point):
-            guard drag == nil else { return }
-            drag = Drag(id: id, start: point, point: point)
+            guard drag == nil, let index = visible.firstIndex(of: id), let frame = places.frames.withLock({ $0.indices.contains(index) ? $0[index] : nil }) else { return }
+            lifted = id
+            drag = Drag(id: id, grip: UnitPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height), point: point)
         case .moved(let point):
             guard drag?.id == id else { return }
             drag?.point = point
-            drag?.target = target(at: point)
-        case .ended(let point):
+            // shortcut: drops use visible cards, add edge scrolling if one drag must span several screens.
+            var ids = order ?? saved
+            guard let to = places.index(at: point), let from = ids.firstIndex(of: id), from != to, ids.indices.contains(to) else { return }
+            ids.insert(ids.remove(at: from), at: to)
+            withAnimation(making) { order = ids }
+        case .ended:
             guard drag?.id == id else { return }
-            withAnimation(reduceMotion ? nil : Self.motion) { drag = nil }
-            if let target = target(at: point) { move(id, target) }
+            let to = order?.firstIndex(of: id)
+            release(id)
+            if let to, saved.indices.contains(to), saved[to] != id, move(id, saved[to]) { return }  // `order` stays until the saved one arrives
+            withAnimation(making) { order = nil }
         case .cancelled:
-            if drag?.id == id { withAnimation(reduceMotion ? nil : Self.motion) { drag = nil } }
+            guard drag?.id == id else { return }
+            release(id)
+            withAnimation(making) { order = nil }
         }
+    }
+
+    private func release(_ id: UUID) {
+        withAnimation(making) { drag = nil } completion: { if drag == nil && lifted == id { lifted = nil } }
     }
 }
 
@@ -254,6 +280,7 @@ private struct BudgetCards: View {
 private struct BudgetGrid: Layout {
     /// How many stand in each row.
     let rows: [Int]
+    let places: BudgetCards.Places
     private static let gap = 8.0
 
     func beside(_ index: Int) -> Int {
@@ -285,7 +312,9 @@ private struct BudgetGrid: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, frames(subviews, in: bounds.width)) {
+        let frames = frames(subviews, in: bounds.width)
+        places.frames.withLock { $0 = frames }
+        for (view, frame) in zip(subviews, frames) {
             view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
         }
     }
