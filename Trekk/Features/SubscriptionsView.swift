@@ -15,7 +15,7 @@ struct SubscriptionCards: View {
 
     var body: some View {
         let subscriptions = models.map(\.value).filter { ($0.extra.isBill == true) == bills }
-        Section(bills ? "Bills" : "Subscriptions") {
+        Section {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Text("\(Money.format(Subscription.monthlyTotal(for: subscriptions)))/mo")
@@ -50,6 +50,8 @@ struct SubscriptionCards: View {
             .padding(16)
             .card(radius: 18)
             .cardListRow()
+        } header: {
+            Text(bills ? "Bills" : "Subscriptions").foregroundStyle(Theme.muted).cardAlignedHeader().accessibilityAddTraits(.isHeader)
         }
     }
 
