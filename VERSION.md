@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 148); Android 0.15.1
+- **Version:** 1.0 (build 149); Android 0.15.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 149) and Android 0.15.2, Stationery
+
+- Life & Entertainment has Stationery again, as a subcategory of its own.
 
 ### 1.0 (build 148) and Android 0.15.1, fewer subcategories
 

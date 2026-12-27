@@ -66,7 +66,7 @@ enum CategoryRules {
             ("Culture, sport events", ["events"]),
             ("Life events", ["weddings", "celebrations"]),
             ("Hobbies, games", ["hobbies", "games"]),
-            ("Education, development", ["fees", "courses", "stationery"]),
+            ("Education, development", ["fees", "courses"]),
             ("Books, audio", ["books audio subscriptions", "books"]),
             ("Movies, TV", ["tv streaming", "movies"]),
             ("Holiday, trips, hotels", ["hotels", "activities", "flights", "bus train", "business trips"]),
@@ -84,7 +84,7 @@ enum CategoryRules {
     static let life = "Life & Entertainment"
     static let lifeDetails = [
         "Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies, games",
-        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling",
+        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling", "Stationery",
     ]
     /// The categories it took the place of, by their key, and the subcategory of a payment that only had the category. `merged` says what
     /// became of their subcategories; the user's own ones move along as they are.

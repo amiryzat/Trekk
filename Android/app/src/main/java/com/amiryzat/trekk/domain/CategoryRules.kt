@@ -12,7 +12,7 @@ object CategoryRules {
 
     const val life = "Life & Entertainment"
     val lifeDetails = listOf("Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies, games",
-        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling")
+        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling", "Stationery")
     /**
      * The categories it took the place of, by their key, and the subcategory of a payment that only had the category. [merged] says what
      * became of their subcategories; the user's own ones move along as they are.
@@ -87,7 +87,7 @@ object CategoryRules {
             "Culture, sport events" to listOf("events"),
             "Life events" to listOf("weddings", "celebrations"),
             "Hobbies, games" to listOf("hobbies", "games"),
-            "Education, development" to listOf("fees", "courses", "stationery"),
+            "Education, development" to listOf("fees", "courses"),
             "Books, audio" to listOf("books audio subscriptions", "books"),
             "Movies, TV" to listOf("tv streaming", "movies"),
             "Holiday, trips, hotels" to listOf("hotels", "activities", "flights", "bus train", "business trips"),
