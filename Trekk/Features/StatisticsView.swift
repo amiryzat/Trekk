@@ -87,16 +87,20 @@ private struct StatisticsPage<Content: View>: View {
     @ViewBuilder let content: (Statistics, _ edit: @escaping (Transaction) -> Void) -> Content
     var share: ((String, Statistics) -> Void)?
 
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var editing: Transaction?
+    @Environment(\.tabRest) private var tabRest
+    @State private var resting = Resting<Statistics>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let accounts = accountModels.map(\.value).inOrder
-        let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
-        let figures = Statistics(filter, transactions: transactionModels.map(\.value), accounts: accounts, categories: categories)
+        let figures = resting.value(tabRest) {
+            Statistics(filter, transactions: payments, accounts: accountModels.map(\.value).inOrder,
+                       categories: categoryModels.map(\.value).sorted { $0.name < $1.name })
+        }
+        let accounts = figures.accounts, categories = figures.categories
         let parts = filter.without(missingFrom: accounts, categories).parts(accounts: accounts, categories: categories).filter { $0.part != .dates && $0.part != .sort }
         ScrollView {
             VStack(spacing: 10) {
@@ -196,11 +200,11 @@ private struct StatisticsCard: View {
         let report = figures.report
         switch kind {
         case .balance:
-            if !hidden, figures.balance.points.count > 1 { SmallLine(values: figures.balance.points.map(\.amountSen)) }
+            if !hidden, figures.balance.points.count > 1 { Gliding(SmallLine.heights(figures.balance.points.map(\.amountSen))) { SmallLine(heights: $0) } }
         case .spending:
             SmallRing(values: Ledger.categorySpending(for: report.rows, categories: figures.categories).slices.map { ($0.amountSen, Theme.chartColor(of: $0, in: figures.categories)) })
         case .income:
-            SmallBars(values: report.incomeBars.map(\.amountSen))
+            Gliding(report.incomeBars.map { Double($0.amountSen) }) { SmallBars(values: $0) }
         case .cashFlow:
             let top = max(report.cashInSen, report.cashOutSen, 1)
             VStack(alignment: .leading, spacing: 6) {
@@ -216,15 +220,41 @@ private struct StatisticsCard: View {
     }
 }
 
+/// A small chart whose values glide when payments change.
+private struct Gliding<Content: View>: View {
+    private let values: [Double]
+    private let content: ([Double]) -> Content
+
+    init(_ values: [Double], @ViewBuilder content: @escaping ([Double]) -> Content) { (self.values, self.content) = (values, content) }
+
+    var body: some View {
+        Step(count: values.count, figures: Figures(values: Dictionary(uniqueKeysWithValues: values.enumerated().map { ($0, $1) })), content: content)
+            .glidesWithPayments()
+    }
+
+    private struct Step: View, @MainActor Animatable {
+        let count: Int
+        var figures: Figures<Int>
+        let content: ([Double]) -> Content
+        var animatableData: Figures<Int> { get { figures } set { figures = newValue } }
+        var body: some View { content((0..<count).map { figures[$0] }) }
+    }
+}
+
 private struct SmallLine: View {
-    let values: [Int]
+    /// From 0, the lowest amount, to 1. These glide, not the amounts: with those the line flips where the lowest day changes.
+    let heights: [Double]
+
+    static func heights(_ values: [Int]) -> [Double] {
+        let low = values.min() ?? 0, high = max(values.max() ?? 0, low + 1)
+        return values.map { Double($0 - low) / Double(high - low) }
+    }
 
     var body: some View {
         Canvas { context, size in
-            let low = values.min()!, high = max(values.max()!, low + 1)
             var line = Path()
-            for (i, value) in values.enumerated() {
-                let point = CGPoint(x: size.width * CGFloat(i) / CGFloat(values.count - 1), y: 3 + (size.height - 6) * (1 - CGFloat(value - low) / CGFloat(high - low)))
+            for (i, height) in heights.enumerated() {
+                let point = CGPoint(x: size.width * CGFloat(i) / CGFloat(heights.count - 1), y: 3 + (size.height - 6) * (1 - height))
                 if i == 0 { line.move(to: point) } else { line.addLine(to: point) }
             }
             var area = line
@@ -255,7 +285,7 @@ private struct SmallRing: View {
 }
 
 private struct SmallBars: View {
-    let values: [Int]
+    let values: [Double]
 
     var body: some View {
         Canvas { context, size in

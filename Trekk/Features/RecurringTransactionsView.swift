@@ -49,7 +49,6 @@ struct RecurringTransactionsView: View {
         let next = "Next: \(item.nextDueDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Ledger.timeZone)))"
         let state = !item.isRunning ? "Paused" : transfer && to == nil ? "Choose an account" : next
         return CardRow(symbol: item.type == .income ? "arrow.down.circle" : transfer ? "arrow.left.arrow.right" : "arrow.triangle.2.circlepath",
-                       highlighted: item.type == .income,
                        title: item.merchant ?? (transfer ? "\(from ?? "Unknown account") → \(to ?? "Unknown account")" : item.type.rawValue.capitalized),
                        subtitle: [item.isPlainMonthly ? nil : item.cycle?.title, state].compactMap { $0 }.joined(separator: " · "),
                        amount: Money.format(item.amountSen), caption: transfer ? "Transfer" : from,

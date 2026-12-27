@@ -1332,6 +1332,7 @@ final class Repository {
         let queued: Bool
         do {
             queued = try queueChangesForSync()
+            Self.willSave?(context)
             try context.save()
         } catch {
             context.rollback()

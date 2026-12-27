@@ -179,14 +179,14 @@ extension View {
 
     /// A List row that draws its own card, so it slides with swipe-to-delete.
     func cardListRow() -> some View {
-        listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
+        modifier(CardPlace(insets: EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20)))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
     }
 
     /// Section header aligned to the card edges (cards use 20pt row insets).
     func cardAlignedHeader() -> some View {
-        listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+        modifier(CardPlace(insets: EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20), isHeader: true))
     }
 
     /// Plain canvas for add/edit forms.
@@ -212,6 +212,39 @@ extension View {
 
     /// The same under a card: in the middle of the room an iPhone has left there.
     func belowCards() -> some View { frame(maxWidth: .infinity, minHeight: 330) }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var isCardPage = false
+}
+
+/// A page of cards that hold payments. Not a `List`: that gives a row its new height at once, and the page jumps when a payment comes or goes.
+struct CardPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView { LazyVStack(spacing: 0) { content } }
+            .environment(\.isCardPage, true)
+    }
+}
+
+/// The room around a card or a header, in a list and on a `CardPage`.
+private struct CardPlace: ViewModifier {
+    let insets: EdgeInsets
+    var isHeader = false
+    @Environment(\.isCardPage) private var isCardPage
+
+    func body(content: Content) -> some View {
+        if isCardPage {
+            content
+                .font(isHeader ? Theme.font(.headline, weight: .semibold) : nil)
+                .padding(insets)
+                .padding(.top, isHeader ? 22 : 0)  // as a list keeps its sections apart
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            content.listRowInsets(insets)
+        }
+    }
 }
 
 /// Every form in Trekk, instead of SwiftUI's own: the rows of a card are held together by its space, without lines.
@@ -486,7 +519,6 @@ struct TransactionRow: View {
 
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord?.symbol(of: transaction.extra)),
-            highlighted: incoming,
             iconColor: categoryRecord.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon,
             title: title,
             subtitle: subtitle,

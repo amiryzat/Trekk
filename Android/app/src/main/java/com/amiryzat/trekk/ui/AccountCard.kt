@@ -109,7 +109,7 @@ fun BigMoney(sen: Long, color: Color, modifier: Modifier = Modifier, style: Text
         Alignment.CenterStart, label = "balance") { shown ->
         val (sign, digits) = Money.format(shown ?: 0).split("RM")
         BasicText(buildAnnotatedString {
-            withStyle(SpanStyle(fontSize = 0.5.em, fontWeight = FontWeight.Medium)) { append(if (sign.isEmpty() || shown == null) "RM " else "−RM ") }
+            withStyle(SpanStyle(fontSize = 0.5.em, fontWeight = FontWeight.Medium)) { append(if (sign.isEmpty() || shown == null) "RM " else "− RM ") }
             if (shown == null) append(dots) else {
                 append(digits.dropLast(3))
                 withStyle(SpanStyle(fontSize = 0.62.em)) { append(digits.takeLast(3)) }

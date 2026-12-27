@@ -6,7 +6,7 @@ struct TransactionCalendarView: View {
     let repository: Repository
     /// The filters of Transactions and search. Its dates don't apply: the month does.
     let filter: TransactionFilter
-    @Query private var txModels: [TransactionModel]
+    @Payments private var payments
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var month = Ledger.startOfMonth(containing: .now)
@@ -23,7 +23,7 @@ struct TransactionCalendarView: View {
         let criteria = filter.removing(.dates).removing(.sort)
         var inMonth = criteria
         let _ = (inMonth.from, inMonth.to) = (days[0], days[days.count - 1])
-        let shown = inMonth.apply(to: txModels.map(\.value), accounts: accounts, categories: categories)
+        let shown = inMonth.apply(to: payments, accounts: accounts, categories: categories)
         let daily = Ledger.dailySpending(for: shown, inMonthOf: month)
         let spent = Dictionary(uniqueKeysWithValues: daily.map { ($0.day, $0.amountSen) })
         let summary = criteria.summary(accounts: accounts, categories: categories)

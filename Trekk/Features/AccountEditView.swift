@@ -114,7 +114,7 @@ struct AccountEditView: View {
     private var figures: AccountFigures {
         guard let account else { return AccountFigures(balanceSen: openingSen) }
         let data = PayLaterSnapshot(accounts: accountModels.filter { $0.id == account.id }, profiles: profiles, purchases: purchases,
-                                    transactions: transactionModels)
+                                    transactions: transactionModels.map(\.value))
         return AccountFigures.all(data, monthOf: .now)[account.id] ?? AccountFigures()
     }
 

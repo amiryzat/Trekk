@@ -155,7 +155,7 @@ private struct LoggedPage: View {
     let repository: Repository
     let ids: [UUID]
     @Environment(\.dismiss) private var dismiss
-    @Query private var models: [TransactionModel]
+    @Payments private var payments: [Transaction]
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var form: TxFormTarget?
@@ -164,7 +164,7 @@ private struct LoggedPage: View {
     init(repository: Repository, ids: [UUID]) {
         self.repository = repository
         self.ids = ids
-        _models = Query(filter: #Predicate { ids.contains($0.id) && $0.statusRaw == "confirmed" }, sort: \.occurredAt, order: .reverse)
+        _payments = Payments(Query(filter: #Predicate { ids.contains($0.id) && $0.statusRaw == "confirmed" }, sort: \.occurredAt, order: .reverse))
     }
 
     var body: some View {
@@ -172,9 +172,9 @@ private struct LoggedPage: View {
         let categories = categoryModels.map(\.value).sorted { $0.name < $1.name }
         NavigationStack {
             ScrollView {
-                if !models.isEmpty {
+                if !payments.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        TransactionDayCard(transactions: models.map(\.value), accounts: accounts, categories: categories, repository: repository,
+                        TransactionDayCard(transactions: payments, accounts: accounts, categories: categories, repository: repository,
                                            showDate: true, form: $form, errorMessage: $errorMessage)
                         Text("Logged by itself from your bank alerts and Apple Pay. Tap one to change it, or swipe left to delete it.")
                             .font(Theme.font(.caption)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
@@ -184,7 +184,7 @@ private struct LoggedPage: View {
                 }
             }
             .themedScroll()
-            .emptyPage(models.isEmpty, "Nothing here any more", systemImage: "checkmark.circle")
+            .emptyPage(payments.isEmpty, "Nothing here any more", systemImage: "checkmark.circle")
             .navigationTitle("New Transactions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }

@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// Everything the PayLater screens derive from the store, rebuilt on every change so figures stay current.
-struct PayLaterSnapshot {
+struct PayLaterSnapshot: Equatable {
     let accounts: [Account]
     let profiles: [PayLaterAccount]
     let purchases: [PayLaterPurchase]
@@ -10,14 +10,19 @@ struct PayLaterSnapshot {
     let ledger: PayLaterLedger
 
     init(accounts: [AccountModel], profiles: [PayLaterAccountModel], purchases: [PayLaterPurchaseModel],
-         transactions: [TransactionModel]) {
+         transactions: [Transaction]) {
         self.accounts = accounts.map(\.value).inOrder
         self.profiles = profiles.map(\.value)
         self.purchases = purchases.map(\.value)
-        self.transactions = transactions.map(\.value)
+        self.transactions = transactions
         ledger = PayLaterLedger(purchases: self.purchases, payments: PayLaterLedger.payments(
             from: self.transactions, purchases: self.purchases,
             accountIDs: Set(self.purchases.map(\.accountID) + self.profiles.map(\.id))))
+    }
+
+    /// The ledger follows from the rest.
+    static func == (a: Self, b: Self) -> Bool {
+        a.transactions == b.transactions && a.accounts == b.accounts && a.profiles == b.profiles && a.purchases == b.purchases
     }
 
     var payLaterAccounts: [Account] { accounts.filter { $0.provider == .paylater } }
@@ -133,7 +138,7 @@ struct PayLaterView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
     @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var recurringModels: [RecurringTransactionModel]
     @Query private var subscriptionModels: [SubscriptionModel]
     @AppStorage(CashSettings.bufferKey) private var bufferSen = 0
@@ -146,7 +151,7 @@ struct PayLaterView: View {
 
     var body: some View {
         let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: transactionModels)
+                                        transactions: payments)
         let today = Date.now
         let forecast = snapshot.forecast(today: today, days: 90, recurring: recurringModels.map(\.value),
                                          subscriptions: subscriptionModels.map(\.value),
@@ -450,7 +455,7 @@ struct PayLaterBillDetailView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
     @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var paying = false
     @State private var editingPayment: Transaction?
@@ -458,10 +463,10 @@ struct PayLaterBillDetailView: View {
 
     var body: some View {
         let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: transactionModels)
+                                        transactions: payments)
         let bill = snapshot.ledger.bills.first { $0.id == billID }
         let today = Date.now
-        List {
+        CardPage {
             if let bill {
                 let status = bill.status(today: today)
                 VStack(alignment: .leading, spacing: 8) {
@@ -529,7 +534,6 @@ struct PayLaterBillDetailView: View {
 
             if bill != nil { paymentHistory(snapshot) }
         }
-        .listStyle(.plain)
         .themedScroll()
         .emptyPage(bill == nil, "Bill not found", systemImage: "calendar")
         .navigationTitle(bill.map { "\(snapshot.name($0.accountID)) · \(PayLaterFormat.month($0.month))" } ?? "Bill")
@@ -593,7 +597,7 @@ struct PayLaterPurchaseDetailView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
     @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var editing = false
     @State private var editingProvider = false
@@ -603,9 +607,9 @@ struct PayLaterPurchaseDetailView: View {
 
     var body: some View {
         let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: transactionModels)
+                                        transactions: payments)
         let today = Date.now
-        List {
+        CardPage {
             if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
                 let ledger = snapshot.ledger
                 let next = ledger.nextLine(for: purchase.id)
@@ -767,7 +771,6 @@ struct PayLaterPurchaseDetailView: View {
                 }
             }
         }
-        .listStyle(.plain)
         .themedScroll()
         .emptyPage(!snapshot.purchases.contains { $0.id == purchaseID }, "Purchase not found", systemImage: "bag")
         .safeAreaInset(edge: .bottom) {

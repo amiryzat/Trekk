@@ -5,7 +5,7 @@ struct BillSplitView: View {
     let repository: Repository
 
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     var focus: UUID?
     @State private var editing: SharedBill?
     @State private var scanning = false
@@ -14,7 +14,7 @@ struct BillSplitView: View {
 
     var body: some View {
         let splits = items.values(BillSplit.self).sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
-        let rows = Dictionary(uniqueKeysWithValues: transactionModels.map { ($0.id, $0.value) })
+        let rows = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
         let payments = items.values(BillPayment.self)
         let bills = items.values(SharedBill.self).map { $0.including(payments) }.sorted { $0.date > $1.date }
         let open = bills.filter { (try? $0.calculate().dues.isEmpty) != true }
@@ -92,7 +92,7 @@ private struct SplitDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var editing = false
@@ -103,8 +103,8 @@ private struct SplitDetailView: View {
 
     var body: some View {
         let split = items.first { $0.id == splitID }?.value(BillSplit.self)
-        let state = split?.state(in: Dictionary(uniqueKeysWithValues: transactionModels.map { ($0.id, $0.value) }))
-        List {
+        let state = split?.state(in: Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) }))
+        CardPage {
             if let split, let state {
                 HStack(alignment: .top, spacing: 12) {
                     PeopleFigure(title: "Total", sen: split.totalSen)
@@ -138,7 +138,6 @@ private struct SplitDetailView: View {
                 }
             }
         }
-        .listStyle(.plain)
         .navigationTitle(split.map { $0.name(expense: state?.expense) } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .themedScroll()
@@ -258,7 +257,7 @@ private struct SplitForm: View {
 
     @Environment(\.dismiss) private var dismiss
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @State private var expense: Transaction?
     @State private var title: String
     @State private var totalText: String
@@ -326,7 +325,7 @@ private struct SplitForm: View {
             }
             .navigationDestination(isPresented: $picking) {
                 let taken = Set(items.values(BillSplit.self).filter { $0.id != split?.id }.compactMap(\.expenseID))
-                SpendingPicker(title: "Choose an expense", rows: transactionModels.map(\.value).filter {
+                SpendingPicker(title: "Choose an expense", rows: payments.filter {
                     $0.type == .expense && $0.spendingSen > 0 && $0.extra.groupID == nil && !taken.contains($0.id)
                 }, isOn: { $0.id == expense?.id }) { pick($0); picking = false }
             }

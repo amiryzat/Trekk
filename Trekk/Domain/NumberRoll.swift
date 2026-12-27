@@ -38,7 +38,7 @@ struct NumberRoll {
         let new = Dictionary(goal.pieces.map { ($0.key, $0) }) { first, _ in first }
         func turned(_ wheel: Double?, to digit: Double, _ run: Int) -> Double {
             let before = run < start.values.count ? start.values[run] : 0, after = run < goal.values.count ? goal.values[run] : 0
-            return Self.stop(from: wheel ?? 0, at: digit, direction: (after - before).signum())
+            return Self.stop(from: wheel ?? 0, at: digit, direction: (abs(after) - abs(before)).signum())  // or -220 goes almost all the way round to -300
         }
         var moves: [(from: Piece, to: Piece)] = []
         // From right to left: a new piece comes out from under the one beside it, and an old one goes there.

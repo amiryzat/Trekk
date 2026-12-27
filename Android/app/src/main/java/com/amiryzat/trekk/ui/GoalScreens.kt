@@ -806,7 +806,7 @@ fun RecurringPage() {
             val state = when { !item.isRunning -> "Paused"; transfer && to == null -> "Choose an account"; else -> "Next: ${item.nextDue.short}" }
             SwipeDelete(name, { ui.write("Couldn't delete") { remove(Kinds.recurring, item.id) } }) {
                 CardRow(if (income) R.drawable.ic_arrow_circle_down else if (transfer) R.drawable.ic_swap_horiz else R.drawable.ic_autorenew, name,
-                    (if (item.isPlainMonthly) "" else "${(item.extra.cycle ?: RepeatCycle.MONTHLY).label} · ") + state, highlighted = income, amount = Money.format(item.amountSen),
+                    (if (item.isPlainMonthly) "" else "${(item.extra.cycle ?: RepeatCycle.MONTHLY).label} · ") + state, amount = Money.format(item.amountSen),
                     caption = if (transfer) "Transfer" else from, shrink = transfer) { ui.push(form = true) { RecurringForm(item) } }
             }
         }

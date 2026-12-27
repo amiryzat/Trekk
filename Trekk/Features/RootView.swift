@@ -47,6 +47,8 @@ private struct PanelSwapping: ViewModifier {
 @MainActor @Observable final class PageOverTabs {
     /// What Transactions opens with.
     var transactions: TransactionFilter?
+    /// A sheet of Home's is open. Its figures move when it is gone.
+    var homeHasSheet = false
     /// How much room it needs at the bottom, for the bar that says what was logged.
     fileprivate var room: CGFloat = 0
 }
@@ -168,6 +170,10 @@ struct RootView: View {
     @State private var swap = PanelSwap()
     @State private var page = PageOverTabs()
     @State private var showingAdd = false
+    /// Grows once a change has been saved and its movement is over.
+    @State private var rests = 0
+    @State private var saves = 0
+    @State private var homeIsCovered = false
     @State private var errorMessage: String?
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
@@ -187,6 +193,7 @@ struct RootView: View {
                 )
                 .tint(Theme.amber)
                 .modifier(PanelSwapping(swap: swap, tab: .home, isSelected: selection == .home))
+                .environment(\.tabRest, selection != .home ? rests : homeIsCovered ? -1 : nil)
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBar = $0 }
             } label: {
                 Label("Home", systemImage: "house.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
@@ -196,6 +203,7 @@ struct RootView: View {
                     .tint(Theme.amber)
                     .onPreferenceChange(PanelRoom.self) { panel = $0 }
                     .modifier(PanelSwapping(swap: swap, tab: .statistics, isSelected: selection == .statistics))
+                    .environment(\.tabRest, selection == .statistics ? nil : rests)
             } label: {
                 Label("Statistics", systemImage: "chart.bar.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -209,6 +217,7 @@ struct RootView: View {
                 GoalsView(repository: repository)
                     .tint(Theme.amber)
                     .modifier(PanelSwapping(swap: swap, tab: .goals, isSelected: selection == .goals))
+                    .environment(\.tabRest, selection == .goals ? nil : rests)
             } label: {
                 Label("Goals", systemImage: "target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -216,6 +225,7 @@ struct RootView: View {
                 MoreView(repository: repository, appearance: $appearance)
                     .tint(Theme.amber)
                     .modifier(PanelSwapping(swap: swap, tab: .more, isSelected: selection == .more))
+                    .environment(\.tabRest, selection == .more ? nil : rests)
             } label: {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
@@ -235,7 +245,20 @@ struct RootView: View {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
         }
         .background { ReminderScheduler() }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in BudgetAlerts.checkSoon(repository) }
+        .task(id: page.transactions != nil || page.homeHasSheet) {
+            // What changed while Home was covered moves once the page or sheet is gone, as after a form.
+            if page.transactions != nil || page.homeHasSheet { return homeIsCovered = true }
+            guard homeIsCovered, (try? await Task.sleep(for: .seconds(0.4))) != nil else { return }
+            PaymentChange.show { homeIsCovered = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
+            BudgetAlerts.checkSoon(repository)
+            saves += 1
+        }
+        .task(id: saves) {
+            guard saves > 0, (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
+            rests += 1
+        }
         .task {
             do {
                 try repository.seedDefaultCategoriesIfNeeded()

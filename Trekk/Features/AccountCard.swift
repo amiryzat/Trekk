@@ -154,7 +154,7 @@ struct CardAmount: View {
         let digits = Money.format(sen).drop { "-RM".contains($0) }
         // Both always take their room, so the eye stays under the finger.
         ZStack(alignment: .leading) {
-            Text("\(large(sen < 0 ? "−" : ""))\(unit)\(large(String(digits.dropLast(3))))\(Text(digits.suffix(3)).font(Theme.font(.title2, weight: .semibold)))")
+            Text("\(small(sen < 0 ? "− " : ""))\(unit)\(large(String(digits.dropLast(3))))\(Text(digits.suffix(3)).font(Theme.font(.title2, weight: .semibold)))")
                 .contentTransition(reduceMotion ? .opacity : .numericText())
                 .animation(.snappy, value: sen)
                 .opacity(hidden ? 0 : 1)
@@ -166,7 +166,8 @@ struct CardAmount: View {
         .animation(.easeOut(duration: 0.2), value: hidden)
     }
 
-    private var unit: Text { Text("RM ").font(Theme.font(.title3, weight: .medium)) }
+    private var unit: Text { small("RM ") }
+    private func small(_ text: String) -> Text { Text(text).font(Theme.font(.title3, weight: .medium)) }
     private func large(_ text: String) -> Text { Text(text).font(Theme.font(style, weight: .bold)) }
 }
 

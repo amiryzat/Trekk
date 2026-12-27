@@ -11,6 +11,7 @@ import UserNotifications
             TrekkNotification.saysUpdated(on: repository.device)
         }
         UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
+        Repository.willSave = { PaymentChange.shared.willSave($0) }
         RenewReminder.plan()
         AppLock.shared.start()
         _ = SyncEngine.shared  // also when Shortcuts starts Trekk in the background, so logged payments go up

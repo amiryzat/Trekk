@@ -5,13 +5,13 @@ struct TripsView: View {
     let repository: Repository
 
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @State private var adding = false
 
     var body: some View {
         let now = Date.now
         let trips = Trip.sorted(items.values(Trip.self), on: now)
-        let rows = transactionModels.map(\.value)
+        let rows = payments
         List {
             ForEach(trips) { trip in
                 let spent = rows.reduce(0) { trip.contains($1) ? $0 + $1.spendingSen : $0 }
@@ -44,7 +44,7 @@ private struct TripView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Query private var items: [ItemModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var editing = false
@@ -56,10 +56,10 @@ private struct TripView: View {
 
     var body: some View {
         let trip = items.first { $0.id == tripID }?.value(Trip.self)
-        let all = transactionModels.map(\.value)
+        let all = payments
         let rows = trip.map { trip in all.filter(trip.contains) } ?? []
         let spent = rows.reduce(0) { $0 + $1.spendingSen }
-        List {
+        CardPage {
             if let trip {
                 summary(trip, spent)
                 let slices = Ledger.categorySpending(for: rows, categories: categoryModels.map(\.value)).slices
@@ -85,7 +85,6 @@ private struct TripView: View {
                 }
             }
         }
-        .listStyle(.plain)
         .navigationTitle(trip?.name ?? "")
         .themedScroll()
         .toolbar {

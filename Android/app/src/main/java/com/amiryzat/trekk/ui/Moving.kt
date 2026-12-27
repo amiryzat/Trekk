@@ -204,3 +204,48 @@ fun <T> MovingRows(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifie
 private fun Modifier.gone() = clearAndSetSemantics {}.pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.changedToUp()) it.consume() } }
 }
+
+/** The figures of a chart on their way from what is drawn to what is true now, together with the amounts and rows around it. Only when payments changed: for another filter or period they are there at once.
+ *  [away] is where a figure comes from when it is new and goes to when it is gone: nothing, unless it says otherwise. Read it while drawing, so nothing is composed again. */
+@Composable
+fun gliding(figures: Map<Any, Float>, away: (Any, Float) -> Float = { _, _ -> 0f }): Gliding {
+    val book = LocalBook.current
+    val state = remember { Gliding() }
+    remember(book, figures) { state.to(figures, book, away) } // while composing, so the new figures are never seen before they glide
+    val clock = state.clock
+    LaunchedEffect(clock) { clock?.animateTo(1f, springy(0.5f, threshold = 0.001f)) }
+    return state
+}
+
+class Gliding {
+    private var from = emptyMap<Any, Float>()
+    private var goal: Map<Any, Float>? = null
+    private var source: Any? = null
+    /** From 0 to 1 after each change. */
+    internal var clock by mutableStateOf<Animatable<Float, *>?>(null)
+        private set
+
+    operator fun get(key: Any): Float {
+        val end = goal?.get(key) ?: 0f
+        val at = clock?.value ?: 1f
+        return if (at >= 1f) end else (from[key] ?: end).let { it + (end - it) * at }
+    }
+
+    internal fun to(figures: Map<Any, Float>, source: Any, away: (Any, Float) -> Float) = Snapshot.withoutReadObservation {
+        val before = goal
+        val glides = before != null && source !== this.source
+        this.source = source
+        if (figures == before) return@withoutReadObservation
+        if (glides) {
+            // From where everything is drawn now, also in the middle of the last change.
+            val now = before!!.keys.associateWith(::get)
+            goal = figures + before.filterKeys { it !in figures }.mapValues { (key, value) -> away(key, value) }
+            from = now + figures.filterKeys { it !in now }.mapValues { (key, value) -> away(key, value) }
+            clock = Animatable(0f)
+        } else { goal = figures; clock = null }
+    }
+}
+
+/** For a list that glides inside one that doesn't. */
+@Composable
+fun Moves(content: @Composable () -> Unit) = CompositionLocalProvider(LocalMoves provides true, content = content)

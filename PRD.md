@@ -22,7 +22,7 @@ Manual logging is easy to forget. Automatic logging can give wrong totals when t
 
 **Planning, people and reports (FR13 to FR16)** were added in build 76.
 
-**Look and feel.** The logo is one shape, black on white or white on black. The iPhone icon follows the home screen's style (Default, Dark, Clear, Tinted) and Android has a themed icon. Everything that can be tapped reacts to the touch at once, moving cards can be caught, and the iPhone app follows Reduce Motion. Each account has a card with its bank's logo, or an icon, and a design the user picks. Balances can be hidden.
+**Look and feel.** The logo is one shape, black on white or white on black. The iPhone icon follows the home screen's style (Default, Dark, Clear, Tinted) and Android has a themed icon. Everything that can be tapped reacts to the touch at once, moving cards can be caught, a payment that is added or deleted moves the chart, the amounts and the list together, and the iPhone app follows Reduce Motion. Each account has a card with its bank's logo, or an icon, and a design the user picks. Balances can be hidden.
 
 **Not in version 1:** web dashboard, Gemma 4, multiple currencies, tax, business mode and shared households.
 

@@ -31,14 +31,14 @@ struct LoansCard: View {
     @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
     @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query private var recurringModels: [RecurringTransactionModel]
     @AppStorage(LoanSettings.repaymentBudgetKey) private var budgetSen = 0
     @State private var showingDSRInfo = false
 
     var body: some View {
         let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: transactionModels)
+                                        transactions: payments)
         let ledger = snapshot.ledger
         let today = Date.now
         let thisMonth = ledger.monthlyCommitments(from: today, months: 1).first
@@ -255,7 +255,7 @@ struct PayLaterProviderView: View {
     @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
     @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Query private var transactionModels: [TransactionModel]
+    @Payments private var payments
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var route: PayLaterRoute?
     @State private var paying = false
@@ -265,7 +265,7 @@ struct PayLaterProviderView: View {
 
     var body: some View {
         let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: transactionModels)
+                                        transactions: payments)
         let ledger = snapshot.ledger
         let thisMonth = Ledger.startOfMonth(containing: .now)
         let running = snapshot.profile(accountID)?.isRunningBalance == true
