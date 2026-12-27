@@ -10,8 +10,8 @@ struct BillsAndDebtView: View {
     @State private var month = Ledger.startOfMonth(containing: .now)
 
     var body: some View {
-        Group {
-            if showsDebt { PayLaterView(repository: repository) } else { BillsView(repository: repository, month: $month) }
+        ZStack {  // not a Group, which would give each half a bar of its own
+            if showsDebt { PayLaterView(repository: repository).transition(.swap) } else { BillsView(repository: repository, month: $month).transition(.swap) }
         }
         .safeAreaBar(edge: .top) {
             SegmentedSelector("Show", selection: $showsDebt, options: [false, true], onPage: true) { $0 ? "Debt" : "Bills" }

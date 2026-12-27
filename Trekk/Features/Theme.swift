@@ -486,7 +486,6 @@ struct SegmentedSelector<Option: Hashable>: View {
     let onPage: Bool
     let title: (Option) -> String
 
-    @Namespace private var chosen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -503,21 +502,26 @@ struct SegmentedSelector<Option: Hashable>: View {
         // One size for all of them: long or many words take the smaller one.
         let isTight = options.count * (options.map { title($0).count }.max() ?? 0) > 36
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let word = { (option: Option) in
+            Text(title(option))
+                .font(Theme.font(isTight ? .footnote : .subheadline, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
         layout {
             ForEach(options, id: \.self) { option in
-                let isChosen = selection == option
-                Button { selection = option } label: {
-                    Text(title(option))
-                        .font(Theme.font(isTight ? .footnote : .subheadline, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .foregroundStyle(isChosen ? Theme.onAction : Theme.text)
-                        .padding(.horizontal, 4)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background { if isChosen { RoundedRectangle(cornerRadius: 9).fill(Theme.actionFill).matchedGeometryEffect(id: "chosen", in: chosen) } }
-                        .contentShape(.rect)
+                // What depends on the choice moves along with it, on every page.
+                Button { withAnimation(reduceMotion ? nil : .snappy) { selection = option } } label: {
+                    word(option).foregroundStyle(Theme.text).contentShape(.rect)
                 }
                 .buttonStyle(.press)
-                .accessibilityAddTraits(isChosen ? .isSelected : [])
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
+            }
+        }
+        .overlay {
+            SlidingChoice(index: options.firstIndex(of: selection), count: options.count, stacked: stacked, radius: 9) {
+                layout { ForEach(options, id: \.self) { word($0) } }
             }
         }
         .padding(4)
@@ -525,6 +529,48 @@ struct SegmentedSelector<Option: Hashable>: View {
         .animation(reduceMotion ? nil : .snappy, value: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
+    }
+}
+
+/// The orange shape on the chosen one of a few equally large things, over their words. It is a single solid shape that slides, and it
+/// brings the words in their other colour with it: two that fade into each other turn pale half way, and so do the words.
+struct SlidingChoice<Words: View>: View {
+    let index: Int?
+    let count: Int
+    var stacked = false
+    var radius = CGFloat.infinity
+    /// The same words in the same places.
+    @ViewBuilder let words: Words
+
+    var body: some View {
+        if let index {
+            let shape = Place(at: Double(index), count: count, stacked: stacked, radius: radius)
+            ZStack {
+                shape.fill(Theme.actionFill)
+                words.foregroundStyle(Theme.onAction).mask { shape }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private struct Place: Shape {
+        var at: Double
+        let count: Int, stacked: Bool, radius: CGFloat
+        var animatableData: Double { get { at } set { at = newValue } }
+
+        func path(in rect: CGRect) -> Path {
+            let size = CGSize(width: stacked ? rect.width : rect.width / Double(count), height: stacked ? rect.height / Double(count) : rect.height)
+            let part = CGRect(origin: CGPoint(x: rect.minX + (stacked ? 0 : at * size.width), y: rect.minY + (stacked ? at * size.height : 0)), size: size)
+            return Path(roundedRect: part, cornerRadius: min(radius, size.height / 2))
+        }
+    }
+}
+
+extension AnyTransition {
+    /// Halves of a page that take each other's place: the old one is gone before the new one can be read.
+    static var swap: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.24).delay(0.06)), removal: .opacity.animation(.easeOut(duration: 0.1)))
     }
 }
 

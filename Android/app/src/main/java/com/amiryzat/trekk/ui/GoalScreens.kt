@@ -30,7 +30,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.TransformOrigin
@@ -634,8 +637,12 @@ fun BillsPage() {
     var debt by rememberSaveable { mutableStateOf(false) }
     // Kept here, so a look at Debt doesn't lose the chosen month.
     val month = remember { mutableStateOf(YearMonth.from(Ledger.today())) }
-    val switch = @Composable { Segments(listOf(false, true), debt, { if (it) "Debt" else "Bills" }) { debt = it } }
-    if (debt) DebtHalf(switch) else BillsHalf(month, switch)
+    val at = chosenPlace(if (debt) 1 else 0)
+    // The new half fades in over the old one, so what both show stays as it is.
+    AnimatedContent(debt, transitionSpec = { fadeIn(tween(220)) togetherWith ExitTransition.KeepUntilTransitionsFinished }, label = "half") { half ->
+        val switch = @Composable { Segments(listOf(false, true), debt, { if (it) "Debt" else "Bills" }, at = at) { debt = it } }
+        if (half) DebtHalf(switch) else BillsHalf(month, switch)
+    }
 }
 
 /** The monthly checklist. */
