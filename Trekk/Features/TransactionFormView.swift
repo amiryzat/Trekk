@@ -129,12 +129,6 @@ struct TransactionFormView: View {
                     // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
                     if type != .transfer {
                         ClearableTextField(title: type.merchantTitle, text: $merchant).focused($typing, equals: .merchant)
-                        if let detected = editing?.extra.detected, detected != merchant {
-                            Button { merchant = detected } label: {
-                                LabeledContent("Original", value: detected).font(Theme.font(.footnote)).foregroundStyle(Theme.muted)
-                            }
-                            .accessibilityHint("Uses this name")
-                        }
                     }
                     ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
                     if type != .transfer {
