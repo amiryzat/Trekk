@@ -184,21 +184,6 @@ struct PayLaterView: View {
                     Text("Finished plans").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
                 }
             }
-
-            Section {
-                NavigationLink { AffordabilityView(repository: repository) } label: {
-                    CardRow(symbol: "scalemass", title: "Can I afford it?", subtitle: "Check a new instalment against your cash")
-                }
-                .buttonStyle(.press)
-                .cardListRow()
-                NavigationLink { SpendingInsightsView() } label: {
-                    CardRow(symbol: "lightbulb", title: "Spending insights", subtitle: "Patterns, bill clusters and low-cash dates")
-                }
-                .buttonStyle(.press)
-                .cardListRow()
-            } header: {
-                Text("Tools").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
-            }
         }
         .listStyle(.plain)
         .navigationLinkIndicatorVisibility(.hidden)
