@@ -111,15 +111,4 @@ import Testing
         #expect(daily.monthlySen == 2_173)
         #expect(daily.nextDate(after: day(1, 15)) == day(1, 18))
     }
-
-    @Test func remindersMoveToTheirNextDate() throws {
-        let at = day(1, 31).addingTimeInterval(9 * 3600)
-        let monthly = Reminder(title: "Synthetic", at: at, cycle: RepeatCycle.monthly.rawValue, day: 31)
-        #expect(monthly.next(after: at) == day(2, 28).addingTimeInterval(9 * 3600))
-        #expect(monthly.completed(now: day(3, 1)).at == day(3, 31).addingTimeInterval(9 * 3600))
-        let once = Reminder(title: "Synthetic", at: at)
-        #expect(once.completed(now: at).done == true && once.next(after: at) == nil)
-        #expect(ReminderScheduler.alerts([monthly, once], now: day(1, 30)).count == PlannedAlerts.limit + 1)
-        #expect(ReminderScheduler.alerts([once.completed(now: at)], now: day(1, 30)).isEmpty)
-    }
 }

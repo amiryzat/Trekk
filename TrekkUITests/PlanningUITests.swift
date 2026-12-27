@@ -45,7 +45,7 @@ final class PlanningUITests: XCTestCase {
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         app.tabBars.buttons["More"].tap()
-        for page in ["Templates", "Trips", "Reminders", "Who Owes Who", "Bill Split", "Net Worth"] {
+        for page in ["Templates", "Who Owes Who", "Bill Split", "Net Worth"] {
             guard open(page, in: app) else { continue }
             let buttons = app.navigationBars[page].buttons
             buttons.element(boundBy: buttons.count - 1).tap()
@@ -76,7 +76,7 @@ final class PlanningUITests: XCTestCase {
         shoot(app, "\(appearance) Home")
         for tab in ["Statistics", "Goals"] { app.tabBars.buttons[tab].tap(); shoot(app, "\(appearance) \(tab)") }
         app.tabBars.buttons["More"].tap()
-        for page in ["App Lock", "Transactions", "Templates", "Trips", "Reminders", "Who Owes Who", "Bill Split", "Monthly Report", "Net Worth", "Statement Import"] {
+        for page in ["App Lock", "Transactions", "Templates", "Who Owes Who", "Bill Split", "Monthly Report", "Net Worth", "Statement Import"] {
             guard open(page, in: app) else { continue }
             shoot(app, "\(appearance) \(page)")
             app.navigationBars.buttons.firstMatch.tap()

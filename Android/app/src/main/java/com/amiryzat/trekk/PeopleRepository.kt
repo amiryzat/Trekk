@@ -4,7 +4,7 @@ import com.amiryzat.trekk.domain.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Debts, bill splits and trips: how they are written, and what can be changed. The same rules as PeopleRepository.swift; change
+// Debts and bill splits: how they are written, and what can be changed. The same rules as PeopleRepository.swift; change
 // both. Money that moves is always an ordinary transaction, written in the same save as the debt or split it belongs to.
 
 private const val gone = "That item no longer exists."
@@ -34,10 +34,6 @@ val SplitType = ItemType<BillSplit>("split", {
 }, { id -> BillSplit(id, text("title"), appleMs("date"), id("expenseID"), getLong("totalSen"), fromWire<SplitMethod>(text("method"))!!,
     each("parts") { SplitPart(id("id")!!, getString("name"), bool("isMe") == true, getLong("amountSen"), int("shares"), bool("paidOutside") == true) },
     each("lines") { SplitLine(getString("name"), getLong("amountSen"), ids("people")) }, sen("serviceSen"), sen("taxSen"), sen("discountSen")) })
-
-val TripType = ItemType<Trip>("trip", {
-    put("name", it.name); putDay("start", it.start); putDay("end", it.end); putOpt("budgetSen", it.budgetSen); putIds("excluded", it.excluded); putIds("added", it.added)
-}, { id -> Trip(id, getString("name"), appleDay("start")!!, appleDay("end")!!, long("budgetSen"), ids("excluded"), ids("added")) })
 
 /** One item by id, or null. */
 fun <T : Record> Book.item(type: ItemType<T>, id: String?): T? = id?.let { this[Kinds.items][it] }?.takeIf { it.kind == type.kind }
@@ -175,13 +171,6 @@ fun Edit.deleteSplit(id: String, withRefunds: Boolean) {
     linkSplit(null, split.expenseId, id)
     deleteItem(id)
 }
-
-// MARK: Trips
-
-fun Edit.saveTrip(trip: Trip) = saveItem(TripType, trip.copy(name = name(trip.name), end = maxOf(trip.start, trip.end)))
-
-fun Edit.setInTrip(tripId: String, row: Transaction, included: Boolean) =
-    saveItem(TripType, (book.item(TripType, tripId) ?: throw Problem(gone)).with(row, included))
 
 // MARK: Changes made elsewhere
 

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import Trekk
 
-/// Who Owes Who, Bill Split and Trips. Every name and amount is synthetic. Android's `PeopleTest` and `PeopleStoreTest`
+/// Who Owes Who and Bill Split. Every name and amount is synthetic. Android's `PeopleTest` and `PeopleStoreTest`
 /// check the same rules.
-@MainActor @Suite("People and trips") struct PeopleTests {
+@MainActor @Suite("People") struct PeopleTests {
     let server = FakeServer()
     let clock = Clock()
 
@@ -12,7 +12,6 @@ import Testing
     static let wires = [
         #"{"amountSen":5000,"date":819820800,"direction":"borrowed","dueDate":820425600,"id":"11111111-2222-4333-8444-55555555AAAA","payments":[{"amountSen":100,"date":819820800.5,"id":"11111111-2222-4333-8444-55555555BBBB"}],"person":"Synthetic A"}"#,
         #"{"date":819820800,"discountSen":100,"expenseID":"11111111-2222-4333-8444-55555555BBBB","id":"11111111-2222-4333-8444-55555555AAAA","lines":[{"amountSen":1100,"name":"Synthetic dish","people":["11111111-2222-4333-8444-55555555DDDD"]}],"method":"items","parts":[{"amountSen":0,"id":"11111111-2222-4333-8444-55555555CCCC","isMe":true,"name":"You"},{"amountSen":1000,"id":"11111111-2222-4333-8444-55555555DDDD","name":"Synthetic B","paidOutside":true,"shares":2}],"title":"Synthetic","totalSen":1000}"#,
-        #"{"added":["11111111-2222-4333-8444-55555555BBBB"],"budgetSen":90000,"end":820080000,"id":"11111111-2222-4333-8444-55555555AAAA","name":"Synthetic trip","start":819820800}"#,
     ]
 
     private func roundTrip<T: SyncedItem>(_ type: T.Type, _ text: String) throws -> T {
@@ -26,7 +25,6 @@ import Testing
     @Test func sameJSONAsAndroid() throws {
         #expect(try roundTrip(Debt.self, Self.wires[0]).payments?.first?.amountSen == 100)
         #expect(try roundTrip(BillSplit.self, Self.wires[1]).linesSen == 1_000)
-        #expect(try roundTrip(Trip.self, Self.wires[2]).days == 4)
     }
 
     // MARK: Debts
@@ -191,28 +189,5 @@ import Testing
         #expect(try repo.transactions().map(\.extra) == [TransactionExtra()])
         try repo.deleteTransaction(id: expense.id)
         withExtendedLifetime((a, b)) {}
-    }
-
-    // MARK: Trips
-
-    @Test func aTripTakesItsDaysAndWhatWasAdded() throws {
-        func at(_ day: Int, _ hour: Int = 0) -> Date { Ledger.calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
-        func row(_ date: Date, _ sen: Int, _ type: TransactionType = .expense, leftOut: Bool? = nil) -> Transaction {
-            Transaction(id: UUID(), type: type, amountSen: sen, occurredAt: date, accountID: UUID(), source: .manual, status: .confirmed,
-                        createdAt: date, updatedAt: date, extra: TransactionExtra(leftOut: leftOut))
-        }
-        let flight = row(at(1), 40_000), first = row(at(10), 1_000), last = row(at(12, 23), 2_000), after = row(at(13), 500)
-        let refund = row(at(11), 300, .refund), lent = row(at(11), 9_000, leftOut: true), moved = row(at(11), 700, .transfer)
-        let all = [flight, first, last, after, refund, lent, moved]
-        var trip = Trip(name: "Synthetic", start: at(10), end: at(12))
-        func spent() -> Int { all.filter(trip.contains).reduce(0) { $0 + $1.spendingSen } }
-        #expect(spent() == 2_700)
-        trip.set(flight, included: true); trip.set(last, included: false)
-        #expect(spent() == 40_700)
-        trip.set(flight, included: false); trip.set(last, included: true)
-        #expect(trip.added == nil && trip.excluded == nil)
-        #expect((trip.days, trip.countedDays(on: at(11, 9)), trip.countedDays(on: at(20))) == (3, 2, 3))
-        let next = Trip(name: "Next", start: at(20), end: at(21)), later = Trip(name: "Later", start: at(25), end: at(25)), old = Trip(name: "Old", start: at(1), end: at(2))
-        #expect(Trip.sorted([old, later, next, trip], on: at(12, 23)).map(\.name) == ["Synthetic", "Next", "Later", "Old"])
     }
 }

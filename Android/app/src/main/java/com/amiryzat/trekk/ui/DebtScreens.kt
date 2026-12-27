@@ -587,12 +587,12 @@ private fun ordinalDay(day: Int) = "$day" + when (day) { 1, 21 -> "st"; else -> 
 
 /** Reminders can't show until Android's notification permission is on. */
 @Composable
-fun NotifyHint(footer: String = "Reminders arrive at about 9 am on the day you chose.") {
+fun NotifyHint() {
     if (android.os.Build.VERSION.SDK_INT < 33) return
     val context = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { on = it }
-    if (!on) Section(footer = footer) { ActionRow("Allow Trekk to send notifications", icon = R.drawable.ic_notifications) { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
+    if (!on) Section(footer = "Reminders arrive at about 9 am on the day you chose.") { ActionRow("Allow Trekk to send notifications", icon = R.drawable.ic_notifications) { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
 }
 
 @Composable

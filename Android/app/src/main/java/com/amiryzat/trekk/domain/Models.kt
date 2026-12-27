@@ -87,7 +87,7 @@ data class Profile(val username: String?, val picture: String?, val createdAt: L
 }
 
 /**
- * A small record of its own: a template, debt, trip, reminder, asset and so on. All kinds share one synced table.
+ * A small record of its own: a template, debt, split, asset and so on. All kinds share one synced table.
  * [data] is the kind's JSON. Screens use Book.items and never this.
  */
 data class Item(override val id: String, val kind: String, val data: String, val createdAt: Long, val updatedAt: Long) : Record

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Trekk
 
-/// The shared base of templates, debts, trips and the rest: details on existing records, and items. Synthetic data.
+/// The shared base of templates, debts, splits and the rest: details on existing records, and items. Synthetic data.
 @MainActor @Suite("Items and extras") struct ItemsTests {
     struct Sample: SyncedItem {
         static let kind = "sample"

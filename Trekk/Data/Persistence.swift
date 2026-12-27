@@ -413,7 +413,7 @@ import SwiftData
 }
 
 extension [ItemModel] {
-    /// For screens: `@Query private var items: [ItemModel]`, then `items.values(Trip.self)`.
+    /// For screens: `@Query private var items: [ItemModel]`, then `items.values(Debt.self)`.
     func values<T: SyncedItem>(_ type: T.Type) -> [T] { compactMap { $0.value(type) } }
 }
 

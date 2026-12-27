@@ -11,12 +11,11 @@ import android.content.Intent
 import com.amiryzat.trekk.domain.Ledger
 import com.amiryzat.trekk.domain.Money
 import com.amiryzat.trekk.domain.PayLaterBill
-import com.amiryzat.trekk.domain.ReminderType
 import com.amiryzat.trekk.ui.dayText
 import java.util.concurrent.Executors
 
 /**
- * The user's own reminders, and PayLater due dates at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
+ * PayLater due dates at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
  * records are read again, so a bill paid meanwhile stays quiet. The alarm is inexact (no extra permission) and may be some minutes late.
  */
 class Reminders : BroadcastReceiver() {
@@ -37,11 +36,11 @@ class Reminders : BroadcastReceiver() {
 
         private class Alert(val at: Long, val id: Int, val title: String, val text: String)
 
-        /** The next alert after [from] of each reminder and each unpaid bill. */
+        /** The next alert after [from] of each unpaid bill. */
         private fun after(from: Long, book: Book): List<Alert> = bills(book).filter { it.first > from }.map { (at, bill) ->
             Alert(at, "bill ${bill.id}".hashCode(), "${book.account(bill.id.accountId)?.name ?: "PayLater"} bill due ${bill.due.dayText}",
                 "${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
-        } + book.items(ReminderType).mapNotNull { r -> r.next(from)?.let { Alert(it, "reminder ${r.id}".hashCode(), r.title, r.note.orEmpty()) } }
+        }
 
         /** Every unpaid bill with reminders on, and when to remind. */
         private fun bills(book: Book): List<Pair<Long, PayLaterBill>> {
