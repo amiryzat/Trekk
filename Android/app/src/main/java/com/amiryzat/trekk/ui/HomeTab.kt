@@ -212,7 +212,7 @@ private fun HomeTab(onProfile: () -> Unit) {
                         Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp), c.apricot)
                     }
                 }
-                Column { for (t in book.confirmed.take(5)) key(t.id) { TransactionRow(t, showDate = true) } }
+                Column { for (t in book.confirmed.take(5)) key(t.id) { TransactionRow(t, showDate = true, inside = 20.dp) } }
             }
         }
     }

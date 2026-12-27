@@ -68,8 +68,9 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     // Status. Never by colour alone: a sign, a word or an icon says the same.
     val income = of(0x146638, 0x4ADE80)
     val error = of(0xB42318, 0xFF6B60)
-    /** The button behind a swiped row, with white words. The same in both appearances and on the iPhone. */
-    val delete = Color(0xFFD92D20)
+    /** The button behind a swiped row: a calm red that doesn't shout next to the amounts, with its words. */
+    val delete = of(0xFBE3E0, 0x4A2826)
+    val onDelete = of(0xA82B20, 0xFFB0A8)
     val warning = of(0xB42318, Brand.DARK_SOFT)
     /** Nearly used up. Apart from [warning], which is as red as [error] in Light. */
     val caution = of(0x854D0E, 0xFACC15)

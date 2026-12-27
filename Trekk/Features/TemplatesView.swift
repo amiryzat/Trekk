@@ -24,12 +24,9 @@ struct TemplatesView: View {
             ForEach(templates) { template in
                 Button { using = template } label: { row(template, accounts, categories) }
                     .buttonStyle(.press)
-                    .cardListRow()
                     .accessibilityHint("Opens a new transaction")
-                    .swipeActions(allowsFullSwipe: false) {
-                        DeleteBehindRow { delete(template) }
-                        Button("Edit", systemImage: "pencil") { form = TemplateForm(template: template, isNew: false) }
-                    }
+                    .swipeToDelete { delete(template) }
+                    .cardListRow()
                     .contextMenu {
                         Button("Edit", systemImage: "pencil") { form = TemplateForm(template: template, isNew: false) }
                         Button("Delete", systemImage: "trash", role: .destructive) { delete(template) }

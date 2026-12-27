@@ -166,7 +166,7 @@ private fun Book.payments(accountId: String): List<Transaction> {
 @Composable
 private fun Payments(rows: List<Transaction>, none: String) {
     if (rows.isEmpty()) return Text(none, Modifier.card(20.dp).fillMaxWidth().padding(18.dp), style = F.subhead, color = c.muted)
-    Rows(Modifier.card(20.dp).padding(horizontal = 14.dp, vertical = 4.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = true, remove = "Reverse payment") } }
+    Rows(Modifier.card(20.dp).padding(horizontal = 14.dp, vertical = 4.dp), inset = 50.dp) { for (t in rows) key(t.id) { TransactionRow(t, showDate = true, remove = "Reverse payment", inside = 14.dp) } }
 }
 
 @Composable

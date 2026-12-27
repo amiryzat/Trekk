@@ -129,9 +129,10 @@ private struct SplitDetailView: View {
                         Button { openRow = expense } label: {
                             TransactionRow(transaction: expense, accounts: accountModels.map(\.value), categories: categoryModels.map(\.value),
                                            showDate: true, grouped: true, compact: true, smallText: true)
-                                .padding(.horizontal, 18).padding(.vertical, 6).card(radius: 24)
                         }
                         .buttonStyle(.press)
+                        .swipeToDelete(inCard: true) { run { try repository.deleteTransaction(id: expense.id) } }
+                        .padding(.horizontal, 18).padding(.vertical, 6).rowsCard()
                         .cardListRow()
                     } header: { Text("Expense").foregroundStyle(Theme.muted).cardAlignedHeader() }
                 }

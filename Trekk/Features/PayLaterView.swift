@@ -546,6 +546,10 @@ struct PayLaterBillDetailView: View {
         } message: { Text(errorMessage ?? "") }
     }
 
+    private func reverse(_ payment: Transaction) {
+        do { try repository.reversePayLaterPayment(id: payment.id) } catch { errorMessage = userMessage(for: error) }
+    }
+
     @ViewBuilder private func paymentHistory(_ snapshot: PayLaterSnapshot) -> some View {
         let payments = snapshot.payments(for: billID.accountID)
         Section {
@@ -559,16 +563,12 @@ struct PayLaterBillDetailView: View {
                         HoldRow { editingPayment = payment } label: {
                             TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
                                            showDate: true, grouped: true, compact: true, smallText: true)
-                        } menu: {
-                            Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
-                                do { try repository.reversePayLaterPayment(id: payment.id) }
-                                catch { errorMessage = userMessage(for: error) }
-                            }
-                        }
+                        } menu: { Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
+                        .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
                     }
                 }
                 .padding(.horizontal, 14)
-                .card(radius: 20)
+                .rowsCard(radius: 20, edge: 14)
                 .cardListRow()
             }
         } header: {
@@ -872,6 +872,10 @@ struct PayLaterPurchaseDetailView: View {
     @State private var editingPayment: Transaction?
 
     /// The limits the user entered, or what the settings hold.
+    private func reverse(_ payment: Transaction) {
+        do { try repository.reversePayLaterPayment(id: payment.id) } catch { errorMessage = userMessage(for: error) }
+    }
+
     private func providerSummary(_ profile: PayLaterAccount?) -> String {
         let limits = [profile?.creditLimitSen.map { "Limit \(Money.format($0))" },
                       profile?.availableLimitSen.map { "Available \(Money.format($0))" }].compactMap { $0 }
@@ -908,16 +912,12 @@ struct PayLaterPurchaseDetailView: View {
                     HoldRow { editingPayment = payment } label: {
                         TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
                                        showDate: true, grouped: true, compact: true, smallText: true)
-                    } menu: {
-                        Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) {
-                            do { try repository.reversePayLaterPayment(id: payment.id) }
-                            catch { errorMessage = userMessage(for: error) }
-                        }
-                    }
+                    } menu: { Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
+                    .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
                 }
             }
             .padding(.horizontal, 14)
-            .card(radius: 20)
+            .rowsCard(radius: 20, edge: 14)
             .cardListRow()
         } header: {
             HStack {

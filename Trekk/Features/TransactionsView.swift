@@ -155,7 +155,6 @@ struct TransactionsView: View {
                 }
             }
         }
-        .swipeActionsContainer()
         .coordinateSpace(name: "transactionScroll")
         .onPreferenceChange(TransactionActiveDateKey.self) { date in
             if headerDate.day != date { headerDate.day = date }
@@ -250,7 +249,7 @@ struct SearchField: View {
     }
 }
 
-/// One card per day, with faint inset dividers between rows. The scroll view around it is a `swipeActionsContainer`.
+/// One card per day, with faint inset dividers between rows.
 struct TransactionDayCard: View {
     let transactions: [Transaction]
     let accounts: [Account]
@@ -259,7 +258,6 @@ struct TransactionDayCard: View {
     var showDate = false
     @Binding var form: TxFormTarget?
     @Binding var errorMessage: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -275,30 +273,22 @@ struct TransactionDayCard: View {
                                    showDate: showDate, grouped: true, compact: true, smallText: true)
                 }
                 .buttonStyle(.press)
-                .swipeToDelete { delete(transaction) }
+                .swipeToDelete(inCard: true) { delete(transaction) }
                 .contextMenu {
                     if transaction.type?.isBalanceAdjustment != true {
                         Button("Duplicate", systemImage: "plus.square.on.square") { form = TxFormTarget(copy: transaction.duplicate(at: .now)) }
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) { delete(transaction) }
                 }
-                // Gone before the row below has come up to its place.
-                .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.12))))
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
-        // A swiped row stays inside the card and fades out towards its edge.
-        .overlay(alignment: .leading) {
-            LinearGradient(colors: [Theme.card, Theme.card.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                .frame(width: 18).allowsHitTesting(false)
-        }
-        .clipShape(.rect(cornerRadius: 24))
-        .card(radius: 24)
+        .rowsCard()
     }
 
     private func delete(_ transaction: Transaction) {
-        do { try withAnimation(reduceMotion ? nil : .snappy) { try repository.deleteTransaction(id: transaction.id) } } catch { errorMessage = userMessage(for: error) }
+        do { try repository.deleteTransaction(id: transaction.id) } catch { errorMessage = userMessage(for: error) }
     }
 }
 

@@ -8,7 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -56,17 +56,21 @@ fun Modifier.closesSwiped(ui: Ui) = pointerInput(ui) {
     }
 }
 
+/** Between the amount and the button. */
+private val gap = 12.dp
+
 /** A swipe to the left shows Delete and stops there: it never deletes by itself, and the tap on Delete is the answer, so nothing asks again. Screen readers get it as an action.
- *  [inside]: the row is in a card that reaches this much further. It stays in it then, and fades out towards its edge. */
+ *  [inside]: the row is in a card that reaches this much further. It stays in it then, and fades out towards its edge. Without it the row is a card itself.
+ *  The iPhone's is `swipeToDelete`; both look and move alike. */
 @Composable
-fun SwipeDelete(name: String, onDelete: () -> Unit, inside: Dp? = null, content: @Composable () -> Unit) {
+fun SwipeDelete(name: String, onDelete: () -> Unit, inside: Dp? = null, word: String = "Delete", icon: Int = R.drawable.ic_delete, content: @Composable () -> Unit) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     // The word grows with the text size.
-    val button = with(LocalDensity.current) { 46.dp + 44.sp.toDp() }
+    val button = with(LocalDensity.current) { 40.dp + 44.sp.toDp() }
     // A row as wide as its card keeps the button off the edge.
     val end = if (inside == 0.dp) 12.dp else 0.dp
-    val room = with(LocalDensity.current) { (button + 8.dp + end).toPx() }
+    val room = with(LocalDensity.current) { (button + gap + end).toPx() }
     val x = remember { Animatable(0f) }
     var open by remember { mutableStateOf(false) }
     val shows by remember { derivedStateOf { x.value < 0f } }
@@ -81,7 +85,7 @@ fun SwipeDelete(name: String, onDelete: () -> Unit, inside: Dp? = null, content:
     var pulled by remember { mutableFloatStateOf(0f) }
 
     Box(Modifier.onGloballyPositioned { self.place = it.boundsInRoot() }
-        .semantics { customActions = listOf(CustomAccessibilityAction("Delete $name") { onDelete(); true }) }
+        .semantics { customActions = listOf(CustomAccessibilityAction("$word $name") { onDelete(); true }) }
         .then(if (inside == null) Modifier else Modifier.drawWithContent {
             if (x.value == 0f) return@drawWithContent drawContent()
             // Not to the very edge: the card's corner is round.
@@ -103,24 +107,25 @@ fun SwipeDelete(name: String, onDelete: () -> Unit, inside: Dp? = null, content:
             ui.swiped?.takeIf { it !== self }?.close?.invoke()
             ui.swiped = self
         }, onDragStopped = { speed -> settle(x.value + speed * 0.1f < -room / 2, speed) })) {
-        if (shows) Box(Modifier.matchParentSize().padding(end = end), Alignment.CenterEnd) {
+        if (shows) Box(Modifier.matchParentSize().padding(end = end).padding(vertical = if (inside == null) 0.dp else 4.dp), Alignment.CenterEnd) {
             Row(Modifier.graphicsLayer {
                 // Only as large as the room the row has left, or it would lie under the amount.
-                val part = ((-x.value - (8.dp + end).toPx()) / button.toPx()).coerceIn(0f, 1f)
+                val part = ((-x.value - (gap + end).toPx()) / button.toPx()).coerceIn(0f, 1f)
                 alpha = part; scaleX = part; scaleY = part; transformOrigin = TransformOrigin(1f, 0.5f)
             }
-                .size(button, 40.dp).clip(CircleShape).background(c.delete)
+                // As round as the corner of the card it is in or stands beside.
+                .width(button).fillMaxHeight().clip(RoundedCornerShape(if (inside == null) 18.dp else 14.dp)).background(c.delete)
                 .clickable(open, role = Role.Button) {
                     open = false // once only
                     onDelete()
                     // It fades out as it stands. If it is still there after that, it wasn't deleted.
                     scope.launch { delay(600); settle(false) }
                 }, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_delete), null, Modifier.size(17.dp), Color.White)
-                Text("Delete", style = F.caption.semi, color = Color.White, maxLines = 1)
+                Icon(painterResource(icon), null, Modifier.size(17.dp), c.onDelete)
+                Text(word, style = F.caption.semi, color = c.onDelete, maxLines = 1)
             }
         }
-        Box(Modifier.graphicsLayer { translationX = x.value; alpha = 1 - 0.6f * (-x.value / room).coerceIn(0f, 1f) }) {
+        Box(Modifier.graphicsLayer { translationX = x.value }) {
             content()
             // A tap on the open row closes it instead of opening the page.
             if (open) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { settle(false) } })

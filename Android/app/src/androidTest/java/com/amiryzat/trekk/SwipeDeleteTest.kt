@@ -19,10 +19,19 @@ class SwipeDeleteTest : PretendScreen() {
         server.add("a@example.com", password, "person_a"); logIn("a@example.com")
         store.write {
             val bank = createAccount("Synthetic", Provider.RYT)
-            listOf("one", "two", "three").forEachIndexed { i, name -> saveTransaction(Transaction(newId(), TransactionType.EXPENSE, 1_000, now + i, bank.id, note = "Test $name", createdAt = now, updatedAt = now)) }
+            listOf("account", "home", "one", "two", "three").forEachIndexed { i, name -> saveTransaction(Transaction(newId(), TransactionType.EXPENSE, 1_000, now + i, bank.id, note = "Test $name", createdAt = now, updatedAt = now)) }
         }
         settle(); open()
-        tap("More"); tap("Transactions"); sees("Test two"); Thread.sleep(1000)
+        // Home and the opened account have it too.
+        for (n in 1..5) if ((row("Test home")?.let { Rect().also(it::getBoundsInScreen).bottom } ?: 9999) > 2000) shell("input swipe 540 1500 540 900 500")
+        swipe("Test home", 250); tap("Delete"); Thread.sleep(800)
+        assertEquals(listOf("Test account", "Test one", "Test three", "Test two"), left())
+        tap("More"); tap("Accounts"); Thread.sleep(1000)
+        nodes().firstOrNull { it.isClickable && it.says("Cards") }?.let(::press); press(sees("Synthetic")); Thread.sleep(1000)
+        swipe("Test account", 250); tap("Delete"); Thread.sleep(800)
+        assertEquals(listOf("Test one", "Test three", "Test two"), left())
+        shell("input keyevent 4"); if (find("Preferences") == null) shell("input keyevent 4")
+        tap("Transactions"); sees("Test two"); Thread.sleep(1000)
         val start = place("Test two").left
         fun rests() = place("Test two").left == start
         // Neither a short nor a long swipe deletes or asks anything: both stop at Delete.

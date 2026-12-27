@@ -83,10 +83,8 @@ struct RemindersView: View {
             }
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 10, trailing: 14))
             .card()
+            .swipeToDelete { attempt { try repository.deleteItem(reminder.id) } }
             .cardListRow()
-            .swipeActions {
-                Button("Delete", role: .destructive) { attempt { try repository.deleteItem(reminder.id) } }
-            }
         }
     }
 

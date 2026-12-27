@@ -183,7 +183,6 @@ private struct LoggedPage: View {
                     .padding(.vertical, 8)
                 }
             }
-            .swipeActionsContainer()
             .themedScroll()
             .emptyPage(models.isEmpty, "Nothing here any more", systemImage: "checkmark.circle")
             .navigationTitle("New Transactions")

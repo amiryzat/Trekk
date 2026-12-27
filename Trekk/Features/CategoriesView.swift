@@ -40,8 +40,8 @@ struct CategoriesView: View {
                                 subtitle: category.choices.isEmpty ? nil : category.choices.map(\.name).joined(separator: ", "))
                     }
                     .buttonStyle(.press)
-                    .cardListRow()
                     .swipeToDelete { delete(category) }
+                    .cardListRow()
                 }
             }
             .listStyle(.plain)

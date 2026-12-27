@@ -233,6 +233,7 @@ private struct PersonView: View {
                             drawsCard: false, compact: true, smallText: true)
                 if entry.isPayment {
                     HoldRow(action: open) { row } menu: { Button("Delete payment", systemImage: "trash", role: .destructive) { remove(entry) } }
+                        .swipeToDelete(inCard: true) { remove(entry) }
                 } else {
                     Button(action: open) { row }.buttonStyle(.press)
                 }
@@ -240,7 +241,7 @@ private struct PersonView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
-        .card(radius: 24)
+        .rowsCard()
         .cardListRow()
     }
 

@@ -158,9 +158,8 @@ private fun EntryRow(entry: DebtLedger.Entry) {
             Ledger.day(entry.at).short, highlighted = incoming, amount = Money.format(entry.amountSen), amountColor = if (incoming) c.income else c.text,
             caption = if (row == null) "No account" else book.account(row.accountId)?.name ?: "Unknown account", small = true, aligned = true)
     }
-    if (entry.isPayment) HoldRow(MenuItem("Delete payment", R.drawable.ic_delete, color = c.error) {
-        ui.write("Couldn't delete") { if (row != null) deleteTransaction(row.id) else removeDebtPayment(entry.debt.id, entry.id) }
-    }, open) { content() } else Box(Modifier.clickable(onClick = open)) { content() }
+    val remove = { ui.write("Couldn't delete") { if (row != null) deleteTransaction(row.id) else removeDebtPayment(entry.debt.id, entry.id) } }
+    if (entry.isPayment) SwipeDelete("payment", { remove() }, 18.dp) { HoldRow(MenuItem("Delete payment", R.drawable.ic_delete, color = c.error) { remove() }, open) { content() } } else Box(Modifier.clickable(onClick = open)) { content() }
 }
 
 @Composable

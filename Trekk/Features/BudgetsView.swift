@@ -59,7 +59,6 @@ struct GoalsView: View {
                 .padding(.vertical, 5)
             }
             .scrollDisabled(movingBudget)
-            .swipeActionsContainer()
             .themedScroll().navigationTitle("Goals")
             .task(id: rows) {
                 guard let shownBudgets, shownBudgets != rows else { self.shownBudgets = rows; return }
