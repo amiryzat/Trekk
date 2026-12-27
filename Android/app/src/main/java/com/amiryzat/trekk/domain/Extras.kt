@@ -36,9 +36,8 @@ data class TransactionExtra(
 /**
  * Its subcategories ([Category.subcategories]): [details] are the names of those on offer, for app versions before 0.14.0. No [subs] means
  * it was last changed by one of those. [starters]: up to which [CategoryRules.starterVersion] the user has seen Trekk's own ones.
- * [isNeed]: true a need, false a want, null not decided. For the Money Plan.
  */
-data class CategoryExtra(val details: List<String>? = null, val isNeed: Boolean? = null, val subs: List<Subcategory>? = null, val starters: Int? = null)
+data class CategoryExtra(val details: List<String>? = null, val subs: List<Subcategory>? = null, val starters: Int? = null)
 
 /** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. [logo], [design], [icon]: how the card looks, ids from CardStyle.kt; null follows the provider. */
 data class AccountExtra(val leftOutOfNetWorth: Boolean? = null, val note: String? = null, val order: Int? = null,

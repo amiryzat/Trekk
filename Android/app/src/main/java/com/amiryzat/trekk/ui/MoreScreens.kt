@@ -110,7 +110,6 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
         }
         group("Planning") {
-            CardRow(R.drawable.ic_percent, "Money Plan", "Needs, wants and savings", grouped = true) { ui.push { MoneyPlanPage() } }
             CardRow(R.drawable.ic_flight, "Trips", "One trip's spending in one place", grouped = true) { ui.push { TripsPage() } }
             CardRow(R.drawable.ic_notifications, "Reminders", "Dates you don't want to miss", grouped = true) { ui.push { RemindersPage() } }
         }
@@ -467,12 +466,11 @@ private fun CategoryForm(item: Category?) {
     var symbol by draft.keep("symbol") { item?.symbolName ?: "tag" }
     var color by draft.keep("color") { item?.color ?: 0xFF7938 }
     val details = draft.keepList("subcategories") { item?.choices.orEmpty().map { SubcategoryLine(it.id, it.name, it.symbol) } }
-    var need by draft.keep("need") { item?.extra?.isNeed }
     val on = c.onSwatch
     FormPage(if (item == null) "New category" else "Edit category", onSave = {
         // A new category gets its id here, because those of its subcategories come from it.
         val category = item ?: Category(newId(), name)
-        val extra = category.extra.keep(category.subcategories(details)).copy(isNeed = need)
+        val extra = category.extra.keep(category.subcategories(details))
         ui.save { saveCategory(item?.id, name, symbol, color, extra, category.id) }
     }) {
         Section("Name") { InputRow(name, "Category name") { name = it } }
@@ -503,7 +501,6 @@ private fun CategoryForm(item: Category?) {
             }
             ActionRow("Add subcategory", icon = R.drawable.ic_add) { details += SubcategoryLine(null, "") }
         }
-        Section("Need or want", "Used by Money Plan.") { SegmentRow(listOf(null, true, false), need, { when (it) { null -> "Not set"; true -> "Need"; false -> "Want" } }) { need = it } }
     }
 }
 

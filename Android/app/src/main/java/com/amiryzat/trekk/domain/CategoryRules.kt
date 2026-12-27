@@ -8,6 +8,27 @@ object CategoryRules {
     const val subscriptions = "Subscriptions"
     const val other = "Other"
 
+    // Life & Entertainment (0.15.0)
+
+    const val life = "Life & Entertainment"
+    val lifeDetails = listOf("Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies",
+        "Education, development", "Books, audio, subscriptions", "TV, Streaming", "Holiday, trips, hotels", "Charity, gifts",
+        "Alcohol, tobacco", "Lottery, gambling")
+    /**
+     * A category it took the place of. [home]: the subcategory of a payment that only had the category. [same]: subcategories that
+     * one of [lifeDetails] already covers. All others move along as they are.
+     */
+    class Grouped(val key: String, val home: String?, val same: Map<String, String> = emptyMap())
+    val grouped = listOf(
+        Grouped("health", "Health care, doctor", mapOf("fitness" to "Active sport, fitness")),
+        Grouped("personal care", "Wellness, beauty"),
+        Grouped("entertainment", null, mapOf("events" to "Culture, sport events", "sports" to "Active sport, fitness")),
+        Grouped("travel", "Holiday, trips, hotels", mapOf("hotels" to "Holiday, trips, hotels", "activities" to "Holiday, trips, hotels")),
+        Grouped("education", "Education, development", mapOf("books" to "Books, audio, subscriptions")),
+        Grouped("gifts donations", "Charity, gifts", mapOf("gifts" to "Charity, gifts", "charity" to "Charity, gifts",
+            "weddings" to "Life events", "celebrations" to "Life events")),
+    )
+
     /** The categories Trekk starts with and their subcategories, in the order they are offered. */
     val starters: Map<String, List<String>> = linkedMapOf(
         "Food" to listOf("Restaurant", "Coffee & Drinks", "Snacks", "Delivery"),
@@ -17,13 +38,9 @@ object CategoryRules {
         "Bills" to listOf("Electricity", "Water", "Internet", "Phone", "Insurance"),
         "Home" to listOf("Rent", "Mortgage", "Furniture", "Repairs", "Laundry"),
         "Subscriptions" to listOf("Streaming", "Apps", "Cloud Storage", "Membership"),
-        "Health" to listOf("Clinic", "Pharmacy", "Dental", "Eye Care", "Fitness"),
-        "Personal Care" to listOf("Haircut", "Skincare", "Cosmetics", "Spa & Massage"),
-        "Entertainment" to listOf("Movies", "Games", "Events", "Sports", "Hobbies"),
-        "Travel" to listOf("Flights", "Hotels", "Activities"),
-        "Education" to listOf("Fees", "Courses", "Books", "Stationery"),
+        life to lifeDetails + listOf("Clinic", "Pharmacy", "Dental", "Eye Care", "Haircut", "Skincare", "Cosmetics", "Spa & Massage", "Toiletries",
+            "Movies", "Games", "Flights", "Bus & Train", "Business Trips", "Fees", "Courses", "Stationery"),
         "Family" to listOf("Parents", "Children", "Pets"),
-        "Gifts & Donations" to listOf("Gifts", "Charity", "Weddings"),
         "Finance" to listOf("Loan", "Investment", "Tax", "Zakat", "Bank Fees", "Fines"),
         "Income" to listOf("Salary", "Bonus", "Freelance", "Business", "Dividends", "Allowance", "Sale", "Rental"),
         "Other" to listOf(),
@@ -50,7 +67,7 @@ object CategoryRules {
     )
     const val starterVersion = 1
     /** Those that came later (0.11.7). Existing data gets them once. */
-    val laterStarters = listOf("Home", "Personal Care", "Travel", "Education", "Family", "Gifts & Donations", "Finance", "Income")
+    val laterStarters = listOf("Home", "Family", "Finance", "Income")
     fun starter(name: String, now: Long, id: String = java.util.UUID.randomUUID().toString()) = Category(id, name, now, extra = CategoryExtra(details = starters[name]?.ifEmpty { null }))
 
     private val punctuation = setOf(
@@ -348,6 +365,7 @@ object CategoryRules {
         "arrow.triangle.2.circlepath" to listOf("subscription", "subscriptions", "langganan"),
         "doc.text" to listOf("bill", "bills", "utilities", "electricity", "water", "bil"),
         "bag" to listOf("shopping", "clothes", "clothing", "fashion"),
+        "figure.stand" to listOf("life entertainment", "life and entertainment"),
         "film" to listOf("entertainment", "cinema", "movies", "games"),
         "house" to listOf("home", "housing", "rent", "mortgage", "sewa"),
         "gift" to listOf("gift", "gifts", "donation", "charity", "hadiah"),
@@ -401,7 +419,10 @@ object CategoryRules {
         "square.grid.2x2" to listOf("apps", "app", "software"),
         "cloud" to listOf("cloud"),
         "person.text.rectangle" to listOf("membership", "memberships"),
+        "book" to listOf("books", "book", "buku"),
         "headphones" to listOf("music", "audio", "podcasts"),
+        "heart" to listOf("health care", "weddings", "wedding", "kahwin"),
+        "scissors" to listOf("wellness beauty"),
         "stethoscope" to listOf("clinic", "doctor", "hospital", "medical", "klinik"),
         "pills" to listOf("pharmacy", "medicine", "farmasi", "ubat"),
         "mouth" to listOf("dental", "dentist", "gigi"),
@@ -414,27 +435,27 @@ object CategoryRules {
         "shower" to listOf("toiletries"),
         "movieclapper" to listOf("movies", "movie", "cinema", "wayang"),
         "gamecontroller" to listOf("games", "game", "gaming"),
+        "party.popper" to listOf("celebrations", "celebration", "party", "birthday", "birthdays", "kenduri", "life events"),
         "ticket" to listOf("events", "event", "concerts", "tickets"),
         "soccerball" to listOf("sports", "sport", "sukan"),
         "paintpalette" to listOf("hobbies", "hobby"),
         "wineglass" to listOf("alcohol", "tobacco", "cigarettes"),
         "dice" to listOf("lottery", "gambling"),
         "airplane.departure" to listOf("flights", "flight"),
+        "airplane" to listOf("holiday", "holidays", "vacation"),
         "bed.double" to listOf("hotels", "hotel", "accommodation"),
         "map" to listOf("activities", "tours", "sightseeing"),
         "suitcase.rolling" to listOf("business trips", "business trip", "outstation"),
         "briefcase" to listOf("business", "perniagaan"),
         "play.rectangle" to listOf("courses", "course", "classes", "kursus"),
-        "book" to listOf("books", "book", "buku"),
         "pencil.and.ruler" to listOf("stationery", "alat tulis"),
         "figure.2" to listOf("parents", "ibu bapa"),
         "stroller" to listOf("child support", "baby", "nafkah"),
         "figure.child" to listOf("children", "child", "kids", "anak"),
         "pawprint" to listOf("pets", "pet", "cat", "dog", "kucing"),
+        "gift" to listOf("charity gifts"),
         "giftcard" to listOf("gifts", "gift", "hadiah"),
         "hands.and.sparkles" to listOf("charity", "donation", "donations", "sedekah", "grants", "aid", "bantuan"),
-        "heart" to listOf("weddings", "wedding", "kahwin"),
-        "party.popper" to listOf("celebrations", "celebration", "party", "birthday", "birthdays", "kenduri"),
         "signature" to listOf("loan", "loans", "pinjaman"),
         "chart.line.uptrend.xyaxis" to listOf("investment", "investments", "stocks", "pelaburan"),
         "doc.text" to listOf("tax refund"),
@@ -469,7 +490,7 @@ object CategoryRules {
         "ellipsis.circle" to 0x94A3B8, "wifi" to 0x60A5FA, "arrow.uturn.backward" to 0x94A3B8, "arrow.up.right.circle" to 0xFDBA74,
         "arrow.down.circle" to 0x34D399, "heart.circle" to 0xFB7185, "heart" to 0xFB7185, "scissors" to 0xE879F9,
         "cart" to 0x4ADE80, "fork.knife" to 0xFF7938, "airplane" to 0x22D3EE, "car" to 0x60A5FA,
-        "arrow.triangle.2.circlepath" to 0xA78BFA, "doc.text" to 0xFACC15, "bag" to 0xF472B6, "film" to 0x818CF8,
+        "arrow.triangle.2.circlepath" to 0xA78BFA, "doc.text" to 0xFACC15, "bag" to 0xF472B6, "film" to 0x818CF8, "figure.stand" to 0xA3E635,
         "house" to 0x2DD4BF, "gift" to 0xF87171, "graduationcap" to 0xA3E635, "figure.and.child.holdinghands" to 0xFDBA74,
         "banknote" to 0x94A3B8,
     )
@@ -494,6 +515,7 @@ object CategoryRules {
         "health and beauty", "health beauty", "wellness and beauty", "wellness beauty" -> "health"
         "food and drink", "food and drinks", "food drink", "food drinks" -> "food"
         "education development", "education and development" -> "education"
+        "life and entertainment" -> "life entertainment"
         else -> key
     }
 

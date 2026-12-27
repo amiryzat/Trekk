@@ -30,12 +30,17 @@ struct CategoryPicker: View {
             HStack(spacing: 8) {
                 Text(title).foregroundStyle(Theme.text)
                 Spacer(minLength: 8)
-                if let chosen {
-                    Image(systemName: chosen.symbol(of: selection)).foregroundStyle(Theme.categoryIcon(chosen.displayColor))
-                }
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(detail?.name ?? chosen?.name ?? none).foregroundStyle(Theme.muted).lineLimit(1)
                     if detail != nil, let chosen { Text(chosen.name).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
+                }
+                // As it looks on the page that chooses it. One size, so the words always end at the same place.
+                if let chosen {
+                    Image(systemName: chosen.symbol(of: selection))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.onCategorySwatch)
+                        .frame(width: 32, height: 32)
+                        .background(Color(hex: UInt32(chosen.displayColor)), in: .circle)
                 }
                 Image(systemName: "chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
             }

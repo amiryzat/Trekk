@@ -119,6 +119,26 @@ extension Category {
     func label(of entry: some Subcategorised) -> String { subcategory(of: entry)?.name ?? name }
     func symbol(of entry: some Subcategorised) -> String { subcategory(of: entry)?.symbol(in: self) ?? displaySymbol }
 
+    /// Takes in the subcategories of a category this one takes the place of, without those it already has.
+    mutating func takeIn(_ old: Category, _ group: CategoryRules.Grouped) {
+        var all = subcategories
+        for one in old.subcategories {
+            let key = CategoryRules.normalizedName(group.same[CategoryRules.normalizedName(one.name)] ?? one.name)
+            if let same = all.firstIndex(where: { CategoryRules.normalizedName($0.name) == key }) {
+                if one.isOffered, !all[same].isOffered { all[same].archived = nil }
+            } else { all.append(one) }
+        }
+        extra.keep(all)
+    }
+
+    /// Where an entry of that category belongs here.
+    func pick(_ entry: some Subcategorised, from old: Category, _ group: CategoryRules.Grouped) -> CategoryPick {
+        let one = old.subcategory(of: entry)
+        guard let name = one.map({ group.same[CategoryRules.normalizedName($0.name)] ?? $0.name }) ?? group.home else { return CategoryPick(self) }
+        let key = CategoryRules.normalizedName(name)
+        return CategoryPick(self, subcategories.first { CategoryRules.normalizedName($0.name) == key } ?? one)
+    }
+
     /// What the editor's lines make of them. A line without an id is new, or brings back a removed one of that name. What is
     /// left out is put away, not forgotten.
     func subcategories(from lines: [(id: UUID?, name: String, symbol: String?)]) -> [Subcategory] {
@@ -133,5 +153,20 @@ extension Category {
             result.append(Subcategory(id: id, name: name, symbol: line.symbol ?? before?.symbol))
         }
         return result + old.filter { one in !result.contains { $0.id == one.id } }.map { var one = $0; one.archived = true; return one }
+    }
+}
+
+extension [Category] {
+    /// By the name a rule or a file uses. One of the categories that Life & Entertainment took the place of is found in there.
+    func pick(named name: String, detail: String = "") -> CategoryPick? {
+        let key = CategoryRules.categoryKey(name)
+        func main(_ key: String) -> Category? { filter { CategoryRules.categoryKey($0.name) == key }.min { CategoryRules.prefers($0, over: $1) } }
+        var entry = CategoryPick()
+        entry.detail = detail.isEmpty ? nil : detail
+        if let found = main(key) { return CategoryPick(found, found.subcategory(of: entry)) }
+        guard let group = CategoryRules.grouped.first(where: { $0.key == key }), let life = main(CategoryRules.categoryKey(CategoryRules.life)) else { return nil }
+        entry.detail = detail.isEmpty ? group.home : group.same[CategoryRules.normalizedName(detail)] ?? detail
+        let one = life.subcategory(of: entry)
+        return CategoryPick(life, detail.isEmpty && one?.isOffered == false ? nil : one)
     }
 }

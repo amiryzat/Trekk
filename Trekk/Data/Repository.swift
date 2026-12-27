@@ -34,6 +34,7 @@ enum CategoryReassignment: Equatable {
 final class Repository {
     static let defaultCategoryNames = CategoryRules.starters.map(\.name)
     static let laterStartersKey = "trekk.didAddLaterStarters"
+    static let groupedKey = "trekk.didGroupLife"
     static let seededKey = "trekk.didSeedDefaultCategories"
     static let subscriptionsKey = "trekk.didAddSubscriptionsCategory"
 
@@ -62,7 +63,7 @@ final class Repository {
         try context.fetch(FetchDescriptor<CategoryModel>(sortBy: [SortDescriptor(\.name)])).map(\.value)
     }
 
-    /// Also the subcategory the user last gave this merchant. The rules only know main categories: a name isn't enough for more.
+    /// Also the subcategory the user last gave this merchant. The rules only know main categories, and what became of them in Life & Entertainment.
     func suggestedCategory(for merchant: String?, type: TransactionType?) throws -> CategoryPick? {
         guard let type, type != .transfer, !type.isBalanceAdjustment,
               let merchantKey = CategoryRules.merchantKey(merchant) else { return nil }
@@ -99,11 +100,7 @@ final class Repository {
 
         // Who paid says nothing about what money in is for.
         for name in (type == .income ? ["Income", "Salary"] : [keyword]).compactMap({ $0 }) + [CategoryRules.other] {
-            let key = CategoryRules.categoryKey(name)
-            if let category = categories.filter({ CategoryRules.categoryKey($0.name) == key })
-                .min(by: { CategoryRules.prefers($0, over: $1) }) {
-                return CategoryPick(category)
-            }
+            if let pick = categories.pick(named: name) { return pick }
         }
         return nil
     }
@@ -173,6 +170,91 @@ final class Repository {
             defaults.set(true, forKey: Self.subscriptionsKey)
         }
         try addLaterStarters()
+        try groupLife()
+    }
+
+    /// Once for data from before build 146: Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become
+    /// Life & Entertainment. Their payments keep their subcategory, or get the one named after their old category. Budgets add
+    /// up; a category whose budget covers another period stays as it is. Every phone comes to the same result by itself.
+    private func groupLife() throws {
+        guard !defaults.bool(forKey: Self.groupedKey) else { return }
+        let models = try categoryModels()
+        guard !models.isEmpty else { return }
+        let lifeKey = CategoryRules.categoryKey(CategoryRules.life), newID = UUID(stable: "category|\(lifeKey)"), t = now()
+        var target = models.first { $0.id == newID } ?? models.first { CategoryRules.categoryKey($0.name) == lifeKey }
+        var budgets = try budgetModels().filter { budget in budget.categoryID != nil && budget.categoryID == target?.id }
+        var old: [(model: CategoryModel, group: CategoryRules.Grouped)] = []
+        // Another phone did it before: what is called Health now is the user's own.
+        if target?.id != newID {
+            for group in CategoryRules.grouped {
+                for model in models.filter({ CategoryRules.categoryKey($0.name) == group.key }).sorted(by: { CategoryRules.prefers($0.value, over: $1.value) }) {
+                    let own = try budgetModels().filter { $0.categoryID == model.id }
+                    if let one = own.first, let first = budgets.first, one.value.extra != first.value.extra { continue }
+                    budgets += own
+                    old.append((model, group))
+                }
+            }
+        }
+        guard !old.isEmpty else { return defaults.set(true, forKey: Self.groupedKey) }
+        do {
+            var life = target?.value ?? Category(id: newID, name: CategoryRules.life, createdAt: t, updatedAt: t)
+            let own = life.subcategories, names = Set(own.map { CategoryRules.normalizedName($0.name) })
+            life.extra.keep(own + CategoryRules.lifeDetails.map { (CategoryRules.normalizedName($0), $0) }.filter { !names.contains($0.0) }
+                .map { Subcategory(id: Subcategory.id($0.0, in: life.id), name: $0.1) })
+            for (model, group) in old { life.takeIn(model.value, group) }
+            if let target { target.extraData = life.extra.stored; target.updatedAt = t } else {
+                let model = CategoryModel(life)
+                context.insert(model)
+                target = model
+            }
+            let moved = Dictionary(uniqueKeysWithValues: old.map { ($0.model.id, (category: $0.model.value, group: $0.group)) })
+            func pick(_ id: UUID?, _ entry: some Subcategorised) -> CategoryPick? {
+                id.flatMap { moved[$0] }.map { life.pick(entry, from: $0.category, $0.group) }
+            }
+            for row in try allTransactionModels() {
+                guard let pick = pick(row.categoryID, row.details) else { continue }
+                row.take(pick)
+                // Just newer, so that the last category of a merchant is still the one the user gave last.
+                row.updatedAt = row.updatedAt.addingTimeInterval(0.001)
+            }
+            for item in try recurringModels() {
+                var extra = RecurringExtra.read(item.extraData)
+                guard let pick = pick(item.categoryID, extra) else { continue }
+                extra.take(pick)
+                item.extraData = extra.stored; item.categoryID = life.id; item.updatedAt = t
+            }
+            for item in try subscriptionModels() {
+                var extra = SubscriptionExtra.read(item.extraData)
+                guard let pick = pick(item.categoryID, extra) else { continue }
+                extra.take(pick)
+                item.extraData = extra.stored; item.categoryID = life.id
+            }
+            for plan in try payLaterPurchaseModels() where plan.categoryID.map({ moved[$0] != nil }) ?? false {
+                plan.categoryID = life.id; plan.updatedAt = t
+            }
+            for var template in try items(Template.self) {
+                guard let pick = pick(template.categoryID, template) else { continue }
+                template.categoryID = life.id
+                template.take(pick)
+                try put(template)
+            }
+            for var bill in try items(SharedBill.self) {
+                guard let pick = pick(bill.categoryID, bill) else { continue }
+                bill.categoryID = life.id
+                bill.take(pick)
+                try put(bill)
+            }
+            // ponytail: a saved filter for Health now finds all of Life & Entertainment.
+            try replaceReferences(moved.mapValues { _ in life.id })
+            if let keep = budgets.min(by: { $0.id.uuidString < $1.id.uuidString }) {
+                keep.limitSen = min(budgets.reduce(0) { $0 + $1.limitSen }, Money.maxSen)
+                keep.categoryID = life.id; keep.updatedAt = t
+                for budget in budgets where budget.id != keep.id { context.delete(budget) }
+            }
+            for (model, _) in old { context.delete(model) }
+        } catch { context.rollback(); throw error }
+        try commit()
+        defaults.set(true, forKey: Self.groupedKey)
     }
 
     /// Once for data from before build 119: the newer categories, and subcategories for Trekk's own ones that have none.
@@ -388,20 +470,9 @@ final class Repository {
         try commit()
     }
 
-    /// For the Money Plan. Nil goes back to not decided.
-    func setNeed(_ isNeed: Bool?, categoryID: UUID) throws {
-        guard let model = try categoryModel(categoryID) else { throw RepositoryError.notFound }
-        var extra = CategoryExtra.read(model.extraData)
-        guard extra.isNeed != isNeed else { return }
-        extra.isNeed = isNeed
-        model.extraData = extra.stored
-        model.updatedAt = now()
-        try commit()
-    }
-
     /// Subcategories go with the rows that move to another category.
-    private func moveDetails(of source: CategoryModel, to target: CategoryModel, mergingNeed: Bool = false) {
-        let old = source.value.extra, before = target.value.extra
+    private func moveDetails(of source: CategoryModel, to target: CategoryModel) {
+        let before = target.value.extra
         var extra = before, all = target.value.subcategories, changed = false
         for one in source.value.ownSubcategories {
             let key = CategoryRules.normalizedName(one.name)
@@ -410,7 +481,6 @@ final class Repository {
             } else { all.append(one); changed = true }
         }
         if changed { extra.keep(all) }
-        if mergingNeed { extra.isNeed = before.isNeed ?? old.isNeed }
         guard extra != before else { return }
         target.extraData = extra.stored
         target.updatedAt = now()
@@ -444,7 +514,7 @@ final class Repository {
             }
             for duplicate in group where duplicate.id != survivor.id {
                 replacements[duplicate.id] = survivor.id
-                moveDetails(of: duplicate, to: survivor, mergingNeed: true)
+                moveDetails(of: duplicate, to: survivor)
                 duplicates.append(duplicate)
             }
         }

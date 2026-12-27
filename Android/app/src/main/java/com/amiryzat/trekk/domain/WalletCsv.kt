@@ -23,10 +23,7 @@ data class CsvRow(val fields: Map<String, String>, val type: TransactionType, va
      */
     fun pick(categories: List<Category>): CategoryPick? {
         if (type == TransactionType.TRANSFER || category.isEmpty()) return null
-        val key = CategoryRules.categoryKey(category)
-        categories.filter { CategoryRules.categoryKey(it.name) == key }.minWithOrNull(CategoryRules.preferred)?.let { main ->
-            return CategoryPick(main, main.subcategory(CategoryPick(main.id, detail = subcategory.ifEmpty { null })))
-        }
+        categories.pick(category, subcategory)?.let { return it }
         if (subcategory.isNotEmpty()) return null
         val name = CategoryRules.normalized(category)
         return categories.filter { CategoryRules.isIncome(it) == (type == TransactionType.INCOME) }

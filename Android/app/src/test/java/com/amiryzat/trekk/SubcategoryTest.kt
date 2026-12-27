@@ -56,7 +56,7 @@ class SubcategoryTest {
             assertTrue("$name $icons", CategoryRules.detailSymbols.containsAll(icons))
         }
         for ((key, names) in CategoryRules.newDetails) {
-            assertTrue(key, CategoryRules.starters.keys.any { CategoryRules.categoryKey(it) == key })
+            assertTrue(key, CategoryRules.starters.keys.any { CategoryRules.categoryKey(it) == key } || CategoryRules.grouped.any { it.key == key })
             assertEquals(names.size, names.toSet().size)
         }
         // On Android every one needs a picture, and no two may share it.

@@ -537,17 +537,61 @@ class StoreTest {
         val server = Server()
         val phones = listOf(phone(), phone())
         for (p in phones) p.write(5_000L) { for (c in book.categories) if (c.name in CategoryRules.laterStarters || c.name == "Shopping") drop(Kinds.categories, c.id) else put(Kinds.categories, c.copy(extra = CategoryExtra())) }
-        phones[0].write(5_001L) { put(Kinds.categories, Category("e", "Education, development", 5_001L, extra = CategoryExtra(isNeed = true))) }
+        phones[0].write(5_001L) { put(Kinds.categories, Category("e", "Shopping", 5_001L)) }
         for (p in phones) { p.write(6_000L) { addLaterStarters() }; p.link() }
         repeat(3) { phones.forEach(server::pass) }
         assertEquals(contents(phones[0]), contents(phones[1]))
         val all = phones[1].book().categories
-        assertEquals(CategoryRules.defaultCategories.size - 1, all.size) // Shopping was deleted before and stays away
+        assertEquals(CategoryRules.defaultCategories.size, all.size)
         assertEquals(CategoryExtra(CategoryRules.starters["Transport"]), all.first { it.name == "Transport" }.extra)
-        assertEquals(stableId("category|personal care"), all.first { it.name == "Personal Care" }.id)
+        assertEquals(stableId("category|family"), all.first { it.name == "Family" }.id)
         // Once: deleted ones stay away, also on a phone that signs in later.
-        phones[1].write(7_000L) { drop(Kinds.categories, all.first { it.name == "Travel" }.id); addLaterStarters(); db.setMeta("starters.later", null); addLaterStarters() }
+        phones[1].write(7_000L) { drop(Kinds.categories, all.first { it.name == "Home" }.id); addLaterStarters(); db.setMeta("starters.later", null); addLaterStarters() }
         assertEquals(all.size - 1, phones[1].book().categories.size)
+    }
+
+    /** Data from before 0.15.0. The iPhone's LifeTests have the same cases. */
+    @Test fun oldCategoriesBecomeLifeAndEntertainment() {
+        val server = Server()
+        val phones = listOf(phone(), phone())
+        val (a, b) = phones
+        val account = a.account("Synthetic", now = 1_000L)
+        fun Store.named(name: String) = book().categories.first { it.name == name }.id
+        a.write(5_000L) {
+            drop(Kinds.categories, book.categories.first { it.name == CategoryRules.life }.id)
+            for ((name, details) in listOf("Education, development" to listOf("Fees", "Books", "Own one"), "Personal Care" to listOf("Haircut", "Skincare"), "Health" to listOf("Clinic", "Fitness"), "Entertainment" to listOf("Movies")))
+                saveCategory(null, name, "tag", Category.defaultColor, CategoryExtra(details))
+        }
+        b.write(5_000L) { for (c in book.categories) drop(Kinds.categories, c.id) }
+        val rows = listOf(Triple("Health", "Clinic", "Clinic"), Triple("Personal Care", null, "Wellness, beauty"), Triple("Personal Care", "Haircut", "Haircut"),
+            Triple("Education, development", null, "Education, development"), Triple("Education, development", "Books", "Books, audio, subscriptions"),
+            Triple("Education, development", "Own one", "Own one"), Triple("Entertainment", null, null))
+        a.write(6_000L) {
+            for ((i, row) in rows.withIndex()) saveTransaction(expense(account.id, 100L + i, a.named(row.first)).let { it.copy(extra = it.extra.copy(detail = row.second)) })
+            for ((name, sen) in listOf("Education, development" to 1_000L, "Personal Care" to 200L, "Health" to 30L, "Food" to 4L)) setBudget(a.named(name), sen)
+            setBudget(a.named("Entertainment"), 7, BudgetExtra(cycle = RepeatCycle.WEEKLY))
+        }
+        phones.forEach { it.link() }
+        repeat(3) { phones.forEach(server::pass) }
+        assertEquals(contents(a), contents(b))
+        // Both do it by themselves before they hear of each other. Another period's budget keeps its category.
+        for (p in phones) p.write(9_000L) { db.setMeta("life.grouped", null); groupLife(); groupLife() }
+        repeat(3) { phones.forEach(server::pass) }
+        assertEquals(contents(a), contents(b))
+        for (book in phones.map { it.book() }) {
+            val life = book.categories.first { it.name == CategoryRules.life }
+            assertEquals(stableId("category|life entertainment"), life.id)
+            assertEquals(CategoryRules.lifeDetails + listOf("Clinic", "Haircut", "Skincare", "Toiletries", "Fees", "Own one"), life.choices.map { it.name })
+            assertTrue(book.categories.none { it.name in listOf("Education, development", "Personal Care", "Health") } && book.categories.any { it.name == "Entertainment" })
+            for ((i, row) in rows.withIndex()) book.transactions.first { it.amountSen == 100L + i }.let {
+                assertEquals(row.third, book.category(it.categoryId)!!.subcategory(it.extra)?.name)
+                assertEquals(if (row.first == "Entertainment") "Entertainment" else CategoryRules.life, book.category(it.categoryId)!!.name)
+            }
+            assertEquals(listOf(4L, 7L, 1_230L), book.budgets.map { it.limitSen }.sorted())
+        }
+        // What the user calls Health later is left alone, also on a phone that signs in later.
+        a.write(10_000L) { saveCategory(null, "Travel", "tag", Category.defaultColor); db.setMeta("life.grouped", null); groupLife() }
+        assertTrue(a.book().categories.any { it.name == "Travel" })
     }
 
     @Test fun phonesMergeDuplicatesTheSameWay() {

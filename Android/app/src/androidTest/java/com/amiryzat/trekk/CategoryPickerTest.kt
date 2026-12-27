@@ -8,9 +8,9 @@ class CategoryPickerTest : PretendScreen() {
     @Test fun aCategoryOrOneOfItsSubcategories() {
         server.add("a@example.com", password, "person_a"); logIn("a@example.com"); spend(1_000)
         open(); tap("Add"); tap("Category")
-        tap("Personal Care"); sees("Use Personal Care"); tap("Haircut")
+        tap("Life & Entertainment"); sees("Use Life & Entertainment"); tap("Haircut")
         // The form shows the subcategory with its category below.
-        sees("Haircut"); sees("Personal Care")
+        sees("Haircut"); sees("Life & Entertainment")
         tap("Category"); type("Search", "maint"); sees("Transport"); tap("Car Maintenance")
         sees("Transport"); assertNull(find("Haircut"))
         tap("Category"); tap("Food"); assertNull(find("Car Maintenance")); tap("Use Food")

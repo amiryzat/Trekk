@@ -61,7 +61,7 @@ import java.time.LocalDate
 
 // What Statistics is made of, Monthly Report and Net Worth: the twins of ReportsView, MonthlyReportView and NetWorthView.
 
-// MARK: Shared by these pages and the Money Plan
+// MARK: Shared by these pages
 
 /** Title between two arrows. A missing action is a dimmed arrow. */
 @Composable

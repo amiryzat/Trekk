@@ -127,7 +127,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The logo is one flat shape, black on white in Light and white on black in Dark. Clear, Tinted and Android themed icons recolour the same shape.
 - Buttons, cards and rows shrink to 97% and dim while pressed, then spring back. With Reduce Motion they only dim.
 - The account cards can be caught while they move, and a swipe goes where the finger was heading. Going back, the previous card slides in over the stack on both apps. Pages on Android settle on springs without bouncing.
-- Pages added in build 76 (Net Worth, Money Plan, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
+- Pages added in build 76 (Net Worth, Trips, Who Owes Who and others) use the same solid canvas, shared cards and rows as the other secondary pages.
 - Typography is the system font (SF Pro), not a bundled typeface.
 - The tab bar is icon-only: Home, Statistics, Add (+), Goals, More. On iPhone it stays on every page except Transactions, which slides over it. On Android every page covers it, with a round back button and a centred title above.
 - A panel at the bottom of Transactions and Statistics chooses the period: swipe sideways between last days, calendar and own dates, pull up for the filters. When the user goes to another tab it slides down behind the tab bar, and it comes up again with its own tab. On Transactions it rises once the page has slid in. It has the card colour, 26 pt top corners and small dots like the account cards.
@@ -139,7 +139,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - On Android lists and cards change with SwiftUI's `.snappy` spring (0.5 s, bounce 0.15): new rows fade in at their place, removed ones fade out where they were, the rest glides and the card's edge with it.
 - Home "Recent Activity" is one card with a `View >` link. It opens Transactions like any other page. Transactions shows one card per day with faint inset dividers. Both lists share compact row sizing. Home includes the date in each row subtitle. Income is green.
 - An empty page says so in its middle, with an icon and a short title: no explanation and no buttons. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
-- A category is chosen from a page of coloured circles with dark icons and names, four in a row, with a search above. The chosen one has an orange ring. A main category with subcategories opens a second page: "Use Transport" on top, its subcategories below in the same colour, each with its own icon.
+- A category is chosen from a page of coloured circles with dark icons and names, four in a row, with a search above. The chosen one has an orange ring. A main category with subcategories opens a second page: "Use Transport" on top, its subcategories below in the same colour, each with its own icon. In a form the chosen one is a 32 pt circle on the right of its name; a payment method's grey icon stands in the same column.
 - Payment methods have grey icons without a tile, as large and as far from the word as the category's.
 - A row swiped to the left shows Delete: a pale red button with red words, as high as the row, with the corners of the card, and 12 pt away from the amount.
 - A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.

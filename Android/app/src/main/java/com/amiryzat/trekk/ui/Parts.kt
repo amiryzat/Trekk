@@ -506,7 +506,7 @@ fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, below: 
 /** The only way to choose a payment method: each with its icon, in the colour of its words. */
 @Composable
 fun PaymentMethodPicker(selected: PaymentMethod?, label: String = "Payment method", onSelect: (PaymentMethod?) -> Unit) =
-    Picker(label, listOf(null) + PaymentMethod.entries, selected, { it?.label ?: "None" }, { m -> m?.let { symbolIcon(it.symbol) } }, onSelect)
+    Picker(label, listOf(null) + PaymentMethod.entries, selected, { it?.label ?: "None" }, { m -> m?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_block }, onSelect)
 
 /** Shows the choice; tapping opens a menu. [icon]: beside a choice, where it has one. */
 @Composable
@@ -516,8 +516,9 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
         Box(Modifier.widthIn(max = 220.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                icon?.invoke(selected)?.let { Icon(painterResource(it), null, Modifier.padding(end = 6.dp).size(20.dp), c.muted) }
                 Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Below the category's.
+                icon?.invoke(selected)?.let { Box(Modifier.padding(horizontal = 8.dp).width(32.dp), Alignment.Center) { Icon(painterResource(it), null, Modifier.size(20.dp), c.muted) } }
                 Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp), containerColor = c.card, shape = RoundedCornerShape(16.dp)) {

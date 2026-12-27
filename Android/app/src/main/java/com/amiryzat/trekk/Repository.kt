@@ -147,18 +147,12 @@ fun Edit.saveCategory(id: String?, name: String, symbol: String, color: Int, ext
     for (bill in book.items(SharedBillType)) if (bill.categoryId == id) follow(bill)?.let { saveItem(SharedBillType, bill.copy(detail = it.detail, subcategoryId = it.subcategoryId)) }
 }
 
-/** For the Money Plan. Null goes back to not decided. */
-fun Edit.setNeed(id: String, isNeed: Boolean?) {
-    val category = book.category(id) ?: throw Problem(gone)
-    if (category.extra.isNeed != isNeed) put(Kinds.categories, category.copy(extra = category.extra.copy(isNeed = isNeed), updatedAt = now))
-}
-
 /** What refers to a category, besides its budget. */
 fun Book.uses(category: Category) = transactions.count { it.categoryId == category.id } + recurring.count { it.categoryId == category.id } +
     subscriptions.count { it.categoryId == category.id } + purchases.count { it.categoryId == category.id }
 
 /** Points everything from [id] to [to], in the same save. Its subcategories go along. */
-private fun Edit.moveCategory(id: String, to: String?, merging: Boolean = false) {
+private fun Edit.moveCategory(id: String, to: String?) {
     val old = book.category(id)
     val target = book.category(to)
     if (old != null && target != null) {
@@ -167,8 +161,7 @@ private fun Edit.moveCategory(id: String, to: String?, merging: Boolean = false)
             val same = all.find { CategoryRules.normalized(it.name) == CategoryRules.normalized(one.name) }
             if (same == null) all + one else if (one.isOffered && !same.isOffered) all.map { if (it.id == same.id) it.copy(archived = null) else it } else all
         }
-        val extra = (if (all == before) target.extra else target.extra.keep(all)).copy(isNeed = target.extra.isNeed ?: old.extra.isNeed.takeIf { merging })
-        if (extra != target.extra) put(Kinds.categories, target.copy(extra = extra, updatedAt = now))
+        if (all != before) put(Kinds.categories, target.copy(extra = target.extra.keep(all), updatedAt = now))
     }
     for (t in book.transactions) if (t.categoryId == id) put(Kinds.transactions, (if (to == null) t.with(null) else t.copy(categoryId = to)).copy(autoCategory = t.autoCategory.takeIf { to != null }, updatedAt = now))
     for (item in book.recurring) if (item.categoryId == id) put(Kinds.recurring, item.copy(categoryId = to, extra = if (to == null) item.extra.with(null) else item.extra, updatedAt = now))
@@ -216,7 +209,7 @@ fun Edit.mergeDuplicateCategories(resolvingBudgets: Boolean = false) {
         if (!resolvingBudgets && book.budgets.count { it.categoryId in ids } > 1) continue // two limits need the user's decision
         val sorted = group.sortedWith(CategoryRules.preferred)
         for (extra in sorted.drop(1)) {
-            moveCategory(extra.id, sorted[0].id, merging = true)
+            moveCategory(extra.id, sorted[0].id)
             // Keeps its own date when two budgets meet, so the newer limit can be told apart.
             book.budgets.filter { it.categoryId == extra.id }.forEach { put(Kinds.budgets, it.copy(categoryId = sorted[0].id, updatedAt = if (resolvingBudgets) it.updatedAt else now)) }
             remove(Kinds.categories, extra.id)
@@ -240,6 +233,49 @@ fun Edit.addLaterStarters() {
         else if (details.isNotEmpty() && old.extra.details == null && old.extra.starters == null) put(Kinds.categories, old.copy(updatedAt = now, extra = old.extra.copy(details = details)))
     }
     db.setMeta("starters.later", "1")
+}
+
+/**
+ * Once for data from before 0.15.0: Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become
+ * Life & Entertainment. Their payments keep their subcategory, or get the one named after their old category. Budgets add
+ * up; a category whose budget covers another period stays as it is. Every phone comes to the same result by itself.
+ */
+fun Edit.groupLife() {
+    if (db.meta("life.grouped") != null || book.categories.isEmpty()) return
+    db.setMeta("life.grouped", "1")
+    val lifeKey = CategoryRules.categoryKey(CategoryRules.life)
+    val newId = stableId("category|$lifeKey")
+    // Another phone did it before: what is called Health now is the user's own.
+    if (book.category(newId) != null) return
+    val target = book.categories.find { CategoryRules.categoryKey(it.name) == lifeKey }
+    val budgets = book.budgets.filter { target != null && it.categoryId == target.id }.toMutableList()
+    val old = CategoryRules.grouped.flatMap { group -> book.categories.filter { CategoryRules.categoryKey(it.name) == group.key }.sortedWith(CategoryRules.preferred).map { it to group } }
+        .filter { (category, _) ->
+            val own = book.budgets.filter { it.categoryId == category.id }
+            (own.isEmpty() || budgets.isEmpty() || own[0].extra == budgets[0].extra).also { if (it) budgets += own }
+        }
+    if (old.isEmpty()) return
+    val start = target ?: Category(newId, CategoryRules.life, now)
+    val own = start.subcategories
+    val missing = CategoryRules.lifeDetails.filter { name -> own.none { CategoryRules.normalized(it.name) == CategoryRules.normalized(name) } }
+    val life = old.fold(start.copy(extra = start.extra.keep(own + missing.map { Subcategory(Subcategory.id(CategoryRules.normalized(it), start.id), it) }), updatedAt = now)) { all, (category, group) -> all.takeIn(category, group) }
+    put(Kinds.categories, life)
+    val moved = old.associateBy { it.first.id }
+    fun pick(id: String?, entry: Subcategorised) = moved[id]?.let { (category, group) -> life.pick(entry, category, group) }
+    // Just newer, so that the last category of a merchant is still the one the user gave last.
+    for (t in book.transactions) pick(t.categoryId, t.extra)?.let { put(Kinds.transactions, t.with(it).copy(updatedAt = t.updatedAt + 1)) }
+    for (item in book.recurring) pick(item.categoryId, item.extra)?.let { put(Kinds.recurring, item.copy(categoryId = life.id, extra = item.extra.with(it), updatedAt = now)) }
+    for (item in book.subscriptions) pick(item.categoryId, item.extra)?.let { put(Kinds.subscriptions, item.copy(categoryId = life.id, extra = item.extra.with(it))) }
+    for (plan in book.purchases) if (plan.categoryId in moved) put(Kinds.purchases, plan.copy(categoryId = life.id, updatedAt = now))
+    for (t in book.items(TemplateType)) pick(t.categoryId, t)?.let { saveItem(TemplateType, t.copy(categoryId = life.id, detail = it.detail, subcategoryId = it.subcategoryId)) }
+    for (bill in book.items(SharedBillType)) pick(bill.categoryId, bill)?.let { saveItem(SharedBillType, bill.copy(categoryId = life.id, detail = it.detail, subcategoryId = it.subcategoryId)) }
+    // ponytail: a saved filter for Health now finds all of Life & Entertainment.
+    for (id in moved.keys) replaceReferences(id, life.id)
+    budgets.minByOrNull { it.id }?.let { keep ->
+        put(Kinds.budgets, keep.copy(categoryId = life.id, limitSen = minOf(budgets.sumOf { it.limitSen }, Money.maxSen), updatedAt = now))
+        for (budget in budgets) if (budget.id != keep.id) remove(Kinds.budgets, budget.id)
+    }
+    for (id in moved.keys) remove(Kinds.categories, id)
 }
 
 // MARK: Budgets and goals

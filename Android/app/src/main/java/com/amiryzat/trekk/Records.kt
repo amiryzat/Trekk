@@ -85,11 +85,11 @@ object Kinds {
     val categories = Kind<Category>("categories", {
         set("name", it.name); set("symbol_name", it.symbolName); set("color_hex", it.colorHex)
         set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putOpt("details", it.extra.details?.let(::JSONArray)); putOpt("isNeed", it.extra.isNeed); putOpt("subs", it.extra.subs?.let(::subsJson)); putOpt("starters", it.extra.starters) }
+        extra { putOpt("details", it.extra.details?.let(::JSONArray)); putOpt("subs", it.extra.subs?.let(::subsJson)); putOpt("starters", it.extra.starters) }
     }, {
         val created = ms("created_at") ?: 0
         Category(getString("id"), text("name").orEmpty(), created, text("symbol_name") ?: "tag", int("color_hex") ?: Category.defaultColor, ms("edited_at") ?: created,
-            extra(CategoryExtra()) { CategoryExtra(texts("details"), bool("isNeed"), subs("subs"), int("starters")) })
+            extra(CategoryExtra()) { CategoryExtra(texts("details"), subs("subs"), int("starters")) })
     })
 
     val payLaterAccounts = Kind<PayLaterAccount>("pay_later_accounts", {

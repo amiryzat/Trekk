@@ -59,7 +59,7 @@ import Testing
             #expect(icons.allSatisfy(CategoryRules.detailSymbols.contains), "\(starter.name) \(icons)")
         }
         for (key, names) in CategoryRules.newDetails {
-            #expect(CategoryRules.starters.contains { CategoryRules.categoryKey($0.name) == key }, "\(key)")
+            #expect(CategoryRules.starters.contains { CategoryRules.categoryKey($0.name) == key } || CategoryRules.grouped.contains { $0.key == key }, "\(key)")
             #expect(Set(names).count == names.count)
         }
     }
@@ -197,5 +197,94 @@ import Testing
         try repo.generateDueRecurringTransactions()
         #expect(CategoryPick(home.id, try #require(repo.transactions().first).extra) == pick)
         withExtendedLifetime(phone) {}
+    }
+}
+
+/// Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become Life & Entertainment. Android's StoreTest has the same cases.
+@MainActor @Suite("Life & Entertainment") struct LifeTests {
+    let clock = Clock()
+
+    /// As data from before build 146: the old categories, and nothing grouped yet.
+    private func old(_ repo: Repository) throws {
+        try repo.deleteCategory(id: try #require(try repo.categories().first { $0.name == CategoryRules.life }).id)
+        repo.defaults.removeObject(forKey: Repository.groupedKey)
+        for (name, details) in [("Education, development", ["Fees", "Books", "Own one"]), ("Personal Care", ["Haircut", "Skincare"]), ("Health", ["Clinic", "Fitness"]), ("Entertainment", ["Movies"])] {
+            try repo.createCategory(name: name, extra: CategoryExtra(details: details))
+        }
+    }
+
+    @Test func everythingMovesAndNothingIsLost() async throws {
+        let server = FakeServer(), a = try Phone(server, clock: clock), b = try Phone(server, clock: clock)
+        try await a.logIn(); try await b.logIn()
+        for phone in [a, b] { try phone.repo.seedDefaultCategoriesIfNeeded() }
+        await a.engine.sync(); await b.engine.sync(); await a.engine.sync()
+        let repo = a.repo
+        try old(repo)
+        let account = try repo.createAccount(name: "Synthetic", provider: .cash)
+        func id(_ name: String) throws -> UUID { try #require(try repo.categories().first { $0.name == name }).id }
+        var expected: [UUID: String?] = [:]
+        for (category, detail, name) in [("Health", nil, "Health care, doctor"), ("Health", "Fitness", "Active sport, fitness"), ("Health", "Clinic", "Clinic"), ("Personal Care", nil, "Wellness, beauty"),
+                                         ("Personal Care", "Haircut", "Haircut"), ("Education, development", nil, "Education, development"), ("Education, development", "Books", "Books, audio, subscriptions"),
+                                         ("Education, development", "Own one", "Own one"), ("Entertainment", nil, nil), ("Personal Care", "Not in the list", "Not in the list")] as [(String, String?, String?)] {
+            let row = try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 100, occurredAt: clock.time, accountID: account.id, categoryID: id(category), extra: TransactionExtra(detail: detail)))
+            expected[row.id] = .some(name)
+        }
+        let food = try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 100, occurredAt: clock.time, accountID: account.id, categoryID: id("Food")))
+        try repo.save(Template(name: "Synthetic", type: .expense, categoryID: id("Health")))
+        for (name, sen) in [("Education, development", 1_000), ("Personal Care", 200), ("Health", 30), ("Food", 4)] { try repo.setBudget(categoryID: id(name), limitSen: sen) }
+        try repo.setBudget(categoryID: id("Entertainment"), limitSen: 7, extra: BudgetExtra(cycle: "weekly"))
+        try repo.save(BudgetOrder(ids: try repo.budgets().map(\.id)))
+        let before = try repo.transactions()
+        await a.engine.sync(); await b.engine.sync()
+        b.repo.defaults.removeObject(forKey: Repository.groupedKey)
+
+        // Both do it by themselves before they hear of each other. Another period's budget keeps its category.
+        clock.time += 60
+        for phone in [a, b] { try phone.repo.seedDefaultCategoriesIfNeeded(); try phone.repo.seedDefaultCategoriesIfNeeded() }
+        for _ in 0..<2 { await a.engine.sync(); await b.engine.sync() }
+        for phone in [a, b] {
+            let categories = try phone.repo.categories(), life = try #require(categories.first { $0.name == CategoryRules.life })
+            #expect(life.id == UUID(stable: "category|life entertainment"))
+            #expect(Set(categories.map(\.name)).isDisjoint(with: ["Education, development", "Personal Care", "Health"]) && categories.contains { $0.name == "Entertainment" })
+            #expect(life.choices.prefix(13).map(\.name) == CategoryRules.lifeDetails)
+            #expect(life.choices.dropFirst(13).map(\.name) == ["Clinic", "Haircut", "Skincare", "Toiletries", "Fees", "Own one"])
+            let rows = try phone.repo.transactions()
+            #expect(rows.count == before.count && rows.compactMap(\.amountSen).reduce(0, +) == before.compactMap(\.amountSen).reduce(0, +))
+            for row in rows where row.id != food.id && row.categoryID == life.id { #expect(life.subcategory(of: row.extra)?.name == expected[row.id]!, "\(String(describing: row.extra.detail))") }
+            #expect(rows.count { $0.categoryID == life.id } == 9 && rows.first { $0.id == food.id }?.categoryID == food.categoryID)
+            #expect(try phone.repo.budgets().map(\.limitSen).sorted() == [4, 7, 1_230])
+        }
+        #expect(try a.repo.categories() == b.repo.categories() && a.repo.budgets().map(\.id).sorted { $0.uuidString < $1.uuidString } == b.repo.budgets().map(\.id).sorted { $0.uuidString < $1.uuidString })
+    }
+
+    @Test func onceAndNotForWhatTheUserMakesLater() throws {
+        let phone = try Phone(FakeServer(), clock: clock), repo = phone.repo
+        try repo.seedDefaultCategoriesIfNeeded()
+        try repo.createCategory(name: "Health")
+        try repo.seedDefaultCategoriesIfNeeded()
+        #expect(try repo.categories().contains { $0.name == "Health" })
+        try repo.deleteCategory(id: try #require(try repo.categories().first { $0.name == "Health" }).id)
+        try old(repo)
+        try repo.save(Template(name: "Synthetic", type: .expense, categoryID: try repo.categories().first { $0.name == "Health" }?.id, detail: "Fitness"))
+        try repo.seedDefaultCategoriesIfNeeded()
+        let life = try #require(try repo.categories().first { $0.name == CategoryRules.life }), template = try #require(try repo.items(Template.self).first)
+        #expect(template.categoryID == life.id && template.detail == "Active sport, fitness" && template.subcategoryID == life.choices.first { $0.name == template.detail }?.id)
+        // A phone that signs in later.
+        try repo.createCategory(name: "Health")
+        repo.defaults.removeObject(forKey: Repository.groupedKey)
+        try repo.seedDefaultCategoriesIfNeeded()
+        #expect(try repo.categories().contains { $0.name == "Health" })
+    }
+
+    @Test func rulesAndFilesFindTheirPlace() {
+        let life = Trekk.Category(id: UUID(), name: CategoryRules.life, createdAt: .now, updatedAt: .now, extra: CategoryExtra(details: CategoryRules.lifeDetails + ["Haircut"]))
+        let all = [life]
+        #expect(all.pick(named: "Health")?.detail == "Health care, doctor" && all.pick(named: "Entertainment") == CategoryPick(life))
+        #expect(all.pick(named: "Personal Care", detail: "Haircut")?.detail == "Haircut" && all.pick(named: "Education", detail: "Books")?.detail == "Books, audio, subscriptions")
+        #expect(all.pick(named: "Travel", detail: "Never seen")?.detail == "Never seen" && all.pick(named: "Shopping") == nil)
+        var less = life
+        less.extra.keep(life.subcategories(from: [(nil, "Hobbies", nil)]))
+        #expect([less].pick(named: "Health") == CategoryPick(less))
+        for group in CategoryRules.grouped { for name in group.same.values + [group.home].compactMap(\.self) { #expect(CategoryRules.lifeDetails.contains(name), "\(name)") } }
     }
 }

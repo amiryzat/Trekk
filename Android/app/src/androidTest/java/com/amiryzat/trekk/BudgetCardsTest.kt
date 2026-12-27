@@ -33,37 +33,37 @@ class BudgetCardsTest : PretendScreen() {
         logIn("a@example.com")
         store.write {
             setBudget(null, 10_000)
-            for (name in listOf("Food", "Health", "Shopping", "Transport")) setBudget(book.categories.first { it.name == name }.id, 1_000)
+            for (name in listOf("Food", "Home", "Shopping", "Transport")) setBudget(book.categories.first { it.name == name }.id, 1_000)
             val bank = createAccount("Synthetic Bank", Provider.RYT)
             val food = book.categories.first { it.name == "Food" }
             saveTransaction(Transaction(newId(), TransactionType.EXPENSE, 2_000, now, bank.id, categoryId = food.id, createdAt = now, updatedAt = now))
             saveGoal(null, "Synthetic Goal", 10_000, 0)
         }
         open(); tap("Goals"); sees("Monthly Budgets"); sees("Show more")
-        val width = bounds("Health").width()
+        val width = bounds("Home").width()
         assertEquals(bounds("Overall budget").width(), bounds("Food").width(), 1)
         assertEquals(bounds("Food").top, bounds("Overall budget").top)
-        assertTrue(bounds("Health").top > bounds("Food").top)
+        assertTrue(bounds("Home").top > bounds("Food").top)
         assertNull(tile("Shopping")); assertNull(tile("Transport"))
 
         tap("Show more"); sees("Show less")
         assertEquals(width, bounds("Transport").width(), 1)
-        assertEquals(bounds("Health").top, bounds("Shopping").top)
+        assertEquals(bounds("Home").top, bounds("Shopping").top)
         val before = store.book().orderedBudgets()
         // From the wide last card to the first place, then back: the others make room each time.
-        val places = listOf("Overall budget", "Food", "Health", "Shopping", "Transport").map(::bounds)
+        val places = listOf("Overall budget", "Food", "Home", "Shopping", "Transport").map(::bounds)
         touch(places[4], places[0], hold = true)
         assertEquals(listOf(4, 0, 1, 2, 3).map { before[it].id }, store.book().orderedBudgets().map { it.id })
         touch(bounds("Transport"), bounds("Shopping"), hold = true)
         assertEquals(before.map { it.id }, store.book().orderedBudgets().map { it.id })
-        assertEquals(places, listOf("Overall budget", "Food", "Health", "Shopping", "Transport").map(::bounds))
+        assertEquals(places, listOf("Overall budget", "Food", "Home", "Shopping", "Transport").map(::bounds))
         val ids = listOf(before[3], before[0], before[1], before[2], before[4]).map { it.id }
         touch(bounds("Shopping"), bounds("Overall budget"), hold = true)
         assertEquals(ids, store.book().orderedBudgets().map { it.id })
         tap("Show less"); sees("Show more")
         assertEquals(bounds("Overall budget").top, bounds("Shopping").top)
         assertTrue(bounds("Shopping").left < bounds("Overall budget").left)
-        assertNotNull(tile("Food")); assertNull(tile("Health")); assertNull(tile("Transport"))
+        assertNotNull(tile("Food")); assertNull(tile("Home")); assertNull(tile("Transport"))
 
         sync.now(); settle()
         val wire = user.tables.getValue("items").getValue(BudgetOrder.id)
@@ -79,7 +79,7 @@ class BudgetCardsTest : PretendScreen() {
 
         open(); tap("Goals"); sees("Show more")
         assertTrue(bounds("Shopping").left < bounds("Overall budget").left)
-        assertNull(tile("Health")); assertNull(tile("Transport"))
+        assertNull(tile("Home")); assertNull(tile("Transport"))
         val actions = tile("Shopping")!!.actionList.map { it.label?.toString() }
         assertTrue("Shopping actions: $actions", "Move later" in actions)
         tap("Show more")

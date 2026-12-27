@@ -57,13 +57,6 @@ class ReportsTest {
         assertEquals(1_200L, report.before?.spendingSen)
     }
 
-    @Test fun planSharesOutIncome() {
-        assertFalse(MoneyPlan(needsPercent = 60).isValid)
-        val month = MoneyPlanMonth(MoneyPlan(incomeSen = 101), today, rows, categories)
-        assertEquals(listOf(50L, 30L, 21L), listOf(month.needsTargetSen, month.wantsTargetSen, month.savingsTargetSen))
-        assertEquals(listOf(3_000L, 4_000L, 700L), listOf(month.needsSen, month.wantsSen, month.undecidedSen))
-    }
-
     private fun worth(accounts: List<Account>, rows: List<Transaction>, assets: List<Asset> = emptyList(), debts: List<Debt> = emptyList()) =
         NetWorth(accounts, rows, emptyList(), emptyList(), emptySet(), assets, debts, today)
 

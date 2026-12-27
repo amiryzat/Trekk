@@ -22,12 +22,7 @@ struct WalletCSVRow: Sendable {
     /// here, such as Fuel; when more than one has that name it isn't guessed.
     func pick(in categories: [Category]) -> CategoryPick? {
         guard type != .transfer, !category.isEmpty else { return nil }
-        let key = CategoryRules.categoryKey(category)
-        if let main = categories.filter({ CategoryRules.categoryKey($0.name) == key }).min(by: { CategoryRules.prefers($0, over: $1) }) {
-            var pick = CategoryPick(main: main.id)
-            pick.detail = subcategory.isEmpty ? nil : subcategory
-            return CategoryPick(main, main.subcategory(of: pick))
-        }
+        if let pick = categories.pick(named: category, detail: subcategory) { return pick }
         guard subcategory.isEmpty else { return nil }
         let name = CategoryRules.normalizedName(category)
         let found = categories.filter { CategoryRules.isIncome($0) == (type == .income) }.flatMap { category in

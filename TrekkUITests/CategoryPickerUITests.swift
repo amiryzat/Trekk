@@ -31,14 +31,14 @@ final class CategoryPickerUITests: XCTestCase {
 
         // The main category itself.
         row.tap()
-        XCTAssertTrue(app.buttons["Personal Care"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Life & Entertainment"].waitForExistence(timeout: 5))
         shot(app, "1 main")
-        app.buttons["Personal Care"].tap()
-        XCTAssertTrue(app.buttons["Use Personal Care"].waitForExistence(timeout: 5))
+        app.buttons["Life & Entertainment"].tap()
+        XCTAssertTrue(app.buttons["Use Life & Entertainment"].waitForExistence(timeout: 5))
         shot(app, "2 subcategories")
-        app.buttons["Use Personal Care"].tap()
-        XCTAssertTrue(app.navigationBars["Personal Care"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(row.value as? String, "Personal Care")
+        app.buttons["Use Life & Entertainment"].tap()
+        XCTAssertTrue(app.navigationBars["Life & Entertainment"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(row.value as? String, "Life & Entertainment")
 
         // A subcategory from the search, which says where it belongs.
         row.tap()

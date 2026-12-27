@@ -460,13 +460,13 @@ func text(_ json: JSON?) -> String { if case .string(let v)? = json { v } else {
     @Test func aNewPhoneDoesNotBringBackDeletedStarterCategories() async throws {
         let a = try Phone(server, clock: clock)
         try a.repo.createAccount(name: "Synthetic Bank", provider: .ryt)
-        try a.repo.deleteCategory(id: try #require(try a.repo.categories().first { $0.name == "Health" }).id)
+        try a.repo.deleteCategory(id: try #require(try a.repo.categories().first { $0.name == "Shopping" }).id)
         try await a.logIn()
         let b = try Phone(server, clock: clock)
         try await b.logIn()
         await a.engine.sync()
-        #expect(try !b.repo.categories().contains { $0.name == "Health" })
-        #expect(try !a.repo.categories().contains { $0.name == "Health" })
+        #expect(try !b.repo.categories().contains { $0.name == "Shopping" })
+        #expect(try !a.repo.categories().contains { $0.name == "Shopping" })
     }
 
     // MARK: One payment, two phones

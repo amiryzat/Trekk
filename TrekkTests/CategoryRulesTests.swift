@@ -61,7 +61,7 @@ struct CategoryRulesTests {
         #expect(make("Transport").displayColor == 0x60A5FA && make("Transport", color: 0xA78BFA).displayColor == 0xA78BFA && make("Zoo").displayColor == 0xE8742E)
         let icons = CategoryRules.starters.map { CategoryRules.suggestedSymbol(for: $0.name) }
         #expect(Set(icons).count == icons.count && !icons.contains("tag"))
-        #expect(Set(CategoryRules.starters.map { CategoryRules.suggestedColor(for: $0.name) }).count >= 15)
+        #expect(Set(CategoryRules.starters.map { CategoryRules.suggestedColor(for: $0.name) }).count >= 10)
     }
 
     @Test func longestKeywordWins() {

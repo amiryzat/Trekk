@@ -152,7 +152,7 @@ private val symbols = mapOf("ellipsis.circle" to R.drawable.ic_pending, "wifi" t
     "arrow.up.right.circle" to R.drawable.ic_arrow_outward, "arrow.down.circle" to R.drawable.ic_arrow_circle_down, "heart.circle" to R.drawable.ic_favorite_fill,
     "heart" to R.drawable.ic_favorite, "cart" to R.drawable.ic_shopping_cart, "fork.knife" to R.drawable.ic_restaurant, "airplane" to R.drawable.ic_flight,
     "car" to R.drawable.ic_directions_car, "arrow.triangle.2.circlepath" to R.drawable.ic_autorenew, "doc.text" to R.drawable.ic_description,
-    "bag" to R.drawable.ic_shopping_bag, "film" to R.drawable.ic_movie, "house" to R.drawable.ic_home, "gift" to R.drawable.ic_redeem, "graduationcap" to R.drawable.ic_school,
+    "bag" to R.drawable.ic_shopping_bag, "film" to R.drawable.ic_movie, "figure.stand" to R.drawable.ic_person, "house" to R.drawable.ic_home, "gift" to R.drawable.ic_redeem, "graduationcap" to R.drawable.ic_school,
     "scissors" to R.drawable.ic_content_cut, "figure.and.child.holdinghands" to R.drawable.ic_family_restroom, "banknote" to R.drawable.ic_payments,
     // Subcategories.
     "car.side.rear.and.collision.and.car.side.front" to R.drawable.ic_car_crash, "lock.shield" to R.drawable.ic_shield_with_house, "umbrella" to R.drawable.ic_umbrella,
