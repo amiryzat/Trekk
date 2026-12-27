@@ -22,7 +22,7 @@ struct CategoryPicker: View {
                 if let chosen {
                     Image(systemName: chosen.displaySymbol).foregroundStyle(Theme.categoryIcon(chosen.displayColor))
                 }
-                Text(chosen?.name ?? none).foregroundStyle(Theme.amber).lineLimit(1)
+                Text(chosen?.name ?? none).foregroundStyle(Theme.muted).lineLimit(1)
                 Image(systemName: "chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
             }
             .contentShape(.rect)

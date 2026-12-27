@@ -227,7 +227,6 @@ struct PeriodPanel: View {
     /// The filters are built once the page has arrived, so the first pull doesn't have to.
     @State private var isBuilt: Bool
     @State private var closer = PanelCloser()
-    @Namespace private var selection
 
     init(filter: Binding<TransactionFilter>, latest: Date, options: FilterOptions, isDown: Bool, leaves look: PanelLook? = nil, onOpen: @escaping (Bool) -> Void = { _ in }) {
         _filter = filter
@@ -431,21 +430,27 @@ struct PeriodPanel: View {
 
     private var rolling: some View {
         let chosen = kept[.rolling]?.period
+        let word = { (period: DatePeriod) in
+            Text(period.short)
+                .font(Theme.font(.caption, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
         return HStack(spacing: 0) {
             ForEach(DatePeriod.rolling, id: \.self) { period in
                 Button { choose(.dates(period)) } label: {
-                    Text(period.short)
-                        .font(Theme.font(.caption, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(chosen == period ? Theme.onAction : Theme.text)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background { if chosen == period { Capsule().fill(Theme.actionFill).matchedGeometryEffect(id: "rolling", in: selection) } }
-                        .contentShape(.rect)
+                    word(period).foregroundStyle(Theme.text).contentShape(.rect)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel(period.title)
                 .accessibilityAddTraits(chosen == period ? .isSelected : [])
             }
+        }
+        .overlay {
+            SlidingChoice(index: DatePeriod.rolling.firstIndex { $0 == chosen }, count: DatePeriod.rolling.count) {
+                HStack(spacing: 0) { ForEach(DatePeriod.rolling, id: \.self) { word($0) } }
+            }
+            .animation(reduceMotion ? nil : .snappy, value: chosen)
         }
         .padding(4)
         .background(Theme.raised, in: .capsule)

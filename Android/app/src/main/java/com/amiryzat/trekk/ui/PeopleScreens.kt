@@ -190,7 +190,7 @@ private fun DebtForm(debt: Debt?, name: String = "", start: DebtLedger.Entry? = 
             if (hasDue) DateRow("Due", due) { due = it }
             InputRow(note, "Note (optional)") { note = it }
         }
-        Section(footer = accountNote) { RecordPicker(if (lent) "Paid from" else "Received in", book.payable, account, { it.name }, "No account") { account = it } }
+        Section(footer = accountNote) { AccountPicker(if (lent) "Paid from" else "Received in", book.payable, account, "No account") { account = it } }
     }
 }
 
@@ -214,7 +214,7 @@ private fun DebtPaymentForm(debt: Debt, left: Long) {
         }
         Section(footer = accountNote) {
             MomentRow("Date", at) { at = it }
-            RecordPicker(if (lent) "Received in" else "Paid from", book.payable, account, { it.name }, "No account") { account = it }
+            AccountPicker(if (lent) "Received in" else "Paid from", book.payable, account, "No account") { account = it }
         }
     }
 }
@@ -393,8 +393,8 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
                             for (person in people) {
                                 val on = person.id in line.people
-                                Text(person.label, Modifier.clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.Checkbox) { change(line.copy(people = if (on) line.people - person.id else line.people + person.id)) }
-                                    .semantics { selected = on }.padding(12.dp, 8.dp), style = F.caption.semi, color = if (on) c.onAction else c.text)
+                                Text(person.label, Modifier.clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.Checkbox) { change(line.copy(people = if (on) line.people - person.id else line.people + person.id)) }
+                                    .semantics { selected = on }.padding(12.dp, 8.dp), style = F.caption.semi, color = if (on) c.onSelected else c.text)
                             }
                         }
                     }

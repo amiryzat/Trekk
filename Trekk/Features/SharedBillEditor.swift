@@ -168,7 +168,7 @@ struct SharedBillEditor: View {
             if !initial.receipt.isEmpty || !bill.receipt.isEmpty { ClearableTextField(title: "Receipt details", text: $bill.receipt, axis: .vertical) }
             Picker("Split", selection: $bill.method) {
                 ForEach(BillMethod.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
+            }.tint(Theme.muted)
         }.listRowBackground(Theme.card)
     }
 
@@ -219,7 +219,7 @@ struct SharedBillEditor: View {
             Picker("Paid by", selection: $payer) {
                 ForEach(bill.people) { p in Text(bill.name(p.id)).tag(Optional(p.id)) }
                 Text("Multiple people").tag(UUID?.none)
-            }
+            }.tint(Theme.muted)
             if payer == nil {
                 ForEach($bill.people) { $p in SplitAmount(bill.name(p.id), $p.paidSen) }
                 assigned(bill.people.map(\.paidSen).reduce(0, +), of: bill.totalSen)
@@ -227,7 +227,7 @@ struct SharedBillEditor: View {
             if bill.linked {
                 Label("Linked to the original expense", systemImage: "link")
             } else if (bill.me?.paidSen ?? 0) > 0 && match == nil {
-                BillAccountPicker(accounts: accounts, account: $bill.accountID)
+                AccountPicker(accounts: accounts, selection: $bill.accountID)
                 if accounts.isEmpty {
                     Button("Add account") { addingAccount = true }
                 }
@@ -391,9 +391,9 @@ private struct SplitLineEditor: View {
                                 let on = line.weights[key] != nil
                                 Button { line.weights[key] = on ? nil : 1 } label: {
                                     Text(bill.name(p.id)).font(Theme.font(.subheadline, weight: .semibold))
-                                        .foregroundStyle(on ? Theme.onAction : Theme.text)
+                                        .foregroundStyle(on ? Theme.onSelected : Theme.text)
                                         .padding(.horizontal, 14).frame(minHeight: 44)
-                                        .background(on ? Theme.actionFill : Theme.raised, in: .capsule)
+                                        .background(on ? Theme.selected : Theme.raised, in: .capsule)
                                 }.buttonStyle(.press).accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }
@@ -460,7 +460,7 @@ private struct SplitChargeEditor: View {
                     Text("Proportional").tag(0)
                     Text("Equal").tag(1)
                     Text("Manual").tag(2)
-                }
+                }.tint(Theme.muted)
                 if !charge.manual.isEmpty {
                     ForEach(bill.people) { p in
                         SplitAmount(bill.name(p.id), Binding(get: { charge.manual[p.id.uuidString] ?? 0 }, set: { charge.manual[p.id.uuidString] = $0 }))

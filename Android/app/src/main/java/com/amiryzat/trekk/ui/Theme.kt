@@ -19,10 +19,10 @@ import com.amiryzat.trekk.domain.RingMath
 
 /** The brand colour, in the shades each appearance needs. A new brand colour only changes these, here and in Theme.swift. */
 private object Brand {
-    const val DARK = 0xFF8248L; const val DARK_SOFT = 0xFFAA70L; const val DARK_DEEP = 0xF26A2EL
-    const val LIGHT = 0xC9501BL; const val LIGHT_TEXT = 0xB84412L; const val LIGHT_STRONG = 0x8F330BL
-    /** What stands on a surface filled with it. */
-    const val ON_DARK = 0x171717L; const val ON_LIGHT = 0xFFFFFFL
+    const val DARK = 0xF2935FL; const val DARK_SOFT = 0xF5B185L; const val DARK_DEEP = 0xE87A48L
+    const val LIGHT = 0xC55E30L; const val LIGHT_TEXT = 0xA84A20L; const val LIGHT_STRONG = 0x8F330BL
+    /** A main button, lighter than the rest, and what stands on it. */
+    const val DARK_FILL = 0xF4B28AL; const val LIGHT_FILL = 0xF2A87EL; const val ON_FILL = 0x171717L
 }
 
 /** The colours of Theme.swift, light and dark. [strong]: with the phone's contrast turned up. `PaletteTest` measures every pair the app uses. */
@@ -56,9 +56,12 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val expenseIcon = of(Brand.LIGHT, Brand.DARK_DEEP)
     /** Switches, rings, progress and chart lines. */
     val controlAccent = of(Brand.LIGHT, Brand.DARK)
-    /** Main buttons and what is selected, with [onAction] on it. */
-    val actionFill = of(Brand.LIGHT, Brand.DARK)
-    val onAction = of(Brand.ON_LIGHT, Brand.ON_DARK)
+    /** Main buttons, with [onAction] on it. */
+    val actionFill = of(Brand.LIGHT_FILL, Brand.DARK_FILL)
+    val onAction = of(Brand.ON_FILL, Brand.ON_FILL)
+    /** What is chosen, with [onSelected] on it. Not orange: beside a bank's logo that was too much, and it is left for the main button. */
+    val selected = of(0x3A2F29, 0xF0E2D9)
+    val onSelected = of(0xFFFFFF, 0x171717)
     val amberWash = of(Brand.LIGHT, Brand.DARK, 0.06f, 0.14f)
     val badge = of(0xFFF3EC, 0x303030)
 
@@ -89,9 +92,9 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val notice = of(0x242424, 0x3A3A3A)
 
     // Charts.
-    val trendStroke = if (dark) listOf(amber, apricot) else List(2) { Color(0xFFEA6A2A) }
-    val trendFill = if (dark) listOf(amber.copy(alpha = 0.34f), amber.copy(alpha = 0.02f)) else listOf(Color(0xFFF97316).copy(alpha = 0.14f), Color(0x00F97316))
-    val chart = listOf(of(0xEA6A2A, Brand.DARK_SOFT), of(0xCC5337, Brand.DARK, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.82f), of(0xBC5D76, 0xC58E76),
+    val trendStroke = if (dark) listOf(amber, apricot) else List(2) { Color(0xFFD9713C) }
+    val trendFill = if (dark) listOf(amber.copy(alpha = 0.34f), amber.copy(alpha = 0.02f)) else listOf(Color(0xFFE88A55).copy(alpha = 0.14f), Color(0x00E88A55))
+    val chart = listOf(of(0xD9713C, Brand.DARK_SOFT), of(0xCC5337, Brand.DARK, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.82f), of(0xBC5D76, 0xC58E76),
         of(0x80688B, 0x9A7B71), of(0x606A77, 0x877E7A))
 
     /** A category in the user's own colour, for its icon and in charts, so that both show the same. Null is no category. */
@@ -103,7 +106,7 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     /** On a circle filled with one of them. */
     val onSwatch = Color(0xFF171717)
 
-    val scheme: ColorScheme get() = (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = controlAccent, onPrimary = onAction,
+    val scheme: ColorScheme get() = (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = controlAccent, onPrimary = onSelected,
         primaryContainer = actionFill, onPrimaryContainer = onAction, secondaryContainer = amberWash, onSecondaryContainer = apricot, tertiaryContainer = amberWash,
         onTertiaryContainer = apricot, background = background, onBackground = text, surface = background, onSurface = text, surfaceVariant = raised, onSurfaceVariant = muted,
         surfaceContainerLowest = canvas, surfaceContainerLow = card, surfaceContainer = card, surfaceContainerHigh = card, surfaceContainerHighest = raised,

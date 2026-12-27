@@ -151,7 +151,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             }
             if (bill.me!!.paidSen > 0 || payer == bill.me!!.id || multiple) {
                 if (bill.linked) ValueRow("Paid from", book.account(bill.accountId)?.name.orEmpty())
-                else RecordPicker("Paid from", book.payable, bill.accountId, { it.name }, "Choose") { bill = bill.copy(accountId = it) }
+                else AccountPicker("Paid from", book.payable, bill.accountId) { bill = bill.copy(accountId = it) }
                 if (book.payable.isEmpty()) ActionRow("Add account") { ui.push(form = true) { AccountForm() } }
             }
         }
@@ -324,9 +324,9 @@ private fun MultiChoice(ids: List<String>, selectedIds: List<String>, label: (St
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
         for (id in ids) {
             val on = id in selectedIds
-            Text(label(id), Modifier.clip(CircleShape).background(if (on) c.actionFill else c.raised)
+            Text(label(id), Modifier.clip(CircleShape).background(if (on) c.selected else c.raised)
                 .clickable(role = Role.Checkbox) { tapped(id) }.semantics { selected = on }.padding(14.dp, 13.dp),
-                style = F.subhead.semi, color = if (on) c.onAction else c.text)
+                style = F.subhead.semi, color = if (on) c.onSelected else c.text)
         }
     }
 }

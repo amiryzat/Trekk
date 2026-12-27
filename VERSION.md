@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 140); Android 0.13.2
+- **Version:** 1.0 (build 141); Android 0.13.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 141) and Android 0.13.3, calmer colours, one look for forms, smoother movement
+
+- Less orange. What is chosen is cream in Dark and dark brown in Light, so bank logos stand out. Main buttons are a soft peach, chosen values are grey, and the orange itself is a shade quieter.
+- Every form looks like the Subscription form: cards without lines, and accounts are chosen by their bank's logo.
+- A transfer shows both accounts with their logos and swaps them when the same one is chosen. It no longer shows merchant, payment method or Split this transaction. Income says Received from and Leave out of income.
+- The account cards open without a jump, selectors slide in one piece, budgets make room while one is dragged, and the iPhone's Transactions title no longer overlaps. Android shows the day under the Transactions title.
+- Removed: Item Prices, the sentence under Leave out of spending, and the Original row under the merchant. The original name is still kept and found by search. Items on a transaction stay.
 
 ### 1.0 (build 140) and Android 0.13.2, a notification when an update has arrived
 

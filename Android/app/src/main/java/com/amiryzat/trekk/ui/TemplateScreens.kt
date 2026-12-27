@@ -54,21 +54,21 @@ fun TemplateForm(template: Template, isNew: Boolean) {
         else ui.save { saveItem(TemplateType, t.copy(name = t.name.trim(), amountSen = sen, destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
             detail = t.detail.takeIf { !transfer && t.categoryId != null }, merchant = t.merchant.clean(), note = t.note.clean())) }
     }) {
-        Section("Name") { InputRow(t.name, "Template name") { t = t.copy(name = it) } }
         Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.REFUND), t.type, { it.label }) { t = t.copy(type = it) }
+        Section("Name") { InputRow(t.name, "Template name") { t = t.copy(name = it) } }
         Section("Amount (optional)", "Leave it empty if it changes every time.") { MoneyRow(amount) { amount = it } }
         Section {
-            RecordPicker(if (transfer) "From account" else "Account", book.accounts, t.accountId, { it.name }, "Not set") { t = t.copy(accountId = it) }
-            if (transfer) RecordPicker("To account", book.accounts, t.destinationId, { it.name }, "Not set") { t = t.copy(destinationId = it) }
+            if (transfer) TransferAccounts(book.accounts, t.accountId, t.destinationId, "Not set") { from, to -> t = t.copy(accountId = from, destinationId = to) }
             else {
+                AccountPicker(if (t.type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, t.accountId, "Not set") { t = t.copy(accountId = it) }
                 CategoryPicker(t.categoryId, income = t.type == TransactionType.INCOME) { id, detail -> t = t.copy(categoryId = id, detail = (detail ?: t.detail)?.takeIf { it in book.category(id)?.extra?.details.orEmpty() }) }
                 SubcategoryPicker(book.category(t.categoryId), t.detail) { t = t.copy(detail = it) }
             }
         }
         Section("Details") {
-            InputRow(t.merchant.orEmpty(), "Merchant (optional)") { t = t.copy(merchant = it) }
+            if (!transfer) InputRow(t.merchant.orEmpty(), t.type.merchantTitle) { t = t.copy(merchant = it) }
             InputRow(t.note.orEmpty(), "Note (optional)") { t = t.copy(note = it) }
-            Picker("Payment method", listOf(null) + PaymentMethod.entries, t.method, { it?.label ?: "None" }) { t = t.copy(method = it) }
+            if (!transfer) Picker("Payment method", listOf(null) + PaymentMethod.entries, t.method, { it?.label ?: "None" }) { t = t.copy(method = it) }
         }
     }
 }

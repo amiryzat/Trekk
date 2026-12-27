@@ -131,7 +131,7 @@ fun StatementImportPage() {
         if (rows.isNotEmpty()) {
             item {
                 Section {
-                    RecordPicker("Account", accounts, account, { it.name }, "Choose…") { mark(it) }
+                    AccountPicker("Account", accounts, account) { mark(it) }
                     if (undated > 0) FormText("${plural(undated, "more line has", "more lines have")} an amount but no date, so ${if (undated == 1) "it isn't" else "they aren't"} listed.", c.warning)
                 }
             }
@@ -139,7 +139,7 @@ fun StatementImportPage() {
                 Section("${picked.size} of ${rows.size} ticked", "Tap an amount to switch between money in and money out.", trailing = {
                     TextButton({ picked = if (picked.isEmpty()) rows.map { it.id }.toSet() else emptySet() }) { Text(if (picked.isEmpty()) "Tick all" else "Untick all", style = F.subhead, color = c.amber) }
                 }) {
-                    for (row in rows) key(row.id) {
+                    Rows { for (row in rows) key(row.id) {
                         val on = row.id in picked
                         val hint = if (row.id in known) "Already in Trekk?" else if (row.guess) "In or out?" else null
                         val sen = Money.format(row.amountSen)
@@ -160,7 +160,7 @@ fun StatementImportPage() {
                             }.heightIn(min = 44.dp).wrapContentHeight().semantics { contentDescription = "$sen ${if (row.incoming) "in" else "out"}" },
                                 style = F.subhead.semi, color = if (row.incoming) c.income else c.text, maxLines = 1)
                         }
-                    }
+                    } }
                 }
             }
             item {
@@ -191,39 +191,4 @@ fun StatementImportPage() {
                 }
             }, containerColor = c.card)
     }
-}
-
-private fun place(purchase: ItemPurchase) = listOfNotNull(purchase.shop, Ledger.day(purchase.at).short).joinToString(" · ")
-
-@Composable
-fun ItemPricesPage() {
-    val ui = LocalUi.current
-    val book = LocalBook.current
-    var search by remember { mutableStateOf("") }
-    val items = remember(book) { ItemPrices.list(book.transactions) }
-    val query = search.trim().lowercase()
-    val shown = if (query.isEmpty()) items else items.filter { query in it.key }
-
-    Page("Item Prices") {
-        if (items.isEmpty()) {
-            emptyPage("No item prices yet", R.drawable.ic_shopping_cart)
-        } else {
-            item { Box(Modifier.card(24.dp)) { InputRow(search, "Search") { search = it } } }
-            for (item in shown) item(item.key) {
-                CardRow(R.drawable.ic_shopping_cart, item.name, place(item.last), amount = Money.format(item.last.unitSen),
-                    caption = if (item.purchases.size == 1) null else "${item.purchases.size} times") { ui.push { ItemHistoryPage(item) } }
-            }
-            if (shown.isEmpty()) item { Note("No items found.") }
-        }
-    }
-}
-
-@Composable
-private fun ItemHistoryPage(item: ItemPrice) = Page(item.name) {
-    @Composable fun row(title: String, purchase: ItemPurchase) = FormRow(Modifier.semantics(mergeDescendants = true) {}) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text(title, style = F.body, color = c.text); Note(place(purchase)) }
-        Text("${Money.format(purchase.unitSen)} each", style = F.body.semi, color = c.text)
-    }
-    item { Section { row("Last", item.last); row("Lowest", item.lowest); row("Highest", item.highest) } }
-    item { Section("Every time") { for (purchase in item.purchases) row("Bought ${purchase.quantity}", purchase) } }
 }

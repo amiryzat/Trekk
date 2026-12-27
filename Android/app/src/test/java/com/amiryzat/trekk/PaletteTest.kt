@@ -28,7 +28,8 @@ class PaletteTest {
         for ((place, surface) in c.pages) for ((name, ink) in mapOf("text" to c.text, "muted" to c.muted, "amber" to c.amber, "apricot" to c.apricot,
             "income" to c.income, "error" to c.error, "warning" to c.warning, "caution" to c.caution)) check(4.5, "$name on $place", ink, surface)
         check(4.5, "a button's label", c.onAction, c.actionFill)
-        check(4.5, "a provider's initials when chosen", c.onAction, c.actionFill, Color.Black.copy(alpha = 0.12f))
+        check(4.5, "a chosen word", c.onSelected, c.selected)
+        check(4.5, "a provider's initials when chosen", c.onSelected, c.selected, Color.Black.copy(alpha = 0.12f))
         check(4.5, "burntOrange on a card", c.burntOrange, c.card)
         for ((name, color) in mapOf("apricot" to c.apricot, "warning" to c.warning, "income" to c.income, "muted" to c.muted)) check(4.5, "a tag in $name", color, c.card, c.tint(color))
         check(4.5, "amber on its wash", c.amber, c.card, c.amberWash)
@@ -42,7 +43,7 @@ class PaletteTest {
 
     @Test fun iconsControlsAndChartsStandOut() = looks.forEach { with(it) {
         for ((place, surface) in c.pages) for ((name, ink) in mapOf("accentIcon" to c.accentIcon, "controlAccent" to c.controlAccent, "expenseIcon" to c.expenseIcon,
-            "a selected chip" to c.actionFill, "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
+            "a selected chip" to c.selected, "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
         c.chart.forEachIndexed { i, color -> check(3.0, "chart colour $i", color, c.card) }
         for (place in listOf(c.card, c.badge)) check(3.0, "no category in a chart", c.category(null), place)
         check(3.0, "an icon on its badge", c.accentIcon, c.badge)

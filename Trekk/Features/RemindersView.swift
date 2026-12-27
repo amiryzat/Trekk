@@ -143,7 +143,7 @@ private struct ReminderForm: View {
                     Picker("Repeat", selection: $reminder.cycle) {
                         Text("Never").tag(String?.none)
                         ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag(Optional($0.rawValue)) }
-                    }
+                    }.tint(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
                 Section { ClearableTextField(title: "Note (optional)", text: $note, axis: .vertical) }.listRowBackground(Theme.card)

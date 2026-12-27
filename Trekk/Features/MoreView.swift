@@ -64,7 +64,6 @@ struct MoreView: View {
                     SettingsGroup("Insights") {
                         row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
                         row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
-                        row("Item Prices", "What you paid for things before", "barcode") { ItemPricesView(repository: repository) }
                     }
                     SettingsGroup("Backup & Import") {
                         row("Backup & Sync", SyncEngine.shared.isLoggedIn ? "On" : "Off", "arrow.triangle.2.circlepath.icloud") { CloudSyncView(repository: repository) }
@@ -131,11 +130,7 @@ private struct SmartAutomationView: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
 
-            if applePaySelected {
-                ApplePaySetupView()
-            } else {
-                AutomationSetupView()
-            }
+            AutomationSetupView(setup: applePaySelected ? .applePay : .bankAlerts)
         }
         .navigationTitle("Smart Automation")
         .navigationBarTitleDisplayMode(.inline)
@@ -143,26 +138,48 @@ private struct SmartAutomationView: View {
     }
 }
 
+private struct AutomationSetup {
+    let symbol: String, title: String, text: String, shortcut: String
+    let steps: [(title: String, text: String)]
+
+    static let applePay = AutomationSetup(
+        symbol: "creditcard.fill", title: "Apple Pay Logging", text: "Automatically log expenses when you pay with Apple Pay using your cards.", shortcut: "LogApplePay",
+        steps: [("Install the automation", "Tap the button above → \"Add Automation\". The Wallet trigger and action are pre-configured."),
+                ("Select your cards", "Tap the Wallet trigger → pick the payment cards you use with Apple Pay."),
+                ("Done", "Payments are logged automatically when you tap to pay.")])
+    static let bankAlerts = AutomationSetup(
+        symbol: "bell.badge", title: "Notification Logging", text: "Automatically log expenses when you get payment notifications from your bank apps.", shortcut: "LogBankAlert",
+        steps: [("Install the automation", "Tap the button above → \"Add Automation\". The notification trigger and action are pre-configured."),
+                ("Select your bank apps", "Tap the notification trigger → pick Ryt Bank, GXBank, Touch 'n Go eWallet, or any bank app you use. Add Wallet, so declined Apple Pay payments aren't counted, and Setel, so fuel shows the final price instead of the amount on hold."),
+                ("Done", "Payments are logged automatically when you get a notification.")])
+}
+
+/// One page for both, so that only the words change and the rest stays where it is.
 private struct AutomationSetupView: View {
+    let setup: AutomationSetup
     @State private var showShare = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Image(systemName: "bell.badge")
+                Image(systemName: setup.symbol)
                     .font(.system(size: 48))
                     .foregroundStyle(Theme.controlAccent)
+                    .frame(height: 58)  // the pictures aren't equally tall
+                    .id(setup.symbol).transition(.swap)
                     .padding(.top, 24)
 
-                Text("Notification Logging")
+                Text(setup.title)
                     .font(Theme.font(.title2, weight: .bold))
                     .foregroundStyle(Theme.text)
+                    .id(setup.title).transition(.swap)
 
-                Text("Automatically log expenses when you get payment notifications from your bank apps.")
+                Text(setup.text)
                     .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
+                    .id(setup.text).transition(.swap)
 
                 // Install shortcut button
                 Button {
@@ -177,19 +194,14 @@ private struct AutomationSetupView: View {
                 }
                 .padding(.horizontal, 20)
                 .sheet(isPresented: $showShare) {
-                    if let url = Bundle.main.url(forResource: "LogBankAlert", withExtension: "shortcut") {
+                    if let url = Bundle.main.url(forResource: setup.shortcut, withExtension: "shortcut") {
                         ShareSheet(items: [url])
                             .presentationDetents([.medium])
                     }
                 }
 
                 VStack(spacing: 16) {
-                    stepCard(1, title: "Install the automation",
-                             text: "Tap the button above → \"Add Automation\". The notification trigger and action are pre-configured.")
-                    stepCard(2, title: "Select your bank apps",
-                             text: "Tap the notification trigger → pick Ryt Bank, GXBank, Touch 'n Go eWallet, or any bank app you use. Add Wallet, so declined Apple Pay payments aren't counted, and Setel, so fuel shows the final price instead of the amount on hold.")
-                    stepCard(3, title: "Done",
-                             text: "Payments are logged automatically when you get a notification.")
+                    ForEach(setup.steps.indices, id: \.self) { i in stepCard(i + 1, title: setup.steps[i].title, text: setup.steps[i].text) }
                 }
 
                 Button {
@@ -220,94 +232,13 @@ private struct AutomationSetupView: View {
                 Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                 Text(text).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
             }
+            .id(text).transition(.swap)
             Spacer(minLength: 0)
         }
         .padding(16)
+        .clipped()  // longer words wait for the card
         .card()
-        .padding(.horizontal, 20)
-    }
-}
-
-private struct ApplePaySetupView: View {
-    @State private var showShare = false
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                Image(systemName: "creditcard.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(Theme.controlAccent)
-                    .padding(.top, 24)
-
-                Text("Apple Pay Logging")
-                    .font(Theme.font(.title2, weight: .bold))
-                    .foregroundStyle(Theme.text)
-
-                Text("Automatically log expenses when you pay with Apple Pay using your cards.")
-                    .font(Theme.font(.subheadline))
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-
-                Button {
-                    showShare = true
-                } label: {
-                    Label("Install Shortcut", systemImage: "square.and.arrow.down")
-                        .font(Theme.font(.headline, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Theme.actionFill, in: .rect(cornerRadius: 14))
-                        .foregroundStyle(Theme.onAction)
-                }
-                .padding(.horizontal, 20)
-                .sheet(isPresented: $showShare) {
-                    if let url = Bundle.main.url(forResource: "LogApplePay", withExtension: "shortcut") {
-                        ShareSheet(items: [url])
-                            .presentationDetents([.medium])
-                    }
-                }
-
-                VStack(spacing: 16) {
-                    stepCard(1, title: "Install the automation",
-                             text: "Tap the button above → \"Add Automation\". The Wallet trigger and action are pre-configured.")
-                    stepCard(2, title: "Select your cards",
-                             text: "Tap the Wallet trigger → pick the payment cards you use with Apple Pay.")
-                    stepCard(3, title: "Done",
-                             text: "Payments are logged automatically when you tap to pay.")
-                }
-
-                Button {
-                    if let url = URL(string: "shortcuts://") {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
-                    Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
-                        .font(Theme.font(.headline, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Theme.card, in: .rect(cornerRadius: 14))
-                        .foregroundStyle(Theme.text)
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 32)
-            }
-        }
-    }
-
-    private func stepCard(_ n: Int, title: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Text("\(n)")
-                .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.amber)
-                .frame(width: 32, height: 32)
-                .background(Theme.amberWash, in: .circle)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(text).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .card()
+        .geometryGroup()
         .padding(.horizontal, 20)
     }
 }

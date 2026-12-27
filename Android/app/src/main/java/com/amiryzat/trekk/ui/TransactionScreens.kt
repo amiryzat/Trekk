@@ -68,8 +68,7 @@ fun TransactionsPage() {
     val onTop by remember(days, above) { derivedStateOf { days.getOrNull(state.firstVisibleItemIndex - above)?.first } }
 
     FilterPanel(filter, found.size, sorts = true, rises = true, { all = it }) {
-        Page("Transactions", actions = {
-            Text(onTop?.dayText.orEmpty(), Modifier.semantics { onTop?.let { contentDescription = it.show("EEEE d MMMM yyyy") } }, style = F.caption.semi, color = c.muted)
+        Page("Transactions", subtitle = { TopDay(onTop) }, actions = {
             MenuButton(R.drawable.ic_swap_vert, "Sort and calendar", listOf(MenuItem("Calendar", R.drawable.ic_calendar_today) { val start = all; ui.push { TransactionCalendarPage(start) } }) +
                 TransactionSort.entries.map { MenuItem(it.title, if (it == filter.sort) R.drawable.ic_check else R.drawable.ic_swap_vert) { all = all.copy(sort = it) } })
             if (book.accounts.isNotEmpty()) IconButton({ ui.push(form = true) { TransactionForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add transaction", tint = c.amber) }
@@ -92,6 +91,14 @@ fun TransactionsPage() {
             if (found.isEmpty()) emptyBelow("No transactions found", R.drawable.ic_search)
         }
     }
+}
+
+/** The day at the top of the list. The title makes room for it once there is one. */
+@Composable
+private fun TopDay(day: LocalDate?) {
+    val shown = remember { mutableStateOf(day) }
+    if (day != null) shown.value = day // still there while it fades out
+    Unfold(day != null) { shown.value?.let { d -> RollingText(d.dayText, F.caption, c.muted, Modifier.semantics { contentDescription = d.show("EEEE d MMMM yyyy") }, maxLines = 1) } }
 }
 
 @Composable
@@ -146,12 +153,12 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
                         else {
                             val sen = spent[date] ?: 0L
                             val on = date == day
-                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.actionFill else c.card)
+                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.selected else c.card)
                                 .clickable(role = Role.Button) { day = date }
                                 .clearAndSetSemantics { contentDescription = "${date.show("d MMMM")}, ${if (sen == 0L) "nothing spent" else "spent ${Money.format(sen)}"}"; selected = on; role = Role.Button; onClick { day = date; true } },
                                 Arrangement.Center, Alignment.CenterHorizontally) {
-                                Text("${date.dayOfMonth}", style = if (date == today) F.subhead.bold else F.subhead, color = if (on) c.onAction else if (date == today) c.amber else c.text)
-                                Fit(if (sen == 0L) " " else Money.plain(sen), F.caption2, if (on) c.onAction else if (sen < 0) c.income else c.muted, least = 0.6f)
+                                Text("${date.dayOfMonth}", style = if (date == today) F.subhead.bold else F.subhead, color = if (on) c.onSelected else if (date == today) c.amber else c.text)
+                                Fit(if (sen == 0L) " " else Money.plain(sen), F.caption2, if (on) c.onSelected else if (sen < 0) c.income else c.muted, least = 0.6f)
                             }
                         }
                     }
@@ -293,7 +300,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                 merchant = merchant, note = note, method = method, extra = extra))
         }
     }) {
-        if (current != null && book.canShare(current)) TransactionSplitActions(current)
+        if (current != null && type == current.type && book.canShare(current)) TransactionSplitActions(current)
         if (seed == null && scan == null) Section {
             Input(sentence, "Type it: lunch 15 at mamak", Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), onChange = ::read)
             val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
@@ -309,25 +316,24 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         }
         Section {
             MomentRow("Date", at) { at = it }
-            RecordPicker(when (type) { TransactionType.TRANSFER -> "From account"; TransactionType.EXPENSE -> "Paid from"; else -> "Received in" }, book.accounts, account, { it.name }, null) { account = it }
-            if (transfer) RecordPicker("To account", book.accounts, destination, { it.name }, null) { destination = it }
-            else CategoryPicker(category, income = type == TransactionType.INCOME) { id, name -> choose(id); if (name != null) detail = name; automatic = false; picked = true }
+            if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
+            else AccountPicker(if (type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, account) { account = it }
+            if (!transfer) CategoryPicker(category, income = type == TransactionType.INCOME) { id, name -> choose(id); if (name != null) detail = name; automatic = false; picked = true }
             if (!transfer) SubcategoryPicker(book.category(category), detail) { detail = it }
             if (automatic && !transfer) FormText("Auto · Save to confirm", style = F.caption)
         }
         Section("Details") {
-            PastInputRow(merchant, "Merchant (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
-            editing?.extra?.detected?.takeIf { it != merchant }?.let { detected ->
-                FormRow(Modifier.clickable(onClickLabel = "Use this name") { merchant = detected }) { Note("Original", Modifier.weight(1f)); Note(detected, Modifier.widthIn(max = 230.dp)) }
-            }
+            // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
+            if (!transfer) PastInputRow(merchant, type.merchantTitle, remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
             PastInputRow(note, "Note (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }) { note = it }
-            Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
+            if (!transfer) Picker("Payment method", listOf(null) + PaymentMethod.entries, method, { it?.label ?: "None" }) { method = it }
             editing?.csvMetadata?.let { csvFields(it)["labels"] }?.takeIf { it.isNotEmpty() }?.let { ValueRow("Imported labels", it) }
         }
         if (!transfer) {
             val sum = lines.receipt()?.takeIf { it.isNotEmpty() }?.sumOf { it.amountSen }
             val total = Money.parse(amount)
-            Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
+            // Things are bought or brought back; money that comes in has none.
+            if (type != TransactionType.INCOME || lines.isNotEmpty()) Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
                 FormRow(Modifier.clickable(onClickLabel = if (showItems) "Hide items" else "Show items", role = Role.Button) { showItems = !showItems }) {
                     Text("Items", Modifier.weight(1f), style = F.body, color = c.text)
                     Text(if (lines.isEmpty()) "Optional" else "${lines.size}", style = F.body, color = c.muted)
@@ -348,7 +354,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                     ActionRow("Add item", icon = R.drawable.ic_add) { lines += ItemLine() }
                 }
             }
-            Section(footer = "It still changes the account's balance, but isn't counted in spending, income or budgets.") { SwitchRow("Leave out of spending", leftOut) { leftOut = it } }
+            Section { SwitchRow(if (type == TransactionType.INCOME) "Leave out of income" else "Leave out of spending", leftOut) { leftOut = it } }
         }
         Section { ActionRow("Save as Template", center = true) {
             val name = listOf(merchant, note, book.category(category)?.name.orEmpty()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()

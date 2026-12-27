@@ -451,8 +451,8 @@ private fun Trend() {
                 Text("Spent this $noun", Modifier.weight(1f).semantics { heading() }, style = F.subhead, color = c.muted)
                 Row(Modifier.clip(CircleShape).border(1.dp, c.hairline, CircleShape).padding(3.dp).semantics { selectableGroup() }) {
                     for (r in TrendRange.entries) {
-                        val fill by animateColorAsState(if (r == range) c.actionFill else c.actionFill.copy(alpha = 0f), label = "range")
-                        val letter by animateColorAsState(if (r == range) c.onAction else c.muted, label = "range letter")
+                        val fill by animateColorAsState(if (r == range) c.selected else c.selected.copy(alpha = 0f), label = "range")
+                        val letter by animateColorAsState(if (r == range) c.onSelected else c.muted, label = "range letter")
                         Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).clickable(role = Role.RadioButton) { range = r }
                             .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = letter) }
                     }

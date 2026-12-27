@@ -100,20 +100,18 @@ private struct RecurringFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                KindSelector("Type", selection: $item.type, options: [.expense, .income, .transfer]) { $0.rawValue.capitalized }
                 Section {
-                    SegmentedSelector("Type", selection: $item.type, options: [.expense, .income, .transfer]) { $0.rawValue.capitalized }
                     MoneyField(title: "Amount", text: $amountText)
-                    Picker("Repeat", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    Picker("Repeat", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                     if cycle == .daily { dayPicker }
                     DatePicker(editing ? "Next date" : "First date", selection: $item.nextDueDate,
                                in: min(item.nextDueDate, Ledger.calendar.startOfDay(for: .now))..., displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                    Picker(item.type == .transfer ? "From" : "Account", selection: $item.accountID) { ForEach(accounts) { Text($0.name).tag($0.id) } }
                     if item.type == .transfer {
-                        Picker("To", selection: destination) {
-                            Text("Choose…").tag(UUID?.none); ForEach(accounts) { Text($0.name).tag(UUID?.some($0.id)) }
-                        }
+                        TransferAccounts(accounts: accounts, from: account, to: destination)
                     } else {
+                        AccountPicker(title: item.type == .income ? "Received in" : "Paid from", accounts: accounts, selection: account)
                         CategoryPicker(categories: categories, selection: $item.categoryID, income: item.type == .income)
                     }
                 }.listRowBackground(Theme.card)
@@ -135,6 +133,10 @@ private struct RecurringFormView: View {
     }
 
     /// An account that is gone reads as none.
+    private var account: Binding<UUID?> {
+        Binding(get: { item.accountID }, set: { if let id = $0 { item.accountID = id } })
+    }
+
     private var destination: Binding<UUID?> {
         Binding(get: { accounts.first { $0.id == item.extra.destinationAccountID }?.id }, set: { item.extra.destinationAccountID = $0 })
     }
@@ -150,9 +152,9 @@ private struct RecurringFormView: View {
                     Text(name)
                         .font(Theme.font(.caption, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(on ? Theme.onAction : Theme.muted)
+                        .foregroundStyle(on ? Theme.onSelected : Theme.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(on ? Theme.actionFill : Theme.raised, in: .rect(cornerRadius: 10))
+                        .background(on ? Theme.selected : Theme.raised, in: .rect(cornerRadius: 10))
                 }
                 .buttonStyle(.press)
                 .accessibilityAddTraits(on ? .isSelected : [])

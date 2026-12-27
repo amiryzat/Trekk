@@ -478,10 +478,7 @@ struct PayLaterSettleForm: View {
             Form {
                 Section {
                     LabeledContent("Amount quoted") { MoneyField(text: $quoteText) }
-                    Picker("Paid from", selection: $fromAccountID) {
-                        if fromAccountID == nil { Text("Choose").tag(UUID?.none) }
-                        ForEach(snapshot.cashAccounts) { Text($0.name).tag(Optional($0.id)) }
-                    }
+                    AccountPicker(title: "Paid from", accounts: snapshot.cashAccounts, selection: $fromAccountID)
                     DatePicker("Paid on", selection: $date, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                 } footer: {

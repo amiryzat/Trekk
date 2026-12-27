@@ -1,6 +1,5 @@
 package com.amiryzat.trekk.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
@@ -24,6 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.abs
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -100,14 +101,14 @@ fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable 
     }
 }
 
-/** A form section: small title, a card of rows, a note below. [lines] between the rows; without them only the space holds them together. */
+/** A form section: small title, a card of rows held together by its space, without lines, and a note below. */
 @Composable
-fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, lines: Boolean = true, content: @Composable () -> Unit) = Column {
+fun Section(title: String? = null, footer: String? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) = Column {
     if (title != null || trailing != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 8.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = F.subhead.semi, color = c.muted)
         trailing?.invoke()
     }
-    if (lines) Rows(Modifier.fillMaxWidth().card(), content = content) else Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) { content() }
+    Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) { content() }
     if (footer != null) Note(footer, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
 }
 
@@ -137,11 +138,14 @@ fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modif
 
 /** Clears the status bar. Pages have a round back button and their title in the middle, as on iPhone; forms close with a cross, like Material's full screen dialogs. */
 @Composable
-fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, /** Small, under the title of a page. */ subtitle: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
     val ui = LocalUi.current
     if (!form && header == null) return Layout({
         BackButton(close ?: ui::back)
-        Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.invoke()
+        }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }, Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 6.dp)) { (back, name, more), limits ->
         val loose = limits.copy(minWidth = 0, minHeight = 0)
@@ -174,9 +178,9 @@ private fun BackButton(back: () -> Unit) =
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
-        Bar(title, false, header, actions = actions)
+        Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
@@ -415,7 +419,7 @@ fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 
     val shape = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
     picture(logo)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
     Box(shape.background(if (selected) Color.Black.copy(alpha = 0.12f) else c.badge), Alignment.Center) {
-        Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onAction else c.accentIcon)
+        Text((provider ?: PayLaterProvider.CUSTOM).initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onSelected else c.accentIcon)
     }
 }
 
@@ -507,8 +511,8 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
         Box(Modifier.widthIn(max = 220.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.apricot, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.apricot)
+                Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp), containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
                 for (item in options) DropdownMenuItem({ Text(title(item), style = F.subhead, color = if (item == selected) c.apricot else c.text) }, { open = false; onSelect(item) },
@@ -518,23 +522,18 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
     }
 }
 
-/** An account, category and so on, or none. */
+/** One of a few things side by side, the only such control in the app. The chosen one is orange and slides to its place. [inCard]: on a card instead of directly on the page.
+ *  [at]: where it is, kept by a page that is made anew when the choice changes. */
 @Composable
-fun <T : Record> RecordPicker(label: String, options: List<T>, selected: String?, title: (T) -> String, none: String? = "None", onSelect: (String?) -> Unit) =
-    Picker(label, (if (none != null || options.none { it.id == selected }) listOf(null) else emptyList()) + options.map { it.id }, selected?.takeIf { id -> options.any { it.id == id } },
-        { id -> options.find { it.id == id }?.let(title) ?: none ?: "Choose…" }, onSelect)
-
-/** One of a few things side by side, the only such control in the app. The chosen one is orange and slides to its place. [inCard]: on a card instead of directly on the page. */
-@Composable
-fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, inCard: Boolean = false, onSelect: (T) -> Unit) {
+fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, inCard: Boolean = false, at: State<Float> = chosenPlace(options.indexOf(selected)), onSelect: (T) -> Unit) {
     val stacked = LocalDensity.current.fontScale >= 1.5f && options.size > 2
     // One size for all of them: long or many words take the smaller one.
     val font = if (options.size * options.maxOf { title(it).length } > 36) F.footnote.semi else F.subhead.semi
-    val at = animateFloatAsState(options.indexOf(selected).coerceAtLeast(0).toFloat(), snappy(), label = "chosen")
-    val fill = if (selected in options) c.actionFill else Color.Transparent
+    val fill = if (selected in options) c.selected else Color.Transparent
     val shape = RoundedCornerShape(9.dp)
     val option = @Composable { item: T, place: Modifier ->
-        val ink by animateColorAsState(if (item == selected) c.onAction else c.text, snappy(), label = "chosen text")
+        // As much in the other colour as the orange one covers it, so they always fit together.
+        val ink = lerp(c.text, c.onSelected, if (selected in options) (1 - abs(at.value - options.indexOf(item))).coerceIn(0f, 1f) else 0f)
         Box(place.heightIn(min = 42.dp).clip(shape).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = item == selected }.padding(4.dp, 6.dp), Alignment.Center) {
             Fit(title(item), font, ink, least = 0.6f)
         }
@@ -545,7 +544,8 @@ fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: 
     }.semantics { selectableGroup() }
     if (stacked) Column(bar) { for (item in options) option(item, Modifier.fillMaxWidth()) } else Row(bar) { for (item in options) option(item, Modifier.weight(1f)) }
 }
-@Composable fun <T> SegmentRow(options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) = Segments(options, selected, title, Modifier.padding(12.dp), inCard = true, onSelect)
+@Composable fun chosenPlace(index: Int) = animateFloatAsState(index.coerceAtLeast(0).toFloat(), snappy(), label = "chosen")
+@Composable fun <T> SegmentRow(options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) = Segments(options, selected, title, Modifier.padding(12.dp), inCard = true, onSelect = onSelect)
 
 @Composable
 fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, icon: Int? = null, onChange: (Boolean) -> Unit) =
@@ -569,24 +569,38 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
         for (item in items) {
             val on = item == selected
             Row((if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); place = x - it.size.height / 2..x + it.size.width + it.size.height } else Modifier)
-                .clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
+                .clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
                 .heightIn(min = 42.dp).padding(start = if (style(item) == null) 14.dp else 9.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                style(item)?.let { CardLogo(it, 24.dp, if (on) Color.Black.copy(alpha = 0.12f) else c.badge, if (on) c.onAction else c.text) }
+                style(item)?.let { CardLogo(it, 24.dp, if (on) Color.Black.copy(alpha = 0.12f) else c.badge, if (on) c.onSelected else c.text) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title(item), style = F.subhead.semi, color = if (on) c.onAction else c.text)
-                    detail(item)?.let { Text(it, style = F.caption2.semi, color = if (on) c.onAction else c.income) }
+                    Text(title(item), style = F.subhead.semi, color = if (on) c.onSelected else c.text)
+                    detail(item)?.let { Text(it, style = F.caption2.semi, color = if (on) c.onSelected else c.income) }
                 }
             }
         }
     }
 }
 
-/** The accounts, each with its bank's logo, and none. */
+/** The accounts, each with its bank's logo. [none]: what no account is called, or null where one is needed. */
 @Composable
-fun AccountChips(accounts: List<Account>, selected: String?, onSelect: (String?) -> Unit) =
-    Chips(accounts.map { it.id } + null, selected, { id -> accounts.find { it.id == id }?.name ?: "None" }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
+fun AccountChips(accounts: List<Account>, selected: String?, none: String? = "None", onSelect: (String?) -> Unit) =
+    Chips((if (none == null) emptyList() else listOf(null)) + accounts.map { it.id }, selected, { id -> accounts.find { it.id == id }?.name ?: none.orEmpty() }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
 
-@Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.apricot)
+/** The only way a form asks for an account. */
+@Composable
+fun AccountPicker(title: String, accounts: List<Account>, selected: String?, none: String? = null, onSelect: (String?) -> Unit) = Column(Modifier.padding(top = 8.dp)) {
+    Text(title, Modifier.padding(horizontal = 16.dp), style = F.body, color = c.text)
+    AccountChips(accounts, selected, none, onSelect)
+}
+
+/** Where a transfer comes from and where it goes. They can't be the same: choosing the other one's account swaps them. */
+@Composable
+fun TransferAccounts(accounts: List<Account>, from: String?, to: String?, none: String? = null, onSelect: (from: String?, to: String?) -> Unit) = Column {
+    AccountPicker("From account", accounts, from, none) { onSelect(it, if (it != null && it == to) from else to) }
+    AccountPicker("To account", accounts.filter { it.id != from }, to, none) { onSelect(from, it) }
+}
+
+@Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.text)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -600,7 +614,7 @@ fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, 
     })
     DatePickerDialog({ open = false }, { TextButton({ open = false; state.selectedDateMillis?.let { onChange(LocalDate.ofEpochDay(Math.floorDiv(it, day))) } }) { Text("OK", color = c.amber) } },
         dismissButton = { TextButton({ open = false }) { Text("Cancel", color = c.muted) } }, colors = DatePickerDefaults.colors(containerColor = c.card)) {
-        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.actionFill, selectedDayContentColor = c.onAction, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
+        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.selected, selectedDayContentColor = c.onSelected, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
     }
 }
 @Composable

@@ -181,9 +181,9 @@ private struct CategoryTransferSheet: View {
                     .buttonStyle(.bordered)
                     .tint(Theme.muted)
                 Spacer()
-                Button("Move & Delete", role: .destructive, action: moveAndDelete)
+                Button(role: .destructive, action: moveAndDelete) { Text("Move & Delete").foregroundStyle(selection == nil ? Theme.muted : Theme.onAction) }
                     .buttonStyle(.borderedProminent)
-                    .tint(Theme.amber)
+                    .tint(Theme.actionFill)
                     .disabled(selection == nil)
             }
             .controlSize(.large)

@@ -141,8 +141,8 @@ private struct AssetForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                KindSelector("Kind", selection: $asset.isDebt, options: [false, true]) { $0 ? "I owe it" : "I own it" }
                 Section {
-                    SegmentedSelector("Kind", selection: $asset.isDebt, options: [false, true]) { $0 ? "I owe it" : "I own it" }
                     ClearableTextField(title: "Name", text: $asset.name)
                     ClearableTextField(title: "Note (optional)", text: $note, axis: .vertical)
                 } footer: { Text("For things no account in Trekk holds, such as a car, a house or a car loan.").foregroundStyle(Theme.muted) }

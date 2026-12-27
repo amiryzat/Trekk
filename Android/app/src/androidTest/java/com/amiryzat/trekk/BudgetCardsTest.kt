@@ -23,6 +23,7 @@ class BudgetCardsTest : PretendScreen() {
         send(MotionEvent.ACTION_DOWN, 0f)
         if (hold) Thread.sleep(750)
         if (from != to) for (step in 1..16) { send(MotionEvent.ACTION_MOVE, step / 16f); Thread.sleep(16) }
+        if (hold && from != to) Thread.sleep(500)
         send(MotionEvent.ACTION_UP, 1f)
         Thread.sleep(1000)
     }
@@ -49,6 +50,13 @@ class BudgetCardsTest : PretendScreen() {
         assertEquals(width, bounds("Transport").width(), 1)
         assertEquals(bounds("Health").top, bounds("Shopping").top)
         val before = store.book().orderedBudgets()
+        // From the wide last card to the first place, then back: the others make room each time.
+        val places = listOf("Overall budget", "Food", "Health", "Shopping", "Transport").map(::bounds)
+        touch(places[4], places[0], hold = true)
+        assertEquals(listOf(4, 0, 1, 2, 3).map { before[it].id }, store.book().orderedBudgets().map { it.id })
+        touch(bounds("Transport"), bounds("Shopping"), hold = true)
+        assertEquals(before.map { it.id }, store.book().orderedBudgets().map { it.id })
+        assertEquals(places, listOf("Overall budget", "Food", "Health", "Shopping", "Transport").map(::bounds))
         val ids = listOf(before[3], before[0], before[1], before[2], before[4]).map { it.id }
         touch(bounds("Shopping"), bounds("Overall budget"), hold = true)
         assertEquals(ids, store.book().orderedBudgets().map { it.id })

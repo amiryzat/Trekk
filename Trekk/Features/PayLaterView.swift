@@ -487,10 +487,10 @@ struct PayLaterBillDetailView: View {
                         .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                     if bill.remainingSen > 0 {
                         Button { paying = true } label: {
-                            Text("Record payment").font(Theme.font(.headline, weight: .semibold)).frame(maxWidth: .infinity)
+                            Text("Record payment").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.onAction).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(Theme.controlAccent)
+                        .tint(Theme.actionFill)
                         .padding(.top, 6)
                     }
                 }

@@ -8,6 +8,8 @@ enum class TransactionType(val label: String) {
     /** Records of "Adjust balance". */
     BALANCE_INCREASE("Balance adjustment"), BALANCE_DECREASE("Balance adjustment");
 
+    /** What the field for the other side of a payment is called. */
+    val merchantTitle get() = if (this == INCOME) "Received from (optional)" else "Merchant (optional)"
     val isAdjustment get() = this == BALANCE_INCREASE || this == BALANCE_DECREASE
 }
 enum class Source { MANUAL, NOTIFICATION, WALLET, RECEIPT, SCREENSHOT, CSV }

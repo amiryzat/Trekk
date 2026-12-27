@@ -265,14 +265,14 @@ private fun LimitedText(most: Float, content: @Composable () -> Unit) =
 @Composable
 private fun RollingPeriods(chosen: DatePeriod?, onChoose: (DatePeriod) -> Unit) {
     val at = animateFloatAsState(DatePeriod.rolling.indexOf(chosen).coerceAtLeast(0).toFloat(), snappy(), label = "period")
-    val fill = c.actionFill
+    val fill = c.selected
     Row(Modifier.fillMaxSize().padding(4.dp).drawBehind {
         val width = size.width / DatePeriod.rolling.size
         drawRoundRect(fill, Offset(at.value * width, 0f), Size(width, size.height), CornerRadius(size.height / 2))
     }.semantics { selectableGroup() }) {
         for (period in DatePeriod.rolling) {
             val on = period == chosen
-            val ink by animateColorAsState(if (on) c.onAction else c.text, snappy(), label = "period text")
+            val ink by animateColorAsState(if (on) c.onSelected else c.text, snappy(), label = "period text")
             Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(role = Role.RadioButton) { onChoose(period) }
                 .semantics { selected = on; contentDescription = period.title }.padding(horizontal = 3.dp), Alignment.Center) {
                 Fit(when (period) { DatePeriod.LAST_7_DAYS -> "7 days"; DatePeriod.LAST_30_DAYS -> "30 days"; DatePeriod.LAST_12_WEEKS -> "12 weeks"; DatePeriod.LAST_6_MONTHS -> "6 months"; else -> "1 year" },
@@ -406,8 +406,8 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
         val large = LocalDensity.current.fontScale >= 1.5f
         Columns(TransactionFilter.types, if (large) 2 else 4, 8.dp) { type, place ->
             val on = type in filter.types
-            Box(place.heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.actionFill else c.raised).clickable(role = Role.Checkbox) { onChange(filter.copy(types = filter.types.toggled(type))) }
-                .semantics { selected = on }.padding(8.dp, 6.dp), Alignment.Center) { Fit(type.label, F.subhead.semi, if (on) c.onAction else c.text) }
+            Box(place.heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.Checkbox) { onChange(filter.copy(types = filter.types.toggled(type))) }
+                .semantics { selected = on }.padding(8.dp, 6.dp), Alignment.Center) { Fit(type.label, F.subhead.semi, if (on) c.onSelected else c.text) }
         }
         Rows(Modifier.fillMaxWidth().card(fill = c.background)) {
             // One column before a long word such as Entertainment would be cut in two.

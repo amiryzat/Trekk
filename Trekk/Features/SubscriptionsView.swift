@@ -171,14 +171,8 @@ struct SubscriptionForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                if !editing {
-                    Section {} header: {
-                        SegmentedSelector("Kind", selection: kind, options: [false, true], onPage: true) { $0 ? "Bill" : "Subscription" }
-                            .listRowInsets(EdgeInsets())
-                    }
-                }
+                if !editing { KindSelector("Kind", selection: kind, options: [false, true]) { $0 ? "Bill" : "Subscription" } }
 
-                // The rows of a card are held together by its space, without lines.
                 Section {
                     HStack(spacing: 14) {
                         LogoButton(chooser: chooser, logo: $subscription.logo)
@@ -194,7 +188,6 @@ struct SubscriptionForm: View {
                     .tint(Theme.controlAccent)
                     CategoryPicker(categories: categories, selection: $subscription.categoryID)
                 }
-                .listRowSeparator(.hidden)
                 .listRowBackground(Theme.card)
 
                 Section("Billing") {
@@ -210,7 +203,6 @@ struct SubscriptionForm: View {
                 }
                 .environment(\.calendar, Ledger.calendar)
                 .environment(\.timeZone, Ledger.timeZone)
-                .listRowSeparator(.hidden)
                 .listRowBackground(Theme.card)
 
                 Section("Payment") {
@@ -222,19 +214,15 @@ struct SubscriptionForm: View {
                                 .font(Theme.font(.footnote))
                                 .foregroundStyle(Theme.muted)
                         }
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Account")
-                            AccountChips(accounts: accounts, selection: $subscription.accountID)
-                        }
+                        AccountPicker(accounts: accounts, selection: $subscription.accountID, none: "None")
                         Picker("Paid with", selection: $subscription.paymentMethod) {
                             Text("None").tag(PaymentMethod?.none)
                             ForEach(PaymentMethod.allCases, id: \.self) { method in
                                 Text(method.displayName).tag(Optional(method))
                             }
-                        }
+                        }.tint(Theme.muted)
                     }
                 }
-                .listRowSeparator(.hidden)
                 .listRowBackground(Theme.card)
 
                 if let errorMessage {

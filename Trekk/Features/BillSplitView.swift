@@ -371,9 +371,9 @@ private struct SplitForm: View {
                                 let on = line.people.contains(person.id)
                                 Button { if on { line.people.remove(person.id) } else { line.people.insert(person.id) } } label: {
                                     Text(person.isMe ? "You" : person.name.isEmpty ? "Unnamed" : person.name).font(Theme.font(.caption, weight: .semibold))
-                                        .foregroundStyle(on ? Theme.onAction : Theme.text)
+                                        .foregroundStyle(on ? Theme.onSelected : Theme.text)
                                         .padding(.horizontal, 12).padding(.vertical, 7)
-                                        .background(on ? Theme.actionFill : Theme.raised, in: .capsule)
+                                        .background(on ? Theme.selected : Theme.raised, in: .capsule)
                                 }
                                 .buttonStyle(.press)
                                 .accessibilityAddTraits(on ? .isSelected : [])

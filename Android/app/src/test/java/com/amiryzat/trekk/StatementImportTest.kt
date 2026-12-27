@@ -79,16 +79,9 @@ class StatementImportTest {
             ReceiptLine("EGGS", 1200, 2), ReceiptLine("RICE", 1000, 2), ReceiptLine("CARROT", 420), ReceiptLine("Member discount", -100)), receipt.items)
     }
 
-    @Test fun pricesPerPieceAndCopies() {
+    @Test fun copies() {
         fun bought(days: Int, shop: String, line: ReceiptLine, type: TransactionType = TransactionType.EXPENSE) =
             tx(type, 100, LocalDate.of(2026, 12, 1).plusDays(days.toLong()).startMs, "a", shop = shop, items = listOf(line))
-        val price = ItemPrices.list(listOf(bought(0, "Synthetic A", ReceiptLine("Milk ", 1000, 3)), bought(2, "Synthetic B", ReceiptLine("MILK", 400)),
-            bought(1, "Synthetic C", ReceiptLine("milk", 300)), bought(3, "Synthetic D", ReceiptLine("milk", 1), TransactionType.REFUND))).single()
-        assertEquals("MILK", price.name)
-        assertEquals(listOf(400L, 300L, 333L), price.purchases.map { it.unitSen })
-        assertEquals("Synthetic C", price.lowest.shop)
-        assertEquals("Synthetic B", price.highest.shop)
-
         val lent = bought(0, "Synthetic A", ReceiptLine("Synthetic", 1)).copy(source = Source.NOTIFICATION, rawText = "synthetic",
             extra = TransactionExtra(leftOut = true, detail = "Fuel", debtId = "d", splitId = "s", matchedPayment = 1))
         val copy = lent.duplicate(5)

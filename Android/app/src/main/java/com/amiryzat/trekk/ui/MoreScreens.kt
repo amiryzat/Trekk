@@ -121,7 +121,6 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
         group("Insights") {
             CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score", grouped = true) { ui.push { MonthlyReportPage() } }
             CardRow(R.drawable.ic_balance, "Net Worth", "What you own minus what you owe", grouped = true) { ui.push { NetWorthPage() } }
-            CardRow(R.drawable.ic_shopping_cart, "Item Prices", "What you paid for things before", grouped = true) { ui.push { ItemPricesPage() } }
         }
         group("Backup & Import") {
             CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", if (cloud.email == null) "Off" else "On", grouped = true) { ui.push { CloudPage() } }

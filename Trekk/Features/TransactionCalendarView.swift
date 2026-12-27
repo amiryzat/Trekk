@@ -104,15 +104,15 @@ struct TransactionCalendarView: View {
                     VStack(spacing: 2) {
                         Text("\(Ledger.calendar.component(.day, from: date))")
                             .font(Theme.font(.subheadline, weight: date == today ? .bold : .regular))
-                            .foregroundStyle(isSelected ? Theme.onAction : date == today ? Theme.amber : Theme.text)
+                            .foregroundStyle(isSelected ? Theme.onSelected : date == today ? Theme.amber : Theme.text)
                         Text(sen == 0 ? " " : Money.plain(sen))
                             .font(Theme.font(.caption2))
-                            .foregroundStyle(isSelected ? Theme.onAction : sen < 0 ? Theme.income : Theme.muted)
+                            .foregroundStyle(isSelected ? Theme.onSelected : sen < 0 ? Theme.income : Theme.muted)
                             .minimumScaleFactor(0.6)
                     }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(isSelected ? Theme.actionFill : .clear, in: .rect(cornerRadius: 10))
+                    .background(isSelected ? Theme.selected : .clear, in: .rect(cornerRadius: 10))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.press)

@@ -50,11 +50,7 @@ struct HomeView: View {
                     .cardListRow()
 
                 Section {
-                    accountDeck
-                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                } header: {
+                    // A row, not the section's header: a plain list keeps a header at the top while its own cards slide under it.
                     HStack {
                         Text("My Cards")
                             .font(Theme.font(.title2, weight: .semibold))
@@ -67,6 +63,13 @@ struct HomeView: View {
                             .textCase(nil)
                     }
                     .cardAlignedHeader()
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+
+                    accountDeck
+                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
                 .listSectionMargins(.bottom, 0)
 
@@ -93,6 +96,7 @@ struct HomeView: View {
                 .listSectionMargins(.top, 0) // The pager's touch area is all the room above it.
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)  // or the row of My Cards is taller than its words
             .listSectionSpacing(20)
             .themedScroll()
             .toolbar(.hidden, for: .navigationBar)
@@ -676,22 +680,25 @@ private struct TrendRangePicker: View {
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy) { selection = range }
                 } label: {
-                    Text(letter(range))
-                        .font(Theme.font(.caption, weight: .bold))
-                        .foregroundStyle(selection == range ? Theme.onAction : Theme.muted)
-                        .frame(width: 36, height: 30)
-                        .background {
-                            if selection == range { Capsule().fill(Theme.actionFill) }
-                        }
+                    word(range).foregroundStyle(Theme.muted).contentShape(.rect)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel(name(range))
                 .accessibilityAddTraits(selection == range ? .isSelected : [])
             }
         }
+        .overlay {
+            SlidingChoice(index: TrendRange.allCases.firstIndex(of: selection), count: TrendRange.allCases.count) {
+                HStack(spacing: 0) { ForEach(TrendRange.allCases, id: \.self) { word($0) } }
+            }
+        }
         .padding(3)
         .background(Theme.card, in: .capsule)
         .overlay(Capsule().strokeBorder(Theme.hairline))
+    }
+
+    private func word(_ range: TrendRange) -> some View {
+        Text(letter(range)).font(Theme.font(.caption, weight: .bold)).frame(width: 36, height: 30)
     }
 
     private func letter(_ range: TrendRange) -> String {

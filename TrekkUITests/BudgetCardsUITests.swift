@@ -98,6 +98,16 @@ final class BudgetCardsUITests: XCTestCase {
         app.buttons["Show more"].tap(); sleep(1)
         expectRow(["Food", "Shopping"], width: width)
         expectRow(["Transport"], width: width)
+        // From the wide last card over every other one and back: nothing has moved.
+        let before = ["Health", "Overall budget", "Food", "Shopping", "Transport"].map { card($0).frame }
+        let start = card("Transport").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        start.press(forDuration: 0.55, thenDragTo: card("Health").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: 250, thenHoldForDuration: 0.7)
+        sleep(1)
+        expectRow(["Transport", "Health"], width: width)
+        expectRow(["Overall budget", "Food"], width: width)
+        expectRow(["Shopping"], width: width)
+        drag("Transport", to: "Shopping")
+        XCTAssertEqual(before, ["Health", "Overall budget", "Food", "Shopping", "Transport"].map { card($0).frame })
         drag("Shopping", to: "Food")
         XCTAssertLessThan(card("Shopping").frame.minX, card("Food").frame.minX)
         shot("Expanded")

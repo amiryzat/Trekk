@@ -143,10 +143,10 @@ struct FilterOptions: View, Equatable {
                     Text(type.rawValue.capitalized)
                         .font(Theme.font(.subheadline, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(isOn ? Theme.onAction : Theme.text)
+                        .foregroundStyle(isOn ? Theme.onSelected : Theme.text)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(isOn ? Theme.actionFill : Theme.raised, in: .capsule)
+                        .background(isOn ? Theme.selected : Theme.raised, in: .capsule)
                 }
                 .buttonStyle(.press)
                 .accessibilityAddTraits(isOn ? .isSelected : [])

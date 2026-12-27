@@ -463,7 +463,7 @@ fun AccountForm(id: String? = null) {
             Unfold(splits) {
                 Column {
                     SegmentRow(listOf(false, true), split, { if (it) "Split from another account" else "New money" }) { split = it }
-                    Unfold(split) { RecordPicker("Take from", book.payable, source, { it.name }, null) { source = it } }
+                    Unfold(split) { AccountPicker("Take from", book.payable, source) { source = it } }
                 }
             }
         } else Section("Balance", "Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.") {
