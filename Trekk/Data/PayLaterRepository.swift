@@ -274,7 +274,7 @@ extension Repository {
         if purchase.downPaymentSen > 0, let from = purchase.downPaymentAccountID {
             purchase.downPaymentTransactionID = try upsertExpense(
                 id: purchase.downPaymentTransactionID, amountSen: purchase.downPaymentSen, date: purchase.purchaseDate,
-                accountID: from, categoryID: purchase.categoryID, merchant: title, note: "Down payment")
+                accountID: from, pick: purchase.pick, merchant: title, note: "Down payment")
         } else if let id = purchase.downPaymentTransactionID {
             if let model = try transactionModel(id) { context.delete(model) }
             purchase.downPaymentTransactionID = nil
@@ -282,8 +282,10 @@ extension Repository {
         // Payments made for the plan follow its category. A plan that never had one leaves theirs alone.
         for payment in try allTransactionModels() where payment.payLaterPurchaseID == purchase.id
             && (purchase.categoryID != nil || existing?.categoryID != nil)
-            && payment.typeRaw == TransactionType.expense.rawValue && payment.categoryID != purchase.categoryID {
-            payment.take(CategoryPick(main: purchase.categoryID))
+            && payment.typeRaw == TransactionType.expense.rawValue
+            // A subcategory the user gave one payment stays until the plan's own changes.
+            && (payment.categoryID != purchase.categoryID || existing?.value.pick != purchase.pick && payment.pick != purchase.pick) {
+            payment.take(purchase.pick)
             payment.categoryIsAutomatic = nil
             payment.updatedAt = stamp
         }
@@ -439,8 +441,9 @@ extension Repository {
             }
             let part = parts[0]
             model.payLaterPurchaseID = part.purchase.id
-            if let categoryID = part.purchase.categoryID {
-                if model.categoryID != categoryID { model.take(CategoryPick(main: categoryID)) }
+            if part.purchase.categoryID != nil {
+                // One already in the plan's category keeps the subcategory it has.
+                if model.categoryID != part.purchase.categoryID || part.purchase.pick.detail != nil { model.take(part.purchase.pick) }
                 model.categoryIsAutomatic = false
             }
             var extra = model.details
@@ -466,8 +469,10 @@ extension Repository {
                     status: .confirmed, createdAt: stamp, updatedAt: stamp,
                     categoryIsAutomatic: draft.categoryID.map { _ in false },
                     payLaterPurchaseID: part.purchase.id, payLaterInstalment: part.instalment)
-                context.insert(TransactionModel(transaction))
-                last = transaction
+                let model = TransactionModel(transaction)
+                model.take(part.purchase.pick)
+                context.insert(model)
+                last = model.value
             }
             guard let last else { throw RepositoryError.invalidPayLater(.noChange) }
             try commit()
@@ -531,7 +536,7 @@ extension Repository {
             guard let plan else { continue }
             transfer.typeRaw = TransactionType.expense.rawValue
             transfer.destinationAccountID = nil
-            transfer.take(CategoryPick(main: plan.categoryID))
+            transfer.take(plan.pick)
             transfer.categoryIsAutomatic = nil
             transfer.payLaterPurchaseID = plan.id
             transfer.merchant = plan.merchant ?? plan.item
@@ -634,18 +639,20 @@ extension Repository {
 
     // MARK: Helpers
 
-    private func upsertExpense(id: UUID?, amountSen: Int, date: Date, accountID: UUID, categoryID: UUID?,
+    private func upsertExpense(id: UUID?, amountSen: Int, date: Date, accountID: UUID, pick: CategoryPick,
                                merchant: String?, note: String?) throws -> UUID {
+        var extra = TransactionExtra()
+        extra.take(pick)
         let draft = TransactionDraft(type: .expense, amountSen: amountSen, occurredAt: date, accountID: accountID,
-                                     categoryID: categoryID, merchant: merchant, note: note)
+                                     categoryID: pick.categoryID, merchant: merchant, note: note, extra: extra)
         try checkDraft(draft, editing: id)
         if let id, let model = try transactionModel(id) {
             model.typeRaw = TransactionType.expense.rawValue
             model.amountSen = amountSen
             model.occurredAt = date
             model.accountID = accountID
-            if model.categoryID != categoryID { model.take(CategoryPick(main: categoryID)) }
-            model.categoryIsAutomatic = categoryID.map { _ in false }
+            if model.pick != pick { model.take(pick) }
+            model.categoryIsAutomatic = pick.categoryID.map { _ in false }
             try rename(model, to: merchant, learning: false)
             model.note = clean(note)
             model.statusRaw = TransactionStatus.confirmed.rawValue

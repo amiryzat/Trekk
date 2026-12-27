@@ -1,7 +1,6 @@
 package com.amiryzat.trekk.domain
 
 import java.time.LocalDate
-import java.time.YearMonth
 
 /** Money typed into an optional field: nothing is 0, and anything else has to be a valid amount of 0 or more. */
 fun optionalSen(text: String): Long? = if (text.isBlank()) 0 else Money.parseBalance(text)?.takeIf { it >= 0 }
@@ -9,11 +8,11 @@ fun optionalSen(text: String): Long? = if (text.isBlank()) 0 else Money.parseBal
 /** Everything typed into the Loans & BNPL form, and the plan it adds up to. Ported from LoanPlanForm.swift; change both. */
 data class LoanDraft(
     val running: Boolean = false, val provider: PayLaterProvider = PayLaterProvider.SPAYLATER, val item: String = "", val merchant: String = "", val purchased: LocalDate,
-    val category: String? = null, val amount: String = "", val discount: String = "", val down: String = "", val downFrom: String? = null, val payer: String? = null,
-    val tenure: Int = 3, val firstDue: LocalDate, val mode: ChargeMode = ChargeMode.PER_MONTH, val rate: String = "", val usesRule: Boolean = true, val editingRate: Boolean = false,
-    /** 3-month plans at Shopee marketplace checkout can show 0% profit. */ val shopeeZero: Boolean = false,
+    val category: CategoryPick = CategoryPick(), val amount: String = "", val discount: String = "", val down: String = "", val downFrom: String? = null, val payer: String? = null,
+    val tenure: Int = 3, val firstDue: LocalDate, val mode: ChargeMode = ChargeMode.PER_MONTH, val rate: String = "", /** The user chose the charges, so another length doesn't change them. */ val ownCharges: Boolean = false,
     val monthly: String = "", val first: String = "", val total: String = "", val eachMonth: Boolean = false, val rows: List<Pair<LocalDate, String>> = emptyList(),
-    val paidBefore: String = "", val tracks: Boolean = true, val payment: BillPayment = BillPayment.ON_CHECK, val logo: String? = null) {
+    val paidBefore: String = "", val tracks: Boolean = true, val payment: BillPayment = BillPayment.ON_CHECK, val logo: String? = null,
+    /** Of the plan being edited. */ val original: PayLaterProvider? = null) {
 
     /** [problem] says what is missing; the rest only counts when it is null. */
     class Plan(val schedule: List<Instalment>, val method: AmountMethod, val charges: Charges, val problem: String? = null) {
@@ -22,19 +21,25 @@ data class LoanDraft(
     }
 
     val rule get() = provider.rule
-    val isFree get() = rule?.freeTenures?.contains(tenure) == true || (provider == PayLaterProvider.SPAYLATER && tenure == 3 && shopeeZero)
+    /** Down payments, discounts and yearly rates exist at a shop or a bank, never at a PayLater. A figure that was entered always shows. */
+    val isLender get() = provider == PayLaterProvider.CUSTOM
+    val modes get() = if (isLender || mode == ChargeMode.PER_YEAR || mode == ChargeMode.REDUCING) ChargeMode.entries else listOf(ChargeMode.NONE, ChargeMode.PER_MONTH)
+    val charges get() = ChargeChoice(mode, rateBasisPoints)
+    val isUsual get() = charges == ChargeChoice.usual(provider, tenure)
+    /** Days between instalments. */
+    fun step(old: Purchase?) = if (old != null && provider == original) PayLaterMath.daysApart(old.schedule, provider) else provider.daysApart
     val paidCount get() = (paidBefore.filter { it in '0'..'9' }.toIntOrNull() ?: 0).coerceIn(0, tenure)
     /** What PayLater pays for you. The price is this plus any discount and down payment. */
     val financedSen get() = Money.parse(amount)
     val rateBasisPoints get() = Money.parseBalance(rate)?.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
-    /** An existing estimate keeps the tax rate it was made with. */
-    fun taxBasisPoints(old: Purchase?) = old?.takeIf { it.method == AmountMethod.ESTIMATE }?.taxBasisPoints ?: rule?.taxBasisPoints ?: 0
+    /** A saved plan keeps the tax rate it was made with. */
+    fun taxBasisPoints(old: Purchase?) = old?.takeIf { provider == original }?.taxBasisPoints ?: rule?.taxBasisPoints ?: 0
 
     /** Trekk's own sums from the amount, tenure and rate. */
     fun worked(old: Purchase?): Plan? {
         val sen = financedSen ?: return null
-        val charges = PayLaterMath.charges(sen, tenure, if (isFree) ChargeMode.NONE else mode, rateBasisPoints ?: 0, taxBasisPoints(old))
-        return Plan(PayLaterMath.schedule(sen + charges.totalSen, tenure, firstDue), AmountMethod.ESTIMATE, charges)
+        val charges = charges.charges(sen, tenure, taxBasisPoints(old), provider)
+        return Plan(PayLaterMath.schedule(sen + charges.totalSen, tenure, firstDue, step(old)), AmountMethod.ESTIMATE, charges)
     }
 
     /** The lender's figures beat the estimate: amounts for each month, then the lender's total, then the monthly and first payments. */
@@ -43,70 +48,69 @@ data class LoanDraft(
         val sen = financedSen ?: return no("Type the amount to see the monthly payment.")
         fun lender(schedule: List<Instalment>, method: AmountMethod) = Plan(schedule, method, Charges(maxOf(schedule.sumOf { it.amountSen } - sen, 0), 0))
         /** When editing, instalments already due stay as they were and the rest is spread again to keep the total. */
-        fun keepBilled(schedule: List<Instalment>) = if (old == null) schedule else PayLaterMath.rebuild(old.schedule, schedule.sumOf { it.amountSen }, tenure, firstDue, today)
+        fun keepBilled(schedule: List<Instalment>) = if (old == null) schedule else PayLaterMath.rebuild(old.schedule, schedule.sumOf { it.amountSen }, tenure, firstDue, today, step(old))
         val billed = "Every instalment is already billed. Turn on Different amount each month to change them."
         if (eachMonth) return lender(rows.mapIndexed { i, (due, text) -> Instalment(i + 1, due, optionalSen(text) ?: return no("Instalment ${i + 1} isn't a valid amount.")) }, AmountMethod.EXACT_SCHEDULE)
         if (total.isNotBlank()) {
             val all = Money.parse(total) ?: return no("Enter the lender's total as an amount.")
-            return lender(keepBilled(PayLaterMath.schedule(all, tenure, firstDue)) ?: return no(billed), AmountMethod.CONFIRMED_TOTAL)
+            return lender(keepBilled(PayLaterMath.schedule(all, tenure, firstDue, step(old))) ?: return no(billed), AmountMethod.CONFIRMED_TOTAL)
         }
         val worked = worked(old)!!
         if (monthly.isNotBlank() || first.isNotBlank()) {
             val every = optionalSen(monthly)
             val one = optionalSen(first)
             if (every == null || one == null) return no("Enter the monthly and first payment as amounts.")
-            val schedule = PayLaterMath.schedule(if (first.isNotBlank()) one else every, if (monthly.isNotBlank()) every else worked.monthlySen, tenure, firstDue)
+            val schedule = PayLaterMath.schedule(if (first.isNotBlank()) one else every, if (monthly.isNotBlank()) every else worked.monthlySen, tenure, firstDue, step(old))
             return lender(schedule.map { line -> old?.schedule?.find { it.number == line.number && it.due < today } ?: line }, AmountMethod.EXACT_SCHEDULE)
         }
-        if (mode != ChargeMode.NONE && !isFree && rateBasisPoints == null) return no("Enter the rate.")
+        if (mode != ChargeMode.NONE && rateBasisPoints == null) return no("Enter the rate.")
         return Plan(keepBilled(worked.schedule) ?: return no(billed), AmountMethod.ESTIMATE, worked.charges)
     }
 
     // What changing one field does to the others.
 
-    fun withRule(): LoanDraft = rule.let { copy(mode = if (it == null) ChargeMode.NONE else ChargeMode.PER_MONTH, rate = it?.let { r -> Money.plain(r.monthlyRateBasisPoints.toLong()) }.orEmpty(), usesRule = it != null, editingRate = false) }
-    fun withRate(text: String) = copy(rate = text, usesRule = usesRule && text == rule?.let { Money.plain(it.monthlyRateBasisPoints.toLong()) })
-    fun withMode(new: ChargeMode) = copy(mode = new, usesRule = usesRule && new == ChargeMode.PER_MONTH)
-    fun withTenure(months: Int) = copy(tenure = months).lined(false)
-    fun withFirstDue(day: LocalDate) = copy(firstDue = day).lined(true)
+    private fun with(choice: ChargeChoice) = copy(mode = choice.mode, rate = choice.rateBasisPoints?.let { Money.plain(it.toLong()) }.orEmpty())
+    /** The provider's own charges for this length, unless the user chose others. */
+    fun usual(): LoanDraft = if (ownCharges) this else with(ChargeChoice.usual(provider, tenure))
+    fun withRate(text: String) = copy(rate = text, ownCharges = true)
+    fun withMode(new: ChargeMode) = copy(mode = new, ownCharges = true)
+    fun withTenure(months: Int, old: Purchase? = null) = copy(tenure = months).usual().lined(false, old)
+    fun withFirstDue(day: LocalDate, old: Purchase? = null) = copy(firstDue = day).lined(true, old)
     fun withEachMonth(on: Boolean, old: Purchase?): LoanDraft {
         val worked = if (on) worked(old) else null
-        return if (worked != null && (rows.size != tenure || rows.all { it.second.isBlank() })) copy(eachMonth = true, rows = worked.schedule.map { it.due to Money.plain(it.amountSen) }) else copy(eachMonth = on).lined(false)
+        return if (worked != null && (rows.size != tenure || rows.all { it.second.isBlank() })) copy(eachMonth = true, rows = worked.schedule.map { it.due to Money.plain(it.amountSen) }) else copy(eachMonth = on).lined(false, old)
     }
     fun withRunning(on: Boolean) = if (!on) copy(running = false) else copy(running = true, payment = if (payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else payment, item = item.ifBlank { provider.title })
-    /** [original] is the provider of the plan being edited: going back to it keeps the rate as typed. */
-    fun withProvider(new: PayLaterProvider, original: PayLaterProvider?): LoanDraft {
-        val named = copy(provider = new, item = if (running && (item.isBlank() || PayLaterProvider.entries.any { it.title == item })) new.title else item)
-        return if (new == original) named else named.copy(shopeeZero = false).withRule()
+    /** [old] is the plan being edited: going back to its provider brings its charges back. */
+    fun withProvider(new: PayLaterProvider, old: Purchase?): LoanDraft {
+        val named = copy(provider = new, tenure = if (old == null) new.offered(tenure) else tenure, ownCharges = false,
+            item = if (running && (item.isBlank() || PayLaterProvider.entries.any { it.title == item })) new.title else item)
+        if (old == null || new != original) return named.usual()
+        val saved = ChargeChoice.saved(old, new)
+        return named.with(saved).let { it.copy(ownCharges = !it.isUsual) }
     }
 
     /** One row for each month, keeping what was typed. */
-    private fun lined(resetDates: Boolean): LoanDraft {
-        val dates = PayLaterMath.monthlyDates(firstDue, tenure)
+    private fun lined(resetDates: Boolean, old: Purchase?): LoanDraft {
+        val dates = PayLaterMath.dueDates(firstDue, tenure, step(old))
         return copy(rows = dates.mapIndexed { i, day -> (if (resetDates) day else rows.getOrNull(i)?.first ?: day) to (rows.getOrNull(i) ?: rows.lastOrNull())?.second.orEmpty() })
     }
 
     companion object {
-        /** The provider's own cycle when its account exists, else TikTok's first published cycle, else a month later. */
-        fun firstDue(provider: PayLaterProvider, purchased: LocalDate, accounts: List<PayLaterAccount>, preferred: String?): LocalDate {
-            val account = accounts.find { it.id == preferred && it.provider == provider } ?: accounts.find { it.provider == provider && !it.isRunningBalance }
-            if (account != null) return PayLaterMath.firstDueDate(purchased, account.billingDay, account.dueDay)
-            if (provider == PayLaterProvider.TIKTOK) return PayLaterMath.firstDueDate(purchased, 1, 10)
-            return YearMonth.from(purchased).plusMonths(1).on(purchased.dayOfMonth)
-        }
+        fun firstDue(provider: PayLaterProvider, purchased: LocalDate, tenure: Int, accounts: List<PayLaterAccount>, preferred: String?): LocalDate =
+            PayLaterMath.firstDue(provider, purchased, tenure, accounts.find { it.id == preferred && it.provider == provider } ?: accounts.find { it.provider == provider && !it.isRunningBalance })
 
         fun editing(p: Purchase, provider: PayLaterProvider): LoanDraft {
             val lines = p.schedule
             val later = lines.drop(1).map { it.amountSen }
             val exact = p.method == AmountMethod.EXACT_SCHEDULE
             val uneven = exact && later.toSet().size > 1
-            return LoanDraft(false, provider, p.item, p.merchant.orEmpty(), Ledger.day(p.purchasedAt), p.categoryId, Money.plain(p.financedSen),
+            return LoanDraft(false, provider, p.item, p.merchant.orEmpty(), Ledger.day(p.purchasedAt), p.pick, Money.plain(p.financedSen),
                 p.discountSen.takeIf { it > 0 }?.let(Money::plain).orEmpty(), p.downPaymentSen.takeIf { it > 0 }?.let(Money::plain).orEmpty(), p.downPaymentAccountId, p.paidFromAccountId,
-                p.tenure, lines.first().due, p.chargeMode, (p.monthlyRateBasisPoints ?: provider.rule?.monthlyRateBasisPoints)?.let { Money.plain(it.toLong()) }.orEmpty(),
-                p.ruleId != null || p.method != AmountMethod.ESTIMATE, eachMonth = uneven, rows = lines.map { it.due to Money.plain(it.amountSen) },
+                p.tenure, lines.first().due, p.chargeMode, eachMonth = uneven, rows = lines.map { it.due to Money.plain(it.amountSen) },
                 first = if (exact && !uneven) Money.plain(lines.first().amountSen) else "", monthly = if (exact && !uneven) Money.plain(later.firstOrNull() ?: lines.first().amountSen) else "",
                 total = if (p.method == AmountMethod.CONFIRMED_TOTAL) Money.plain(p.agreedTotalSen) else "",
-                paidBefore = p.paidBeforeCount.takeIf { it > 0 }?.toString().orEmpty(), tracks = p.tracksInBills, payment = p.paymentMode, logo = p.logo)
+                paidBefore = p.paidBeforeCount.takeIf { it > 0 }?.toString().orEmpty(), tracks = p.tracksInBills, payment = p.paymentMode, logo = p.logo, original = provider).with(ChargeChoice.saved(p, provider)).let { it.copy(ownCharges = !it.isUsual) }
         }
     }
 }

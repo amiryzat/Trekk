@@ -115,6 +115,11 @@ struct SubscriptionExtra: Extra, Subcategorised {
     var automatic: Bool?
 }
 
+struct PayLaterExtra: Extra, Subcategorised {
+    var detail: String?
+    var subcategoryID: UUID?
+}
+
 /// How often something repeats. Raw values are stored.
 enum RepeatCycle: String, CaseIterable, Codable, Sendable {
     case daily, weekly, fortnightly, monthly, quarterly, semiannual, yearly

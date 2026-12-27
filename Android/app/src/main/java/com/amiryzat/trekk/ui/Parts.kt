@@ -183,12 +183,14 @@ private fun BackButton(back: () -> Unit) =
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** Stays above the list. */ top: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** A selector: the first thing in the list, so it scrolls away with it. It keeps still while the rest changes. */ top: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, subtitle = subtitle, actions = actions)
-        if (top != null) Box(Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp)) { top() }
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().closesKeyboard(state.interactionSource), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().closesKeyboard(state.interactionSource), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
+            if (top != null) item("top") { top() }
+            if (moves) moving(content) else content()
+        }
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
     }
 
@@ -355,7 +357,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
 }
 
 /** A page with nothing to show says so in its middle, in one line: no explanation and no buttons. */
-fun LazyListScope.emptyPage(title: String, icon: Int) = item("empty") { Box(Modifier.fillParentMaxSize(), Alignment.Center) { Empty(title, icon) } }
+fun LazyListScope.emptyPage(title: String, icon: Int, /** Less under a selector. */ share: Float = 1f) = item("empty") { Box(Modifier.fillParentMaxWidth().fillParentMaxHeight(share), Alignment.Center) { Empty(title, icon) } }
 
 /** The same under a card: in the middle of the room the phone has left there. */
 fun LazyListScope.emptyBelow(title: String, icon: Int) = item("empty") { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon) } }
@@ -414,14 +416,16 @@ fun Avatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Neutral initials, or the user's cover image. No brand artwork. */
+/** The user's own picture, else the provider's app icon. */
 @Composable
 fun ProviderBadge(provider: PayLaterProvider?, logo: String? = null, size: Dp = 40.dp, selected: Boolean = false) {
     val shape = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
     picture(logo)?.let { return Image(it, null, shape, contentScale = ContentScale.Crop) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val icon = remember(provider) { provider?.imageName?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0 }
+    if (icon != 0) return Image(painterResource(icon), null, shape, contentScale = ContentScale.Crop)
     Box(shape.background(if (selected) Color.Black.copy(alpha = 0.12f) else c.badge), Alignment.Center) {
-        if (provider == null || provider == PayLaterProvider.CUSTOM) return@Box Icon(painterResource(R.drawable.ic_account_balance), null, Modifier.size(size * 0.5f), if (selected) c.onSelected else c.accentIcon)
-        Text(provider.initials, Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold, color = if (selected) c.onSelected else c.accentIcon)
+        Icon(painterResource(R.drawable.ic_account_balance), null, Modifier.size(size * 0.5f), if (selected) c.onSelected else c.accentIcon)
     }
 }
 
@@ -663,14 +667,14 @@ fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, b
 
 /** A logo, a name, one line about it and an amount. [quiet]: nothing left to do. */
 @Composable
-fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warns: Boolean, amount: String?, modifier: Modifier = Modifier, quiet: Boolean = false) =
+fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warns: Boolean, amount: String?, modifier: Modifier = Modifier, quiet: Boolean = false, paid: String? = null) =
     Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val stacked = LocalDensity.current.fontScale >= 1.5f
         val ink = if (quiet) c.muted else c.text
         badge?.invoke()
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(title, style = F.subhead.semi, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            DueText(status, warns)
+            DueText(status, warns, paid = paid)
             if (stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
         }
         if (!stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
@@ -678,9 +682,13 @@ fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warn
 
 /** When something is due. What needs attention has a sign beside its colour. */
 @Composable
-fun DueText(text: String, warns: Boolean, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+fun DueText(text: String, warns: Boolean, modifier: Modifier = Modifier, /** "Paid", with a green tick before the rest. */ paid: String? = null) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    if (paid != null) {
+        Icon(painterResource(R.drawable.ic_check_circle_fill), null, Modifier.size(14.dp), c.income)
+        Text(paid, style = F.caption, color = c.income, maxLines = 1)
+    }
     if (warns) Icon(painterResource(R.drawable.ic_error_fill), null, Modifier.size(14.dp), c.warning)
-    RollingText(text, F.caption, if (warns) c.warning else c.muted)
+    RollingText(if (paid == null) text else "· $text", F.caption, if (warns) c.warning else c.muted)
 }
 
 /** How far away a due date is: near ones in days, others by their date. */

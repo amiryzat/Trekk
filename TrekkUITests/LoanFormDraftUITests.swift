@@ -14,7 +14,7 @@ final class LoanFormDraftUITests: XCTestCase {
         let amount = app.textFields.firstMatch
         amount.tap()
         amount.typeText("250")
-        let name = app.textFields["e.g. Atome, iPhone 15"]
+        let name = app.textFields["e.g. iPhone 15"]
         name.tap()
         name.typeText("Draft check")
 
@@ -23,19 +23,19 @@ final class LoanFormDraftUITests: XCTestCase {
         app.activate()
 
         XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForExistence(timeout: 5), "sheet closed after returning")
-        XCTAssertEqual(app.textFields["e.g. Atome, iPhone 15"].value as? String, "Draft check")
+        XCTAssertEqual(app.textFields["e.g. iPhone 15"].value as? String, "Draft check")
 
         // Even if iOS ends the app, reopening the sheet brings the draft back.
         app.terminate()
         app.launch()
         openDebt(app)
         openSheet(app)
-        XCTAssertEqual(app.textFields["e.g. Atome, iPhone 15"].value as? String, "Draft check")
+        XCTAssertEqual(app.textFields["e.g. iPhone 15"].value as? String, "Draft check")
 
         // Cancel throws the draft away.
         app.navigationBars["Loans & BNPL"].buttons["Cancel"].tap()
         openSheet(app)
-        XCTAssertNotEqual(app.textFields["e.g. Atome, iPhone 15"].value as? String, "Draft check")
+        XCTAssertNotEqual(app.textFields["e.g. iPhone 15"].value as? String, "Draft check")
         app.navigationBars["Loans & BNPL"].buttons["Cancel"].tap()
     }
 

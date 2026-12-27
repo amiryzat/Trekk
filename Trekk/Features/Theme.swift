@@ -189,12 +189,19 @@ extension View {
         modifier(CardPlace(insets: EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20), isHeader: true))
     }
 
-    /// Plain canvas for add/edit forms.
+    /// Plain canvas for add/edit forms. Its rows end under the title and its buttons: soft, they shone through between them.
     func themedForm() -> some View {
         scrollContentBackground(.hidden)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .solidTop(Theme.background)
             .background(Theme.background)
             .labeledContentStyle(MutedValue())
+    }
+
+    /// What scrolls ends under the title, for a page whose title and buttons would otherwise lie over something bright.
+    func solidTop(_ color: Color = Theme.canvas) -> some View {
+        scrollEdgeEffectStyle(.hard, for: .top)
+            .toolbarBackground(color, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 
     /// The page of every screen but the forms.
@@ -222,10 +229,14 @@ extension EnvironmentValues {
 struct CardPage<Content: View>: View {
     @ViewBuilder let content: Content
 
-    var body: some View {
-        ScrollView { LazyVStack(spacing: 0) { content } }
-            .environment(\.isCardPage, true)
-    }
+    var body: some View { ScrollView { CardStack { content } } }
+}
+
+/// The same inside a page that scrolls by itself.
+struct CardStack<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View { LazyVStack(spacing: 0) { content }.environment(\.isCardPage, true) }
 }
 
 /// The room around a card or a header, in a list and on a `CardPage`.

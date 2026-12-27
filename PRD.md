@@ -147,7 +147,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Every list of payments can be swiped to the left to delete one.
 - Transaction history can be searched, filtered by type, account, category, amount and dates in any combination, and sorted newest, oldest, highest or lowest.
 - The user can set one overall monthly budget and category-specific monthly limits.
-- The Goals tab has one budget card and user-managed savings-goal cards. The budget card shows up to three budgets in the saved order and expands to show every budget. Holding and dragging reorders them, with the others making room, and saves their order across devices. Each tile shows a progress ring and the category symbol. Category management lives under More.
+- The Goals tab has one budget card and user-managed savings-goal cards. The budget card shows up to three budgets in the saved order and expands to show every budget. Tapping a budget opens it with Edit, Delete and the payments it counts. Holding and dragging reorders them, with the others making room, and saves their order across devices. Each tile shows a progress ring and the category symbol. Category management lives under More.
 - Monthly recurring expenses and income are generated as confirmed transactions when Trekk opens and an item is due.
 - Spending analytics include a current filtered category breakdown and week/month/year trend.
 
@@ -213,7 +213,9 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Repayments holds what looks ahead: commitments by month, 7, 30 and 90 days, the debt-free month, the optional repayment budget, the debt service ratio (this month's instalments ÷ monthly income, unavailable without an income) and the cash forecast. The full schedule can be read by month, provider or plan.
 - One add sheet for an instalment plan or a running balance. Providers are chips; their account is created on first use.
 - A plan's repayment comes from the lender's exact instalments, the lender's total, the lender's monthly and first payment, or a clearly labelled estimate (0%, % per month, % per year, reducing balance) from a versioned provider rule with its source and date. Lender figures always beat estimates.
-- Compare rates ranks only providers with a sourced rule by total cost. Unsourced providers are listed without invented rates.
+- The sheet asks only for what the chosen provider has: its own tenures, 0% or a rate per month, and no down payment for PayLater providers. Another lender has every field. Charges reopen exactly as they were saved.
+- A plan has a category and an optional subcategory, which its payments carry.
+- Goals shows what is owed and the plans due next, and adds a plan.
 - Bills & Debt is one page, opened from Home or More, with a Bills and a Debt half. Bills shows what is left to pay in a month, overdue bills first (also those from earlier months), and folds away what is paid.
 - Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
 - Provider page (its next bill, plans, Record payment) and plan page (what remains, progress, next and last payment, total, schedule, payments, cost, how the provider works, Settle in full, edit, cancel, delete).

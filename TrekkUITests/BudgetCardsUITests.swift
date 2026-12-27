@@ -15,7 +15,11 @@ final class BudgetCardsUITests: XCTestCase {
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         if let category {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Applies to'")).firstMatch.tap()
-            app.buttons[category].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Applies to"].waitForExistence(timeout: 5))
+            sleep(1)
+            // Not the tab of the same name behind the page.
+            app.buttons.matching(identifier: category).allElementsBoundByIndex.last { $0.isHittable }!.tap()
+            XCTAssertTrue(app.navigationBars["Applies to"].waitForNonExistence(timeout: 5))
         }
         amount.tap(); amount.typeText(limit)
         app.buttons["Save"].tap()
@@ -63,6 +67,7 @@ final class BudgetCardsUITests: XCTestCase {
             amount.tap(); amount.typeText(words)
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category'")).firstMatch.tap()
             app.buttons[category].firstMatch.tap()
+            app.buttons["Use \(category)"].firstMatch.tap()
             app.buttons["Save"].tap()
             XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
         }
@@ -97,6 +102,7 @@ final class BudgetCardsUITests: XCTestCase {
         shot("Collapsed")
         app.buttons["Show more"].tap(); sleep(1)
         expectRow(["Food", "Shopping"], width: width)
+        app.swipeUp(); sleep(1)  // the last card is behind the tab bar
         expectRow(["Transport"], width: width)
         // From the wide last card over every other one and back: nothing has moved.
         let before = ["Home", "Overall budget", "Food", "Shopping", "Transport"].map { card($0).frame }
@@ -126,7 +132,21 @@ final class BudgetCardsUITests: XCTestCase {
         app.buttons["Show more"].tap()
         sleep(1)
         shot("Expanded Light")
-        card("Shopping").tap()
-        XCTAssertTrue(app.textFields["Monthly limit"].waitForExistence(timeout: 5))
+        card("Food").tap()
+        XCTAssertTrue(app.buttons["Edit Budget"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'RM147.26'")).firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("Budget page")
+        app.buttons["Edit Budget"].tap()
+        let limit = app.textFields["Monthly limit"]
+        XCTAssertTrue(limit.waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(limit.waitForNonExistence(timeout: 5))
+        app.buttons["Delete Budget"].tap()
+        app.sheets.buttons["Delete Budget"].firstMatch.exists ? app.sheets.buttons["Delete Budget"].firstMatch.tap() : app.buttons.matching(identifier: "Delete Budget").element(boundBy: 1).tap()
+        XCTAssertTrue(app.navigationBars["Goals"].waitForExistence(timeout: 5))
+        XCTAssertTrue(card("Food").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(card("Shopping").exists)
+        shot("After deleting")
     }
 }

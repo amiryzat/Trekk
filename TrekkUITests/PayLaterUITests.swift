@@ -54,24 +54,17 @@ final class PayLaterUITests: XCTestCase {
         // Instalment plan.
         app.tabBars.buttons["Goals"].tap()
         XCTAssertTrue(app.buttons["Add Subscription"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Add loan or PayLater plan"].exists)
         openDebt(app)
         openAdd(app, "Loan or instalment (BNPL)")
         snap(app, "01-add-empty")
         let amount = app.textFields.firstMatch
         amount.tap()
         amount.typeText("300")
-        let itemField = app.textFields["e.g. Atome, iPhone 15"]
+        let itemField = app.textFields["e.g. iPhone 15"]
         itemField.tap()
         itemField.typeText(item)
         app.staticTexts["AMOUNT FINANCED"].tap()
         snap(app, "02-add-filled")
-        app.buttons["Compare rates"].tap()
-        XCTAssertTrue(app.navigationBars["Compare rates"].waitForExistence(timeout: 5))
-        snap(app, "03-compare")
-        // By name: the page below the form has a navigation bar too.
-        app.navigationBars["Compare rates"].buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForExistence(timeout: 5))
         app.swipeUp()
         snap(app, "04-add-tenure-charges")
         app.swipeUp()
@@ -79,7 +72,7 @@ final class PayLaterUITests: XCTestCase {
         app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
 
         XCTAssertTrue(app.staticTexts["Total owed"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["RM313.50"].waitForExistence(timeout: 5))  // 300 and SPayLater's 1.5% a month for 3 months
+        XCTAssertTrue(app.staticTexts["RM300.00"].waitForExistence(timeout: 5))  // SPayLater's 3 months are free
         // Its card, not its next payment above.
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'remaining'", item)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -102,7 +95,7 @@ final class PayLaterUITests: XCTestCase {
         paidAmount.typeText("10")
         app.navigationBars["Record payment"].buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Record payment"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["RM303.50"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["RM290.00"].waitForExistence(timeout: 5))
         let schedule = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Schedule'")).firstMatch
         scrollTo(schedule, in: app)
         schedule.tap()
@@ -187,5 +180,70 @@ final class PayLaterUITests: XCTestCase {
         app.tabBars.buttons["More"].tap()
         scrollTo(appearance, in: app, up: false)
         appearance.tap()
+    }
+
+    /// 0% on a plan of 12 months used to open again as 1.5% a month. Then the Goals card, and a schedule grouped another way from far down.
+    func testFreePlanStaysFree() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-trekk.tests.home", "YES"]
+        app.launch()
+        app.tabBars.buttons["Goals"].tap()
+        let add = app.buttons["Add plan"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        snap(app, "goals-empty")
+        add.tap()
+        XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForExistence(timeout: 5))
+        app.buttons["TikTok PayLater"].tap()
+        app.textFields.firstMatch.tap()
+        app.textFields.firstMatch.typeText("1200")
+        app.textFields["e.g. iPhone 15"].tap()
+        app.textFields["e.g. iPhone 15"].typeText("Free plan")
+        XCTAssertFalse(app.staticTexts["Down payment"].exists)
+        app.staticTexts["AMOUNT FINANCED"].tap()
+        let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category'")).firstMatch
+        scrollTo(category, in: app)
+        category.tap()
+        app.buttons["Transport"].firstMatch.tap()
+        app.buttons["Fuel"].firstMatch.tap()
+        snap(app, "tiktok-form")
+        let year = app.buttons["12 months"]
+        scrollTo(year, in: app)
+        year.tap()
+        let free = app.buttons["0%"]
+        scrollTo(free, in: app)
+        XCTAssertFalse(free.isSelected)
+        free.tap()
+        snap(app, "tiktok-charges")
+        app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
+
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Free plan'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        sleep(1)
+        snap(app, "goals-plan")
+        row.tap()
+        app.buttons["Manage plan"].tap()
+        app.buttons["Edit plan"].tap()
+        XCTAssertTrue(app.navigationBars["Edit plan"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category' AND label CONTAINS 'Fuel'")).firstMatch.exists)
+        scrollTo(free, in: app)
+        XCTAssertTrue(free.isSelected)
+        snap(app, "edit-scrolled")
+        app.navigationBars["Edit plan"].buttons["Cancel"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        app.buttons["Bills & Debt"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Total owed"].waitForExistence(timeout: 5))
+        snap(app, "debt")
+        app.buttons["Full schedule"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        snap(app, "schedule")
+        app.buttons["Plan"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Instalment 1'")).firstMatch.waitForExistence(timeout: 5))
+        app.swipeUp()
+        snap(app, "schedule-scrolled")
+        app.swipeDown(); app.swipeDown()
+        app.buttons["Provider"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1 of 12'")).firstMatch.waitForExistence(timeout: 5))
+        snap(app, "schedule-provider")
     }
 }

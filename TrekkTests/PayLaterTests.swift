@@ -35,6 +35,34 @@ struct PayLaterMathTests {
         #expect(charges.taxSen == 36)
     }
 
+    /// What each provider asks by itself, and when it takes the money. Figures from the sources in `PayLaterRule`. Android has the same cases.
+    @Test func providerDefaults() {
+        let bought = day(2026, 12, 23)
+        func total(_ provider: PayLaterProvider, _ tenure: Int) -> Int {
+            let sum = PayLaterChargeChoice.usual(provider, tenure: tenure).charges(
+                financedSen: 100_000, tenure: tenure, taxBasisPoints: PayLaterRule.latest(for: provider)?.taxBasisPoints ?? 0, provider: provider)
+            return sum.feeSen + sum.taxSen
+        }
+        #expect([1, 3, 6].map { total(.spaylater, $0) } == [0, 0, 9_000])
+        #expect(total(.tiktok, 3) == 4_860)
+        #expect([3, 6].map { total(.atome, $0) } == [0, 9_000])
+        #expect([1, 4].map { total(.grab, $0) } == [0, 6_000])
+        #expect(total(.lazada, 1) == 1_500)
+        #expect(total(.boost, 3) == 8_500)  // RM1,085 in all, as its own example
+        #expect(PayLaterChargeChoice(mode: .perMonth, rateBasisPoints: 0).charges(financedSen: 9_999, tenure: 3, taxBasisPoints: 0, provider: .boost).feeSen == 500)
+        #expect(total(.custom, 12) == 0)
+        func first(_ provider: PayLaterProvider, _ tenure: Int) -> Date { PayLaterMath.firstDue(provider, purchase: bought, tenure: tenure, account: nil) }
+        #expect(first(.atome, 3) == day(2026, 12, 24))
+        #expect([first(.grab, 4), first(.grab, 1)] == [bought, day(2027, 1, 23)])
+        #expect(first(.tiktok, 12) == day(2027, 1, 10))
+        let steps = PayLaterMath.schedule(total: 300, count: 3, firstDue: bought, every: 30)
+        #expect(steps.map(\.dueDate) == [bought, day(2027, 1, 22), day(2027, 2, 21)])
+        #expect(PayLaterMath.daysApart(steps, .atome) == 30)
+        #expect(PayLaterMath.daysApart(PayLaterMath.schedule(total: 300, count: 3, firstDue: bought), .atome) == nil)  // a monthly plan from before stays monthly
+        #expect([PayLaterProvider.grab, .atome, .lazada, .boost].map { PayLaterMath.possibleLateCharge(provider: $0, unpaidSen: 5_000) } == [1_000, 2_300, 3_000, nil])
+        for provider in PayLaterProvider.allCases { #expect(provider.tenures.contains(provider.offered(3))) }
+    }
+
     @Test func monthEndDueDatesClampWithoutDrifting() {
         #expect(PayLaterMath.monthlyDates(from: day(2027, 1, 31), count: 3) == [day(2027, 1, 31), day(2027, 2, 28), day(2027, 3, 31)])
     }
@@ -196,6 +224,33 @@ struct PayLaterRepositoryTests {
         try repo.deletePayLaterPurchase(id: purchase.id)
         #expect(try repo.transactions().count == 1)
         #expect(try repo.payLaterLedger().outstandingSen == 0)
+    }
+
+    /// The down payment and every payment carry the plan's subcategory. One the user gave a single payment stays until the plan's own changes.
+    @Test func paymentsCarryTheSubcategoryOfThePlan() throws {
+        let (repo, clock, bank, payLater, purchase) = try setUp()
+        try repo.seedDefaultCategoriesIfNeeded()
+        let transport = try #require(try repo.categories().first { $0.name == "Transport" })
+        let fuel = try #require(transport.choices.first), other = try #require(transport.choices.last)
+        var plan = purchase
+        plan.pick = CategoryPick(transport, fuel)
+        plan.chargeMode = .none
+        plan = try repo.savePayLaterPurchase(plan)
+        func stored() throws -> PayLaterPurchase { try #require(try repo.payLaterPurchases().first { $0.id == plan.id }) }
+        #expect(try stored().pick == CategoryPick(transport, fuel))
+        #expect(PayLaterChargeChoice.saved(try stored(), .tiktok).mode == .none)
+        #expect(try repo.transactions().map { CategoryPick($0.categoryID, $0.extra) } == [CategoryPick(transport, fuel)])
+
+        clock.now = day(2027, 1, 9)
+        let payment = try repo.recordPayLaterPayment(accountID: payLater.id, fromAccountID: bank.id, amountSen: 10_450, date: clock.now, note: nil)
+        #expect(CategoryPick(payment.categoryID, payment.extra) == CategoryPick(transport, fuel))
+        let model = try #require(try repo.transactionModel(payment.id))
+        model.take(CategoryPick(transport, other))
+        plan = try repo.savePayLaterPurchase(try stored())
+        #expect(try repo.transactionModel(payment.id)?.pick == CategoryPick(transport, other))
+        plan.pick = CategoryPick(main: transport.id)
+        try repo.savePayLaterPurchase(plan)
+        #expect(try repo.transactions().allSatisfy { CategoryPick($0.categoryID, $0.extra) == CategoryPick(main: transport.id) })
     }
 
     @Test func aBillPaymentIsSplitIntoOneExpensePerPlan() throws {

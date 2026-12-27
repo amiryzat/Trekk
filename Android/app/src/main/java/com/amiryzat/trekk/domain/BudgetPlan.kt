@@ -111,19 +111,23 @@ object BudgetPlan {
         val days = budget.extra.days.orEmpty()
         val status = BudgetStatus(period, start, end, budget.limitSen, 0, 0, ChronoUnit.DAYS.between(day, end).toInt(),
             period == RepeatCycle.DAILY && days.isNotEmpty() && day.dayOfWeek.value !in days)
-        if (status.isRestDay) return status
-        val from = start.startMs
-        val to = end.startMs
         var spent = 0L
         var paid = 0L
         var last: Long? = null
-        for (t in transactions) {
+        for (t in payments(budget, status, transactions)) {
             val sen = Ledger.spendingSen(t)
-            if (sen == 0L || (budget.categoryId != null && t.categoryId != budget.categoryId) || t.occurredAt < from || t.occurredAt >= to) continue
             spent += sen
             if (sen > 0) { paid += sen; last = maxOf(last ?: t.updatedAt, t.updatedAt) }
         }
         return status.copy(spentSen = spent, paidSen = paid, lastEdit = last)
+    }
+
+    /** What is in [status]: together these are what was spent. */
+    fun payments(budget: Budget, status: BudgetStatus, transactions: Collection<Transaction>): List<Transaction> {
+        if (status.isRestDay) return emptyList()
+        val from = status.start.startMs
+        val to = status.end.startMs
+        return transactions.filter { Ledger.spendingSen(it) != 0L && (budget.categoryId == null || it.categoryId == budget.categoryId) && it.occurredAt in from until to }
     }
 
     fun level(sen: Long, limitSen: Long): Int = levels.find { sen * 100 >= limitSen * it } ?: 0

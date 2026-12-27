@@ -45,24 +45,24 @@ fun Book.repayments(today: LocalDate) = RepaymentLoad(ledger, recurring, transac
 // MARK: Debt
 
 /** One debt on the Debt page. Together they are the total owed. */
-private class Debt(val key: String, val provider: PayLaterProvider?, val logo: String?, val title: String, val lender: String, val sen: Long, val next: PayLaterLine? = null,
+class OpenDebt(val key: String, val provider: PayLaterProvider?, val logo: String?, val title: String, val lender: String, val sen: Long, val next: PayLaterLine? = null,
     /** Paid instalments and all of them, when there is more than one. */ val paid: Pair<Int, Int>? = null, val open: (Ui) -> Unit)
 
 /** The nearest payment first. */
-private fun Book.debts(): List<Debt> {
+fun Book.debts(): List<OpenDebt> {
     val plans = purchases.filter { profile(it.accountId)?.isRunningBalance != true && ledger.remainingSen(it.id) > 0 }.map { p ->
         val profile = profile(p.accountId)
         val next = ledger.nextLine(p.id)
         val lines = ledger.lines(p.id)
-        Debt(p.id, profile?.provider, p.logo ?: profile?.logo, p.item, nameOf(p.accountId), ledger.remainingSen(p.id), next, (ledger.paidCount(p.id) to lines.size).takeIf { lines.size > 1 }) { ui ->
+        OpenDebt(p.id, profile?.provider, p.logo ?: profile?.logo, p.item, nameOf(p.accountId), ledger.remainingSen(p.id), next, (ledger.paidCount(p.id) to lines.size).takeIf { lines.size > 1 }) { ui ->
             ui.push { if (p.isCharge && next != null) BillPage(BillId(p.accountId, YearMonth.from(next.due))) else PlanPage(p.id) }
         }
     }
     val lines = payLater.mapNotNull { a ->
-        val profile = profile(a.id) ?: return@mapNotNull Debt(a.id, null, null, a.name, "Finish setup", 0) { ui -> ui.push(form = true) { ProviderForm(a.id) } }
+        val profile = profile(a.id) ?: return@mapNotNull OpenDebt(a.id, null, null, a.name, "Finish setup", 0) { ui -> ui.push(form = true) { ProviderForm(a.id) } }
         val owed = ledger.outstandingSen(a.id)
         if (!profile.isRunningBalance || owed <= 0) null
-        else Debt(a.id, profile.provider, profile.logo, a.name, "Running balance", owed, ledger.lines.find { it.accountId == a.id && it.remainingSen > 0 }) { ui -> ui.push { ProviderPage(a.id) } }
+        else OpenDebt(a.id, profile.provider, profile.logo, a.name, "Running balance", owed, ledger.lines.find { it.accountId == a.id && it.remainingSen > 0 }) { ui -> ui.push { ProviderPage(a.id) } }
     }
     return (plans + lines).sortedWith(compareBy({ it.next?.due ?: LocalDate.MAX }, { it.title }))
 }
@@ -88,7 +88,7 @@ fun DebtHalf(switch: @Composable () -> Unit) {
             MenuItem("Postpaid plan (Grab PayLater, etc.)", R.drawable.ic_calendar_add_on) { ui.push(form = true) { LoanForm(running = true) } },
             MenuItem("PayLater account", R.drawable.ic_credit_card) { ui.push(form = true) { ProviderForm(null) } }))
     }) {
-        if (book.payLater.isEmpty() && book.purchases.isEmpty()) return@Page emptyPage("No debts", R.drawable.ic_credit_card)
+        if (book.payLater.isEmpty() && book.purchases.isEmpty()) return@Page emptyPage("No debts", R.drawable.ic_credit_card, 0.8f)
         item("overview") {
             Column(Modifier.card(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -190,7 +190,7 @@ private fun Figure(title: String, value: String, modifier: Modifier, color: Colo
 }
 
 @Composable
-private fun DebtCard(debt: Debt, today: LocalDate) {
+private fun DebtCard(debt: OpenDebt, today: LocalDate) {
     val ui = LocalUi.current
     val stacked = LocalDensity.current.fontScale >= 1.5f
     val next = debt.next
@@ -201,7 +201,7 @@ private fun DebtCard(debt: Debt, today: LocalDate) {
             ProviderBadge(debt.provider, debt.logo, 44.dp)
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Text(debt.title, style = F.headline, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(debt.lender, style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (debt.lender != debt.title) Text(debt.lender, style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (stacked) amount()
             }
             if (!stacked) amount()
@@ -233,9 +233,10 @@ private fun PaymentsCard(title: String, rows: List<Transaction>) = FoldCard(titl
 @Composable
 fun ScheduleRow(title: String, line: PayLaterLine, badge: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val status = line.status(Ledger.today())
-    DueRow(badge, title, listOfNotNull("${line.number} of ${line.count}".takeIf { line.count > 1 && !title.startsWith("Instalment") }, line.due.show("d MMM yyyy"), status.title.takeIf { status != LineStatus.UPCOMING },
+    DueRow(badge, title, listOfNotNull("${line.number} of ${line.count}".takeIf { line.count > 1 && !title.startsWith("Instalment") }, line.due.show("d MMM yyyy"), status.title.takeIf { status != LineStatus.UPCOMING && line.remainingSen > 0 },
         "${Money.format(line.paidSen)} paid".takeIf { line.remainingSen > 0 && line.paidSen > 0 }, "Estimate".takeIf { line.isEstimate && line.remainingSen > 0 }).joinToString(" · "),
-        status == LineStatus.OVERDUE, Money.format(if (line.remainingSen > 0) line.remainingSen else line.amountSen), if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, quiet = line.remainingSen == 0L)
+        status == LineStatus.OVERDUE, Money.format(if (line.remainingSen > 0) line.remainingSen else line.amountSen), if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, quiet = line.remainingSen == 0L,
+        paid = status.title.takeIf { line.remainingSen == 0L })
 }
 
 @Composable
@@ -264,20 +265,14 @@ fun BillPage(id: BillId) {
 @Composable
 private fun PlanTitle(provider: PayLaterProvider?, logo: String?, title: String, subtitle: String) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     ProviderBadge(provider, logo, 34.dp)
-    Column { Text(title, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis); Note(subtitle) }
-}
-
-private fun lateWarning(provider: PayLaterProvider) = when (provider) {
-    PayLaterProvider.SPAYLATER -> "Miss a payment and SPayLater charges RM10, or the bill principal if that's lower. The account is frozen until it's paid."
-    PayLaterProvider.TIKTOK -> "Miss a payment and TikTok PayLater charges RM10 for each missed bill or instalment."
-    else -> null
+    Column { Text(title, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis); if (subtitle != title) Note(subtitle) }
 }
 
 /** Where the total comes from, so an estimate is never taken for the lender's figure. */
 private fun methodNote(p: Purchase) = when (p.method) {
     AmountMethod.EXACT_SCHEDULE -> "Instalments you entered"
     AmountMethod.CONFIRMED_TOTAL -> "Total you entered, split equally"
-    AmountMethod.ESTIMATE -> "Estimate at " + (p.monthlyRateBasisPoints?.let { "${Money.plain(it.toLong())}% a month" } ?: "your own rate") +
+    AmountMethod.ESTIMATE -> if (p.chargeMode == ChargeMode.NONE) "No charges" else "Estimate at " + (p.monthlyRateBasisPoints?.let { "${Money.plain(it.toLong())}% a ${if (p.chargeMode == ChargeMode.PER_MONTH) "month" else "year"}" } ?: "your own rate") +
         (p.taxBasisPoints?.takeIf { it > 0 }?.let { " plus ${Money.plain(it.toLong())}% tax on the fee" } ?: "")
 }
 
@@ -315,7 +310,7 @@ fun PlanPage(id: String) {
     }, if (left > 0) ({ BigButton("Record payment") { ui.push(form = true) { PaymentForm(p.accountId, next?.remainingSen, p) } } }) else null) {
         item("hero") {
             Column(Modifier.card(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Remaining", Modifier.weight(1f), style = F.subhead, color = c.muted); if (p.method == AmountMethod.ESTIMATE && left > 0) KindTag(AmountKind.ESTIMATE) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Remaining", Modifier.weight(1f), style = F.subhead, color = c.muted); if (p.isEstimate && left > 0) KindTag(AmountKind.ESTIMATE) }
                 RollingText(if (left > 0) Money.format(left) else p.endTitle, F.largeTitle, c.text, least = 0.6f)
                 if (lines.size > 1) { Track(paid.toFloat() / lines.size, c.controlAccent); RollingText("$paid of ${lines.size} paid", F.subhead, c.muted) }
             }
@@ -362,7 +357,7 @@ fun PlanPage(id: String) {
                     if (p.discountSen > 0) FigureRow("Discount", Money.format(-p.discountSen))
                     if (p.downPaymentSen > 0) FigureRow("Deposit", Money.format(-p.downPaymentSen), p.downPaymentAccountId?.let { book.nameOf(it) })
                     if (p.financedSen != p.originalPriceSen) FigureRow("Financed", Money.format(p.financedSen))
-                    if (p.extraCostSen != 0L) FigureRow(if (p.method == AmountMethod.ESTIMATE) "Estimated fees" else "Fees", Money.format(p.extraCostSen))
+                    if (p.extraCostSen != 0L) FigureRow(if (p.isEstimate) "Estimated fees" else "Fees", Money.format(p.extraCostSen))
                     FigureRow("Total to repay", Money.format(p.totalRepaymentSen), methodNote(p))
                 }
             }
@@ -371,7 +366,7 @@ fun PlanPage(id: String) {
         if (provider != null && !running && !p.isCharge) item("about") {
             FoldCard("About ${if (provider == PayLaterProvider.CUSTOM) "this lender" else provider.title}") {
                 Column(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-                    for (text in listOfNotNull(provider.summary, lateWarning(provider)) + provider.rule?.notes.orEmpty()) Text(text, style = F.subhead, color = c.text)
+                    for (text in listOfNotNull(provider.summary, provider.lateCharge) + provider.rule?.notes.orEmpty()) Text(text, style = F.subhead, color = c.text)
                     provider.rule?.let { Note("Source: ${it.sourceDate}") }
                 }
             }
@@ -546,7 +541,7 @@ private fun SchedulePage() {
         }
     }
     Page("Schedule", top = { Segments(Order.entries, order, { it.title }) { order = it } }) {
-        if (lines.isEmpty()) return@Page emptyPage("No instalments", R.drawable.ic_calendar_today)
+        if (lines.isEmpty()) return@Page emptyPage("No instalments", R.drawable.ic_calendar_today, 0.8f)
         for ((key, some) in open) {
             item("$order $key") {
                 Heading(when (order) { Order.MONTH -> (key as YearMonth).show("MMM yyyy"); Order.PROVIDER -> book.nameOf(key as String); Order.PLAN -> some.first().item }) { Text(Money.format(some.sumOf { it.remainingSen }), style = F.subhead, color = c.muted) }

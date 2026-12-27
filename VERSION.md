@@ -7,11 +7,25 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 153); Android 0.16.0
+- **Version:** 1.0 (build 154); Android 0.17.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 154) and Android 0.17.0, a Loans & BNPL form for each provider
+
+- The form asks only for what the provider has: its own tenures and charges, and no down payment, discount or lender's total for SPayLater, TikTok, Atome, Grab, Lazada and Boost. Another lender keeps every field.
+- Usual charges, first payment and late charge of each provider, each with its source. None was compared with a real checkout.
+- Charges stay as saved. A plan at 0% used to open again at 1.50% a month.
+- A plan can have a subcategory, and its payments carry it.
+- Provider logos instead of initials. Compare rates removed.
+- Goals has a Loans & BNPL card to add a plan, open one and see what is due next.
+- Tapping a budget opens it like a Statistics card, with Edit Budget, Delete Budget and its payments.
+- Paid instalments have a green tick.
+- The selectors of Bills & Debt and Schedule scroll away instead of lying over the rows, and nothing shows through the title of a form. iPhone: Schedule no longer goes blank when it is grouped another way after scrolling.
+- Server: new optional column `extra` on `pay_later_purchases`.
+- Tests: unit tests in both apps, store tests on the emulator, UI tests of loans, bills, budgets, form drafts and Appearance on the simulator, and every provider's form looked at.
 
 ### 1.0 (build 153) and Android 0.16.0, Bills & Debt redesigned
 

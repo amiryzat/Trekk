@@ -141,10 +141,8 @@ enum BudgetPlan {
             // The calendar counts from Sunday = 1.
             status.isRestDay = !days.contains((Ledger.calendar.component(.weekday, from: date) + 5) % 7 + 1)
         }
-        guard !status.isRestDay else { return status }
-        for t in transactions {
+        for t in transactions where counts(t, budget, status) {
             let sen = t.spendingSen
-            guard sen != 0, budget.categoryID == nil || t.categoryID == budget.categoryID, let when = t.occurredAt, status.contains(when) else { continue }
             status.spentSen += sen
             if sen > 0 {
                 status.paidSen += sen
@@ -152,6 +150,16 @@ enum BudgetPlan {
             }
         }
         return status
+    }
+
+    private static func counts(_ t: Transaction, _ budget: Budget, _ status: BudgetStatus) -> Bool {
+        !status.isRestDay && t.spendingSen != 0 && (budget.categoryID == nil || t.categoryID == budget.categoryID) && t.occurredAt.map(status.contains) == true
+    }
+
+    /// What is in `status`: together these are what was spent.
+    static func payments(of budget: Budget, on date: Date, transactions: [Transaction]) -> [Transaction] {
+        let status = status(of: budget, on: date, transactions: [])
+        return transactions.filter { counts($0, budget, status) }
     }
 
     static func level(_ sen: Int, of limitSen: Int) -> Int { levels.first { sen * 100 >= limitSen * $0 } ?? 0 }

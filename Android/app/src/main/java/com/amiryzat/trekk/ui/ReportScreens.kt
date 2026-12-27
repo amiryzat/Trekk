@@ -160,7 +160,7 @@ fun LazyListScope.lines(title: String, lines: List<ReportLine>, report: Report, 
     }
 }
 
-private fun LazyListScope.byDay(rows: List<Transaction>) {
+fun LazyListScope.byDay(rows: List<Transaction>) {
     for ((day, list) in rows.groupBy { Ledger.day(it.occurredAt) }) item(day.toString()) {
         ReportCard(day.show("EEEE d MMMM"), gap = 4) { MovingRows(list, { it.id }) { TransactionRow(it, false) } }
     }

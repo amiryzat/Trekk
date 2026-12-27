@@ -180,7 +180,7 @@ class MoneyLogicTest {
     /** The loan form: the lender's figures beat Trekk's estimate, and an edit that changes nothing keeps the total, the dates and what is already due. */
     @Test fun loanFormPlan() {
         val day = LocalDate.of(2026, 12, 23)
-        val form = LoanDraft(provider = PayLaterProvider.TIKTOK, purchased = day, firstDue = LocalDate.of(2027, 1, 10), amount = "900").withRule()
+        val form = LoanDraft(provider = PayLaterProvider.TIKTOK, purchased = day, firstDue = LocalDate.of(2027, 1, 10), amount = "900").usual()
         val estimate = form.plan(null, day)
         assertNull(estimate.problem)
         assertEquals(AmountMethod.ESTIMATE to 94_374L, estimate.method to estimate.totalSen) // 900 + 3 x 1.5% + 8% tax on the fee
@@ -200,5 +200,55 @@ class MoneyLogicTest {
             assertEquals(plan.schedule.first(), again.schedule.first())
             assertEquals(plan.method, again.method)
         }
+    }
+
+    /** What each provider asks by itself, and when it takes the money. Figures from the sources in [PayLaterRule]. The iPhone has the same cases. */
+    @Test fun providerDefaults() {
+        val day = LocalDate.of(2026, 12, 23)
+        fun total(provider: PayLaterProvider, tenure: Int) = ChargeChoice.usual(provider, tenure).charges(100_000, tenure, provider.rule?.taxBasisPoints ?: 0, provider).totalSen
+        assertEquals(listOf(0L, 0L, 9_000L), listOf(1, 3, 6).map { total(PayLaterProvider.SPAYLATER, it) })
+        assertEquals(4_860L, total(PayLaterProvider.TIKTOK, 3))
+        assertEquals(listOf(0L, 9_000L), listOf(3, 6).map { total(PayLaterProvider.ATOME, it) })
+        assertEquals(listOf(0L, 6_000L), listOf(1, 4).map { total(PayLaterProvider.GRAB, it) })
+        assertEquals(1_500L, total(PayLaterProvider.LAZADA, 1))
+        assertEquals(8_500L, total(PayLaterProvider.BOOST, 3)) // RM1,085 in all, as its own example
+        assertEquals(500L, ChargeChoice(ChargeMode.PER_MONTH, 0).charges(9_999, 3, 0, PayLaterProvider.BOOST).totalSen)
+        assertEquals(0L, total(PayLaterProvider.CUSTOM, 12))
+        fun first(provider: PayLaterProvider, tenure: Int) = PayLaterMath.firstDue(provider, day, tenure, null)
+        assertEquals(LocalDate.of(2026, 12, 24), first(PayLaterProvider.ATOME, 3))
+        assertEquals(listOf(day, LocalDate.of(2027, 1, 23)), listOf(first(PayLaterProvider.GRAB, 4), first(PayLaterProvider.GRAB, 1)))
+        assertEquals(LocalDate.of(2027, 1, 10), first(PayLaterProvider.TIKTOK, 12))
+        assertEquals(listOf(day, day.plusDays(30), day.plusDays(60)), PayLaterMath.schedule(300, 3, day, 30).map { it.due })
+        assertEquals(30, PayLaterMath.daysApart(PayLaterMath.schedule(300, 3, day, 30), PayLaterProvider.ATOME))
+        assertNull(PayLaterMath.daysApart(PayLaterMath.schedule(300, 3, day), PayLaterProvider.ATOME)) // a monthly plan from before stays monthly
+        assertEquals(listOf(1_000L, 2_300L, 3_000L, null), listOf(PayLaterProvider.GRAB, PayLaterProvider.ATOME, PayLaterProvider.LAZADA, PayLaterProvider.BOOST).map { PayLaterMath.possibleLateCharge(it, 5_000) })
+        for (provider in PayLaterProvider.entries) assertTrue(provider.offered(3) in provider.tenures)
+    }
+
+    /** The form opens as it was saved: 0% stays 0%, an own rate stays, and another length or provider changes only what nobody chose. */
+    @Test fun chargesStayAsSaved() {
+        val day = LocalDate.of(2026, 12, 23)
+        fun form(provider: PayLaterProvider, tenure: Int) = LoanDraft(provider = provider, tenure = tenure, purchased = day, firstDue = LocalDate.of(2027, 1, 10), amount = "1200").usual()
+        fun saved(form: LoanDraft): Purchase {
+            val plan = form.plan(null, day)
+            return Purchase(accountId = "a", purchasedAt = 0, originalPriceSen = 120_000, tenure = form.tenure, method = plan.method, chargeMode = form.mode, monthlyRateBasisPoints = form.rateBasisPoints.takeIf { form.mode != ChargeMode.NONE },
+                taxBasisPoints = 800, schedule = plan.schedule, createdAt = 0, updatedAt = 0)
+        }
+        for (typed in listOf("", "100")) {
+            val free = form(PayLaterProvider.TIKTOK, 12).withMode(ChargeMode.NONE).copy(monthly = typed)
+            val again = LoanDraft.editing(saved(free), PayLaterProvider.TIKTOK)
+            assertEquals(ChargeMode.NONE to true, again.mode to again.ownCharges)
+            assertEquals(120_000L, again.plan(saved(free), day).totalSen)
+            assertEquals(ChargeMode.NONE, again.withTenure(6).mode)
+        }
+        val own = LoanDraft.editing(saved(form(PayLaterProvider.TIKTOK, 12).withRate("1.2").copy(monthly = "120")), PayLaterProvider.TIKTOK)
+        assertEquals("1.20" to true, own.rate to own.ownCharges)
+        val shopee = form(PayLaterProvider.SPAYLATER, 3)
+        assertEquals(listOf(ChargeMode.NONE, ChargeMode.PER_MONTH, ChargeMode.NONE), listOf(shopee, shopee.withTenure(6), shopee.withTenure(6).withTenure(1)).map { it.mode })
+        assertEquals(4 to ChargeMode.PER_MONTH, shopee.withProvider(PayLaterProvider.GRAB, null).let { it.tenure to it.mode })
+        val plan = saved(form(PayLaterProvider.TIKTOK, 12).withMode(ChargeMode.NONE))
+        val back = LoanDraft.editing(plan, PayLaterProvider.TIKTOK).withProvider(PayLaterProvider.LAZADA, plan)
+        assertEquals(12 to ChargeMode.PER_MONTH, back.tenure to back.mode)
+        assertEquals(ChargeMode.NONE, back.withProvider(PayLaterProvider.TIKTOK, plan).mode)
     }
 }

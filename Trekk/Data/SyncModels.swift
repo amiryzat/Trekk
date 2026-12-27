@@ -318,7 +318,7 @@ extension PayLaterPurchaseModel: SyncModel {
         .init("charge_mode", \.chargeModeRaw), .init("paid_from_account_id", \.paidFromAccountID),
         .init("paid_before_count", \.paidBeforeCount), .init("tracks_in_bills", \.tracksInBills),
         .init("payment_mode", \.paymentModeRaw), .init("reminder_paid_numbers", \.reminderPaidNumbers),
-        .init("auto_processed_through", \.autoProcessedThrough), .init("logo", \.logo),
+        .init("auto_processed_through", \.autoProcessedThrough), .init("logo", \.logo), .init(jsonData: "extra", \.extraData),
         .init("created_at", \.createdAt), .init("edited_at", \.updatedAt),
     ]
 }

@@ -87,7 +87,8 @@ fun GoalsTab() {
         }
         item { Heading("Subscriptions") }
         item { SubscriptionCard() }
-        if (shown.isEmpty() && book.goals.isEmpty()) emptyBelow("No budgets or goals", R.drawable.ic_target)
+        item { Heading("Loans & BNPL") }
+        item("plans") { PlansCard(today) }
         if (shown.isNotEmpty()) item("budgets") { BudgetsCard(shown) }
         if (book.goals.isNotEmpty()) item { Heading("Savings Goals") }
         items(book.goals, { it.id }) { goal ->
@@ -110,6 +111,30 @@ fun GoalsTab() {
                 MoneyInput(amount, Modifier.fillMaxWidth().card(12.dp, c.raised).padding(14.dp, 8.dp).heightIn(min = 36.dp)) { amount = it }
             }
         })
+    }
+}
+
+/** The plans with the nearest payments, and a way to add one. All of them are in Bills & Debt. */
+@Composable
+private fun PlansCard(today: LocalDate) {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val debts = remember(book) { book.debts() }
+    val shown = debts.take(3)
+    Column(Modifier.movingCard(18.dp).padding(16.dp), Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RollingText("${Money.format(book.ledger.outstandingSen)} owed", F.headline, c.text, Modifier.weight(1f))
+            AddPill("Add plan") { ui.push(form = true) { LoanForm() } }
+        }
+        // What is due next. What is left stands on the plan's page.
+        if (shown.isNotEmpty()) MovingRows(shown, { it.key }, inset = 52.dp) { debt ->
+            DueRow({ ProviderBadge(debt.provider, debt.logo) }, debt.title,
+                listOfNotNull(debt.next?.due?.dueText(today) ?: debt.lender, debt.paid?.let { "${it.first} of ${it.second} paid" }).joinToString(" · "),
+                debt.next?.status(today) == LineStatus.OVERDUE, debt.next?.let { Money.format(it.remainingSen) }, Modifier.clickable { debt.open(ui) })
+        }
+        if (book.purchases.isNotEmpty() || debts.isNotEmpty()) Box(Modifier.fillMaxWidth(), Alignment.Center) {
+            MoreLink(if (debts.size > shown.size) "Show all ${debts.size}" else "Bills & Debt") { ui.push { BillsPage(true) } }
+        }
     }
 }
 
@@ -216,12 +241,13 @@ private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, St
         for (spot in spots) key(spot.id) {
             val row = spot.row
             val id = spot.id
+            val opener = remember { Opener() }
             var menu by remember { mutableStateOf(false) }
             var delete by remember { mutableStateOf(false) }
             Box(Modifier.graphicsLayer {
                 alpha = spot.alpha.value; compositingStrategy = CompositingStrategy.ModulateAlpha
                 if (!spot.leaves && row != null) { scaleX = 0.92f + 0.08f * alpha; scaleY = scaleX }
-            }.then(if (spot.leaves) Modifier.clearAndSetSemantics {} else Modifier).then(if (row == null) Modifier else Modifier.drawWithContent {
+            }.then(if (spot.leaves) Modifier.clearAndSetSemantics {} else Modifier).then(if (row == null) Modifier else Modifier.opener(opener).drawWithContent {
                 val at = spot.at?.value ?: return@drawWithContent
                 // What unfolds comes out from behind Show more.
                 val edge = if (id == lifted) at.bottom else spots.last().takeIf { it.row == null }?.at?.value?.top ?: at.bottom
@@ -235,14 +261,14 @@ private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, St
                 if (row == null || id == null) more() else {
                     val ui = LocalUi.current
                     val index = ids.indexOf(id)
-                    val edit = { ui.push(form = true) { BudgetForm(row.first) } }
+                    val open = { ui.push(from = opener) { BudgetPage(row.first) } }
                     val actions = buildList {
                         if (index < 0) return@buildList
                         ids.getOrNull(index - 1)?.let { earlier -> add(CustomAccessibilityAction("Move earlier") { move(id, earlier); true }) }
                         ids.getOrNull(index + 1)?.let { later -> add(CustomAccessibilityAction("Move later") { move(id, later); true }) }
                         add(CustomAccessibilityAction("Delete") { delete = true; true })
                     }
-                    val modifier = Modifier.clickable(enabled = !spot.leaves, onClick = edit).pointerInput(ids) {
+                    val modifier = Modifier.clickable(enabled = !spot.leaves, onClick = open).pointerInput(ids) {
                         // shortcut: drops use visible cards, use edge scrolling if moving across several screens in one drag becomes necessary.
                         detectDragGesturesAfterLongPress(onDragStart = { point ->
                             val at = spot.at?.value
@@ -267,7 +293,7 @@ private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, St
                             if (to in ids.indices && to != order.indexOf(id)) order = (order - id).toMutableList().apply { add(to, id) }
                         }
                     }
-                    BudgetCard(row, spot.look, spot.width, modifier, edit, actions) { spot.at?.value?.width ?: 0f }
+                    BudgetCard(row, spot.look, spot.width, modifier, open, actions) { spot.at?.value?.width ?: 0f }
                     Menu(menu, { menu = false }, listOf(MenuItem("Delete", R.drawable.ic_delete, color = c.error) { delete = true }))
                     if (delete) Ask("Delete ${row.second}?", "This budget will be removed. Your transactions stay.", "Delete", close = { delete = false }) {
                         ui.write("Couldn't delete") { remove(Kinds.budgets, id) }
@@ -314,7 +340,7 @@ private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, St
 /** A budget: whose it is, what was spent, and what is left. The ring stays where it is at every size; the words of the new size fade in at their place while the old ones fade out.
  *  [width]: the one it ends up with, so that no line changes while the card resizes. [now]: the one it has at the moment. */
 @Composable
-private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, modifier: Modifier, edit: () -> Unit,
+private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, modifier: Modifier, open: (() -> Unit)?,
     actions: List<CustomAccessibilityAction>, now: () -> Float) {
     val (budget, name, status) = row
     val category = LocalBook.current.category(budget.categoryId)
@@ -323,9 +349,8 @@ private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, modifier: Mo
     val inset = animateDpAsState(look.inset, snappy(), label = "inset")
     val ring = animateDpAsState(look.ring, snappy(), label = "ring")
     Box(modifier.clearAndSetSemantics {
-        role = Role.Button
+        if (open != null) { role = Role.Button; onClick("Open budget") { open(); true } }
         contentDescription = "$name, $percent%. Spent ${Money.format(status.spentSen)} of ${Money.format(status.limitSen)}. ${if (status.health == BudgetStatus.Health.NEAR) "Almost used up. " else ""}${status.note}"
-        onClick("Edit budget") { edit(); true }
         customActions = actions
     }) {
         Layout({
@@ -423,9 +448,45 @@ private fun deadlineNote(target: Long, saved: Long, deadline: LocalDate, today: 
     else -> "${Money.format(GoalPlan.monthlySen(target, saved, deadline, today))} a month to get there by ${deadline.short}"
 }
 
+/** A budget opened: how it stands, two buttons, and what was spent on it in its period. */
 @Composable
-private fun BudgetForm(budget: Budget?) {
+private fun BudgetPage(opened: Budget) {
     val ui = LocalUi.current
+    val screen = LocalScreen.current
+    val book = LocalBook.current
+    val today = Ledger.today()
+    var category by rememberSaveable { mutableStateOf(opened.categoryId) } // there is one budget for each
+    val last = remember { arrayOf(opened) } // still there while the page of a deleted one closes
+    val budget = book.budgets.find { it.categoryId == category }?.also { last[0] = it } ?: last[0]
+    val name = book.category(budget.categoryId)?.name ?: "Overall budget"
+    val status = remember(book, budget, today) { BudgetPlan.status(budget, today, book.confirmed) }
+    val rows = remember(book, status) { BudgetPlan.payments(budget, status, book.confirmed).sortedByDescending { it.occurredAt } }
+    var asking by remember { mutableStateOf(false) }
+    if (asking) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { asking = false }) {
+        ui.write("Couldn't delete", { ui.close(screen) }) { remove(Kinds.budgets, budget.id) }
+    }
+    Page(name) {
+        item("budget") {
+            BoxWithConstraints(Modifier.card(22.dp).fillMaxWidth()) {
+                val width = maxWidth
+                val px = with(LocalDensity.current) { width.toPx() }
+                BudgetCard(Triple(budget, name, status), BudgetLook.WIDE, width, Modifier.fillMaxWidth(), null, emptyList()) { px }
+            }
+        }
+        item("buttons") {
+            Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
+                BigButton("Edit Budget", Modifier.weight(1f).fillMaxHeight(), fill = c.amberWash, color = c.apricot) { ui.push(form = true) { BudgetForm(budget) { category = it } } }
+                BigButton("Delete Budget", Modifier.weight(1f).fillMaxHeight(), fill = c.card, color = c.error) { asking = true }
+            }
+        }
+        if (rows.isEmpty()) emptyBelow("No spending ${status.`when`}", R.drawable.ic_inbox) else byDay(rows)
+    }
+}
+
+@Composable
+private fun BudgetForm(budget: Budget?, saved: (String?) -> Unit = {}) {
+    val ui = LocalUi.current
+    val screen = LocalScreen.current
     val book = LocalBook.current
     val draft = rememberDraft("budget", budget?.id, budget)
     var category by draft.keep("category") { budget?.categoryId }
@@ -434,12 +495,10 @@ private fun BudgetForm(budget: Budget?) {
     var days by draft.keep("days") { budget?.extra?.days ?: (1..7).toList() }
     val context = androidx.compose.ui.platform.LocalContext.current
     var alerts by remember { mutableStateOf(BudgetAlerts.isOn(context)) }
-    var asking by remember { mutableStateOf(false) }
-    if (asking && budget != null) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { asking = false }) { ui.save { remove(Kinds.budgets, budget.id) } }
     FormPage(if (budget == null) "New budget" else "Edit budget", onSave = {
         val sen = Money.parse(amount)
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
-        else ui.save { setBudget(category, sen, budgetExtra(period, days)); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
+        else ui.write(then = { saved(category); ui.close(screen) }) { setBudget(category, sen, budgetExtra(period, days)); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
     }) {
         Section {
             MainCategoryPicker(category, "Applies to", "All spending") { category = it }
@@ -453,7 +512,6 @@ private fun BudgetForm(budget: Budget?) {
         Section(footer = "At 80%, 95% and 100%, for all your budgets on this phone.") {
             SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
         }
-        if (budget != null) TextButton({ asking = true }, Modifier.fillMaxWidth()) { Text("Delete Budget", style = F.headline, color = c.error) }
     }
 }
 
@@ -626,8 +684,8 @@ fun PaymentChoice(options: List<BillPayment>, selected: BillPayment, hasAccount:
 
 /** Everything owed on one page: what to pay this month, and the debt behind it. */
 @Composable
-fun BillsPage() {
-    var debt by rememberSaveable { mutableStateOf(false) }
+fun BillsPage(showsDebt: Boolean = false) {
+    var debt by rememberSaveable { mutableStateOf(showsDebt) }
     // Kept here, so a look at Debt doesn't lose the chosen month.
     val month = remember { mutableStateOf(YearMonth.from(Ledger.today())) }
     val at = chosenPlace(if (debt) 1 else 0)

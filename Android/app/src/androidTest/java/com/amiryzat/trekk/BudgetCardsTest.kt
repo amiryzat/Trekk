@@ -46,7 +46,9 @@ class BudgetCardsTest : PretendScreen() {
         assertTrue(bounds("Home").top > bounds("Food").top)
         assertNull(tile("Shopping")); assertNull(tile("Transport"))
 
-        tap("Show more"); sees("Show less")
+        tap("Show more")
+        touch(bounds("Home"), Rect(bounds("Home")).apply { offset(0, -500) })  // the last card is behind the tab bar
+        sees("Show less")
         assertEquals(width, bounds("Transport").width(), 1)
         assertEquals(bounds("Home").top, bounds("Shopping").top)
         val before = store.book().orderedBudgets()
@@ -88,6 +90,7 @@ class BudgetCardsTest : PretendScreen() {
         assertTrue("a quick swipe scrolls the page", bounds("Shopping").top < start.top)
         assertEquals(ids, store.book().orderedBudgets().map { it.id })
         touch(bounds("Shopping"))
+        tap("Edit Budget")
         sees("Edit budget")
     }
 

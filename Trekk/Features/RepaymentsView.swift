@@ -223,6 +223,10 @@ struct RepaymentScheduleView: View {
         let snapshot = debts
         let open = groups(snapshot, paid: false), paid = groups(snapshot, paid: true)
         CardPage {
+            // Part of the page: fixed at the top it lay over the rows, and a change far down left the page blank.
+            if !open.isEmpty || !paid.isEmpty {
+                SegmentedSelector("Group by", selection: $order, options: Order.allCases, onPage: true, title: \.title).cardListRow()
+            }
             ForEach(open) { group in
                 HStack(alignment: .firstTextBaseline) {
                     Text(group.title).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
@@ -237,13 +241,9 @@ struct RepaymentScheduleView: View {
                 FoldCard(title: "Paid", note: "\(lines.count)") { rows(lines, snapshot) }.cardListRow().padding(.top, 16)
             }
         }
+        .solidTop()
         .themedScroll()
         .emptyPage(open.isEmpty && paid.isEmpty, "No instalments", systemImage: "calendar")
-        .safeAreaBar(edge: .top) {
-            SegmentedSelector("Group by", selection: $order, options: Order.allCases, onPage: true, title: \.title)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-        }
         .navigationTitle("Schedule")
         .navigationBarTitleDisplayMode(.inline)
         .debtPages($route, repository: repository)

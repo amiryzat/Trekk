@@ -138,9 +138,9 @@ final class FormDraftUITests: XCTestCase {
         app.buttons["Debt"].tap()
         open("Add loan or PayLater plan", "Loan or instalment (BNPL)")
         app.textFields.firstMatch.tap(); app.textFields.firstMatch.typeText("250")
-        app.textFields["e.g. Atome, iPhone 15"].tap(); app.textFields["e.g. Atome, iPhone 15"].typeText("Draft plan")
+        app.textFields["e.g. iPhone 15"].tap(); app.textFields["e.g. iPhone 15"].typeText("Draft plan")
         visitAnotherApp()
-        expect("e.g. Atome, iPhone 15", "Draft plan")
+        expect("e.g. iPhone 15", "Draft plan")
         app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
 
         // A form of a page behind it.
