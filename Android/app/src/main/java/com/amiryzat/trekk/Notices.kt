@@ -52,6 +52,13 @@ object Notices {
         notify("budget $id".hashCode(), build(context, text.first, text.second, channel = "budgets").build())
     }
 
+    /** Android tells Trekk when a new version has replaced it, also while Trekk is closed. */
+    fun updated(context: Context) = manager(context).run {
+        createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        notify("updated".hashCode(), build(context, "Trekk updated", "Version $version is ready to use.", channel = "updates").build())
+    }
+
     /** After a sync: a notification still showing one half of what another phone's alert turned into a transfer says so now. */
     fun refresh(context: Context, before: Book, after: Book) {
         val manager = manager(context)

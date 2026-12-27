@@ -23,6 +23,7 @@ class Reminders : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Android forgets alarms on a restart, an update and a clock change; those broadcasts end up here too.
         if (intent.action != null && intent.action !in system) return
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Notices.updated(context)
         val pending = goAsync()
         worker.execute {
             try { Store.get(context).book().let { book -> show(context, book); schedule(context, book) } } finally { pending.finish() }

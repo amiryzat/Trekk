@@ -179,6 +179,15 @@ enum TrekkNotification {
         UNUserNotificationCenter.current().add(request)
     }
 
+    /// Once for each new build. iOS doesn't tell an app that it was updated, so `install-iphone.sh` starts Trekk in the background.
+    /// iOS shows nothing when the user has already opened it. A renewal installs the same build and stays quiet.
+    static func saysUpdated(on device: UserDefaults) {
+        let key = "trekk.build"
+        guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, device.string(forKey: key) != build else { return }
+        device.set(build, forKey: key)
+        post(title: "Trekk updated", body: "Build \(build) is ready to use.", identifier: "trekk.updated")
+    }
+
     static func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
