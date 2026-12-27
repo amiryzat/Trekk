@@ -277,7 +277,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Account rows in Balance, Spending and Net Worth match the account card logo or icon. Detailed bar charts show a subtle grid even across dates with no activity.
 - A Statistics tab with balance, spending, income and cash flow for any period and filter, compared with the period before, with CSV and PDF. Numbers roll to their new value when the period, a filter or a search changes them.
 - Charts use the categories' colours. A ring on Spending, Income, Transactions, Trips and Monthly Report shows a category's amount and share when it is touched; on Spending and Income the bars then show that category.
-- Transactions is a page of its own, opened from Home and More. Both have the same panel at the bottom for the period and the filters. Custom dates use the same semibold text as the calendar period.
+- Transactions is a page of its own, opened from Home and More. On iPhone its title collapses as the list scrolls, and the date beside the menu follows the top day group. Transactions and Statistics use the same bottom panel for the period and filters. Custom dates use the same semibold text as the calendar period.
 - A monthly report with a health score, net worth, a calendar and saved filters.
 
 **Accept when:** every figure matches Transactions for the same dates.

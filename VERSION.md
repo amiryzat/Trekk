@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 138); Android 0.13.1
+- **Version:** 1.0 (build 139); Android 0.13.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 139), Transactions title during scrolling
+
+- The date beside the menu updates on its own when the top day changes. Before, each date change rebuilt the list and its navigation configuration during the native title transition.
+- A simulator scroll sequence with 1,200 synthetic transactions reduced Transactions screen builds from 38 to 2. The expanded and compact title states and the Statistics header were checked on the simulator. The intermittent overlap still needs confirmation on the iPhone.
 
 ### 1.0 (build 138) and Android 0.13.1, budget preview and order
 
