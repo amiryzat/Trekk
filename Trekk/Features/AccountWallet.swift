@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -74,11 +75,12 @@ struct WalletMotion {
         if abs(to - openness) > 0.01 { opening = DeckSettle(from: openness, to: to, speed: opens, start: now) }
     }
 
-    /// All cards come out of one pile, one after another.
+    /// All cards come out of one pile, one after another. The lowest one lies on top of the others, so it goes first:
+    /// otherwise they come out from under it at the bottom.
     mutating func fanOut(at now: Date, after delay: Double = 0) {
-        let gap = min(0.04, 0.2 / Double(max(1, ids.count - 1)))
+        let gap = min(0.04, 0.22 / Double(max(1, ids.count)))
         for (index, id) in ids.enumerated() where index > 0 {
-            moves[id] = DeckSettle(from: 0, to: rest(of: id), speed: 0, start: now + delay + Double(index) * gap)
+            moves[id] = DeckSettle(from: 0, to: rest(of: id), speed: 0, start: now + delay + Double(ids.count - 1 - index) * gap)
         }
     }
 
@@ -165,6 +167,56 @@ struct WalletMotion {
     }
 }
 
+/// The time of the frame that is being drawn, for as long as something moves. Not a `TimelineView`: its date jumps by half a
+/// frame when something else changes too, and it can't ask for 120 Hz.
+@Observable @MainActor private final class WalletClock: NSObject {
+    private(set) var frame = Date.now
+    @ObservationIgnored private var restsAt = Date.distantPast
+    @ObservationIgnored private var link: CADisplayLink?
+    /// From the clock of the screen to that of `Date`.
+    @ObservationIgnored private var shift: TimeInterval = 0
+
+    func run(until end: Date) {
+        restsAt = end
+        guard link == nil else { return }
+        shift = Date.now.timeIntervalSinceReferenceDate - CACurrentMediaTime()
+        link = CADisplayLink(target: self, selector: #selector(next))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func next(_ link: CADisplayLink) {
+        frame = Date(timeIntervalSinceReferenceDate: link.targetTimestamp + shift)
+        guard frame >= restsAt else { return }
+        link.invalidate()
+        self.link = nil
+    }
+}
+
+/// Moves a card as one picture. With `offset` every text and logo on it moves to whole pixels by itself, which trembles.
+/// Only this and `WalletDetailsPlace` read the clock, so no card is built again while it moves.
+private struct WalletPlace: ViewModifier {
+    let motion: WalletMotion
+    let clock: WalletClock
+    let id: UUID
+
+    func body(content: Content) -> some View {
+        content.transformEffect(CGAffineTransform(translationX: 0, y: motion.place(of: id, at: motion.isMoving ? clock.frame : .distantPast)))
+    }
+}
+
+private struct WalletDetailsPlace: ViewModifier {
+    let motion: WalletMotion
+    let clock: WalletClock
+
+    func body(content: Content) -> some View {
+        let openness = motion.openness(at: motion.isMoving ? clock.frame : .distantPast)
+        content
+            .opacity(max(0, openness * 1.6 - 0.6))
+            .transformEffect(CGAffineTransform(translationX: 0, y: motion.top + AccountCard.height + 8 + (1 - openness) * 60))
+    }
+}
+
 /// The accounts as cards in a wallet. Tap one to view it, hold one to move it.
 struct AccountWallet<Details: View>: View {
     static var space: String { "wallet" }
@@ -177,6 +229,7 @@ struct AccountWallet<Details: View>: View {
     @ViewBuilder let details: (UUID) -> Details
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var clock = WalletClock()
     @State private var isReady = false
     /// Where a card was taken.
     @State private var start: CGFloat = 0
@@ -185,35 +238,30 @@ struct AccountWallet<Details: View>: View {
     @GestureState private var pulling = false
 
     var body: some View {
-        let details = motion.front.map { ($0, details($0)) }  // once, not for every frame
-        TimelineView(.animation(paused: !motion.isMoving)) { context in
-            let openness = motion.openness(at: context.date)
-            ZStack(alignment: .top) {
-                if let details {
-                    details.1
-                        .frame(height: max(0, motion.pile - motion.top - AccountCard.height - 8), alignment: .top)
-                        .opacity(max(0, openness * 1.6 - 0.6))
-                        .offset(y: motion.top + AccountCard.height + 8 + (1 - openness) * 60)
-                        .allowsHitTesting(motion.isOpen)
-                        .id(details.0)
-                }
-                ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                    let lifted = motion.lifted == card.id
-                    card
-                        .scaleEffect(lifted ? 1.03 : 1)
-                        .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: 14, y: 6)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.25), value: lifted)
-                        .modifier(WalletCardActions(id: card.id, index: index, count: cards.count, motion: motion, act: act))
-                        .offset(y: motion.place(of: card.id, at: context.date))
-                        .zIndex(lifted ? 1000 : Double(motion.ids.firstIndex(of: card.id) ?? 0))
-                        .onTapGesture { act(.tap(card.id)) }
-                        .gesture(HoldToMove(space: Self.space, isEnabled: motion.front == nil && cards.count > 1) { hold($0, card.id) })
-                        .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
-                            .updating($pulling) { _, pulling, _ in pulling = true }
-                            .onChanged { motion.pull(by: $0.translation.height, at: .now) }
-                            .onEnded { motion.release(speed: $0.velocity.height, at: .now, animated: !reduceMotion) },
-                                 isEnabled: motion.front == card.id)
-                }
+        ZStack(alignment: .top) {
+            if let front = motion.front {
+                details(front)
+                    .frame(height: max(0, motion.pile - motion.top - AccountCard.height - 8), alignment: .top)
+                    .modifier(WalletDetailsPlace(motion: motion, clock: clock))
+                    .allowsHitTesting(motion.isOpen)
+                    .id(front)
+            }
+            ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                let lifted = motion.lifted == card.id
+                card
+                    .scaleEffect(lifted ? 1.03 : 1)
+                    .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: 14, y: 6)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.25), value: lifted)
+                    .modifier(WalletCardActions(id: card.id, index: index, count: cards.count, motion: motion, act: act))
+                    .modifier(WalletPlace(motion: motion, clock: clock, id: card.id))
+                    .zIndex(lifted ? 1000 : Double(motion.ids.firstIndex(of: card.id) ?? 0))
+                    .onTapGesture { act(.tap(card.id)) }
+                    .gesture(HoldToMove(space: Self.space, isEnabled: motion.front == nil && cards.count > 1) { hold($0, card.id) })
+                    .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
+                        .updating($pulling) { _, pulling, _ in pulling = true }
+                        .onChanged { motion.pull(by: $0.translation.height, at: .now) }
+                        .onEnded { motion.release(speed: $0.velocity.height, at: .now, animated: !reduceMotion) },
+                             isEnabled: motion.front == card.id)
             }
         }
         .frame(height: CGFloat(max(0, cards.count - 1)) * WalletMotion.step + AccountCard.height, alignment: .top)
@@ -226,6 +274,7 @@ struct AccountWallet<Details: View>: View {
             // The system took the gesture away.
             if !pulling, motion.isPulled { motion.release(speed: 0, at: .now, animated: !reduceMotion) }
         }
+        .onChange(of: motion.restsAt, initial: true) { if let end = motion.restsAt { clock.run(until: end) } }
         .task(id: motion.restsAt) {
             guard let end = motion.restsAt, (try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))) != nil else { return }
             if motion.restsAt == end { motion.settle() }
@@ -243,7 +292,7 @@ struct AccountWallet<Details: View>: View {
         guard !isReady else { return }
         isReady = true
         // Later than the page itself, which is still sliding in.
-        if !motion.isOpen, !reduceMotion { motion.fanOut(at: .now, after: 0.12) }
+        if !motion.isOpen, !reduceMotion { motion.fanOut(at: .now, after: 0.08) }
     }
 
     private func act(_ action: WalletAction) {

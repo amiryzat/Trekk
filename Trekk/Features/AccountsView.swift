@@ -123,12 +123,11 @@ private struct AccountsPage: View {
     let categories: [Category]
     let act: (AccountsAction) -> Void
 
-    @AppStorage("trekk.accountsAsList", store: .standard) private var asList = false
     @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
-    /// Opened from its card on Home, so cards are shown whatever was chosen before.
-    @State private var startsWithCard: Bool
+    /// Kept under `asList`, but not `@AppStorage`: a change of that isn't animated.
+    @State private var showsList: Bool
     @State private var motion: WalletMotion
     @State private var sort = AccountSort.own
     /// The user's order from before a sort, for as long as this screen is open.
@@ -141,11 +140,12 @@ private struct AccountsPage: View {
         self.transactions = transactions
         self.categories = categories
         self.act = act
-        _startsWithCard = State(initialValue: opened != nil)
+        // Opened from its card on Home, cards are shown whatever was chosen before.
+        _showsList = State(initialValue: opened == nil && UserDefaults.standard.bool(forKey: Self.asList))
         _motion = State(initialValue: WalletMotion(ids: accounts.map(\.id), opened: opened))
     }
 
-    private var showsList: Bool { asList && !startsWithCard }
+    private static let asList = "trekk.accountsAsList"
 
     var body: some View {
         GeometryReader { geometry in
@@ -165,13 +165,15 @@ private struct AccountsPage: View {
                         ContentUnavailableView("No accounts", systemImage: "building.columns")
                             .fixedSize(horizontal: false, vertical: true)
                     } else if showsList {
-                        list
+                        list.transition(.swap)
                     } else {
                         AccountWallet(cards: accounts.map { AccountCard($0, figures[$0.id]) }, viewport: geometry.size.height, motion: $motion,
                                       onArrange: { arrange($0, as: .own) }) { id in
                             AccountDetails(id: id, transactions: transactions, accounts: accounts, categories: categories, act: act).equatable()
                         }
                         .zIndex(1)
+                        .compositingGroup()  // they fade as one, or each card shows through the one on top of it
+                        .transition(.swap)
                     }
 
                     VStack(spacing: 12) {
@@ -195,10 +197,9 @@ private struct AccountsPage: View {
 
     private var controls: some View {
         HStack(spacing: 12) {
-            SegmentedSelector("View", selection: Binding(get: { showsList }, set: { list in
-                withAnimation(.easeOut(duration: 0.2)) { startsWithCard = false; asList = list }
-            }), options: [false, true], onPage: true) { $0 ? "List" : "Cards" }
-            .frame(maxWidth: 170)
+            SegmentedSelector("View", selection: $showsList, options: [false, true], onPage: true) { $0 ? "List" : "Cards" }
+                .frame(maxWidth: 170)
+                .onChange(of: showsList) { UserDefaults.standard.set(showsList, forKey: Self.asList) }
             Spacer(minLength: 0)
             if accounts.count > 1 {
                 if !showsList, !textSize.isAccessibilitySize {
