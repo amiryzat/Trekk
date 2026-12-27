@@ -66,6 +66,14 @@ final class FormDraftUITests: XCTestCase {
 
     func testTransactionAndDiscard() {
         let shop = "Merchant (optional)", amount = "Amount in ringgit"
+        // The + needs an account.
+        app.tabBars.buttons["More"].tap()
+        app.buttons["Accounts, Manage your accounts"].tap()
+        app.buttons["Add account"].firstMatch.tap()
+        type("Payer \(Int.random(in: 1000...9999))", "Name")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["New account"].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Home"].tap()
         app.tabBars.buttons["Add"].tap()
         type("8.5", amount); type("Draft shop", shop)
         visitAnotherApp()
