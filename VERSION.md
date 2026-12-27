@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 144); Android 0.14.0
+- **Version:** 1.0 (build 145); Android 0.14.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 145), swiped payments stay in their card on report pages
+
+- iPhone: in Statistics and behind a report line, a swiped payment slid out over the edge of its card. It now stays inside and fades, as everywhere else.
 
 ### 1.0 (build 144) and Android 0.14.0, subcategories, swipe to delete everywhere, payment method icons
 
