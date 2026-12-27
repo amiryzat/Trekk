@@ -226,7 +226,7 @@ fun drawnIn(key: String): () -> Float {
 
 /** [under]: bars that go down from the line, in the colour of spending. [parts]: what each bar is made of, in these [colors] and in their order from the bottom, instead of one [color]. */
 @Composable
-private fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: Boolean, color: Color, under: List<DailySpend>? = null,
+fun Bars(title: String, spoken: String, bars: List<DailySpend>, months: Boolean, color: Color, under: List<DailySpend>? = null,
     parts: List<Map<String, Long>>? = null, colors: List<Pair<String, Color>> = emptyList(), chosen: String? = null, say: (Int) -> String) {
     var touched by remember(bars) { mutableStateOf<Int?>(null) }
     // The whole bars step back and the chosen category comes in.

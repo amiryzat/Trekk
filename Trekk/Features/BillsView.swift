@@ -8,16 +8,21 @@ struct BillsAndDebtView: View {
     @State private var showsDebt = false
     /// Kept here, so a look at Debt doesn't lose the chosen month.
     @State private var month = Ledger.startOfMonth(containing: .now)
+    @State private var bill: SubscriptionForm.Presentation?
+    @State private var debt: DebtSheet?
 
     var body: some View {
         ZStack {  // not a Group, which would give each half a bar of its own
-            if showsDebt { PayLaterView(repository: repository).transition(.swap) } else { BillsView(repository: repository, month: $month).transition(.swap) }
+            if showsDebt { PayLaterView(repository: repository, sheet: $debt).transition(.swap) } else { BillsView(repository: repository, month: $month, form: $bill).transition(.swap) }
         }
         .safeAreaBar(edge: .top) {
             SegmentedSelector("Show", selection: $showsDebt, options: [false, true], onPage: true) { $0 ? "Debt" : "Bills" }
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
         }
+        // Here and not in a half: under the switch, iOS builds a form anew when Trekk comes back, and what was typed is gone.
+        .sheet(item: $bill) { BillForm(repository: repository, presentation: $0) }
+        .sheet(item: $debt) { DebtSheetForm(repository: repository, sheet: $0) }
         .navigationTitle("Bills & Debt")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -36,87 +41,74 @@ struct BillsAndDebtSheet: View {
     }
 }
 
-/// The monthly checklist.
+private struct BillForm: View {
+    let repository: Repository
+    let presentation: SubscriptionForm.Presentation
+    @Query(sort: \AccountModel.name) private var accounts: [AccountModel]
+    @Query(sort: \CategoryModel.name) private var categories: [CategoryModel]
+
+    var body: some View {
+        SubscriptionForm(repository: repository, accounts: accounts.map(\.value), categories: categories.map(\.value), presentation: presentation)
+    }
+}
+
+/// The Bills half: what is left to pay in a month, then what was paid.
 struct BillsView: View {
     let repository: Repository
     @Binding var month: Date
-
-    private static let ordinalDayFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_MY")
-        formatter.numberStyle = .ordinal
-        return formatter
-    }()
+    @Binding var form: SubscriptionForm.Presentation?
 
     @Query private var subscriptionModels: [SubscriptionModel]
-    @Payments private var payments
-    @Query(sort: \AccountModel.name) private var accounts: [AccountModel]
+    @Debts private var debts
     @Query(sort: \CategoryModel.name) private var categories: [CategoryModel]
-    @Query private var payLaterProfiles: [PayLaterAccountModel]
-    @Query private var payLaterPurchases: [PayLaterPurchaseModel]
-    @State private var form: SubscriptionForm.Presentation?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var route: PayLaterRoute?
     /// A bill whose amount changes, waiting for what was paid.
     @State private var paying: BillOccurrence?
     @State private var paidText = ""
     @State private var errorMessage: String?
     @State private var paidCount = 0
     @State private var question: LoggedPaymentQuestion?
+    /// A bill and its payment are two records: the page waits for both, or the bill is gone for a moment.
+    @State private var resting = Resting<BillsOverview>()
+
+    private var isCurrent: Bool { month == Ledger.startOfMonth(containing: .now) }
 
     var body: some View {
-        let summary = BillsMonth(containing: month, subscriptions: subscriptionModels.map(\.value),
-                                 transactions: payments)
-        let plans = planItems()
-        let planTotal = plans.reduce(0) { $0 + $1.line.amountSen }
-        let planPaid = plans.reduce(0) { $0 + ($1.line.remainingSen == 0 ? $1.line.amountSen : $1.line.paidSen) }
+        let debts = debts
+        let overview = resting.value(nil) {
+            BillsOverview(month: month, today: .now, subscriptions: subscriptionModels.map(\.value), transactions: debts.transactions,
+                          purchases: debts.purchases, ledger: debts.ledger)
+        }
+        let isEmpty = overview.toPay.isEmpty && overview.paid.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                monthPicker
-                summaryCard(summary, planTotal: planTotal, planPaid: planPaid)
-                if !summary.coverage.isEmpty {
-                    coverageSection(summary.coverage)
-                }
-                if summary.bills.isEmpty && plans.isEmpty {
-                    ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark")
-                        .belowCards()
-                } else if !summary.bills.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(summary.bills) { bill in
-                            if bill.id != summary.bills.first?.id {
-                                Divider().padding(.leading, 56)
-                            }
-                            billRow(bill)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .card(radius: 22)
-                }
-                if !plans.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("PayLater & loans")
-                            .font(Theme.font(.headline, weight: .semibold))
+                overviewCard(overview, isEmpty: isEmpty)
+                if isEmpty { ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark").belowCards() }
+                if !overview.toPay.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("To pay").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                             .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 0) {
-                            ForEach(plans, id: \.line.id) { item in
-                                if item.line.id != plans.first?.line.id { Divider().padding(.leading, 56) }
-                                planRow(item.purchase, item.line)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .card(radius: 22)
+                        rows(overview.toPay, debts).padding(.horizontal, 12).card(radius: 22)
                     }
+                    .transition(.opacity)
+                }
+                if !overview.paid.isEmpty {
+                    FoldCard(title: "Paid", note: "\(overview.paid.count)", opensByItself: overview.toPay.isEmpty) { rows(overview.paid, debts) }
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.top, 5)  // where Debt's first card stands
+            .padding(.bottom, 12)
+            // A bill that is only ticked saves no payment, so nothing else would move it.
+            .animation(reduceMotion ? nil : .snappy, value: overview.toPay.map(\.id))
         }
         .themedScroll()
+        .debtPages($route, repository: repository)
         .sensoryFeedback(.success, trigger: paidCount)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { Button("Add", systemImage: "plus", action: addBill) }
-        }
-        .sheet(item: $form) { presentation in
-            SubscriptionForm(repository: repository, accounts: accounts.map(\.value),
-                             categories: categories.map(\.value), presentation: presentation)
         }
         .alert("Pay \(paying?.subscription.name ?? "bill")", isPresented: Binding(
             get: { paying != nil }, set: { if !$0 { paying = nil } }
@@ -134,18 +126,40 @@ struct BillsView: View {
         .loggedPaymentQuestion($question)
     }
 
-    private var monthPicker: some View {
-        HStack {
-            monthButton(-1, label: "Previous month", icon: "chevron.left")
-            Spacer(minLength: 0)
-            Text(month.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))
-                .font(Theme.font(.headline, weight: .semibold))
-                .foregroundStyle(Theme.apricot)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            monthButton(1, label: "Next month", icon: "chevron.right")
+    // MARK: Overview
+
+    private func overviewCard(_ overview: BillsOverview, isEmpty: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 0) {
+                monthButton(-1, label: "Previous month", icon: "chevron.left")
+                Text(month.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))
+                    .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                monthButton(1, label: "Next month", icon: "chevron.right")
+            }
+            .padding(.horizontal, -12)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Left to pay").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                RollingText(!isEmpty && overview.leftSen == 0 ? "All paid" : Money.format(overview.leftSen), font: Theme.font(.largeTitle, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .accessibilityElement(children: .combine)
+            if !isEmpty {
+                ProgressView(value: overview.totalSen > 0 ? min(max(Double(overview.paidSen) / Double(overview.totalSen), 0), 1) : 1)
+                    .tint(Theme.controlAccent)
+                    .accessibilityHidden(true)  // the line below says it
+                HStack(alignment: .firstTextBaseline) {
+                    RollingText("\(Money.format(overview.paidSen)) paid of \(Money.format(overview.totalSen))", font: Theme.font(.subheadline), color: Theme.muted)
+                    Spacer(minLength: 8)
+                    MoreLink("Details") { route = .month(month) }
+                }
+            }
         }
-        .card(radius: 16)
+        .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 22)
     }
 
     private func monthButton(_ offset: Int, label: String, icon: String) -> some View {
@@ -153,7 +167,8 @@ struct BillsView: View {
             if let date = Ledger.calendar.date(byAdding: .month, value: offset, to: month) { month = date }
         } label: {
             Image(systemName: icon)
-                .foregroundStyle(Theme.apricot)
+                .font(Theme.font(.subheadline, weight: .semibold))
+                .foregroundStyle(Theme.muted)
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
         }
@@ -161,99 +176,59 @@ struct BillsView: View {
         .accessibilityLabel(label)
     }
 
-    private func summaryCard(_ summary: BillsMonth, planTotal: Int, planPaid: Int) -> some View {
-        let total = summary.totalSen + planTotal
-        let paid = summary.paidSen + planPaid
-        let difference = summary.moneyInSen - total
-        let progress = total > 0 ? CGFloat(paid) / CGFloat(total) : 0
-        return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(month == Ledger.startOfMonth(containing: .now) ? "Remaining this month" : "Remaining")
-                    .font(Theme.font(.subheadline))
-                    .foregroundStyle(Theme.muted)
-                RollingText(Money.format(total - paid), font: Theme.font(.largeTitle, weight: .bold))
+    // MARK: Rows
+
+    private func rows(_ items: [BillItem], _ debts: PayLaterSnapshot) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                VStack(spacing: 0) {
+                    if item.id != items.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 98) }
+                    switch item {
+                    case .bill(let bill): billRow(bill)
+                    case .instalment(let purchase, let line): instalmentRow(purchase, line, debts)
+                    }
+                }
+                .transition(.opacity)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 16) { metrics(paid: paid, total: total, moneyIn: summary.moneyInSen) }
-                    .fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: 8) { metrics(paid: paid, total: total, moneyIn: summary.moneyInSen) }
-            }
-            ProgressView(value: min(max(progress, 0), 1))
-                .tint(Theme.controlAccent)
-                .accessibilityLabel("Bills paid")
-            RollingText(coverageCaption(difference, hasBills: total != 0), font: Theme.font(.caption), color: difference < 0 ? Theme.warning : Theme.muted)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 22)
     }
 
-    @ViewBuilder private func metrics(paid: Int, total: Int, moneyIn: Int) -> some View {
-        metric("Paid", paid, color: Theme.income)
-        metric("Total", total, color: Theme.text)
-        metric("Money in", moneyIn, color: Theme.income)
-    }
-
-    /// Instalments of plans tracked in Bills that fall in the selected month.
-    private func planItems() -> [(purchase: PayLaterPurchase, line: PayLaterLine)] {
-        let purchases = payLaterPurchases.map(\.value)
-        let tracked = Dictionary(purchases.filter(\.tracksInBills).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        guard !tracked.isEmpty else { return [] }
-        let ledger = PayLaterLedger(purchases: purchases, payments: PayLaterLedger.payments(
-            from: payments, purchases: purchases, accountIDs: Set(purchases.map(\.accountID) + payLaterProfiles.map(\.id))))
-        return ledger.lines.compactMap { line in
-            guard let purchase = tracked[line.purchaseID], Ledger.startOfMonth(containing: line.dueDate) == month else { return nil }
-            return (purchase, line)
+    private func billRow(_ bill: BillOccurrence) -> some View {
+        let subscription = bill.subscription
+        let paid = bill.isPaid
+        let missing = !paid && subscription.payment != .reminder && bill.accountID == nil
+        let automatic = subscription.payment == .automatic && !subscription.asksAmount && !missing
+        let status = paid ? (bill.transaction?.subscriptionPayment?.automatic == true ? "Paid automatically" : "Paid")
+            : [PayLaterFormat.due(bill.date), missing ? "Choose account" : automatic ? "Automatic" : nil].compactMap { $0 }.joined(separator: " · ")
+        return BillRow(name: subscription.name, status: status, amount: paid && bill.transaction != nil ? Money.format(bill.amountSen) : subscription.amountText,
+                       isPaid: paid, warns: !paid && (missing || isOverdue(bill.date)), canTick: paid || missing || !automatic || !isAhead(bill.date),
+                       tick: { toggle(bill) }, open: { form = .edit(subscription) }) {
+            SubscriptionLogo(data: subscription.logo).frame(width: 36, height: 36).clipShape(.rect(cornerRadius: 10))
         }
-        .sorted { $0.line.dueDate == $1.line.dueDate ? $0.purchase.item < $1.purchase.item : $0.line.dueDate < $1.line.dueDate }
     }
 
-    private func planRow(_ purchase: PayLaterPurchase, _ line: PayLaterLine) -> some View {
-        let today = Ledger.calendar.startOfDay(for: .now)
+    private func instalmentRow(_ purchase: PayLaterPurchase, _ line: PayLaterLine, _ debts: PayLaterSnapshot) -> some View {
+        let profile = debts.profile(purchase.accountID)
+        let running = profile?.isRunningBalance == true
         let paid = line.remainingSen == 0
-        let overdue = !paid && line.dueDate < today
-        let needsAccount = !paid && purchase.paymentMode != .reminder && purchase.paidFromAccountID == nil
-        let profile = payLaterProfiles.first { $0.id == purchase.accountID }?.value
-        let accountName = accounts.first { $0.id == purchase.accountID }?.name
+        let missing = !paid && purchase.paymentMode != .reminder && purchase.paidFromAccountID == nil
         // A running balance's bill is shown under its line's name.
-        let title = profile?.isRunningBalance == true ? (accountName ?? purchase.item) : purchase.item
-        let prefix = profile?.isRunningBalance == true ? purchase.item : "\(line.number) of \(line.count)"
-        let day = Ledger.calendar.component(.day, from: line.dueDate)
-        let ordinal = Self.ordinalDayFormatter.string(from: NSNumber(value: day)) ?? String(day)
-        let status = paid ? (line.paidOutside ? "Paid" : "Paid · \(Money.format(line.amountSen))")
-            : overdue ? "Overdue since \(ordinal)" : line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid · due \(ordinal)" : "Due \(ordinal)"
-        return HStack(spacing: 8) {
-            Button { togglePlan(purchase, line) } label: {
-                Image(systemName: paid ? "checkmark.circle.fill" : "circle")
-                    .font(Theme.font(.title2))
-                    .foregroundStyle(paid ? Theme.income : Theme.accentIcon)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.press)
-            .accessibilityLabel(paid ? "Undo payment for \(title)" : "Mark \(title) paid")
-            .disabled(!paid && purchase.paymentMode == .automatic && line.dueDate > today)
+        let title = running ? debts.name(purchase.accountID) : purchase.item
+        let status = [running ? purchase.item : line.count > 1 ? "\(line.number) of \(line.count)" : nil,
+                      !paid && line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid" : nil,
+                      paid ? "Paid" : PayLaterFormat.due(line.dueDate),
+                      missing ? "Choose account" : !paid && purchase.paymentMode == .automatic ? "Automatic" : nil].compactMap { $0 }.joined(separator: " · ")
+        return BillRow(name: title, status: status, amount: Money.format(paid ? line.amountSen : line.remainingSen), isPaid: paid,
+                       warns: !paid && (missing || isOverdue(line.dueDate)), canTick: paid || purchase.paymentMode != .automatic || !isAhead(line.dueDate),
+                       tick: { togglePlan(purchase, line) }, open: { route = running ? .provider(purchase.accountID) : .purchase(purchase.id) }) {
             ProviderBadge(provider: profile?.provider ?? .custom, logo: purchase.logo ?? profile?.logo, size: 36)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(Theme.font(.subheadline, weight: .semibold))
-                    .strikethrough(paid)
-                    .foregroundStyle(paid ? Theme.muted : Theme.text)
-                Text("\(prefix) · \(status)\(needsAccount ? " · Choose account" : "")")
-                    .font(Theme.font(.caption))
-                    .foregroundStyle(overdue || needsAccount ? Theme.warning : Theme.muted)
-            }
-            Spacer(minLength: 4)
-            Text(Money.format(paid ? line.amountSen : line.remainingSen))
-                .font(Theme.font(.subheadline, weight: .semibold))
-                .foregroundStyle(paid ? Theme.muted : Theme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .layoutPriority(1)
         }
-        .frame(minHeight: 54)
-        .padding(.vertical, 4)
     }
+
+    private func isOverdue(_ date: Date) -> Bool { date < Ledger.calendar.startOfDay(for: .now) }
+    private func isAhead(_ date: Date) -> Bool { date > Ledger.calendar.startOfDay(for: .now) }
+
+    // MARK: Actions
 
     private func togglePlan(_ purchase: PayLaterPurchase, _ line: PayLaterLine, logged: LoggedPaymentFound.Answer = .ask) {
         do {
@@ -270,128 +245,9 @@ struct BillsView: View {
         }
     }
 
-    private func metric(_ title: String, _ amount: Int, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).foregroundStyle(Theme.muted)
-            RollingText(Money.format(amount), font: Theme.font(.subheadline, weight: .semibold), color: color)
-        }
-        .font(Theme.font(.subheadline, weight: .semibold))
-        .accessibilityElement(children: .combine)
-    }
-
-    private func coverageCaption(_ difference: Int, hasBills: Bool) -> String {
-        guard hasBills else { return "No bills scheduled." }
-        if difference < 0 { return "Bills are \(Money.format(-difference)) more than what came in this month." }
-        if difference > 0 { return "Bills are covered with \(Money.format(difference)) to spare." }
-        return "Money in covers this month's bills exactly."
-    }
-
-    private func coverageSection(_ coverage: [BillsMonth.Coverage]) -> some View {
-        let names = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
-        let sorted = coverage.sorted {
-            guard let left = $0.id else { return false }
-            guard let right = $1.id else { return true }
-            return (names[left] ?? "").localizedStandardCompare(names[right] ?? "") == .orderedAscending
-        }
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Bills by account")
-                .font(Theme.font(.headline, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                ForEach(sorted) { account in
-                    if account.id != sorted.first?.id { Divider().padding(.leading, 48) }
-                    coverageRow(account, name: account.id.flatMap { names[$0] })
-                }
-            }
-            .padding(.horizontal, 14)
-            .card(radius: 22)
-            Text("Money in includes incoming transfers for each account.")
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.muted)
-        }
-    }
-
-    private func coverageRow(_ account: BillsMonth.Coverage, name: String?) -> some View {
-        let shortfall = account.totalSen - account.moneyInSen
-        return HStack(spacing: 10) {
-            IconBadge(symbol: name == nil ? "questionmark.circle" : "creditcard")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name ?? "No account set")
-                    .font(Theme.font(.subheadline, weight: .semibold))
-                RollingText(name == nil ? "\(Money.format(account.totalSen)) in bills"
-                            : "\(Money.format(account.totalSen)) in bills · \(Money.format(account.moneyInSen)) came in",
-                            font: Theme.font(.caption), color: Theme.muted)
-            }
-            Spacer(minLength: 4)
-            if name != nil {
-                RollingText(shortfall > 0 ? "\(Money.format(shortfall)) short" : "Covered",
-                            font: Theme.font(.caption, weight: .semibold), color: shortfall > 0 ? Theme.warning : Theme.income)
-            }
-        }
-        .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func billRow(_ bill: BillOccurrence) -> some View {
-        let subscription = bill.subscription
-        let today = Ledger.calendar.startOfDay(for: .now)
-        let missingAccount = !bill.isPaid && subscription.payment != .reminder && bill.accountID == nil
-        let overdue = !bill.isPaid && bill.date < today
-        return HStack(spacing: 8) {
-            Button { toggle(bill) } label: {
-                Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle")
-                    .font(Theme.font(.title2))
-                    .foregroundStyle(bill.isPaid ? Theme.income : Theme.accentIcon)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.press)
-            .accessibilityLabel(bill.isPaid ? "Undo payment for \(subscription.name)" : "Mark \(subscription.name) paid")
-            .disabled(!bill.isPaid && subscription.payment == .automatic && !subscription.asksAmount && bill.date > today)
-            Button {
-                form = .edit(subscription)
-            } label: {
-                HStack(spacing: 10) {
-                    SubscriptionLogo(data: subscription.logo)
-                        .frame(width: 36, height: 36)
-                        .clipShape(.rect(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(subscription.name)
-                            .font(Theme.font(.subheadline, weight: .semibold))
-                            .strikethrough(bill.isPaid)
-                            .foregroundStyle(bill.isPaid ? Theme.muted : Theme.text)
-                        Text(billStatus(bill, needsAccount: missingAccount, overdue: overdue))
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(overdue || missingAccount ? Theme.warning : Theme.muted)
-                    }
-                    Spacer(minLength: 4)
-                    Text(bill.isPaid && bill.transaction != nil ? Money.format(bill.amountSen) : subscription.amountText)
-                        .font(Theme.font(.subheadline, weight: .semibold))
-                        .foregroundStyle(bill.isPaid ? Theme.muted : Theme.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .layoutPriority(1)
-                }
-                .frame(minHeight: 54)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.press)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func billStatus(_ bill: BillOccurrence, needsAccount: Bool, overdue: Bool) -> String {
-        if bill.transaction?.subscriptionPayment?.automatic == true { return "Paid automatically" }
-        if bill.isPaid { return "Paid" }
-        let day = Ledger.calendar.component(.day, from: bill.date)
-        let ordinalDay = Self.ordinalDayFormatter.string(from: NSNumber(value: day)) ?? String(day)
-        let due = overdue ? "Overdue since \(ordinalDay)" : "Due \(ordinalDay)"
-        return needsAccount ? "\(due) · Choose account" : due
-    }
-
     private func addBill() {
         var subscription = SubscriptionForm.newSubscription(categories: categories.map(\.value), showsInBills: true)
-        if month != Ledger.startOfMonth(containing: .now) { subscription.nextBillingDate = month }
+        if !isCurrent { subscription.nextBillingDate = month }
         form = .add(subscription)
     }
 
@@ -425,5 +281,125 @@ struct BillsView: View {
             }
             catch { errorMessage = userMessage(for: error) }
         }
+    }
+}
+
+/// One bill in the checklist: a tick, what it is, and its amount.
+private struct BillRow<Logo: View>: View {
+    let name: String
+    let status: String
+    let amount: String
+    let isPaid: Bool
+    let warns: Bool
+    let canTick: Bool
+    let tick: () -> Void
+    let open: () -> Void
+    @ViewBuilder let logo: Logo
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: tick) {
+                Image(systemName: isPaid ? "checkmark.circle.fill" : "circle")
+                    .font(Theme.font(.title2))
+                    .foregroundStyle(isPaid ? Theme.income : canTick ? Theme.accentIcon : Theme.inactive)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.press)
+            .accessibilityLabel(isPaid ? "Undo payment for \(name)" : "Mark \(name) paid")
+            .disabled(!canTick)
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    logo
+                    let texts = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+                    texts {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(isPaid ? Theme.muted : Theme.text)
+                                .lineLimit(2)
+                            DueText(status, warns: warns)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(amount).font(Theme.font(.subheadline, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(isPaid ? Theme.muted : Theme.text)
+                            .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(minHeight: 44)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.press)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// When something is due. What needs attention has a sign beside its colour.
+struct DueText: View {
+    let text: String
+    let warns: Bool
+
+    init(_ text: String, warns: Bool) {
+        self.text = text
+        self.warns = warns
+    }
+
+    var body: some View {
+        (warns ? Text("\(Image(systemName: "exclamationmark.circle.fill")) \(text)") : Text(text))
+            .font(Theme.font(.caption)).foregroundStyle(warns ? Theme.warning : Theme.muted)
+            .accessibilityLabel(text)
+    }
+}
+
+// MARK: - Month details
+
+/// A month's bills beside the money that came in, in total and for each account.
+struct BillsMonthView: View {
+    let month: Date
+    @Query private var subscriptionModels: [SubscriptionModel]
+    @Debts private var debts
+
+    var body: some View {
+        let debts = debts
+        let overview = BillsOverview(month: month, today: .now, subscriptions: subscriptionModels.map(\.value), transactions: debts.transactions,
+                                     purchases: debts.purchases, ledger: debts.ledger)
+        let spare = overview.moneyInSen - overview.totalSen
+        let names = Dictionary(debts.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let coverage = overview.coverage.sorted {
+            guard let left = $0.id, let right = $1.id else { return $0.id != nil }
+            return (names[left]?.name ?? "").localizedStandardCompare(names[right]?.name ?? "") == .orderedAscending
+        }
+        CardPage {
+            VStack(alignment: .leading, spacing: 14) {
+                FigureRow(label: spare < 0 ? "Short after bills" : "Left after bills", value: Money.format(abs(spare)), color: spare < 0 ? Theme.warning : Theme.text, large: true)
+                FigureRow(label: "Money in", value: Money.format(overview.moneyInSen))
+                FigureRow(label: "Bills", value: Money.format(overview.totalSen))
+            }
+            .padding(18)
+            .card(radius: 22)
+            .cardListRow()
+            if !coverage.isEmpty {
+                Text("By account").cardAlignedHeader().accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    ForEach(coverage) { row in
+                        let account = row.id.flatMap { names[$0] }
+                        let short = row.totalSen - row.moneyInSen
+                        if row.id != coverage.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
+                        CardRow(symbol: "questionmark.circle", accountStyle: account?.style, title: account?.name ?? "No account set",
+                                subtitle: account == nil ? nil : "\(Money.format(row.moneyInSen)) came in",
+                                amount: Money.format(row.totalSen), caption: account == nil ? nil : short > 0 ? "\(Money.format(short)) short" : "Covered",
+                                drawsCard: false, compact: true, smallText: true)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .card(radius: 22)
+                .cardListRow()
+            }
+        }
+        .themedScroll()
+        .navigationTitle(PayLaterFormat.month(month))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -29,6 +29,13 @@ struct PayLaterSnapshot: Equatable {
     var cashAccounts: [Account] { accounts.filter { $0.provider != .paylater } }
     var hasCashAccount: Bool { accounts.contains { $0.provider != .paylater && $0.provider != .creditCard } }
 
+    /// Where payments for this plan, or for this provider's next bill, come from.
+    func payer(for accountID: UUID, plan: UUID? = nil) -> UUID? {
+        let next = plan ?? ledger.lines.first { $0.accountID == accountID && $0.remainingSen > 0 }?.purchaseID
+        return purchases.first { $0.id == next }?.paidFromAccountID
+            ?? cashAccounts.first { $0.provider != .creditCard }?.id ?? cashAccounts.first?.id
+    }
+
     func name(_ accountID: UUID?) -> String {
         accounts.first { $0.id == accountID }?.name ?? "Unknown account"
     }
@@ -59,6 +66,23 @@ struct PayLaterSnapshot: Equatable {
     }
 }
 
+/// Accounts, plans and payments as the page may show them now. Held together until a saved payment can be seen, like `Payments`.
+@MainActor @propertyWrapper struct Debts: @MainActor DynamicProperty {
+    @Query private var accounts: [AccountModel]
+    @Query private var profiles: [PayLaterAccountModel]
+    @Query private var purchases: [PayLaterPurchaseModel]
+    @Payments private var payments
+    @Environment(\.tabRest) private var rest
+    @State private var resting = Resting<PayLaterSnapshot>()
+
+    init() {}
+
+    /// Worked out anew each time: read it once per `body`.
+    var wrappedValue: PayLaterSnapshot {
+        resting.value(rest) { PayLaterSnapshot(accounts: accounts, profiles: profiles, purchases: purchases, transactions: payments) }
+    }
+}
+
 enum PayLaterFormat {
     static let locale = Locale(identifier: "en_MY")
     static func day(_ date: Date) -> String {
@@ -73,19 +97,22 @@ enum PayLaterFormat {
     static func month(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.abbreviated).year().locale(locale))
     }
+    /// How far away a due date is: near ones in days, others by their date.
+    static func due(_ date: Date, today: Date = .now) -> String {
+        let days = Ledger.calendar.dateComponents([.day], from: Ledger.calendar.startOfDay(for: today), to: Ledger.calendar.startOfDay(for: date)).day ?? 0
+        return switch days {
+        case ..<0: "\(-days) day\(days == -1 ? "" : "s") overdue"
+        case 0: "Due today"
+        case 1: "Due tomorrow"
+        case 2...7: "Due in \(days) days"
+        case 8...300: "Due \(day(date))"
+        default: "Due \(dayYear(date))"
+        }
+    }
     static func stamp(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: Ledger.timeZone).locale(locale))
     }
 
-    static func color(_ status: PayLaterBillStatus) -> Color {
-        switch status {
-        case .overdue: Theme.warning
-        case .dueToday: Theme.amber
-        case .paid, .paidLate: Theme.income
-        case .partiallyPaid: Theme.apricot
-        case .upcoming: Theme.muted
-        }
-    }
 }
 
 /// Small label that keeps confirmed, estimated and possible amounts visibly apart.
@@ -115,334 +142,458 @@ enum PayLaterRoute: Hashable {
     case bill(PayLaterBill.ID)
     case purchase(UUID)
     case provider(UUID)
+    case schedule
+    case repayments
+    case month(Date)
 }
 
-enum PayLaterSheet: Identifiable {
-    case editAccount(Account)
-    case payment(accountID: UUID, amountSen: Int?)
-    case cashSettings
-
-    var id: String {
-        switch self {
-        case .editAccount(let account): "account-\(account.id)"
-        case .payment(let id, _): "payment-\(id)"
-        case .cashSettings: "cash-settings"
-        }
-    }
-}
-
-/// The Debt half of Bills & Debt.
-struct PayLaterView: View {
-    let repository: Repository
-
-    @Query private var accountModels: [AccountModel]
-    @Query private var profileModels: [PayLaterAccountModel]
-    @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Payments private var payments
-    @Query private var recurringModels: [RecurringTransactionModel]
-    @Query private var subscriptionModels: [SubscriptionModel]
-    @AppStorage(CashSettings.bufferKey) private var bufferSen = 0
-    @AppStorage(CashSettings.essentialKey) private var essentialMonthlySen = 0
-    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
-    @State private var sheet: PayLaterSheet?
-    @State private var loans: LoansSheet?
-    @State private var route: PayLaterRoute?
-    @State private var errorMessage: String?
-
-    var body: some View {
-        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: payments)
-        let today = Date.now
-        let forecast = snapshot.forecast(today: today, days: 90, recurring: recurringModels.map(\.value),
-                                         subscriptions: subscriptionModels.map(\.value),
-                                         essentialMonthlySen: essentialMonthlySen, bufferSen: bufferSen)
-        List {
-            Section {
-                summaryCard(snapshot, today: today).cardListRow()
-                let possible = snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today)
-                if !possible.isEmpty { possibleFeesCard(possible, snapshot: snapshot).cardListRow() }
-            }
-
-            LoansCard(repository: repository, sheet: $loans) { target in
-                if case .provider(let id) = target, snapshot.profile(id) == nil, let account = snapshot.accounts.first(where: { $0.id == id }) {
-                    sheet = .editAccount(account)
-                } else { route = target }
-            }
-
-            Section {
-                commitmentsCard(snapshot, today: today).cardListRow()
-                forecastCard(forecast).cardListRow()
-            }
-
-            billsSection(snapshot, today: today)
-
-            let finished = snapshot.purchases.filter { !$0.isCharge && snapshot.ledger.remainingSen(for: $0.id) == 0 }
-                .sorted { $0.purchaseDate > $1.purchaseDate }
-            if !finished.isEmpty {
-                Section {
-                    ForEach(finished) { purchase in
-                        Button { route = .purchase(purchase.id) } label: { purchaseRow(purchase, snapshot: snapshot) }
-                            .buttonStyle(.press)
-                            .cardListRow()
-                    }
-                } header: {
-                    Text("Finished plans").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
-                }
-            }
-        }
-        .listStyle(.plain)
-        .navigationLinkIndicatorVisibility(.hidden)
-        .themedScroll()
-        .navigationDestination(item: $route) { route in
+extension View {
+    /// The pages behind Bills & Debt. One destination for all: several NavigationLinks in one row push the wrong page.
+    func debtPages(_ route: Binding<PayLaterRoute?>, repository: Repository) -> some View {
+        navigationDestination(item: route) { route in
             switch route {
             case .bill(let id): PayLaterBillDetailView(repository: repository, billID: id)
             case .purchase(let id): PayLaterPurchaseDetailView(repository: repository, purchaseID: id)
             case .provider(let id): PayLaterProviderView(repository: repository, accountID: id)
+            case .schedule: RepaymentScheduleView(repository: repository)
+            case .repayments: RepaymentsView(repository: repository)
+            case .month(let month): BillsMonthView(month: month)
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                if let first = snapshot.payLaterAccounts.first(where: { snapshot.profile($0.id) != nil }) {
-                    Button("Record Payment", systemImage: "arrow.right.circle") {
-                        sheet = .payment(accountID: snapshot.ledger.nextBill()?.accountID ?? first.id, amountSen: nil)
+    }
+}
+
+/// The sheets of the Debt half. `BillsAndDebtView` presents them.
+enum DebtSheet: Identifiable {
+    case addPlan
+    case addPostpaid
+    case addAccount
+    case editAccount(Account)
+    case payment(accountID: UUID, amountSen: Int?)
+
+    var id: String {
+        switch self {
+        case .addPlan: "add-plan"
+        case .addPostpaid: "add-postpaid"
+        case .addAccount: "add-account"
+        case .editAccount(let account): "account-\(account.id)"
+        case .payment(let id, _): "payment-\(id)"
+        }
+    }
+}
+
+struct DebtSheetForm: View {
+    let repository: Repository
+    let sheet: DebtSheet
+    @Debts private var debts
+    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
+
+    var body: some View {
+        let snapshot = debts
+        switch sheet {
+        case .addPlan:
+            PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: nil)
+        case .addPostpaid:
+            PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value),
+                                 editing: nil, kind: .runningBalance)
+        case .addAccount:
+            PayLaterAccountForm(repository: repository, account: nil, profile: nil)
+        case .editAccount(let account):
+            PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(account.id))
+        case .payment(let accountID, let amount):
+            PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: accountID, suggestedSen: amount)
+        }
+    }
+}
+
+/// The Debt half of Bills & Debt: what is owed, what to pay next, then each debt. Everything else is one tap away.
+struct PayLaterView: View {
+    let repository: Repository
+    @Binding var sheet: DebtSheet?
+
+    @Debts private var debts
+    @Query private var recurringModels: [RecurringTransactionModel]
+    @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
+    @AppStorage(LoanSettings.repaymentBudgetKey) private var budgetSen = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var route: PayLaterRoute?
+    @State private var showsAll = false
+    @State private var showsManual = false
+    @State private var errorMessage: String?
+
+    /// More are behind Show all.
+    private static let visibleDebts = 5
+
+    var body: some View {
+        let snapshot = debts
+        let today = Date.now
+        let upcoming = snapshot.ledger.upcoming(today: today)
+        let active = DebtCard.all(in: snapshot)
+        let isEmpty = snapshot.payLaterAccounts.isEmpty && snapshot.purchases.isEmpty
+        CardPage {
+            if !isEmpty {
+                overviewCard(snapshot, today: today).cardListRow()
+                ForEach(snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today), id: \.bill.id) {
+                    lateChargeCard($0.bill, sen: $0.sen, snapshot).cardListRow().transition(.opacity)
+                }
+                if !upcoming.isEmpty {
+                    header("Upcoming") { MoreLink("Full schedule") { route = .schedule } }
+                    VStack(spacing: 0) {
+                        ForEach(upcoming) { bill in
+                            VStack(spacing: 0) {
+                                if bill.id != upcoming.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
+                                upcomingRow(bill, snapshot)
+                            }
+                            .transition(.opacity)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .card(radius: 22)
+                    .cardListRow()
+                }
+                if !active.isEmpty {
+                    header("Active debts") {
+                        if active.count > Self.visibleDebts {
+                            Button(showsAll ? "Show less" : "Show all \(active.count)") { withAnimation(reduceMotion ? nil : .snappy) { showsAll.toggle() } }
+                                .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
+                                .buttonStyle(.press)
+                        }
+                    }
+                    ForEach(showsAll ? active : Array(active.prefix(Self.visibleDebts))) { debt in
+                        Button { open(debt, snapshot) } label: { debt }.buttonStyle(.press).cardListRow().transition(.opacity)
                     }
                 }
+                if snapshot.ledger.outstandingSen > 0 {
+                    header("Monthly repayments") {}
+                    Button { route = .repayments } label: { repaymentsCard(snapshot, today: today) }.buttonStyle(.press).cardListRow()
+                }
+                completed(snapshot).padding(.top, 16)
             }
         }
-        .sheet(item: $loans) { sheet in
-            switch sheet {
-            case .addPlan:
-                PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: nil)
-            case .addPostpaid:
-                PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value),
-                                     editing: nil, kind: .runningBalance)
-            case .addAccount:
-                PayLaterAccountForm(repository: repository, account: nil, profile: nil)
-            case .budget:
-                RepaymentBudgetForm()
+        // A payment outside Trekk changes only the plan, so nothing else would move it.
+        .animation(reduceMotion ? nil : .snappy, value: upcoming.map(\.id))
+        .themedScroll()
+        .emptyPage(isEmpty, "No debts", systemImage: "creditcard")
+        .debtPages($route, repository: repository)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Loan or instalment (BNPL)", systemImage: "bag") { sheet = .addPlan }
+                    Button("Postpaid plan (Grab PayLater, etc.)", systemImage: "calendar.badge.plus") { sheet = .addPostpaid }
+                    Button("PayLater account", systemImage: "creditcard") { sheet = .addAccount }
+                } label: { Label("Add loan or PayLater plan", systemImage: "plus") }
             }
         }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .editAccount(let account):
-                PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(account.id))
-            case .payment(let accountID, let amount):
-                PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: accountID, suggestedSen: amount)
-            case .cashSettings:
-                CashSettingsForm()
-            }
-        }
+        .alert("Tracked manually", isPresented: $showsManual) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("These are the amounts you entered. Trekk doesn't read balances from your providers, and recording a payment here doesn't move any money.") }
         .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
     }
 
+    private func header<Trailing: View>(_ title: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .cardAlignedHeader()
+    }
+
+    private func open(_ debt: DebtCard, _ snapshot: PayLaterSnapshot) {
+        switch debt.kind {
+        case .plan(let id): route = .purchase(id)
+        case .charge(let bill): route = .bill(bill)
+        case .running(let id): route = .provider(id)
+        case .unfinished(let account): sheet = .editAccount(account)
+        }
+    }
+
     // MARK: Cards
 
-    private func summaryCard(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
+    private func overviewCard(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
         let ledger = snapshot.ledger
         let credit = ledger.creditSen.values.reduce(0, +)
-        return VStack(alignment: .leading, spacing: 14) {
+        let soon = ledger.dueWithin(days: 30, today: today)
+        let late = ledger.bills.filter { $0.status(today: today) == .overdue }.reduce(0) { $0 + $1.remainingSen }
+        return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("PayLater debt").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                Text(Money.format(ledger.outstandingSen))
-                    .font(Theme.font(.largeTitle, weight: .bold))
-                    .foregroundStyle(Theme.text)
-                    .contentTransition(.numericText())
-                if credit > 0 {
-                    Text("Plus \(Money.format(credit)) paid in advance (credit)")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.income)
-                }
-            }
-            HStack(alignment: .top, spacing: 12) {
-                ForEach([7, 30, 90], id: \.self) { days in
-                    let due = ledger.dueWithin(days: days, today: today)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Next \(days) days").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        Text(Money.format(due.confirmedSen + due.estimatedSen))
-                            .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                        if due.estimatedSen > 0 {
-                            Text("\(Money.format(due.estimatedSen)) est.").font(Theme.font(.caption2)).foregroundStyle(Theme.apricot)
-                        }
+                HStack {
+                    Text("Total owed").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 8)
+                    Button { showsManual = true } label: {
+                        Label("Tracked manually", systemImage: "info.circle").labelStyle(TrailingIcon())
+                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                            .padding(.vertical, 8).contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
+                    .buttonStyle(.press)
+                    .padding(.vertical, -8)
+                }
+                RollingText(Money.format(ledger.outstandingSen), font: Theme.font(.largeTitle, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                if credit > 0 { Text("\(Money.format(credit)) in credit").font(Theme.font(.caption)).foregroundStyle(Theme.income) }
+            }
+            if ledger.outstandingSen > 0 {
+                let figures = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                figures {
+                    figure("Next 30 days", Money.format(soon.confirmedSen + soon.estimatedSen))
+                    if late > 0 { figure("Overdue", Money.format(late), color: Theme.warning) }
+                    else if let next = ledger.nextBill() { figure("Next payment", PayLaterFormat.day(next.dueDate)) }
                 }
             }
-            if let bill = ledger.nextBill() {
-                let status = bill.status(today: today)
-                Button { sheet = .payment(accountID: bill.accountID, amountSen: bill.remainingSen) } label: {
-                    HStack(spacing: 10) {
-                        IconBadge(symbol: "calendar", highlighted: status == .overdue || status == .dueToday)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Next bill · \(snapshot.name(bill.accountID))")
-                                .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                            Text("\(status.title) · due \(PayLaterFormat.day(bill.dueDate))")
-                                .font(Theme.font(.caption)).foregroundStyle(PayLaterFormat.color(status))
-                        }
-                        Spacer(minLength: 4)
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(Money.format(bill.remainingSen)).font(Theme.font(.subheadline, weight: .semibold))
-                            Text("Pay").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.press)
-            }
-            Text("From amounts you entered in Trekk. Shopee and TikTok balances do not update here automatically.")
-                .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(radius: 22)
     }
 
-    private func possibleFeesCard(_ possible: [(bill: PayLaterBill, sen: Int)], snapshot: PayLaterSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Possible late charges").font(Theme.font(.headline, weight: .semibold))
-                Spacer()
-                AmountKindTag(kind: .possible)
-            }
-            ForEach(possible, id: \.bill.id) { item in
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(snapshot.name(item.bill.accountID)) · \(PayLaterFormat.month(item.bill.month)) bill")
-                            .font(Theme.font(.subheadline, weight: .semibold))
-                        Text("Up to \(Money.format(item.sen)) if the provider charges it. Not added to your debt.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    }
-                    Spacer(minLength: 4)
-                    Button("Charged") {
-                        do { try repository.confirmLateCharge(accountID: item.bill.accountID, billDueDate: item.bill.dueDate, amountSen: item.sen) }
-                        catch { errorMessage = userMessage(for: error) }
-                    }
-                    .font(Theme.font(.caption, weight: .semibold))
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Adds the late charge to this bill")
-                }
-            }
+    private func figure(_ title: String, _ value: String, color: Color = Theme.text) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            RollingText(value, font: Theme.font(.headline, weight: .semibold), color: color).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 18)
+        .accessibilityElement(children: .combine)
     }
 
-    private func commitmentsCard(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
-        let months = snapshot.ledger.monthlyCommitments(from: today, months: 6)
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Monthly commitments").font(Theme.font(.headline, weight: .semibold))
-            ForEach(months, id: \.month) { month in
-                HStack {
-                    Text(PayLaterFormat.month(month.month)).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                    Spacer()
-                    if month.estimatedSen > 0 {
-                        Text("+\(Money.format(month.estimatedSen)) est.").font(Theme.font(.caption)).foregroundStyle(Theme.apricot)
-                    }
-                    Text(Money.format(month.confirmedSen)).font(Theme.font(.subheadline, weight: .semibold))
-                }
-                .accessibilityElement(children: .combine)
+    private func lateChargeCard(_ bill: PayLaterBill, sen: Int, _ snapshot: PayLaterSnapshot) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Possible late charge").font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("\(snapshot.name(bill.accountID)) · up to \(Money.format(sen)), not added").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
-            Text("Instalments due each month, before payments. Each instalment counts as spending when you pay it.")
-                .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 18)
-    }
-
-    private func forecastCard(_ forecast: CashForecast) -> some View {
-        Button { sheet = .cashSettings } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Cash forecast · 90 days").font(Theme.font(.headline, weight: .semibold))
-                    Spacer()
-                    Image(systemName: "slider.horizontal.3").foregroundStyle(Theme.apricot).accessibilityHidden(true)
-                }
-                if let lowest = forecast.lowest {
-                    HStack {
-                        Text("Lowest balance").foregroundStyle(Theme.muted)
-                        Spacer()
-                        Text("\(Money.format(lowest.balanceSen)) on \(PayLaterFormat.day(lowest.date))")
-                            .foregroundStyle(lowest.balanceSen < forecast.bufferSen ? Theme.warning : Theme.text)
-                    }
-                    .font(Theme.font(.subheadline, weight: .semibold))
-                }
-                if let shortfall = forecast.shortfalls.first {
-                    Text("Shortfall from \(PayLaterFormat.day(shortfall)), even if the month ends positive.")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.warning)
-                } else if let breach = forecast.bufferBreaches.first {
-                    Text("Below your \(Money.format(forecast.bufferSen)) buffer from \(PayLaterFormat.day(breach)).")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.warning)
-                } else {
-                    Text("Stays above your \(Money.format(forecast.bufferSen)) buffer.")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.income)
-                }
-                Text(forecast.assumesIncome ? "Uses current balances, recurring income and expenses, subscriptions, essential spending and unpaid instalments."
-                     : "No expected income is set up in More → Recurring, so none is assumed.")
-                    .font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
-            }
-            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card(radius: 18)
-            .contentShape(Rectangle())
+            Pill("Charged") {
+                do { try repository.confirmLateCharge(accountID: bill.accountID, billDueDate: bill.dueDate, amountSen: sen) }
+                catch { errorMessage = userMessage(for: error) }
+            }
+            .accessibilityHint("Adds the late charge to this bill")
+        }
+        .padding(14)
+        .card(radius: 18)
+    }
+
+    private func upcomingRow(_ bill: PayLaterBill, _ snapshot: PayLaterSnapshot) -> some View {
+        let profile = snapshot.profile(bill.accountID)
+        let lines = bill.lines.filter { $0.remainingSen > 0 }
+        let single = lines.count == 1 && profile?.isRunningBalance != true ? lines.first : nil
+        let title = single?.item ?? snapshot.name(bill.accountID)
+        let logo = single.flatMap { line in snapshot.purchases.first { $0.id == line.purchaseID }?.logo } ?? profile?.logo
+        let status = [PayLaterFormat.due(bill.dueDate), lines.count > 1 ? "\(lines.count) instalments" : nil,
+                      bill.paidSen > 0 && lines.count == 1 ? "\(Money.format(bill.paidSen)) paid" : nil, bill.hasEstimate ? "Estimate" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+        return HStack(spacing: 10) {
+            Button { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) } label: {
+                DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: status,
+                        warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen))
+            }
+            .buttonStyle(.press)
+            .accessibilityIdentifier("paylater-bill")
+            Pill("Record") { sheet = .payment(accountID: bill.accountID, amountSen: bill.remainingSen) }
+                .accessibilityLabel("Record payment for \(title)")
+        }
+    }
+
+    private func repaymentsCard(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
+        let months = snapshot.ledger.monthlyCommitments(from: today, months: 12).map { $0.confirmedSen + $0.estimatedSen }
+        let load = RepaymentLoad(ledger: snapshot.ledger, recurring: recurringModels.map(\.value), transactions: snapshot.transactions,
+                                 budgetSen: budgetSen, today: today)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                figure("This month", Money.format(load.dueSen))
+                if let last = snapshot.ledger.lastDue() { figure("Debt-free by", PayLaterFormat.month(last)) }
+                Image(systemName: "chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            }
+            MonthBars(sen: months).frame(height: 44).accessibilityHidden(true)
+            if load.budgetSen > 0 { BudgetLine(load: load) }
+        }
+        .padding(18)
+        .card(radius: 22)
+        .contentShape(Rectangle())
+    }
+
+    /// Plans with nothing left, and providers without a plan, which would otherwise be out of reach.
+    @ViewBuilder private func completed(_ snapshot: PayLaterSnapshot) -> some View {
+        let ledger = snapshot.ledger
+        let plans = snapshot.purchases.filter { !$0.isCharge && ledger.remainingSen(for: $0.id) == 0 && snapshot.profile($0.accountID)?.isRunningBalance != true }
+            .sorted { $0.purchaseDate > $1.purchaseDate }
+        let idle = snapshot.payLaterAccounts.filter { account in
+            guard let profile = snapshot.profile(account.id), ledger.outstandingSen(for: account.id) <= 0 else { return false }
+            return profile.isRunningBalance || !plans.contains { $0.accountID == account.id }
+        }
+        if !plans.isEmpty || !idle.isEmpty {
+            FoldCard(title: plans.isEmpty ? "Nothing owed" : "Completed", note: "\(plans.count + idle.count)") {
+                VStack(spacing: 0) {
+                    ForEach(plans) { plan in
+                        let profile = snapshot.profile(plan.accountID)
+                        Button { route = .purchase(plan.id) } label: {
+                            DebtRow(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, title: plan.item,
+                                    status: "\(plan.endTitle) · \(snapshot.name(plan.accountID))", warns: false, amount: Money.format(plan.totalRepaymentSen), quiet: true)
+                        }
+                        .buttonStyle(.press)
+                    }
+                    ForEach(idle) { account in
+                        let profile = snapshot.profile(account.id)
+                        Button { route = .provider(account.id) } label: {
+                            DebtRow(provider: profile?.provider ?? .custom, logo: profile?.logo, title: account.name,
+                                    status: "Nothing owed", warns: false, amount: nil, quiet: true)
+                        }
+                        .buttonStyle(.press)
+                    }
+                }
+            }
+            .cardListRow()
+        }
+    }
+}
+
+/// The word first, then its icon.
+private struct TrailingIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.title; configuration.icon }
+    }
+}
+
+/// A small button beside a row.
+struct Pill: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .background(Theme.raised, in: .capsule)
+                .padding(.vertical, 6).contentShape(Rectangle())
         }
         .buttonStyle(.press)
-        .accessibilityHint("Opens cash buffer and essential spending settings")
     }
+}
 
-    @ViewBuilder private func billsSection(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
-        let thisMonth = Ledger.startOfMonth(containing: today)
-        let bills = snapshot.ledger.bills.filter { $0.remainingSen > 0 || $0.month >= thisMonth }.prefix(12)
-        if !bills.isEmpty {
-            Section {
-                VStack(spacing: 0) {
-                    ForEach(Array(bills)) { bill in
-                        if bill.id != bills.first?.id { Divider().padding(.leading, 52) }
-                        // Buttons, not NavigationLinks: several links in one List row can push the wrong screen.
-                        Button { route = .bill(bill.id) } label: { billRow(bill, snapshot: snapshot, today: today) }
-                            .buttonStyle(.press)
-                            .accessibilityIdentifier("paylater-bill")
-                    }
+/// A provider's logo, a name, one line about it and an amount.
+struct DebtRow: View {
+    /// Nil where the page or the card already says whose it is.
+    let provider: PayLaterProvider?
+    var logo: Data?
+    let title: String
+    let status: String
+    let warns: Bool
+    let amount: String?
+    var quiet = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let texts = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        HStack(spacing: 12) {
+            if let provider { ProviderBadge(provider: provider, logo: logo) }
+            texts {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text).lineLimit(2)
+                    DueText(status, warns: warns)
                 }
-                .padding(.horizontal, 14)
-                .card(radius: 20)
-                .cardListRow()
-            } header: {
-                Text("PayLater bills").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let amount {
+                    RollingText(amount, font: Theme.font(.subheadline, weight: .semibold), color: quiet ? Theme.muted : Theme.text)
+                        .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                }
             }
         }
-    }
-
-    private func billRow(_ bill: PayLaterBill, snapshot: PayLaterSnapshot, today: Date) -> some View {
-        let status = bill.status(today: today)
-        return HStack(spacing: 10) {
-            IconBadge(symbol: status == .paid || status == .paidLate ? "checkmark.circle" : "calendar",
-                      highlighted: status == .overdue)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(snapshot.name(bill.accountID)) · \(PayLaterFormat.month(bill.month))")
-                    .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                Text("\(status.title) · due \(PayLaterFormat.day(bill.dueDate))")
-                    .font(Theme.font(.caption)).foregroundStyle(PayLaterFormat.color(status))
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(Money.format(status == .paid || status == .paidLate ? bill.totalSen : bill.remainingSen))
-                    .font(Theme.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(status == .paid || status == .paidLate ? Theme.muted : Theme.text)
-                if bill.hasEstimate { AmountKindTag(kind: .estimate) }
-            }
-        }
+        .multilineTextAlignment(.leading)
+        .frame(minHeight: 40)
         .padding(.vertical, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func purchaseRow(_ purchase: PayLaterPurchase, snapshot: PayLaterSnapshot) -> some View {
-        CardRow(symbol: "bag", title: purchase.item,
-                subtitle: "\(snapshot.name(purchase.accountID)) · \(purchase.totalRepaymentSen == 0 ? "Cancelled or refunded" : "Fully paid")",
-                amount: Money.format(purchase.totalRepaymentSen))
+/// One debt on the Debt page: what is left, what it costs a month and how far it is.
+struct DebtCard: View, Identifiable {
+    enum Kind {
+        case plan(UUID)
+        case charge(PayLaterBill.ID)
+        /// All bills of a postpaid line.
+        case running(UUID)
+        /// An account without its PayLater settings.
+        case unfinished(Account)
+    }
+
+    let id: UUID
+    let kind: Kind
+    let provider: PayLaterProvider
+    let logo: Data?
+    let title: String
+    let lender: String?
+    let remainingSen: Int
+    var next: PayLaterLine?
+    var paid: (count: Int, of: Int)?
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// Every debt, the nearest payment first. Together they are the total owed.
+    static func all(in snapshot: PayLaterSnapshot) -> [DebtCard] {
+        let ledger = snapshot.ledger
+        let plans = snapshot.purchases.filter { snapshot.profile($0.accountID)?.isRunningBalance != true && ledger.remainingSen(for: $0.id) > 0 }.map { plan in
+            let profile = snapshot.profile(plan.accountID), lines = ledger.lines(for: plan.id), next = ledger.nextLine(for: plan.id)
+            return DebtCard(id: plan.id, kind: plan.isCharge ? .charge(PayLaterBill.ID(accountID: plan.accountID, month: Ledger.startOfMonth(containing: next?.dueDate ?? plan.purchaseDate))) : .plan(plan.id),
+                            provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, title: plan.item, lender: snapshot.name(plan.accountID),
+                            remainingSen: ledger.remainingSen(for: plan.id), next: next, paid: lines.count > 1 ? (ledger.paidCount(for: plan.id), lines.count) : nil)
+        }
+        let accounts = snapshot.payLaterAccounts.compactMap { account -> DebtCard? in
+            guard let profile = snapshot.profile(account.id) else {
+                return DebtCard(id: account.id, kind: .unfinished(account), provider: .custom, logo: nil, title: account.name, lender: "Finish setup", remainingSen: 0)
+            }
+            let owed = ledger.outstandingSen(for: account.id)
+            guard profile.isRunningBalance, owed > 0 else { return nil }
+            return DebtCard(id: account.id, kind: .running(account.id), provider: profile.provider, logo: profile.logo, title: account.name, lender: "Running balance",
+                            remainingSen: owed, next: ledger.lines.first { $0.accountID == account.id && $0.remainingSen > 0 })
+        }
+        return (plans + accounts).sorted { ($0.next?.dueDate ?? .distantFuture, $0.title) < ($1.next?.dueDate ?? .distantFuture, $1.title) }
+    }
+
+    var body: some View {
+        let overdue = next.map { $0.status(today: .now) == .overdue } ?? false
+        let texts = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ProviderBadge(provider: provider, logo: logo, size: 44)
+                texts {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)
+                        if let lender { Text(lender).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if remainingSen > 0 {
+                        VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
+                            RollingText(Money.format(remainingSen), font: Theme.font(.headline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text("remaining").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        }
+                        .layoutPriority(1)
+                    }
+                }
+            }
+            if let paid {
+                ProgressView(value: Double(paid.count), total: Double(max(paid.of, 1))).tint(Theme.controlAccent).accessibilityHidden(true)
+            }
+            if let next {
+                texts {
+                    // With one payment left there is nothing monthly about it.
+                    DueText(overdue ? PayLaterFormat.due(next.dueDate) : paid == nil ? PayLaterFormat.due(next.dueDate) : "\(Money.format(next.amountSen))/month", warns: overdue)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let paid { RollingText("\(paid.count) of \(paid.of) paid", font: Theme.font(.caption), color: Theme.muted) }
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(16)
+        .card(radius: 20)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -452,98 +603,85 @@ struct PayLaterBillDetailView: View {
     let repository: Repository
     let billID: PayLaterBill.ID
 
-    @Query private var accountModels: [AccountModel]
-    @Query private var profileModels: [PayLaterAccountModel]
-    @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Payments private var payments
+    @Debts private var debts
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var paying = false
-    @State private var editingPayment: Transaction?
-    @State private var errorMessage: String?
+    @State private var editing: Transaction?
 
     var body: some View {
-        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: payments)
+        let snapshot = debts
         let bill = snapshot.ledger.bills.first { $0.id == billID }
-        let today = Date.now
         CardPage {
             if let bill {
-                let status = bill.status(today: today)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("\(status.title) · due \(PayLaterFormat.dayYear(bill.dueDate))")
-                        .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(PayLaterFormat.color(status))
-                    Text(Money.format(bill.remainingSen)).font(Theme.font(.largeTitle, weight: .bold))
-                    Text("left of \(Money.format(bill.totalSen)) · \(Money.format(bill.paidSen)) paid")
-                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                    if bill.remainingSen > 0 {
-                        Button { paying = true } label: {
-                            Text("Record payment").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.onAction).frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.actionFill)
-                        .padding(.top, 6)
-                    }
+                let overdue = bill.status(today: .now) == .overdue
+                VStack(alignment: .leading, spacing: 6) {
+                    if bill.remainingSen > 0 { DueText(PayLaterFormat.due(bill.dueDate), warns: overdue) }
+                    RollingText(bill.remainingSen > 0 ? Money.format(bill.remainingSen) : "Paid", font: Theme.font(.largeTitle, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    RollingText("\(Money.format(bill.paidSen)) paid of \(Money.format(bill.totalSen))", font: Theme.font(.subheadline), color: Theme.muted)
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card(radius: 22)
                 .cardListRow()
 
-                Section {
-                    VStack(spacing: 0) {
-                        ForEach(bill.lines) { line in
-                            if line.id != bill.lines.first?.id { Divider() }
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(line.item).font(Theme.font(.subheadline, weight: .semibold))
-                                    Text(line.isCharge ? "Confirmed late charge" : "Instalment \(line.number) of \(line.count) · due \(PayLaterFormat.day(line.dueDate))")
-                                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                                }
-                                Spacer(minLength: 4)
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    Text(Money.format(line.amountSen)).font(Theme.font(.subheadline, weight: .semibold))
-                                    if line.paidSen > 0 {
-                                        Text(line.remainingSen == 0 ? "Paid" : "\(Money.format(line.paidSen)) paid")
-                                            .font(Theme.font(.caption)).foregroundStyle(Theme.income)
-                                    }
-                                    if line.isEstimate { AmountKindTag(kind: .estimate) }
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .accessibilityElement(children: .combine)
-                        }
+                Text("In this bill").foregroundStyle(Theme.text).cardAlignedHeader().accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    ForEach(bill.lines) { line in
+                        if line.id != bill.lines.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5) }
+                        ScheduleRow(title: line.item, line: line)
                     }
-                    .padding(.horizontal, 14)
-                    .card(radius: 20)
-                    .cardListRow()
-                } header: {
-                    Text("In this bill").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold)).textCase(nil).cardAlignedHeader()
                 }
-                if let possible = snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today)
-                    .first(where: { $0.bill.id == billID }) {
-                    HStack(spacing: 10) {
-                        AmountKindTag(kind: .possible)
-                        Text("A late charge of up to \(Money.format(possible.sen)) may apply. It isn't added until you confirm it was charged.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    }
-                    .padding(14)
-                    .card(radius: 16)
-                    .cardListRow()
-                }
-            }
+                .padding(.horizontal, 14)
+                .card(radius: 20)
+                .cardListRow()
 
-            if bill != nil { paymentHistory(snapshot) }
+                PaymentsCard(repository: repository, title: "Payments to \(snapshot.name(billID.accountID))",
+                             payments: snapshot.payments(for: billID.accountID), accounts: snapshot.accounts) { editing = $0 }
+                    .cardListRow().padding(.top, 16)
+            }
         }
         .themedScroll()
         .emptyPage(bill == nil, "Bill not found", systemImage: "calendar")
         .navigationTitle(bill.map { "\(snapshot.name($0.accountID)) · \(PayLaterFormat.month($0.month))" } ?? "Bill")
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) { if let bill, bill.remainingSen > 0 { BottomButton("Record payment") { paying = true } } }
         .sheet(isPresented: $paying) {
             PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: billID.accountID, suggestedSen: bill?.remainingSen)
         }
-        .sheet(item: $editingPayment) { payment in
-            TransactionFormView(repository: repository, accounts: snapshot.accounts,
-                                categories: categoryModels.map(\.value), editing: payment)
+        .sheet(item: $editing) { TransactionFormView(repository: repository, accounts: snapshot.accounts, categories: categoryModels.map(\.value), editing: $0) }
+    }
+}
+
+/// Recorded payments: tap one to edit it, swipe or hold it to take it back.
+struct PaymentsCard: View {
+    let repository: Repository
+    let title: String
+    let payments: [Transaction]
+    let accounts: [Account]
+    /// The page shows the form, so that it keeps what is typed while another app is in front.
+    let edit: (Transaction) -> Void
+    @State private var errorMessage: String?
+
+    var body: some View {
+        FoldCard(title: title, note: "\(payments.count)") {
+            VStack(spacing: 0) {
+                if payments.isEmpty {
+                    Text("No payments recorded").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                }
+                ForEach(payments) { payment in
+                    VStack(spacing: 0) {
+                        if payment.id != payments.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5) }
+                        HoldRow { edit(payment) } label: {
+                            TransactionRow(transaction: payment, accounts: accounts, categories: [],
+                                           showDate: true, grouped: true, compact: true, smallText: true)
+                        } menu: { Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
+                        .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
+                    }
+                    .transition(.opacity)
+                }
+            }
         }
         .alert("Couldn't update", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -553,314 +691,130 @@ struct PayLaterBillDetailView: View {
     private func reverse(_ payment: Transaction) {
         do { try repository.reversePayLaterPayment(id: payment.id) } catch { errorMessage = userMessage(for: error) }
     }
+}
 
-    @ViewBuilder private func paymentHistory(_ snapshot: PayLaterSnapshot) -> some View {
-        let payments = snapshot.payments(for: billID.accountID)
-        Section {
-            if payments.isEmpty {
-                Text("No payments recorded for this account.")
-                    .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).cardListRow()
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(payments) { payment in
-                        if payment.id != payments.first?.id { Divider() }
-                        HoldRow { editingPayment = payment } label: {
-                            TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
-                                           showDate: true, grouped: true, compact: true, smallText: true)
-                        } menu: { Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
-                        .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .rowsCard(radius: 20, edge: 14)
-                .cardListRow()
-            }
-        } header: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Payment history").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold))
-                Text("Payments clear the oldest unpaid instalment first. Tap to edit, hold to reverse.")
-                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            }
-            .textCase(nil)
-            .cardAlignedHeader()
+/// One instalment in a schedule or a bill: what it is, when it is due and how it stands.
+struct ScheduleRow: View {
+    var provider: PayLaterProvider?
+    var logo: Data?
+    let title: String
+    let line: PayLaterLine
+
+    var body: some View {
+        let status = line.status(today: .now)
+        let number = line.count > 1 && !title.hasPrefix("Instalment") ? "\(line.number) of \(line.count)" : nil
+        let state: String? = switch status {
+        case .paid, .paidEarly, .paidLate: status.title
+        case .overdue: "Overdue"
+        case .dueToday: "Due today"
+        case .upcoming: nil
         }
+        let words = [number, PayLaterFormat.dayYear(line.dueDate), state,
+                     line.remainingSen > 0 && line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid" : nil,
+                     line.isEstimate && line.remainingSen > 0 ? "Estimate" : nil]
+        DebtRow(provider: provider, logo: logo, title: title, status: words.compactMap { $0 }.joined(separator: " · "), warns: status == .overdue,
+                amount: Money.format(line.remainingSen > 0 ? line.remainingSen : line.amountSen), quiet: line.remainingSen == 0)
     }
 }
 
-// MARK: - Purchase detail
+// MARK: - Plan
 
+/// One debt: what is left and what comes next. Its schedule, payments and figures unfold.
 struct PayLaterPurchaseDetailView: View {
     let repository: Repository
     let purchaseID: UUID
 
     @Environment(\.dismiss) private var dismiss
-    @Query private var accountModels: [AccountModel]
-    @Query private var profileModels: [PayLaterAccountModel]
-    @Query private var purchaseModels: [PayLaterPurchaseModel]
-    @Payments private var payments
+    @Debts private var debts
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
-    @State private var editing = false
-    @State private var editingProvider = false
-    @State private var adjusting: PayLaterAdjustmentKind?
+    @State private var sheet: PlanSheet?
+    @State private var route: PayLaterRoute?
     @State private var confirmingDelete = false
     @State private var errorMessage: String?
 
+    private enum PlanSheet: Identifiable {
+        case pay, settle, edit, provider
+        case adjust(PayLaterAdjustmentKind)
+        case payment(Transaction)
+
+        var id: String {
+            switch self {
+            case .pay: "pay"
+            case .settle: "settle"
+            case .edit: "edit"
+            case .provider: "provider"
+            case .adjust(let kind): kind.rawValue
+            case .payment(let payment): "payment-\(payment.id)"
+            }
+        }
+    }
+
     var body: some View {
-        let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels,
-                                        transactions: payments)
-        let today = Date.now
+        let snapshot = debts
+        let plan = snapshot.purchases.first { $0.id == purchaseID }
+        let profile = plan.flatMap { snapshot.profile($0.accountID) }
+        let running = profile?.isRunningBalance == true
+        let left = snapshot.ledger.remainingSen(for: purchaseID)
         CardPage {
-            if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
-                let ledger = snapshot.ledger
-                let next = ledger.nextLine(for: purchase.id)
-                let lines = ledger.lines(for: purchase.id)
-                let paidCount = ledger.paidCount(for: purchase.id)
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Outstanding").font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(.white.opacity(0.56))
-                        Spacer()
-                        if purchase.method.isEstimate { AmountKindTag(kind: .estimate) }
+            if let plan {
+                let lines = snapshot.ledger.lines(for: plan.id)
+                hero(plan, left: left, lines: lines, paid: snapshot.ledger.paidCount(for: plan.id)).cardListRow()
+                facts(plan, lines: lines, snapshot).cardListRow()
+                VStack(spacing: 10) {
+                    if lines.count > 1 || plan.effectiveInstalments.count > 1 {
+                        FoldCard(title: "Schedule", note: "\(plan.effectiveInstalments.count)") { schedule(plan, lines: lines) }
                     }
-                    Text(Money.format(ledger.remainingSen(for: purchase.id))).font(Theme.font(.largeTitle, weight: .bold))
-                        .foregroundStyle(.white)
-                    ProgressView(value: Double(paidCount), total: Double(max(lines.count, 1)))
-                        .tint(.white)
-                        .background(Capsule().fill(.white.opacity(0.16)))
-                    Text("\(paidCount) of \(lines.count) instalments paid").font(Theme.font(.subheadline)).foregroundStyle(.white.opacity(0.62))
+                    PaymentsCard(repository: repository, title: "Payments", payments: snapshot.transactions.filter {
+                        $0.status == .confirmed && $0.payLaterPurchaseID == plan.id
+                    }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }, accounts: snapshot.accounts) { sheet = .payment($0) }
+                    if !plan.adjustments.isEmpty { FoldCard(title: "Changes", note: "\(plan.adjustments.count)") { adjustments(plan) } }
+                    if !running { FoldCard(title: "Cost") { cost(plan, snapshot) } }
+                    if let profile, !running, !plan.isCharge { FoldCard(title: "About \(profile.provider == .custom ? "this lender" : profile.provider.title)") { about(profile.provider) } }
                 }
-                .padding(22)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card(radius: 24, account: true)
                 .cardListRow()
-
-                let effective = purchase.effectiveInstalments
-                let monthly = effective.dropFirst().first?.amountSen ?? effective.first?.amountSen ?? 0
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
-                    GridRow {
-                        gridCell("Monthly", Money.format(monthly),
-                                 note: effective.last.map { $0.amountSen != monthly && effective.count > 1 ? "Last one \(Money.format($0.amountSen))" : nil } ?? nil)
-                        gridCell("Total payable", Money.format(purchase.totalRepaymentSen))
-                    }
-                    Divider().gridCellColumns(2)
-                    GridRow {
-                        gridCell("Amount financed", Money.format(purchase.financedSen))
-                        gridCell("Next due", next.map { PayLaterFormat.dayYear($0.dueDate) } ?? "Paid off")
-                    }
-                }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card(radius: 20)
-                .cardListRow()
-
-                if !purchase.isCharge && ledger.remainingSen(for: purchase.id) > 0 {
-                    Button { settling = true } label: {
-                        CardRow(symbol: "checkmark.seal", title: "Settle in full",
-                                subtitle: "Paying it off early? Record the quote.")
-                    }
-                    .buttonStyle(.press)
-                    .cardListRow()
-                }
-
-                Button { editingProvider = true } label: {
-                    CardRow(symbol: "slider.horizontal.3", title: "Provider settings", subtitle: providerSummary(snapshot.profile(purchase.accountID)))
-                }
-                .buttonStyle(.press)
-                .cardListRow()
-
-                planPaymentHistory(purchase, snapshot: snapshot)
-                providerNotes(purchase, snapshot: snapshot)
-
-                Section {
-                    VStack(spacing: 0) {
-                        figure("Original price", purchase.originalPriceSen)
-                        if purchase.discountSen > 0 { figure("Discount", -purchase.discountSen) }
-                        if purchase.downPaymentSen > 0 {
-                            figure("Down payment" + (purchase.downPaymentAccountID.map { " · \(snapshot.name($0))" } ?? ""), -purchase.downPaymentSen)
-                        }
-                        figure("Financed", purchase.financedSen)
-                        if purchase.feesSen > 0 || purchase.taxSen > 0 {
-                            figure(purchase.method.isEstimate ? "Estimated fees" : "Fees entered", purchase.feesSen)
-                            figure(purchase.method.isEstimate ? "Estimated tax" : "Tax entered", purchase.taxSen)
-                        }
-                        figure("Total fees (extra cost)", purchase.extraCostSen, strong: true)
-                        figure("Total repayment", purchase.totalRepaymentSen, strong: true)
-                        figure("Amount paid", ledger.paidSen(for: purchase.id))
-                        figure("Remaining debt", ledger.remainingSen(for: purchase.id), strong: true)
-                    }
-                    .padding(.horizontal, 14)
-                    .card(radius: 20)
-                    .cardListRow()
-                    Text(methodNote(purchase))
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        .cardListRow()
-                } header: { sectionHeader("Figures") }
-
-                Section {
-                    let lines = ledger.lines.filter { $0.purchaseID == purchase.id }
-                    let effective = purchase.effectiveInstalments
-                    VStack(spacing: 0) {
-                        ForEach(effective) { instalment in
-                            if instalment.number != effective.first?.number { Divider() }
-                            let line = lines.first { $0.number == instalment.number }
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Instalment \(instalment.number)").font(Theme.font(.subheadline, weight: .semibold))
-                                    Text("Due \(PayLaterFormat.dayYear(instalment.dueDate))").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    Text(Money.format(instalment.amountSen)).font(Theme.font(.subheadline, weight: .semibold))
-                                    Text(lineStatus(line, amount: instalment.amountSen, today: today))
-                                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .card(radius: 20)
-                    .cardListRow()
-                } header: { sectionHeader("Schedule") }
-
-                Section {
-                    if purchase.adjustments.isEmpty {
-                        Text("No refunds, cancellations or fee corrections.")
-                            .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).cardListRow()
-                    }
-                    ForEach(purchase.adjustments.sorted { $0.date > $1.date }) { adjustment in
-                        CardRow(symbol: adjustment.totalDeltaSen < 0 ? "arrow.uturn.backward" : "plus.circle",
-                                title: adjustment.kind.title,
-                                subtitle: [PayLaterFormat.dayYear(adjustment.date), adjustment.note].compactMap { $0 }.joined(separator: " · "),
-                                amount: (adjustment.totalDeltaSen > 0 ? "+" : "") + Money.format(adjustment.totalDeltaSen))
-                            .cardListRow()
-                            .contextMenu {
-                                Button("Undo adjustment", systemImage: "trash", role: .destructive) {
-                                    do { try repository.deletePayLaterAdjustment(purchaseID: purchase.id, adjustmentID: adjustment.id) }
-                                    catch { errorMessage = userMessage(for: error) }
-                                }
-                            }
-                    }
-                } header: { sectionHeader("Adjustments") }
-
-                if !purchase.isCharge {
-                    Section {
-                        VStack(spacing: 10) {
-                            HStack(spacing: 10) {
-                                actionButton("Refund", "arrow.uturn.backward") { adjusting = .refund }
-                                actionButton("Fee correction", "plusminus") { adjusting = .feeCorrection }
-                            }
-                            HStack(spacing: 10) {
-                                actionButton("Cancel", "xmark.circle") { adjusting = .cancellation }
-                                actionButton("Pay early", "bolt") { payingEarly = true }
-                            }
-                        }
-                        .cardListRow()
-                    }
-                }
-
-                Color.clear.frame(height: 1)
-                    .cardListRow()
-                    .confirmationDialog("Delete \(purchase.item)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                    Button("Delete", role: .destructive) {
-                        do { try repository.deletePayLaterPurchase(id: purchase.id); dismiss() }
-                        catch { errorMessage = userMessage(for: error) }
-                    }
-                } message: {
-                    Text("The plan and its schedule are removed. Payments and any down payment stay in Transactions, because that money really left your account.")
-                }
             }
         }
         .themedScroll()
-        .emptyPage(!snapshot.purchases.contains { $0.id == purchaseID }, "Purchase not found", systemImage: "bag")
-        .safeAreaInset(edge: .bottom) {
-            if snapshot.purchases.contains(where: { $0.id == purchaseID }) {
-                HStack(spacing: 12) {
-                    Button(role: .destructive) { confirmingDelete = true } label: {
-                        Image(systemName: "trash")
-                            .font(Theme.font(.title3, weight: .semibold))
-                            .foregroundStyle(Theme.error)
-                            .frame(width: 56, height: 56)
-                            .card(radius: 16)
-                    }
-                    .buttonStyle(.press)
-                    .accessibilityLabel("Delete plan")
-                    Button { showingBills = true } label: {
-                        Text("Open Bills checklist")
-                            .font(Theme.font(.headline, weight: .semibold))
-                            .foregroundStyle(Theme.onAction)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Theme.actionFill, in: .rect(cornerRadius: 16))
-                    }
-                    .buttonStyle(.press)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-                .background {
-                    Theme.canvas.ignoresSafeArea()
-                        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-                }
+        .emptyPage(plan == nil, "Plan not found", systemImage: "bag")
+        .safeAreaInset(edge: .bottom) { if plan != nil, left > 0 { BottomButton("Record payment") { sheet = .pay } } }
+        .debtPages($route, repository: repository)
+        .confirmationDialog("Delete \(plan?.item ?? "plan")?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                do { try repository.deletePayLaterPurchase(id: purchaseID); dismiss() } catch { errorMessage = userMessage(for: error) }
             }
-        }
-        .sheet(isPresented: $editingProvider) {
-            if let id = snapshot.purchases.first(where: { $0.id == purchaseID })?.accountID,
-               let account = snapshot.accounts.first(where: { $0.id == id }) {
-                PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(id))
-            }
-        }
-        .sheet(isPresented: $showingBills) { BillsAndDebtSheet(repository: repository) }
-        .sheet(isPresented: $settling) {
-            if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
-                PayLaterSettleForm(repository: repository, snapshot: snapshot, purchase: purchase)
-            }
-        }
-        .sheet(isPresented: $editing) {
-            if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
-                if snapshot.profile(purchase.accountID)?.isRunningBalance == true {
-                    PayLaterStatementForm(repository: repository, accountID: purchase.accountID, previous: nil,
-                                          cashAccounts: snapshot.cashAccounts, editing: purchase)
-                } else { PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: purchase) }
-            }
-        }
-        .sheet(item: $adjusting) { kind in
-            if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
-                PayLaterAdjustmentForm(repository: repository, purchase: purchase, kind: kind,
-                                       provider: snapshot.profile(purchase.accountID)?.provider ?? .custom,
-                                       remainingSen: snapshot.ledger.remainingSen(for: purchase.id))
-            }
-        }
-        .sheet(item: $editingPayment) { payment in
-            TransactionFormView(repository: repository, accounts: snapshot.accounts,
-                                categories: categoryModels.map(\.value), editing: payment)
-        }
-        .sheet(isPresented: $payingEarly) {
-            if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
-                PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: purchase.accountID,
-                                    suggestedSen: snapshot.ledger.remainingSen(for: purchase.id))
-            }
-        }
-        .navigationTitle(snapshot.purchases.first { $0.id == purchaseID }?.item ?? "Purchase")
+        } message: { Text("Its payments stay in Transactions.") }
+        .sheet(item: $sheet) { sheet in if let plan { form(sheet, plan: plan, snapshot: snapshot) } }
+        .navigationTitle(plan?.item ?? "Plan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let purchase = snapshot.purchases.first(where: { $0.id == purchaseID }) {
+            if let plan {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 10) {
-                        let profile = snapshot.profile(purchase.accountID)
-                        ProviderBadge(provider: profile?.provider ?? .custom, logo: purchase.logo ?? profile?.logo, size: 34)
+                        ProviderBadge(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, size: 34)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(purchase.item).font(Theme.font(.headline, weight: .semibold)).lineLimit(1)
-                            Text(snapshot.name(purchase.accountID)).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(plan.item).font(Theme.font(.headline, weight: .semibold)).lineLimit(1)
+                            Text(snapshot.name(plan.accountID)).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
-                let running = snapshot.profile(purchase.accountID)?.isRunningBalance == true
-                if !purchase.isCharge && (!running || purchase.schedule.count == 1) {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { editing = true } label: { Image(systemName: "square.and.pencil") }
-                            .accessibilityLabel(running ? "Edit bill" : "Edit plan")
-                    }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        if !plan.isCharge {
+                            if !running || plan.schedule.count == 1 { Button(running ? "Edit bill" : "Edit plan", systemImage: "square.and.pencil") { sheet = .edit } }
+                            if left > 0 {
+                                Button("Settle in full", systemImage: "checkmark.seal") { sheet = .settle }
+                                Button("Cancel plan", systemImage: "xmark.circle") { sheet = .adjust(.cancellation) }
+                            }
+                            Button("Refund", systemImage: "arrow.uturn.backward") { sheet = .adjust(.refund) }
+                            Button("Fee correction", systemImage: "plusminus") { sheet = .adjust(.feeCorrection) }
+                        }
+                        Section {
+                            Button("All plans with \(snapshot.name(plan.accountID))", systemImage: "list.bullet") { route = .provider(plan.accountID) }
+                            if profile != nil { Button("Provider settings", systemImage: "slider.horizontal.3") { sheet = .provider } }
+                        }
+                        Button("Delete plan", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+                    } label: { Label("Manage plan", systemImage: "ellipsis") }
                 }
             }
         }
@@ -869,101 +823,123 @@ struct PayLaterPurchaseDetailView: View {
         } message: { Text(errorMessage ?? "") }
     }
 
-    @State private var payingEarly = false
-    @State private var settling = false
-    @State private var showingBills = false
-    @State private var editingPayment: Transaction?
-
-    /// The limits the user entered, or what the settings hold.
-    private func reverse(_ payment: Transaction) {
-        do { try repository.reversePayLaterPayment(id: payment.id) } catch { errorMessage = userMessage(for: error) }
-    }
-
-    private func providerSummary(_ profile: PayLaterAccount?) -> String {
-        let limits = [profile?.creditLimitSen.map { "Limit \(Money.format($0))" },
-                      profile?.availableLimitSen.map { "Available \(Money.format($0))" }].compactMap { $0 }
-        return limits.isEmpty ? "Due date, limits and reminders" : limits.joined(separator: " · ")
-    }
-
-    private func gridCell(_ title: String, _ value: String, note: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            Text(value).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-            if let note { Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private func planPaymentHistory(_ purchase: PayLaterPurchase, snapshot: PayLaterSnapshot) -> some View {
-        let payments = snapshot.transactions.filter {
-            $0.status == .confirmed && $0.payLaterPurchaseID == purchase.id
-        }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
-        let outside = snapshot.ledger.lines(for: purchase.id).filter(\.paidOutside).count
-        Section {
-            VStack(spacing: 0) {
-                if payments.isEmpty {
-                    VStack(spacing: 6) {
-                        Image(systemName: "doc.text").font(Theme.font(.title3)).foregroundStyle(Theme.muted)
-                        Text("No payments recorded for this plan yet.").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 18)
-                }
-                ForEach(payments) { payment in
-                    if payment.id != payments.first?.id { Divider() }
-                    HoldRow { editingPayment = payment } label: {
-                        TransactionRow(transaction: payment, accounts: snapshot.accounts, categories: [],
-                                       showDate: true, grouped: true, compact: true, smallText: true)
-                    } menu: { Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
-                    .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
-                }
+    @ViewBuilder private func form(_ sheet: PlanSheet, plan: PayLaterPurchase, snapshot: PayLaterSnapshot) -> some View {
+        switch sheet {
+        case .pay:
+            PayLaterPaymentForm(repository: repository, snapshot: snapshot, accountID: plan.accountID,
+                                suggestedSen: snapshot.ledger.nextLine(for: plan.id)?.remainingSen, plan: plan)
+        case .settle:
+            PayLaterSettleForm(repository: repository, snapshot: snapshot, purchase: plan)
+        case .edit:
+            if snapshot.profile(plan.accountID)?.isRunningBalance == true {
+                PayLaterStatementForm(repository: repository, accountID: plan.accountID, previous: nil, cashAccounts: snapshot.cashAccounts, editing: plan)
+            } else { PayLaterPurchaseForm(repository: repository, snapshot: snapshot, categories: categoryModels.map(\.value), editing: plan) }
+        case .provider:
+            if let account = snapshot.accounts.first(where: { $0.id == plan.accountID }) {
+                PayLaterAccountForm(repository: repository, account: account, profile: snapshot.profile(account.id))
             }
-            .padding(.horizontal, 14)
-            .rowsCard(radius: 20, edge: 14)
-            .cardListRow()
-        } header: {
+        case .adjust(let kind):
+            PayLaterAdjustmentForm(repository: repository, purchase: plan, kind: kind, provider: snapshot.profile(plan.accountID)?.provider ?? .custom,
+                                   remainingSen: snapshot.ledger.remainingSen(for: plan.id))
+        case .payment(let payment):
+            TransactionFormView(repository: repository, accounts: snapshot.accounts, categories: categoryModels.map(\.value), editing: payment)
+        }
+    }
+
+    // MARK: Cards
+
+    private func hero(_ plan: PayLaterPurchase, left: Int, lines: [PayLaterLine], paid: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Payment history").foregroundStyle(Theme.muted).font(Theme.font(.headline, weight: .semibold))
+                Text("Remaining").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                 Spacer()
-                Text("\(payments.count) record\(payments.count == 1 ? "" : "s")").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                if plan.method.isEstimate && left > 0 { AmountKindTag(kind: .estimate) }
             }
-            .textCase(nil)
-            .cardAlignedHeader()
+            RollingText(left > 0 ? Money.format(left) : plan.endTitle, font: Theme.font(.largeTitle, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            if lines.count > 1 {
+                ProgressView(value: Double(paid), total: Double(lines.count)).tint(Theme.controlAccent).accessibilityHidden(true)
+                RollingText("\(paid) of \(lines.count) paid", font: Theme.font(.subheadline), color: Theme.muted)
+            }
         }
-        Text((outside > 0 ? "\(outside) instalment\(outside == 1 ? " was" : "s were") paid outside Trekk. " : "")
-             + "General payments to \(snapshot.name(purchase.accountID)) clear its oldest instalment first.")
-            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            .cardListRow()
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 22)
     }
 
-    @ViewBuilder private func providerNotes(_ purchase: PayLaterPurchase, snapshot: PayLaterSnapshot) -> some View {
-        let provider = snapshot.profile(purchase.accountID)?.provider ?? .custom
-        let rule = PayLaterRule.latest(for: provider)
-        if let warning = lateChargeWarning(provider) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.amber)
-                Text(warning).font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
+    /// Only what applies to this plan.
+    private func facts(_ plan: PayLaterPurchase, lines: [PayLaterLine], _ snapshot: PayLaterSnapshot) -> some View {
+        let next = lines.first { $0.remainingSen > 0 }
+        let payer = plan.paidFromAccountID.flatMap { id in snapshot.accounts.first { $0.id == id } }
+        return VStack(spacing: 14) {
+            if let next {
+                FigureRow(label: "Next payment", value: Money.format(next.remainingSen), color: Theme.text)
+                FigureRow(label: next.status(today: .now) == .overdue ? "Overdue since" : "Due", value: PayLaterFormat.dayYear(next.dueDate),
+                          color: next.status(today: .now) == .overdue ? Theme.warning : Theme.text)
+                if lines.count > 1, let last = snapshot.ledger.lastDue(for: plan.id) { FigureRow(label: "Last payment", value: PayLaterFormat.month(last)) }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.amberWash, in: .rect(cornerRadius: 16))
-            .cardListRow()
+            FigureRow(label: "Paid so far", value: Money.format(snapshot.ledger.paidSen(for: plan.id)))
+            FigureRow(label: "Total", value: Money.format(plan.totalRepaymentSen))
+            if let payer { FigureRow(label: "Paid from", value: payer.name) }
         }
+        .padding(18)
+        .card(radius: 20)
+    }
+
+    private func schedule(_ plan: PayLaterPurchase, lines: [PayLaterLine]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(plan.effectiveInstalments) { instalment in
+                if instalment.number != plan.effectiveInstalments.first?.number { Rectangle().fill(Theme.divider).frame(height: 0.5) }
+                if let line = lines.first(where: { $0.number == instalment.number }), instalment.amountSen > 0 {
+                    ScheduleRow(title: "Instalment \(instalment.number)", line: line)
+                } else {
+                    DebtRow(provider: nil, title: "Instalment \(instalment.number)", status: "\(PayLaterFormat.dayYear(instalment.dueDate)) · \(plan.emptyInstalmentTitle)",
+                            warns: false, amount: nil, quiet: true)
+                }
+            }
+        }
+    }
+
+    private func adjustments(_ plan: PayLaterPurchase) -> some View {
+        VStack(spacing: 0) {
+            ForEach(plan.adjustments.sorted { $0.date > $1.date }) { adjustment in
+                DebtRow(provider: nil, title: adjustment.kind.title,
+                        status: [PayLaterFormat.dayYear(adjustment.date), adjustment.note].compactMap { $0 }.joined(separator: " · "), warns: false,
+                        amount: (adjustment.totalDeltaSen > 0 ? "+" : "") + Money.format(adjustment.totalDeltaSen))
+                    .swipeToDelete("Undo", symbol: "arrow.uturn.backward", inCard: true) {
+                        do { try repository.deletePayLaterAdjustment(purchaseID: plan.id, adjustmentID: adjustment.id) }
+                        catch { errorMessage = userMessage(for: error) }
+                    }
+            }
+        }
+    }
+
+    private func cost(_ plan: PayLaterPurchase, _ snapshot: PayLaterSnapshot) -> some View {
+        VStack(spacing: 14) {
+            FigureRow(label: "Bought", value: PayLaterFormat.dayYear(plan.purchaseDate))
+            FigureRow(label: "Price", value: Money.format(plan.originalPriceSen))
+            if plan.discountSen > 0 { FigureRow(label: "Discount", value: Money.format(-plan.discountSen)) }
+            if plan.downPaymentSen > 0 {
+                FigureRow(label: "Deposit", value: Money.format(-plan.downPaymentSen), note: plan.downPaymentAccountID.map { snapshot.name($0) })
+            }
+            if plan.financedSen != plan.originalPriceSen { FigureRow(label: "Financed", value: Money.format(plan.financedSen)) }
+            if plan.extraCostSen != 0 { FigureRow(label: plan.method.isEstimate ? "Estimated fees" : "Fees", value: Money.format(plan.extraCostSen)) }
+            FigureRow(label: "Total to repay", value: Money.format(plan.totalRepaymentSen), note: methodNote(plan))
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func about(_ provider: PayLaterProvider) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("HOW IT WORKS").font(Theme.font(.caption, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.muted)
-            Text(provider.summary).font(Theme.font(.subheadline))
-            if let rule {
-                Text("CHARGES").font(Theme.font(.caption, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.muted).padding(.top, 4)
-                ForEach(rule.notes, id: \.self) { Text($0).font(Theme.font(.subheadline)) }
-                Text("Source: \(rule.sourceDate). Your checkout or statement always takes priority.")
-                    .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            Text(provider.summary)
+            if let warning = lateChargeWarning(provider) { Text(warning) }
+            if let rule = PayLaterRule.latest(for: provider) {
+                ForEach(rule.notes, id: \.self) { Text($0) }
+                Text("Source: \(rule.sourceDate)").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
         }
-        .padding(16)
+        .font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 18)
-        .cardListRow()
+        .padding(.vertical, 4)
     }
 
     private func lateChargeWarning(_ provider: PayLaterProvider) -> String? {
@@ -974,56 +950,14 @@ struct PayLaterPurchaseDetailView: View {
         }
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).textCase(nil).cardAlignedHeader()
-    }
-
-    private func figure(_ title: String, _ sen: Int, strong: Bool = false) -> some View {
-        HStack {
-            Text(title).foregroundStyle(strong ? Theme.text : Theme.muted)
-            Spacer()
-            Text(Money.format(sen)).foregroundStyle(Theme.text)
-        }
-        .font(Theme.font(.subheadline, weight: strong ? .semibold : .regular))
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func actionButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(Theme.font(.subheadline, weight: .semibold))
-                .foregroundStyle(Theme.apricot)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .card(radius: 14)
-        }
-        .buttonStyle(.press)
-    }
-
-    private func lineStatus(_ line: PayLaterLine?, amount: Int, today: Date) -> String {
-        guard amount > 0 else { return "Nothing due" }
-        guard let line else { return "" }
-        if line.remainingSen == 0 {
-            if let paidOn = line.paidOn, Ledger.calendar.startOfDay(for: paidOn) > line.dueDate { return "Paid late" }
-            if let paidOn = line.paidOn, Ledger.calendar.startOfDay(for: paidOn) < line.dueDate { return "Paid early" }
-            return "Paid"
-        }
-        if line.paidSen > 0 { return "\(Money.format(line.paidSen)) paid" }
-        let day = Ledger.calendar.startOfDay(for: today)
-        return line.dueDate < day ? "Overdue" : line.dueDate == day ? "Due today" : "Upcoming"
-    }
-
-    private func methodNote(_ purchase: PayLaterPurchase) -> String {
-        switch purchase.method {
-        case .exactSchedule:
-            return "Confirmed: instalments and due dates entered from checkout or a statement."
-        case .confirmedTotal:
-            return "Confirmed: total repayment from the provider, split by Trekk into equal instalments (the last one carries any leftover sen)."
+    /// Where the total comes from, so an estimate is never taken for the lender's figure.
+    private func methodNote(_ plan: PayLaterPurchase) -> String {
+        switch plan.method {
+        case .exactSchedule: return "Instalments you entered"
+        case .confirmedTotal: return "Total you entered, split equally"
         case .estimate:
-            let rule = PayLaterRule.all.first { $0.id == purchase.ruleID }
-            let rate = purchase.monthlyRateBasisPoints.map { "\(Money.plain($0))% a month" } ?? "custom rate"
-            let source = rule.map { " Rule \($0.id), \($0.sourceDate)." } ?? ""
-            return "Estimate by Trekk at \(rate)\(purchase.taxBasisPoints.map { $0 > 0 ? " plus \(Money.plain($0))% tax on the fee" : "" } ?? "").\(source) Replace it with your checkout or statement amounts when you have them."
+            let rate = plan.monthlyRateBasisPoints.map { "\(Money.plain($0))% a month" } ?? "your own rate"
+            return "Estimate at \(rate)\(plan.taxBasisPoints.map { $0 > 0 ? " plus \(Money.plain($0))% tax on the fee" : "" } ?? "")"
         }
     }
 }

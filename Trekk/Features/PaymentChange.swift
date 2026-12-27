@@ -59,9 +59,12 @@ extension EnvironmentValues {
 /// once used to be built again in the very frames in which a deleted payment should glide away.
 @MainActor final class Resting<Value> {
     private var last: (rest: Int?, value: Value)?
+    private let change: PaymentChange
+
+    init(_ change: PaymentChange = .shared) { self.change = change }
 
     func value(_ rest: Int?, _ make: () -> Value) -> Value {
-        if PaymentChange.shared.isHeld, let last { return last.value }
+        if change.isHeld, let last { return last.value }
         if let rest, let last, last.rest == nil || last.rest == rest {
             self.last?.rest = rest
             return last.value

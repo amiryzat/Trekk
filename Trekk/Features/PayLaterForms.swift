@@ -269,6 +269,8 @@ struct TransferAccounts: View {
 struct PayLaterPaymentForm: View {
     let repository: Repository
     let snapshot: PayLaterSnapshot
+    /// Only this plan is paid. Without it the provider's oldest instalments are.
+    let plan: PayLaterPurchase?
 
     private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
@@ -281,40 +283,42 @@ struct PayLaterPaymentForm: View {
     @State private var errorMessage: String?
     @State private var question: LoggedPaymentQuestion?
 
-    init(repository: Repository, snapshot: PayLaterSnapshot, accountID: UUID, suggestedSen: Int?) {
+    init(repository: Repository, snapshot: PayLaterSnapshot, accountID: UUID, suggestedSen: Int?, plan: PayLaterPurchase? = nil) {
         self.repository = repository
         self.snapshot = snapshot
-        let draft = FormDraft("loanPayment", accountID.uuidString, of: [suggestedSen], in: repository.defaults)
+        self.plan = plan
+        let draft = FormDraft("loanPayment", (plan?.id ?? accountID).uuidString, of: [suggestedSen], in: repository.defaults)
         self.draft = draft
         _date = Kept(.now, "date", draft)
         _note = Kept("", "note", draft)
         _accountID = Kept(accountID, "accountID", draft)
-        _fromAccountID = Kept(snapshot.cashAccounts.first { $0.provider != .creditCard }?.id ?? snapshot.cashAccounts.first?.id, "fromAccountID", draft)
+        _fromAccountID = Kept(snapshot.payer(for: accountID, plan: plan?.id), "fromAccountID", draft)
         _amountText = Kept(suggestedSen.map { $0 > 0 ? Money.plain($0) : "" } ?? "", "amountText", draft)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Pay") {
-                    AccountPicker(title: "PayLater account", accounts: snapshot.payLaterAccounts, selection: Binding(get: { accountID }, set: { if let id = $0 { accountID = id } }))
-                    AccountPicker(title: "Paid from", accounts: snapshot.cashAccounts, selection: $fromAccountID)
+                let owed = plan.map { snapshot.ledger.remainingSen(for: $0.id) } ?? snapshot.ledger.outstandingSen(for: accountID)
+                Section {
                     MoneyField(text: $amountText, large: true)
-                    DatePicker("Paid on", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                        .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-                    ClearableTextField(title: "Note (optional)", text: $note)
+                    if let plan {
+                        LabeledContent("Plan", value: plan.item)
+                    } else {
+                        AccountPicker(title: "PayLater account", accounts: snapshot.payLaterAccounts, selection: Binding(get: { accountID }, set: { if let id = $0 { accountID = id } }))
+                    }
+                    LabeledContent("Remaining", value: Money.format(owed))
+                    if case .success(let sen) = Money.parse(amountText), sen > owed {
+                        Text("\(Money.format(sen - owed)) more than is left").font(Theme.font(.caption)).foregroundStyle(Theme.apricot)
+                    }
                 }
                 .listRowBackground(Theme.card)
                 Section {
-                    let owed = snapshot.ledger.outstandingSen(for: accountID)
-                    LabeledContent("Owed on this account", value: Money.format(owed))
-                    if case .success(let sen) = Money.parse(amountText), sen > owed {
-                        Text("This is \(Money.format(sen - owed)) more than you owe. The extra shows as credit.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.apricot)
-                    }
-                } footer: {
-                    FormFooterNote(text: "Recorded as an expense from \(snapshot.name(fromAccountID)) in each plan's category: it lowers that balance and your \(snapshot.name(accountID)) debt, and counts as spending now. Partial, early and late payments all work the same way.")
-                }
+                    AccountPicker(title: "Paid from", accounts: snapshot.cashAccounts, selection: $fromAccountID)
+                    DatePicker("Paid on", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                        .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
+                    ClearableTextField(title: "Note (optional)", text: $note)
+                } footer: { FormFooterNote(text: "Records an expense in Trekk. No money is moved.") }
                 .listRowBackground(Theme.card)
             }
             .themedForm()
@@ -341,7 +345,7 @@ struct PayLaterPaymentForm: View {
             defer { saving = false }
             do {
                 try repository.recordPayLaterPayment(accountID: accountID, fromAccountID: fromAccountID, amountSen: sen,
-                                                     date: date, note: note, logged: logged)
+                                                     date: date, note: note, purchaseID: plan?.id, logged: logged)
                 dismiss()
             } catch let found as LoggedPaymentFound {
                 question = LoggedPaymentQuestion(payments: found.payments, record: save)

@@ -117,4 +117,40 @@ final class FormDraftUITests: XCTestCase {
         XCTAssertEqual(app.textFields.firstMatch.value as? String, "Draft goal")
         app.buttons["Cancel"].tap()
     }
+
+    /// Forms over another sheet: iOS used to build them anew, and empty, when Trekk came back.
+    func testFormsOverBillsAndDebt() {
+        func open(_ button: String, _ option: String? = nil) {
+            app.buttons[button].tap()
+            if let option { app.buttons[option].tap() }
+        }
+        let page = app.navigationBars["Bills & Debt"]
+        for _ in 0..<3 where !page.exists {  // a first tap can go to the question about notifications
+            app.buttons["open-bills"].tap()
+            _ = page.waitForExistence(timeout: 5)
+        }
+        page.buttons["Add"].tap()
+        type("Draft check", "e.g. Netflix, Spotify, Gym")
+        visitAnotherApp()
+        expect("e.g. Netflix, Spotify, Gym", "Draft check")
+        app.navigationBars["Add Subscription"].buttons["Back"].tap()
+
+        app.buttons["Debt"].tap()
+        open("Add loan or PayLater plan", "Loan or instalment (BNPL)")
+        app.textFields.firstMatch.tap(); app.textFields.firstMatch.typeText("250")
+        app.textFields["e.g. Atome, iPhone 15"].tap(); app.textFields["e.g. Atome, iPhone 15"].typeText("Draft plan")
+        visitAnotherApp()
+        expect("e.g. Atome, iPhone 15", "Draft plan")
+        app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
+
+        // A form of a page behind it.
+        let plan = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Draft plan' AND label CONTAINS 'remaining'")).firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
+        plan.tap()
+        app.buttons["Record payment"].tap()
+        type("Draft note", "Note (optional)")
+        visitAnotherApp()
+        expect("Note (optional)", "Draft note")
+    }
 }

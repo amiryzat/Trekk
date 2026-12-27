@@ -2,12 +2,11 @@ import Foundation
 
 // PayLater (buy now, pay later) debt. Plain Swift; money is integer sen.
 //
-// Ledger model, so nothing is counted twice:
-// - A purchase is one expense on the PayLater account for its total repayment (price after discount and
-//   down payment, plus fees). The down payment, if any, is a separate expense from the account that paid it.
-// - A repayment is a transfer from a bank/cash account into the PayLater account. Transfers are not spending.
-// - Refunds and cancellations are refunds on the PayLater account; fee increases are extra expenses there.
-// So the PayLater account's balance is minus the outstanding debt, and spending counts each ringgit once.
+// Each ringgit counts as spending once, when it is paid:
+// - Adding a plan writes no transaction, except its down payment.
+// - A repayment is an expense from the paying account that carries the plan's id.
+// - Which instalment a payment cleared is worked out here every time and never stored.
+// - Refunds, cancellations and fee corrections only change the schedule.
 
 enum PayLaterProvider: String, CaseIterable, Codable, Sendable {
     case spaylater, tiktok, atome, grab, lazada, boost, custom
@@ -461,6 +460,45 @@ struct PayLaterLine: Identifiable, Equatable, Sendable {
     var remainingSen: Int { amountSen - paidSen }
 }
 
+/// How one instalment stands. What was paid towards an unpaid one is said beside it, so an overdue one always says so.
+enum PayLaterLineStatus: Sendable {
+    case paid, paidEarly, paidLate, overdue, dueToday, upcoming
+
+    var title: String {
+        switch self {
+        case .paid: "Paid"
+        case .paidEarly: "Paid early"
+        case .paidLate: "Paid late"
+        case .overdue: "Overdue"
+        case .dueToday: "Due today"
+        case .upcoming: "Upcoming"
+        }
+    }
+}
+
+extension PayLaterLine {
+    func status(today: Date, calendar: Calendar = Ledger.calendar) -> PayLaterLineStatus {
+        let day = calendar.startOfDay(for: today)
+        if remainingSen <= 0 {
+            guard let paid = paidOn.map({ calendar.startOfDay(for: $0) }) else { return .paid }
+            return paid > dueDate ? .paidLate : paid < dueDate ? .paidEarly : .paid
+        }
+        return dueDate < day ? .overdue : dueDate == day ? .dueToday : .upcoming
+    }
+}
+
+extension PayLaterPurchase {
+    /// What a plan with nothing left to pay is called, and an instalment that a refund or cancellation brought to zero.
+    var endTitle: String {
+        if adjustments.contains(where: { $0.kind == .cancellation }) { return "Cancelled" }
+        return totalRepaymentSen == 0 ? "Refunded" : "Paid off"
+    }
+    var emptyInstalmentTitle: String {
+        if adjustments.contains(where: { $0.kind == .cancellation }) { return "Cancelled" }
+        return adjustments.contains { $0.kind == .refund } ? "Refunded" : "Nothing due"
+    }
+}
+
 struct PayLaterPayment: Equatable, Sendable {
     let id: UUID
     let accountID: UUID
@@ -608,6 +646,20 @@ struct PayLaterLedger: Equatable, Sendable {
     /// The earliest bill with something left to pay (overdue bills first).
     func nextBill() -> PayLaterBill? { bills.first { $0.remainingSen > 0 } }
 
+    /// What to pay next: every overdue bill, then each provider's next one, the nearest first. Later months of the same
+    /// provider are in the full schedule.
+    func upcoming(today: Date, limit: Int = 4) -> [PayLaterBill] {
+        let open = bills.filter { $0.remainingSen > 0 }
+        var seen = Set<UUID>()
+        let next = open.filter { $0.status(today: today) != .overdue && seen.insert($0.accountID).inserted }
+        return open.filter { $0.status(today: today) == .overdue } + next.prefix(limit)
+    }
+
+    /// When the last unpaid instalment is due, of one plan or of everything.
+    func lastDue(for purchaseID: UUID? = nil) -> Date? {
+        lines.filter { $0.remainingSen > 0 && (purchaseID == nil || $0.purchaseID == purchaseID) }.map(\.dueDate).max()
+    }
+
     /// Unpaid amounts, split into confirmed and estimated, due before `today + days` (overdue included).
     func dueWithin(days: Int, today: Date, calendar: Calendar = Ledger.calendar) -> (confirmedSen: Int, estimatedSen: Int) {
         let start = calendar.startOfDay(for: today)
@@ -649,6 +701,29 @@ struct PayLaterLedger: Equatable, Sendable {
             else { return nil }
             return (bill, sen)
         }
+    }
+}
+
+/// This month's instalments beside income and the repayment budget. Paid ones count too: it is the month's burden, not what is left.
+struct RepaymentLoad: Equatable, Sendable {
+    let dueSen: Int
+    /// Recurring income a month, or last month's income when none is set up. 0 when neither is known.
+    let incomeSen: Int
+    /// 0 when there is none.
+    let budgetSen: Int
+
+    /// The debt service ratio in percent, nil without an income.
+    var ratio: Int? { incomeSen > 0 ? (dueSen * 100 + incomeSen / 2) / incomeSen : nil }
+    /// Below zero when the instalments are more than the budget.
+    var budgetLeftSen: Int { budgetSen - dueSen }
+
+    init(ledger: PayLaterLedger, recurring: [RecurringTransaction], transactions: [Transaction], budgetSen: Int, today: Date) {
+        let month = ledger.monthlyCommitments(from: today, months: 1).first
+        dueSen = (month?.confirmedSen ?? 0) + (month?.estimatedSen ?? 0)
+        self.budgetSen = budgetSen
+        let regular = recurring.filter { $0.isRunning && $0.type == .income }.reduce(0) { $0 + $1.monthlySen }
+        let lastMonth = Ledger.calendar.date(byAdding: .month, value: -1, to: Ledger.startOfMonth(containing: today)) ?? today
+        incomeSen = regular > 0 ? regular : max(Ledger.totals(for: transactions, inMonthOf: lastMonth).incomeSen, 0)
     }
 }
 

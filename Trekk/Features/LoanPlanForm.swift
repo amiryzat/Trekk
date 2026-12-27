@@ -14,7 +14,7 @@ struct ProviderBadge: View {
             if let logo, let image = UIImage(data: logo) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Text(provider.initials)
+                (provider == .custom ? Text(Image(systemName: "building.columns.fill")) : Text(provider.initials))
                     .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
                     .foregroundStyle(selected ? Theme.onSelected : Theme.accentIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

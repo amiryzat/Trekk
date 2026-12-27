@@ -323,6 +323,12 @@ extension Repository {
     /// Records a refund, cancellation or fee correction. It changes what is still owed, not past spending.
     func addPayLaterAdjustment(purchaseID: UUID, _ input: PayLaterAdjustment) throws {
         guard let model = try payLaterPurchaseModels().first(where: { $0.id == purchaseID }) else { throw RepositoryError.notFound }
+        try adjust(model, input)
+        do { try commit() } catch { context.rollback(); throw error }
+    }
+
+    /// Without saving, so that what belongs to it can go into the same save.
+    private func adjust(_ model: PayLaterPurchaseModel, _ input: PayLaterAdjustment) throws {
         var purchase = model.value
         var adjustment = input
         adjustment.note = clean(adjustment.note)
@@ -337,7 +343,6 @@ extension Repository {
         purchase.adjustments.append(adjustment)
         purchase.updatedAt = now()
         model.update(from: purchase)
-        do { try commit() } catch { context.rollback(); throw error }
     }
 
     func deletePayLaterAdjustment(purchaseID: UUID, adjustmentID: UUID) throws {
@@ -353,6 +358,10 @@ extension Repository {
 
     /// A confirmed late charge joins the overdue bill it belongs to.
     func confirmLateCharge(accountID: UUID, billDueDate: Date, amountSen: Int) throws {
+        // A second tap must not charge the bill twice.
+        guard try !payLaterPurchases().contains(where: {
+            $0.isCharge && $0.accountID == accountID && $0.schedule.first.map { Ledger.startOfMonth(containing: $0.dueDate) } == Ledger.startOfMonth(containing: billDueDate)
+        }) else { return }
         let purchase = PayLaterPurchase(
             accountID: accountID, item: "Late charge", purchaseDate: billDueDate, originalPriceSen: amountSen,
             tenure: 1, method: .confirmedTotal,
@@ -444,24 +453,26 @@ extension Repository {
 
         let accountName = try accountModel(accountID)?.name
         var last: Transaction?
-        for part in parts {
-            let draft = TransactionDraft(type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
-                                         categoryID: part.purchase.categoryID,
-                                         merchant: part.purchase.merchant ?? part.purchase.item,
-                                         note: clean(note) ?? accountName.map { "\($0) instalment" })
-            try checkDraft(draft)
-            let transaction = Transaction(
-                id: try stableName.map(freeID) ?? UUID(), type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
-                categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note), source: .manual,
-                status: .confirmed, createdAt: stamp, updatedAt: stamp,
-                categoryIsAutomatic: draft.categoryID.map { _ in false },
-                payLaterPurchaseID: part.purchase.id, payLaterInstalment: part.instalment)
-            context.insert(TransactionModel(transaction))
-            last = transaction
-        }
-        guard let last else { throw RepositoryError.invalidPayLater(.noChange) }
-        try commit()
-        return last
+        do {
+            for part in parts {
+                let draft = TransactionDraft(type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
+                                             categoryID: part.purchase.categoryID,
+                                             merchant: part.purchase.merchant ?? part.purchase.item,
+                                             note: clean(note) ?? accountName.map { "\($0) instalment" })
+                try checkDraft(draft)
+                let transaction = Transaction(
+                    id: try stableName.map(freeID) ?? UUID(), type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
+                    categoryID: draft.categoryID, merchant: clean(draft.merchant), note: clean(draft.note), source: .manual,
+                    status: .confirmed, createdAt: stamp, updatedAt: stamp,
+                    categoryIsAutomatic: draft.categoryID.map { _ in false },
+                    payLaterPurchaseID: part.purchase.id, payLaterInstalment: part.instalment)
+                context.insert(TransactionModel(transaction))
+                last = transaction
+            }
+            guard let last else { throw RepositoryError.invalidPayLater(.noChange) }
+            try commit()
+            return last
+        } catch { context.rollback(); throw error }  // all parts of a payment, or none
     }
 
     /// An older app version counts a matched payment towards the plan's first unpaid instalment. On an automatic plan it
@@ -604,20 +615,21 @@ extension Repository {
     func settlePayLaterPurchase(purchaseID: UUID, quotedSen: Int, date: Date, fromAccountID: UUID,
                                 logged: LoggedPaymentFound.Answer = .another) throws {
         guard let model = try payLaterPurchaseModels().first(where: { $0.id == purchaseID }) else { throw RepositoryError.notFound }
-        let purchase = model.value
+        let accountID = model.value.accountID
         let remaining = try payLaterLedger().remainingSen(for: purchaseID)
         guard quotedSen > 0 || remaining > 0 else { throw RepositoryError.invalidPayLater(.noChange) }
-        // Asked before the fee correction below is saved.
         if case .ask = logged, quotedSen > 0 { try askAboutLogged(quotedSen, from: fromAccountID, on: date) }
-        if quotedSen != remaining {
-            try addPayLaterAdjustment(purchaseID: purchaseID, PayLaterAdjustment(
-                kind: .feeCorrection, date: date, principalDeltaSen: 0, feeDeltaSen: quotedSen - remaining,
-                note: "Early settlement quote"))
-        }
-        if quotedSen > 0 {
-            try recordPayLaterPayment(accountID: purchase.accountID, fromAccountID: fromAccountID, amountSen: quotedSen,
-                                      date: date, note: "Settled in full", purchaseID: purchaseID, logged: logged)
-        }
+        // One save: a payment that is refused must not leave its fee correction behind.
+        do {
+            if quotedSen != remaining {
+                try adjust(model, PayLaterAdjustment(kind: .feeCorrection, date: date, principalDeltaSen: 0, feeDeltaSen: quotedSen - remaining,
+                                                     note: "Early settlement quote"))
+            }
+            if quotedSen > 0 {
+                try recordPayLaterPayment(accountID: accountID, fromAccountID: fromAccountID, amountSen: quotedSen,
+                                          date: date, note: "Settled in full", purchaseID: purchaseID, logged: logged)
+            } else { try commit() }
+        } catch { context.rollback(); throw error }
     }
 
     // MARK: Helpers

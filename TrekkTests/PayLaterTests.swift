@@ -341,6 +341,28 @@ struct LoanPlanTests {
         #expect(Ledger.totals(for: try repo.transactions(), inMonthOf: day(2027, 1, 20)).spendingSen == 29_000)
     }
 
+    @Test func aRefusedSettlementLeavesNothingBehind() throws {
+        let (repo, clock, bank) = try makeRepo()
+        let purchase = try plan(repo, provider: .spaylater, bank: bank)
+        clock.now = day(2027, 1, 20)
+        try repo.settlePayLaterPurchase(purchaseID: purchase.id, quotedSen: 29_000, date: clock.now, fromAccountID: bank.id)
+        // A second tap: the payment is refused, and so is the fee correction that came with it.
+        #expect(throws: RepositoryError.duplicatePayment) {
+            try repo.settlePayLaterPurchase(purchaseID: purchase.id, quotedSen: 29_000, date: clock.now, fromAccountID: bank.id)
+        }
+        let stored = try #require(try repo.payLaterPurchases().first { $0.id == purchase.id })
+        #expect(stored.adjustments.map(\.feeDeltaSen) == [-1_000])
+        #expect(try repo.payLaterLedger().remainingSen(for: purchase.id) == 0)
+        #expect(try repo.balanceSen(for: bank.id) == 71_000)
+    }
+
+    @Test func aLateChargeIsAddedOnce() throws {
+        let (repo, _, bank) = try makeRepo()
+        let purchase = try plan(repo, provider: .spaylater, bank: bank)
+        for _ in 0..<2 { try repo.confirmLateCharge(accountID: purchase.accountID, billDueDate: day(2027, 1, 10), amountSen: 1_000) }
+        #expect(try repo.payLaterLedger().outstandingSen == 31_000)
+    }
+
     @Test func runningBalanceStatementsAreBillsThatCountOnce() throws {
         let (repo, clock, bank) = try makeRepo()
         let statement = try repo.createRunningBalance(name: "Synthetic postpaid", provider: .grab, balanceSen: 4_500,

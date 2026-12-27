@@ -237,6 +237,8 @@ fun Edit.deleteAdjustment(purchaseId: String, adjustmentId: String) {
 
 /** A confirmed late charge joins the overdue bill it belongs to. */
 fun Edit.confirmLateCharge(accountId: String, due: LocalDate, sen: Long) {
+    // A second tap must not charge the bill twice.
+    if (book.purchases.any { it.isCharge && it.accountId == accountId && it.schedule.firstOrNull()?.let { line -> YearMonth.from(line.due) } == YearMonth.from(due) }) return
     savePurchase(Purchase(accountId = accountId, item = "Late charge", purchasedAt = due.startMs, originalPriceSen = sen, schedule = listOf(Instalment(1, due, sen)),
         isCharge = true, createdAt = now, updatedAt = now))
 }

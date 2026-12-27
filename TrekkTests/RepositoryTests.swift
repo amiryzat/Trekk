@@ -372,7 +372,7 @@ struct RepositoryTests {
         #expect(paid.paidSen == 1_500)
         #expect(paid.remainingSen == 0)
         #expect(paid.moneyInSen == 5_500)
-        #expect(paid.coverage.first?.moneyInSen == 1_000)
+        #expect(paid.inflows[destination.id] == 1_000)
         #expect(try repo.transactions().count == 2)
 
         try repo.untickSubscriptionReminder(id: bill.id, billingDate: due)
