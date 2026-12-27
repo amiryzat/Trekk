@@ -315,9 +315,9 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
         if (!stacked) amounts()
     }
 
-/** One transaction inside a card. Opens the right screen for its kind; hold it to delete it. [duplicates]: in a day card, as on the iPhone, where it can be duplicated and swiped away too. */
+/** One transaction inside a card. Opens the right screen for its kind; hold it to delete it. Swiped to the left it shows Delete, in every list. [duplicates]: in a day card, as on the iPhone, where it can be duplicated too. [inside]: how far the card reaches beyond its rows. */
 @Composable
-fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false) {
+fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false, inside: Dp = 18.dp) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val account = book.account(t.accountId)?.name ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account"
@@ -350,7 +350,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     } }
-    if (duplicates) SwipeDelete(title, { gone() }, 18.dp) { row() } else row()
+    if (deletes) SwipeDelete(title, { gone() }, inside) { row() } else SwipeDelete(title, { gone() }, inside, "Reverse", R.drawable.ic_undo) { row() }
 }
 
 /** A page with nothing to show says so in its middle, in one line: no explanation and no buttons. */

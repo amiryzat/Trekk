@@ -24,7 +24,7 @@ private enum AccountsSheet: Identifiable {
 }
 
 private enum AccountsAction {
-    case add, transfer(from: UUID?), edit(UUID), transactions(UUID), delete(UUID), show(Transaction), arrange([UUID])
+    case add, transfer(from: UUID?), edit(UUID), transactions(UUID), delete(UUID), show(Transaction), remove(Transaction), arrange([UUID])
 }
 
 /// The accounts as cards in a wallet or as a list. Opened inside the navigation of Home or More.
@@ -94,6 +94,8 @@ struct AccountsView: View {
         case .edit(let id): sheet = account(id).map(AccountsSheet.edit)
         case .transactions(let id): page?.transactions = TransactionFilter(accountIDs: [id])
         case .show(let transaction): sheet = .transaction(transaction)
+        case .remove(let transaction):
+            do { try repository.deleteTransaction(id: transaction.id) } catch { errorMessage = userMessage(for: error) }
         case .delete(let id): if let account = account(id) { delete(account, reassignTo: nil) }
         case .arrange(let ids):
             do { try repository.arrangeAccounts(ids) } catch { errorMessage = userMessage(for: error) }
@@ -399,11 +401,13 @@ private struct AccountDetails: View, Equatable {
                                            showDate: true, grouped: true, compact: true, smallText: true)
                         }
                         .buttonStyle(.press)
+                        .swipeToDelete(inCard: true) { act(.remove(transaction)) }
+                        .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { act(.remove(transaction)) } }
                     }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 6)
-                .card(radius: 24)
+                .rowsCard()
             }
             .padding(.vertical, 8)
         }

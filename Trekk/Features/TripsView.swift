@@ -167,15 +167,20 @@ private struct TripView: View {
                 if row.id != group.transactions.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
                 HoldRow { openRow = row } label: {
                     TransactionRow(transaction: row, accounts: accountModels.map(\.value), categories: categoryModels.map(\.value), grouped: true, compact: true, smallText: true)
-                } menu: { Button("Leave out of trip", systemImage: "minus.circle") { set(row, false) } }
+                } menu: {
+                    Button("Leave out of trip", systemImage: "minus.circle") { set(row, false) }
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(row) }
+                }
+                .swipeToDelete(inCard: true) { delete(row) }
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
-        .card(radius: 24)
+        .rowsCard()
         .cardListRow()
     }
 
+    private func delete(_ row: Transaction) { run { try repository.deleteTransaction(id: row.id) } }
     private func set(_ row: Transaction, _ included: Bool) {
         run {
             // Read again: it may have changed on another phone.

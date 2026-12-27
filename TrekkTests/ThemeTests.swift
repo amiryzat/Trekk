@@ -56,7 +56,7 @@ struct ThemeTests {
                                      ("a provider's initials when chosen", Theme.onSelected, [Theme.selected, .black.opacity(0.12)]),
                                      ("a tag", Theme.apricot, [Theme.card, Theme.tint(Theme.apricot)]), ("a rising tag", Theme.warning, [Theme.card, Theme.tint(Theme.warning)]),
                                      ("a falling tag", Theme.income, [Theme.card, Theme.tint(Theme.income)]), ("an even tag", Theme.muted, [Theme.card, Theme.tint(Theme.muted)]),
-                                     ("text on its wash", Theme.text, [Theme.card, Theme.amberWash]), ("a finished step", .white, [Theme.success]), ("Delete behind a swiped row", .white, [Theme.delete]),
+                                     ("text on its wash", Theme.text, [Theme.card, Theme.amberWash]), ("a finished step", .white, [Theme.success]), ("Delete behind a swiped row", Theme.onDelete, [Theme.delete]),
                                      ("a note on a charcoal card", .white.opacity(0.56), [Theme.accountSurface]), ("overdue there", Theme.accountAccent, [Theme.accountSurface])] {
             let ratio = look.ratio(ink, on: surface)
             #expect(ratio >= 4.5, "\(name): \(ratio)")

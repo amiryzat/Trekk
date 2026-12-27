@@ -452,14 +452,15 @@ struct HomeView: View {
                             compact: true,
                             smallText: true
                         )
-                    } menu: {  // no swipe to delete: the card is one list row, and the list would swipe it whole
+                    } menu: {
                         Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
                     }
+                    .swipeToDelete(inCard: true) { delete([transaction]) }
                 }
             }
         }
         .padding(20)
-        .card(radius: 24)
+        .rowsCard(edge: 20)
     }
 
     private var greeting: String {

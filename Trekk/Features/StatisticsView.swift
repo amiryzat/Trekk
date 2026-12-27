@@ -387,7 +387,7 @@ private struct StatisticsDetail: View {
 
     @ViewBuilder private func payments(_ title: String, _ rows: [Transaction], _ figures: Statistics, _ edit: @escaping (Transaction) -> Void) -> some View {
         if !rows.isEmpty {
-            ReportCard(title: title) { ReportRows(rows: rows, accounts: figures.accounts, categories: figures.categories, open: edit) }
+            ReportCard(title: title) { ReportRows(rows: rows, accounts: figures.accounts, categories: figures.categories, repository: repository, open: edit) }
         }
     }
 

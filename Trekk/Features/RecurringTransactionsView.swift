@@ -24,10 +24,11 @@ struct RecurringTransactionsView: View {
                     .cardListRow()
             }
             ForEach(items) { item in
-                Button { form = item } label: { row(item) }.buttonStyle(.press).cardListRow()
+                Button { form = item } label: { row(item) }.buttonStyle(.press)
                     .swipeToDelete {
                         do { try repository.deleteRecurringTransaction(id: item.id) } catch { errorMessage = userMessage(for: error) }
                     }
+                    .cardListRow()
             }
         }
         .listStyle(.plain).themedScroll().navigationTitle("Recurring")

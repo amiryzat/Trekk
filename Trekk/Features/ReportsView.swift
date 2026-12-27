@@ -32,7 +32,7 @@ struct ReportRowsView: View {
             .cardListRow()
             ForEach(Ledger.groupedByDay(rows)) { group in
                 ReportCard(title: ReportPeriod.text(group.day, "EEEE d MMMM")) {
-                    ReportRows(rows: group.transactions, accounts: accounts, categories: categories, showDate: false) { editing = $0 }
+                    ReportRows(rows: group.transactions, accounts: accounts, categories: categories, repository: repository, showDate: false) { editing = $0 }
                 }
                 .cardListRow()
             }
@@ -368,19 +368,28 @@ struct ReportRows: View {
     let rows: [Transaction]
     let accounts: [Account]
     let categories: [Category]
+    let repository: Repository
     var showDate = true
     let open: (Transaction) -> Void
+    @State private var errorMessage: String?
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(rows) { row in
                 if row.id != rows.first?.id { ReportDivider() }
-                Button { open(row) } label: {
+                HoldRow { open(row) } label: {
                     TransactionRow(transaction: row, accounts: accounts, categories: categories, showDate: showDate,
                                    grouped: true, compact: true, smallText: true)
-                }
-                .buttonStyle(.press)
+                } menu: { Button("Delete", systemImage: "trash", role: .destructive) { delete(row) } }
+                .swipeToDelete(inCard: true) { delete(row) }
             }
         }
+        .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private func delete(_ row: Transaction) {
+        do { try repository.deleteTransaction(id: row.id) } catch { errorMessage = userMessage(for: error) }
     }
 }
