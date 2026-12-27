@@ -1,7 +1,9 @@
 package com.amiryzat.trekk.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Size
@@ -20,6 +22,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
@@ -66,8 +70,7 @@ fun GoalsTab() {
     val today = Ledger.today()
     var adding by remember { mutableStateOf<SavingsGoal?>(null) }
     val title = { b: Budget -> book.category(b.categoryId)?.name ?: "Overall budget" }
-    // The overall one first.
-    val budgets = remember(book, today) { book.budgets.sortedWith(compareBy({ it.categoryId != null }, { title(it).lowercase() })).map { Triple(it, title(it), BudgetPlan.status(it, today, book.confirmed)) } }
+    val budgets = remember(book, today) { book.orderedBudgets().map { Triple(it, title(it), BudgetPlan.status(it, today, book.confirmed)) } }
     // The card follows once the form that changed something is out of the way, so that its movement is seen.
     val inSight by remember { derivedStateOf { ui.stack.none { it.shown.value > 0.05f } } }
     val seen = remember { arrayOf(budgets) }
@@ -110,19 +113,20 @@ fun GoalsTab() {
 
 private typealias BudgetRow = Triple<Budget, String, BudgetStatus>
 
-/** One card as wide as the page with the budgets in it. They share its width as [BudgetPlan.rows] says, and more than four fold. */
+/** One card as wide as the page with the budgets in it. */
 @Composable
 private fun BudgetsCard(budgets: List<BudgetRow>) {
     val ui = LocalUi.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val folds = budgets.size > BudgetPlan.shownFirst
     if (!folds) expanded = false
+    val visible = if (expanded) budgets else budgets.take(BudgetPlan.shownFirst)
     Column(Modifier.movingCard(22.dp).padding(16.dp), Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (budgets.all { it.third.period == RepeatCycle.MONTHLY }) "Monthly Budgets" else "Budgets", Modifier.weight(1f).semantics { heading() }, style = F.headline, color = c.text)
             AddPill("Add Budget") { ui.push(form = true) { BudgetForm(null) } }
         }
-        BudgetGrid(if (!folds) budgets else (if (expanded) budgets else budgets.take(BudgetPlan.shownFirst)) + null) {
+        BudgetGrid(visible, folds, move = { id, target -> ui.write { moveBudget(id, target) } }) {
             Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { expanded = !expanded }.heightIn(min = 44.dp),
                 Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                 val turn by animateFloatAsState(if (expanded) 180f else 0f, snappy(), label = "more")
@@ -148,15 +152,25 @@ private class BudgetSpot(var row: BudgetRow?, shown: Boolean) {
     var leaves = false
 }
 
-/** Rows of equally wide cards that fill the width, and below them [more], which stands in the list as null. As in Moving.kt all are laid out in their new places at once, and what is drawn glides there. */
+private data class BudgetDrag(val id: String, val finger: Offset, val offset: Offset = Offset.Zero, val moved: Boolean = false)
+
+/** Rows of equally wide cards that fill the width. As in Moving.kt all are laid out in their new places at once, and what is drawn glides there. */
 @Composable
-private fun BudgetGrid(budgets: List<BudgetRow?>, more: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+private fun BudgetGrid(visible: List<BudgetRow>, folds: Boolean, move: (String, String) -> Unit, more: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val budgets = if (folds) visible + null else visible
+    val ids = visible.map { it.first.id }
     val room = maxWidth
     val gap = 8.dp
     // Large text gets fewer beside each other.
-    val rows = BudgetPlan.rows(budgets.count { it != null }, (room.value / LocalDensity.current.fontScale).let { if (it >= 290) 3 else if (it >= 230) 2 else 1 })
+    val rows = BudgetPlan.rows(visible.size, (room.value / LocalDensity.current.fontScale).let { if (it >= 290 && !folds) 3 else if (it >= 230) 2 else 1 })
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val spots = remember { mutableListOf<BudgetSpot>() }
+    var drag by remember(ids) { mutableStateOf<BudgetDrag?>(null) }
+    val drop by rememberUpdatedState(move)
+    fun target(held: BudgetDrag): String? = spots.firstOrNull {
+        !it.leaves && it.id != null && it.id != held.id && it.at?.value?.contains(held.finger + held.offset) == true
+    }?.id
     var gone by remember { mutableIntStateOf(0) }
     remember(budgets, rows, room, gone) {
         val first = spots.isEmpty()
@@ -174,18 +188,65 @@ private fun BudgetGrid(budgets: List<BudgetRow?>, more: @Composable () -> Unit) 
         }
     }
     val fill = c.raised
+    val outline = c.text.copy(alpha = 0.5f)
     Layout({
         for (spot in spots) key(spot.id) {
             val row = spot.row
+            val id = spot.id
+            var menu by remember { mutableStateOf(false) }
+            var delete by remember { mutableStateOf(false) }
             Box(Modifier.graphicsLayer {
                 alpha = spot.alpha.value; compositingStrategy = CompositingStrategy.ModulateAlpha
                 if (!spot.leaves && row != null) { scaleX = 0.92f + 0.08f * alpha; scaleY = scaleX }
             }.then(if (spot.leaves) Modifier.clearAndSetSemantics {} else Modifier).then(if (row == null) Modifier else Modifier.drawWithContent {
                 val at = spot.at?.value ?: return@drawWithContent
                 // What unfolds comes out from behind Show more.
-                val now = Size(at.width, minOf(at.height, (spots.last().takeIf { it.row == null }?.at?.value?.top ?: at.bottom) - at.top).coerceAtLeast(0f))
-                clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, now), CornerRadius(16.dp.toPx()))) }) { drawRect(fill, size = now); this@drawWithContent.drawContent() }
-            }), propagateMinConstraints = true) { if (row == null) more() else BudgetCard(row, spot.look, spot.width) { spot.at?.value?.width ?: 0f } }
+                val held = drag
+                val edge = if (id == held?.id) at.bottom else spots.last().takeIf { it.row == null }?.at?.value?.top ?: at.bottom
+                val now = Size(at.width, minOf(at.height, edge - at.top).coerceAtLeast(0f))
+                val radius = CornerRadius(16.dp.toPx())
+                clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, now), radius)) }) {
+                    drawRect(fill, size = now)
+                    this@drawWithContent.drawContent()
+                    if (held != null && target(held) == id) drawRoundRect(outline, size = now, cornerRadius = radius, style = Stroke(3.dp.toPx()))
+                }
+            }), propagateMinConstraints = true) {
+                if (row == null || id == null) more() else {
+                    val ui = LocalUi.current
+                    val index = ids.indexOf(id)
+                    val edit = { ui.push(form = true) { BudgetForm(row.first) } }
+                    val actions = buildList {
+                        if (index < 0) return@buildList
+                        ids.getOrNull(index - 1)?.let { earlier -> add(CustomAccessibilityAction("Move earlier") { move(id, earlier); true }) }
+                        ids.getOrNull(index + 1)?.let { later -> add(CustomAccessibilityAction("Move later") { move(id, later); true }) }
+                        add(CustomAccessibilityAction("Delete") { delete = true; true })
+                    }
+                    val modifier = Modifier.clickable(enabled = !spot.leaves, onClick = edit).pointerInput(ids) {
+                        // shortcut: drops use visible cards, use edge scrolling if moving across several screens in one drag becomes necessary.
+                        detectDragGesturesAfterLongPress(onDragStart = { point ->
+                            if (index >= 0) {
+                                drag = BudgetDrag(id, (spot.at?.value?.topLeft ?: Offset.Zero) + point)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }, onDragEnd = {
+                            drag?.takeIf { it.id == id }?.let { held ->
+                                if (!held.moved) menu = true else target(held)?.let { drop(id, it) }
+                            }
+                            drag = null
+                        }, onDragCancel = { drag = null }) { change, by ->
+                            change.consume()
+                            drag?.takeIf { it.id == id }?.let { held ->
+                                drag = held.copy(offset = held.offset + by, moved = true)
+                            }
+                        }
+                    }
+                    BudgetCard(row, spot.look, spot.width, modifier, edit, actions) { spot.at?.value?.width ?: 0f }
+                    Menu(menu, { menu = false }, listOf(MenuItem("Delete", R.drawable.ic_delete, color = c.error) { delete = true }))
+                    if (delete) Ask("Delete ${row.second}?", "This budget will be removed. Your transactions stay.", "Delete", close = { delete = false }) {
+                        ui.write("Couldn't delete") { remove(Kinds.budgets, id) }
+                    }
+                }
+            }
         }
     }, Modifier.fillMaxWidth()) { children, limits ->
         val space = gap.roundToPx()
@@ -208,7 +269,16 @@ private fun BudgetGrid(budgets: List<BudgetRow?>, more: @Composable () -> Unit) 
         if (next < spots.size) { put(next, 0, y + 6.dp.roundToPx(), placed[next].height); y += placed[next].height - 2.dp.roundToPx() }
         layout(limits.maxWidth, maxOf(0, y)) {
             // A new one lies under those that still make room for it.
-            spots.forEachIndexed { i, spot -> placed[i].placeWithLayer(0, 0, if (spot.isNew) -1f else 0f) { spot.at!!.value.let { translationX = it.left; translationY = it.top } } }
+            val lifted = drag?.takeIf { it.moved && ids.size > 1 }
+            spots.forEachIndexed { i, spot ->
+                val held = lifted?.takeIf { it.id == spot.id }
+                placed[i].placeWithLayer(0, 0, if (held != null) 1f else if (spot.isNew) -1f else 0f) {
+                    val frame = spot.at!!.value
+                    val offset = drag?.takeIf { it.id == spot.id && ids.size > 1 }?.offset ?: Offset.Zero
+                    translationX = frame.left + offset.x; translationY = frame.top + offset.y
+                    if (held != null) { scaleX = 1.02f; scaleY = scaleX }
+                }
+            }
         }
     }
 }
@@ -216,18 +286,22 @@ private fun BudgetGrid(budgets: List<BudgetRow?>, more: @Composable () -> Unit) 
 /** A budget: whose it is, what was spent, and what is left. The ring stays where it is at every size; the words of the new size fade in at their place while the old ones fade out.
  *  [width]: the one it ends up with, so that no line changes while the card resizes. [now]: the one it has at the moment. */
 @Composable
-private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, now: () -> Float) {
+private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, modifier: Modifier, edit: () -> Unit,
+    actions: List<CustomAccessibilityAction>, now: () -> Float) {
     val (budget, name, status) = row
-    val ui = LocalUi.current
     val category = LocalBook.current.category(budget.categoryId)
     val percent = maxOf(status.spentSen * 100 / status.limitSen, 0)
-    var asking by remember { mutableStateOf(false) }
-    val color = when (status.health) { BudgetStatus.Health.FINE -> c.income; BudgetStatus.Health.NEAR -> c.caution; BudgetStatus.Health.OVER -> c.error }
+    val color = if (status.health == BudgetStatus.Health.OVER) c.budgetOver else c.budgetWithin
     val inset = animateDpAsState(look.inset, snappy(), label = "inset")
     val ring = animateDpAsState(look.ring, snappy(), label = "ring")
-    HoldRow(MenuItem("Delete", R.drawable.ic_delete, color = c.error) { asking = true }, { ui.push(form = true) { BudgetForm(budget) } }) {
+    Box(modifier.clearAndSetSemantics {
+        role = Role.Button
+        contentDescription = "$name, $percent%. Spent ${Money.format(status.spentSen)} of ${Money.format(status.limitSen)}. ${if (status.health == BudgetStatus.Health.NEAR) "Almost used up. " else ""}${status.note}"
+        onClick("Edit budget") { edit(); true }
+        customActions = actions
+    }) {
         Layout({
-            BudgetRing(category?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_speed, category?.let { c.category(it.color) } ?: c.controlAccent, color, status.spentSen.toFloat() / status.limitSen, look.ring)
+            BudgetRing(category?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_speed, color, status.spentSen.toFloat() / status.limitSen, look.ring)
             Text("$percent%", style = (if (look == BudgetLook.SMALL) F.caption2 else F.caption).semi, color = if (status.health == BudgetStatus.Health.FINE) c.muted else color, maxLines = 1)
             for (one in BudgetLook.entries) key(one) {
                 AnimatedVisibility(one == look, Modifier.layoutId(one), fadeIn(tween(250, 120)), fadeOut(tween(120))) {
@@ -236,8 +310,6 @@ private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, now: () -> F
                     BudgetWords(name, status, color, one, kept[0])
                 }
             }
-        }, Modifier.clearAndSetSemantics {
-            contentDescription = "$name, $percent%. Spent ${Money.format(status.spentSen)} of ${Money.format(status.limitSen)}. ${if (status.health == BudgetStatus.Health.NEAR) "Almost used up. " else ""}${status.note}"
         }) { children, limits ->
             val placed = children.map { it.measure(Constraints()) }
             // Only the words of the size it ends up with count.
@@ -259,7 +331,6 @@ private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, now: () -> F
             }
         }
     }
-    if (asking) Ask("Delete $name?", "This budget will be removed. Your transactions stay.", "Delete", close = { asking = false }) { ui.write("Couldn't delete") { remove(Kinds.budgets, budget.id) } }
 }
 
 /** [width]: the card's. */
@@ -284,14 +355,15 @@ private fun Modifier.tall(style: TextStyle) = heightIn(min = with(LocalDensity.c
 
 /** A category's icon with what is used up around it, in the colour of how the budget is doing. */
 @Composable
-private fun BudgetRing(icon: Int, color: Color, ink: Color, progress: Float, size: Dp) {
+private fun BudgetRing(icon: Int, ink: Color, progress: Float, size: Dp) {
     val shown by animateFloatAsState(progress.coerceIn(0f, 1f), tween(400), label = "budget")
+    val fill = c.tint(ink)
     Box(Modifier.size(size).drawBehind {
         val line = Stroke(this.size.width / 14, cap = StrokeCap.Round)
-        drawCircle(color, this.size.width / 2 - line.width * 1.75f)
+        drawCircle(fill, this.size.width / 2 - line.width * 1.75f)
         drawCircle(ink.copy(alpha = 0.22f), this.size.width / 2 - line.width / 2, style = line)
         if (shown > 0) drawArc(ink, -90f, 360 * shown, false, Offset(line.width / 2, line.width / 2), Size(this.size.width - line.width, this.size.height - line.width), style = line)
-    }, Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.39f), c.onAction) }
+    }, Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(size * 0.39f), ink) }
 }
 
 @Composable

@@ -67,6 +67,8 @@ enum Theme {
     static let warning = adaptive(light: 0xB42318, dark: Brand.darkSoft)
     /// Nearly used up. Apart from `warning`, which is as red as `error` in Light.
     static let caution = adaptive(light: 0x854D0E, dark: 0xFACC15)
+    static let budgetWithin = adaptive(light: 0x3B614C, dark: 0xA4C6AE)
+    static let budgetOver = adaptive(light: 0x954541, dark: 0xF2A39D)
     /// A finished step, with white on it.
     static let success = Color(hex: 0x15803D)
 

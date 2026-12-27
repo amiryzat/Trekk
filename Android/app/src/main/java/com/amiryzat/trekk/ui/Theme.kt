@@ -70,6 +70,8 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val warning = of(0xB42318, Brand.DARK_SOFT)
     /** Nearly used up. Apart from [warning], which is as red as [error] in Light. */
     val caution = of(0x854D0E, 0xFACC15)
+    val budgetWithin = of(0x3B614C, 0xA4C6AE)
+    val budgetOver = of(0x954541, 0xF2A39D)
     /** A finished step, with white on it. */
     val success = Color(0xFF15803D)
 

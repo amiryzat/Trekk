@@ -61,4 +61,12 @@ class PaletteTest {
         check(1.15, "a chip on a card", c.raised, c.card)
         check(1.3, "a border", c.hairline, c.card)
     } }
+
+    @Test fun budgetStatusHasContrast() = looks.forEach { with(it) {
+        for (ink in listOf(c.budgetWithin, c.budgetOver)) {
+            check(4.5, "budget text and progress arc", ink, c.raised)
+            check(3.0, "budget symbol on its fill", ink, c.raised, c.tint(ink))
+            check(3.0, "budget progress arc on its track", ink, c.raised, ink.copy(alpha = 0.22f))
+        }
+    } }
 }

@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 137); Android 0.13.0
+- **Version:** 1.0 (build 138); Android 0.13.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 138) and Android 0.13.1, budget preview and order
+
+- Goals shows the first three budgets in the saved order. Show more opens every budget, and a lone tile fills its row.
+- Hold a budget and drag it onto another to move it. The order saves on drop and syncs across phones. Screen readers offer Move earlier and Move later.
+- Budget icons keep their category symbols and use muted sage within the limit or soft coral when over, matching the progress ring and remaining amount.
+- Targeted checks covered expanding and collapsing, touch reorder, relaunch, simulated sync and contrast in both appearances. Real-phone sync and drag feel are for manual verification.
 
 ### 1.0 (build 137) and Android 0.13.0, smart names
 

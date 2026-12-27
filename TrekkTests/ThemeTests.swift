@@ -33,6 +33,16 @@ struct ThemeTests {
 
     private static let pages: [(String, [Color])] = [("canvas", [Theme.canvas]), ("card", [Theme.card]), ("raised", [Theme.raised])]
 
+    @Test func budgetColoursAreReadable() {
+        for look in Look.all {
+            for ink in [Theme.budgetWithin, Theme.budgetOver] {
+                #expect(look.ratio(ink, on: [Theme.raised]) >= 4.5, "\(look.testDescription)")
+                #expect(look.ratio(ink, on: [Theme.raised, Theme.tint(ink)]) >= 3, "\(look.testDescription)")
+                #expect(look.ratio(ink, on: [Theme.raised, ink.opacity(0.22)]) >= 3, "\(look.testDescription)")
+            }
+        }
+    }
+
     @Test(arguments: Look.all) private func textIsReadable(_ look: Look) {
         for (place, surface) in Self.pages {
             for (name, ink) in [("text", Theme.text), ("muted", Theme.muted), ("amber", Theme.amber), ("apricot", Theme.apricot),

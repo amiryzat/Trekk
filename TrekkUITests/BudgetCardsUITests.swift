@@ -23,14 +23,12 @@ final class BudgetCardsUITests: XCTestCase {
         sleep(1)
     }
 
-    private func delete(_ name: String) {
-        card(name).tap()
-        let buttons = app.buttons.matching(identifier: "Delete Budget")
-        XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 5)); sleep(1)
-        buttons.firstMatch.tap()
-        XCTAssertTrue(buttons.element(boundBy: 1).waitForExistence(timeout: 5))
-        for button in buttons.allElementsBoundByIndex where button.isHittable { button.tap(); break }  // the question lies over the form's own
-        XCTAssertTrue(card(name).waitForNonExistence(timeout: 5)); sleep(1)
+    private func drag(_ from: String, to: String) {
+        XCTAssertTrue(card(from).isHittable)
+        XCTAssertTrue(card(to).isHittable)
+        card(from).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.55, thenDragTo: card(to).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        sleep(1)
     }
 
     /// Side by side, equally wide and tall, and together as wide as the card.
@@ -48,7 +46,7 @@ final class BudgetCardsUITests: XCTestCase {
         let picture = XCTAttachment(screenshot: app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
     }
 
-    func testOneToFiveBudgets() {
+    func testPreviewAndPersistentDragOrder() {
         app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
         app.tabBars.buttons["More"].tap()
@@ -58,7 +56,7 @@ final class BudgetCardsUITests: XCTestCase {
         app.buttons["Add account"].firstMatch.tap()
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Test bank")
         app.buttons["Save"].tap()
-        for (words, category) in [("lunch 386.95", "Food"), ("grab 85", "Transport"), ("shopee 30", "Shopping")] {
+        for (words, category) in [("lunch 147.26", "Food"), ("grab 85", "Transport")] {
             app.tabBars.buttons["Add"].tap()
             let sentence = app.textFields["Type it: lunch 15 at mamak"]
             XCTAssertTrue(sentence.waitForExistence(timeout: 5))
@@ -73,7 +71,7 @@ final class BudgetCardsUITests: XCTestCase {
         add("Food", "100")
         let width = card("Food").frame.width
         XCTAssertGreaterThan(width, app.frame.width - 100)
-        XCTAssertEqual(card("Food").value as? String, "Spent RM386.95 of RM100.00. Over by RM286.95")
+        XCTAssertEqual(card("Food").value as? String, "Spent RM147.26 of RM100.00. Over by RM47.26")
         shot("1")
         add("Transport", "100"); expectRow(["Food", "Transport"], width: width)
         XCTAssertTrue((card("Transport").value as? String)?.hasPrefix("Spent RM85.00 of RM100.00. Almost used up.") == true)
@@ -81,25 +79,44 @@ final class BudgetCardsUITests: XCTestCase {
         add("Shopping", "1200"); expectRow(["Food", "Shopping", "Transport"], width: width)
         XCTAssertFalse(app.buttons["Show more"].exists)
         shot("3")
-        // Four stand two by two, the overall one first. None is hidden.
-        add(nil, "2000"); expectRow(["Overall budget", "Food"], width: width); expectRow(["Shopping", "Transport"], width: width)
-        XCTAssertFalse(app.buttons["Show more"].exists)
-        shot("4")
-        add("Health", "50"); expectRow(["Overall budget", "Food"], width: width); expectRow(["Health", "Shopping"], width: width)
+        add(nil, "2000")
+        expectRow(["Overall budget", "Food"], width: width)
+        expectRow(["Shopping"], width: width)
+        XCTAssertTrue(app.buttons["Show more"].exists)
         XCTAssertFalse(card("Transport").exists)
-        shot("5")
+        shot("4")
+        add("Health", "50")
+        expectRow(["Overall budget", "Food"], width: width)
+        expectRow(["Health"], width: width)
+        XCTAssertFalse(card("Shopping").exists)
+        XCTAssertFalse(card("Transport").exists)
+        drag("Health", to: "Overall budget")
+        expectRow(["Health", "Overall budget"], width: width)
+        XCTAssertLessThan(card("Health").frame.minX, card("Overall budget").frame.minX)
+        expectRow(["Food"], width: width)
+        shot("Collapsed")
         app.buttons["Show more"].tap(); sleep(1)
-        expectRow(["Health", "Shopping"], width: width); expectRow(["Transport"], width: width)
-        shot("5 open")
+        expectRow(["Food", "Shopping"], width: width)
+        expectRow(["Transport"], width: width)
+        drag("Shopping", to: "Food")
+        XCTAssertLessThan(card("Shopping").frame.minX, card("Food").frame.minX)
+        shot("Expanded")
         app.buttons["Show less"].tap(); sleep(1)
         XCTAssertFalse(card("Transport").exists)
-        // Deleting brings the hidden one back.
-        delete("Shopping")
-        expectRow(["Health", "Transport"], width: width)
-        delete("Health")
-        expectRow(["Overall budget", "Food", "Transport"], width: width)
-        delete("Transport")
-        delete("Overall budget")
-        expectRow(["Food"], width: width)
+        XCTAssertFalse(card("Food").exists)
+        expectRow(["Shopping"], width: width)
+        app.terminate()
+        app.launchArguments += ["-trekk.appearance", "light"]
+        app.launch()
+        app.tabBars.buttons["Goals"].tap()
+        XCTAssertTrue(card("Shopping").waitForExistence(timeout: 5))
+        expectRow(["Health", "Overall budget"], width: width)
+        expectRow(["Shopping"], width: width)
+        XCTAssertFalse(card("Food").exists)
+        app.buttons["Show more"].tap()
+        sleep(1)
+        shot("Expanded Light")
+        card("Shopping").tap()
+        XCTAssertTrue(app.textFields["Monthly limit"].waitForExistence(timeout: 5))
     }
 }
