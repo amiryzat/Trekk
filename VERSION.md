@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 146); Android 0.15.0
+- **Version:** 1.0 (build 147); Android 0.15.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 147), a smooth swipe
+
+- iPhone: swiping a payment, on every list, follows the finger on every frame instead of every second or third, doesn't jump at the start, and closes without shooting past its place.
 
 ### 1.0 (build 146) and Android 0.15.0, Life & Entertainment, tidier form rows, Money Plan removed
 

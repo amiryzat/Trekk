@@ -27,47 +27,38 @@ private struct SwipeToDelete: ViewModifier {
     let inCard: Bool
     let action: () -> Void
 
-    @State private var x: CGFloat = 0
-    @State private var isOpen = false
-    /// The button is there, also while the row still slides back over it.
-    @State private var shows = false
-    @State private var place = Place()
+    @State private var motion = SwipeMotion()
     @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 84
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Between the amount and the button.
     private static let gap: CGFloat = 12
 
+    private var room: CGFloat { width + Self.gap }
+
     func body(content: Content) -> some View {
         content
             // A tap on the open row closes it instead of opening the page.
-            .overlay { if isOpen { Color.clear.contentShape(.rect).onTapGesture { settle(false) }.accessibilityHidden(true) } }
+            .overlay { if motion.isOpen { Color.clear.contentShape(.rect).onTapGesture { close() }.accessibilityHidden(true) } }
             .geometryGroup()
-            .modifier(Slide(x: x, place: place))
-            .background(alignment: .trailing) { if shows { button } }
-            .background { if isOpen { TouchElsewhere { settle(false) }.accessibilityHidden(true) } }
-            .gesture(SidewaysPan(isOpen: isOpen, began: {
-                // Caught where it is, also while it moves.
-                place.start = place.x
-                shows = true
-            }, moved: { by in
-                let to = min(place.start + by, 0), room = width + Self.gap
-                // Past the button it only gives a little: there is nothing further.
-                x = to < -room ? -room + (to + room) * 0.2 : to
-            }, ended: { speed in
-                settle(x + speed * 0.1 < -(width + Self.gap) / 2, speed: speed)
+            .modifier(RowPlace(motion: motion))
+            .background(alignment: .trailing) { if motion.shows { button } }
+            .background { if motion.isOpen { TouchElsewhere { close() }.accessibilityHidden(true) } }
+            .gesture(SidewaysPan(isOpen: motion.isOpen, began: motion.grab, moved: { motion.pull($0, room: room) }, ended: { speed in
+                motion.settle(motion.x + speed * 0.1 < -room / 2, room: room, speed: speed, still: reduceMotion)
             }))
+            .onDisappear { motion.stop() }
             .accessibilityAction(named: word, action)
     }
 
+    private func close() { motion.settle(false, room: room, still: reduceMotion) }
+
     private var button: some View {
-        // Only as large as the room the row has left, or it would lie under the amount.
-        let part = min(max((-x - Self.gap) / width, 0), 1)
-        return Button {
-            guard isOpen else { return }
+        Button {
+            guard motion.isOpen else { return }
             withAnimation(reduceMotion ? nil : .snappy) { action() }
             // If it is still there after that, it wasn't deleted.
-            Task { try? await Task.sleep(for: .milliseconds(500)); settle(false) }
+            Task { try? await Task.sleep(for: .milliseconds(500)); close() }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
@@ -82,32 +73,91 @@ private struct SwipeToDelete: ViewModifier {
         }
         .buttonStyle(.press)
         .padding(.vertical, inCard ? 4 : 0)
-        .scaleEffect(part, anchor: .trailing)
-        .opacity(part)
+        .modifier(ButtonPlace(motion: motion, gap: Self.gap, width: width))
+    }
+}
+
+/// Where the row is. Drawn once for every frame of the screen, like the period panel: as a `@State` that the finger set, iOS drew
+/// it only every second frame. Only the two modifiers below read `x`, so nothing in the row is built again while it moves.
+@Observable @MainActor private final class SwipeMotion: NSObject {
+    /// Comes to rest without going too far: a row that closed quickly shot past its place.
+    private static let stiffness: CGFloat = 380
+    private static let spring = Spring(mass: 1, stiffness: stiffness, damping: 2 * stiffness.squareRoot())
+
+    private(set) var isOpen = false
+    /// The button is there, also while the row still slides back over it.
+    private(set) var shows = false
+    /// When the frame that is being drawn will be on the screen.
+    private var frame = Date.now
+    @ObservationIgnored private var row = Slide(0)
+    @ObservationIgnored private var caught: CGFloat = 0
+    @ObservationIgnored private var restsAt = Date.distantPast
+    @ObservationIgnored private var link: CADisplayLink?
+    /// From the clock of the screen to that of `Date`.
+    @ObservationIgnored private var clock: TimeInterval = 0
+
+    var x: CGFloat { row.at(frame) }
+
+    /// Caught where it is, also while it moves.
+    func grab() {
+        caught = row.at(.now)
+        row.hold(caught)
+        shows = true
+        draw(until: .distantFuture)
     }
 
-    private func settle(_ opens: Bool, speed: CGFloat = 0) {
-        isOpen = opens
-        let to = opens ? -(width + Self.gap) : 0, way = to - x
-        withAnimation(reduceMotion ? nil : .interpolatingSpring(.snappy, initialVelocity: way == 0 ? 0 : speed / way)) { x = to } completion: {
-            if !isOpen, x == 0 { shows = false }
-        }
+    /// Past the button it only gives a little: there is nothing further.
+    func pull(_ by: CGFloat, room: CGFloat) {
+        let to = min(caught + by, 0)
+        row.hold(to < -room ? -room + (to + room) * 0.2 : to)
     }
 
-    /// Where the row is drawn right now, also in the middle of an animation. Nothing observes it.
-    private final class Place { var x: CGFloat = 0, start: CGFloat = 0 }
+    func settle(_ opens: Bool, room: CGFloat, speed: CGFloat = 0, still: Bool) {
+        let end = opens ? -room : 0
+        // Faster than this it would go too far.
+        let most = abs(end - row.at(.now)) * Self.stiffness.squareRoot()
+        row.go(to: end, speed: min(max(speed, -most), most), still: still, spring: Self.spring)
+        if isOpen != opens { isOpen = opens }
+        draw(until: .now + DeckSettle.duration)
+    }
 
-    private struct Slide: ViewModifier, Animatable {
-        var x: CGFloat
-        let place: Place
-        nonisolated var animatableData: CGFloat {
-            get { x }
-            set { x = newValue }
-        }
-        func body(content: Content) -> some View {
-            place.x = x
-            return content.offset(x: x)
-        }
+    func stop() {
+        row.stop()
+        link?.invalidate()
+        link = nil
+        if !isOpen, shows { shows = false }
+    }
+
+    private func draw(until end: Date) {
+        restsAt = end
+        guard link == nil else { return }
+        frame = .now
+        clock = frame.timeIntervalSinceReferenceDate - CACurrentMediaTime()
+        link = CADisplayLink(target: self, selector: #selector(next))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func next(_ link: CADisplayLink) {
+        frame = Date(timeIntervalSinceReferenceDate: link.targetTimestamp + clock)
+        if frame >= restsAt { stop() }
+    }
+}
+
+/// Moves the row as one picture. With `offset` every text and icon in it moves to whole pixels by itself, which trembles.
+private struct RowPlace: ViewModifier {
+    let motion: SwipeMotion
+    func body(content: Content) -> some View { content.transformEffect(CGAffineTransform(translationX: motion.x, y: 0)) }
+}
+
+/// Only as large as the room the row has left, or it would lie under the amount.
+private struct ButtonPlace: ViewModifier {
+    let motion: SwipeMotion
+    let gap: CGFloat
+    let width: CGFloat
+    func body(content: Content) -> some View {
+        let part = min(max((-motion.x - gap) / width, 0), 1)
+        content.scaleEffect(part, anchor: .trailing).opacity(part)
     }
 }
 
@@ -137,7 +187,10 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
     func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { context.coordinator.isOpen = isOpen }
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
         switch pan.state {
-        case .began: began(); moved(pan.translation(in: pan.view).x)
+        case .began:
+            // From here, or the row would jump by the way the finger needs to be told from a tap.
+            pan.setTranslation(.zero, in: pan.view)
+            began()
         case .changed: moved(pan.translation(in: pan.view).x)
         case .ended: ended(pan.velocity(in: pan.view).x)
         case .cancelled, .failed: ended(0)

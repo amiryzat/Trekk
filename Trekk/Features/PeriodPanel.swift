@@ -70,7 +70,7 @@ extension EnvironmentValues {
 }
 
 /// Moved by a finger or by a spring, and caught where it is on screen.
-private struct Slide {
+struct Slide {
     private(set) var rest: CGFloat
     private var held: CGFloat?
     private var settle: DeckSettle?
