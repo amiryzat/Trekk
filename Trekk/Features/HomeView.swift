@@ -50,11 +50,7 @@ struct HomeView: View {
                     .cardListRow()
 
                 Section {
-                    accountDeck
-                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                } header: {
+                    // A row, not the section's header: a plain list keeps a header at the top while its own cards slide under it.
                     HStack {
                         Text("My Cards")
                             .font(Theme.font(.title2, weight: .semibold))
@@ -67,6 +63,13 @@ struct HomeView: View {
                             .textCase(nil)
                     }
                     .cardAlignedHeader()
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+
+                    accountDeck
+                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
                 .listSectionMargins(.bottom, 0)
 
@@ -93,6 +96,7 @@ struct HomeView: View {
                 .listSectionMargins(.top, 0) // The pager's touch area is all the room above it.
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)  // or the row of My Cards is taller than its words
             .listSectionSpacing(20)
             .themedScroll()
             .toolbar(.hidden, for: .navigationBar)

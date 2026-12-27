@@ -72,6 +72,7 @@ struct TransactionsView: View {
     @State private var form: TxFormTarget?
     @State private var errorMessage: String?
     @State private var headerDate = TransactionHeaderDate()
+    @State private var titleScroll = TitleScroll()
     /// Everything the list is narrowed by, with the search, the dates and the order.
     @State private var filter: TransactionFilter
     @State private var showCalendar = false
@@ -102,6 +103,8 @@ struct TransactionsView: View {
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                LargeTitle(title: "Transactions", scroll: titleScroll)
+
                 SearchField(text: Binding { filter.query ?? "" } set: { self.filter.query = $0.isEmpty ? nil : $0 })
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
@@ -161,8 +164,7 @@ struct TransactionsView: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         })
         .themedScroll()
-        .navigationTitle("Transactions")
-        .navigationBarTitleDisplayMode(.large)
+        .scrollingTitle("Transactions", titleScroll)
         .periodPanel(repository: repository, filter: $filter, accounts: accounts, categories: categories, count: filtered.count,
                      latest: transactions.compactMap { $0.status == .confirmed ? $0.occurredAt : nil }.max() ?? now, showsSort: true)
         .environment(\.panelIsDown, panelIsDown)
