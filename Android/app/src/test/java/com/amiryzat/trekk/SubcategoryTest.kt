@@ -63,8 +63,12 @@ class SubcategoryTest {
         assertEquals(listOf("Own one", "Haircut"), life.choices.map { it.name }.takeLast(2))
         assertEquals("Haircut", life.label(entry("Haircut"))); assertEquals("Hobbies, games", life.label(entry("Games")))
 
-        assertEquals(listOf("Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax & Insurance", "Car Loan", "Car Rental"),
+        assertEquals(listOf("Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Maintenance", "Road Tax & Insurance", "Car Loan", "Car Rental"),
             category("Transport", *CategoryRules.starters.getValue("Transport").toTypedArray()).choices.map { it.name })
+        // Renamed, also where the category was changed before; its entries follow.
+        val before = Category(id, "Transport", extra = CategoryExtra(subs = listOf(sub("Fuel"), sub("Car Maintenance")), starters = 2))
+        assertEquals(listOf("Fuel", "Maintenance"), before.choices.map { it.name })
+        for (old in listOf(entry("Car Maintenance"), entry("Car Maintenance", before.choices[1].id))) assertEquals("Maintenance", before.label(old))
         for ((key, all) in CategoryRules.merged) all.flatMap { it.second }.let { old ->
             assertTrue(key, old.toSet().size == old.size && old.all { it == CategoryRules.normalized(it) } && all.none { CategoryRules.normalized(it.first) in old })
         }

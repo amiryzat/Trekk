@@ -80,7 +80,11 @@ import Testing
         #expect(life.choices.map(\.name).suffix(2) == ["Own one", "Haircut"] && life.label(of: entry("Haircut")) == "Haircut" && life.label(of: entry("Games")) == "Hobbies, games")
 
         let transport = category("Transport", CategoryExtra(details: CategoryRules.starters.first { $0.name == "Transport" }!.details))
-        #expect(transport.choices.map(\.name) == ["Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax & Insurance", "Car Loan", "Car Rental"])
+        #expect(transport.choices.map(\.name) == ["Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Maintenance", "Road Tax & Insurance", "Car Loan", "Car Rental"])
+        // Renamed, also where the category was changed before; its entries follow.
+        let before = category("Transport", CategoryExtra(subs: [sub("Fuel"), sub("Car Maintenance")], starters: 2))
+        #expect(before.choices.map(\.name) == ["Fuel", "Maintenance"])
+        for old in [entry("Car Maintenance"), entry("Car Maintenance", before.choices[1].id)] { #expect(before.label(of: old) == "Maintenance") }
         for (key, all) in CategoryRules.merged {
             let old = all.flatMap(\.old)
             #expect(Set(old).count == old.count && old.allSatisfy { $0 == CategoryRules.normalizedName($0) } && !all.contains { old.contains(CategoryRules.normalizedName($0.name)) }, "\(key)")

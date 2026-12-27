@@ -11,9 +11,9 @@ class CategoryPickerTest : PretendScreen() {
         tap("Life & Entertainment"); sees("Use Life & Entertainment"); tap("Wellness, beauty")
         // The form shows the subcategory with its category below.
         sees("Wellness, beauty"); sees("Life & Entertainment")
-        tap("Category"); type("Search", "maint"); sees("Transport"); tap("Car Maintenance")
+        tap("Category"); type("Search", "maint"); sees("Transport"); tap("Maintenance")
         sees("Transport"); assertNull(find("Wellness, beauty"))
-        tap("Category"); tap("Food"); assertNull(find("Car Maintenance")); tap("Use Food")
+        tap("Category"); tap("Food"); assertNull(find("Maintenance")); tap("Use Food")
         sees("Food"); assertNull(find("Transport"))
         tap("Category"); tap("None"); assertNull(find("Food"))
     }

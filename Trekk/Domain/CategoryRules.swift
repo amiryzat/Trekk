@@ -8,7 +8,7 @@ enum CategoryRules {
     static let starters: [(name: String, details: [String])] = [
         ("Food", ["Restaurant", "Coffee & Drinks", "Snacks", "Delivery"]),
         ("Groceries", []),
-        ("Transport", ["Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Car Maintenance", "Road Tax"]),
+        ("Transport", ["Fuel", "Parking", "Toll", "Ride-hailing", "Public Transport", "Maintenance", "Road Tax"]),
         ("Shopping", ["Clothes & Shoes", "Electronics", "Accessories", "Online Shopping"]),
         ("Bills", ["Electricity", "Water", "Internet", "Phone", "Insurance"]),
         ("Home", ["Rent", "Mortgage", "Furniture", "Repairs", "Laundry"]),
@@ -78,7 +78,9 @@ enum CategoryRules {
         let key = normalizedName(name)
         return merged[categoryKey]?.first { $0.old.contains(key) }?.name
     }
-    static let starterVersion = 2
+    /// Defaults with a new name (version 3), by the category's key. They stay the same subcategory, so their entries follow.
+    static let renamed = ["transport": ["car maintenance": "Maintenance"]]
+    static let starterVersion = 3
 
     // MARK: Life & Entertainment (build 146)
 

@@ -92,8 +92,16 @@ extension Category {
     /// With those that became one (`CategoryRules.merged`) in the place of the first. The old ones are put away like removed ones, so
     /// what the user adds again later stays. One whose old ones were all removed doesn't come.
     private func joined(_ all: [Subcategory]) -> [Subcategory] {
+        var all = all
+        if extra.starters ?? 0 < 3, let renamed = CategoryRules.renamed[CategoryRules.categoryKey(name)] {
+            for index in all.indices {
+                guard let new = renamed[CategoryRules.normalizedName(all[index].name)] else { continue }
+                let key = CategoryRules.normalizedName(new)
+                if !all.contains(where: { CategoryRules.normalizedName($0.name) == key }) { all[index].name = new }
+            }
+        }
         guard extra.starters ?? 0 < 2, let merged = CategoryRules.merged[CategoryRules.categoryKey(name)] else { return all }
-        var all = all, keys = all.map { CategoryRules.normalizedName($0.name) }
+        var keys = all.map { CategoryRules.normalizedName($0.name) }
         for (name, old) in merged {
             let found = keys.indices.filter { old.contains(keys[$0]) }, key = CategoryRules.normalizedName(name)
             guard found.contains(where: { all[$0].isOffered }) else { continue }
