@@ -141,7 +141,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - An empty page says so in its middle, with an icon and a short title: no explanation and no buttons. Under a card, the message is in the middle of the room below. One page has one button for adding a thing.
 - A category is chosen from a page of coloured circles with dark icons and names, four in a row, with a search above. The chosen one has an orange ring. A main category with subcategories opens a second page: "Use Transport" on top, its subcategories below in the same colour, each with its own icon. In a form the chosen one is a 32 pt circle on the right of its name; a payment method's grey icon stands in the same column.
 - Payment methods have grey icons without a tile, as large and as far from the word as the category's.
-- A row swiped to the left shows Delete: a pale red button with red words, as high as the row, with the corners of the card, and 12 pt away from the amount.
+- A row swiped to the left shows Delete: a pale red button with red words, as high as the row, with the corners of the card, and 12 pt away from the amount. The row follows the finger on every frame and comes to rest without a bounce.
 - A row's title shows only the note and merchant the user kept. The category is the title only when both are empty.
 - While the merchant or note is being typed, earlier ones appear as chips.
 - Transaction rows are always two lines. Transfers are titled with the accounts (`Touch N Go → Aeon Bank`), not a person's name. The amount sits in its own column, at least 80 pt wide, so rows line up.
