@@ -2,6 +2,7 @@ package com.amiryzat.trekk.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -62,7 +63,7 @@ private class Moving(private val list: LazyListScope) : LazyListScope by list {
 
 @Composable
 private fun Glides(place: LazyItemScope, content: @Composable () -> Unit) =
-    Box(with(place) { Modifier.animateItem(snappy(), snappy(IntOffset.VisibilityThreshold), snappy()) }) { CompositionLocalProvider(LocalMoves provides true, content) }
+    Box(with(place) { Modifier.animateItem(snappy(), if (folding.intValue > 0) null else snappy(IntOffset.VisibilityThreshold), snappy()) }) { CompositionLocalProvider(LocalMoves provides true, content) }
 
 /** A number on its way to where it belongs. The first one is there at once. */
 private class Glide(private val scope: CoroutineScope) {
@@ -72,6 +73,7 @@ private class Glide(private val scope: CoroutineScope) {
         val now = at ?: Animatable(end, 0.5f).also { at = it }
         if (now.targetValue != end) scope.launch { now.animateTo(end, snappy(0.5f)) }
     }
+    fun set(end: Float) { at = Animatable(end, 0.5f) }
 }
 
 /** A [card] whose lower edge glides when its content gets taller or shorter. */
@@ -82,7 +84,7 @@ fun Modifier.movingCard(radius: Dp): Modifier {
     val edge = remember { Glide(scope) }
     val fill = c.card
     val line = c.hairline
-    return onSizeChanged { edge.to(it.height.toFloat()) }.drawWithContent {
+    return onSizeChanged { if (folding.intValue > 0) edge.set(it.height.toFloat()) else edge.to(it.height.toFloat()) }.drawWithContent {
         val tall = edge.value ?: size.height
         val round = CornerRadius(radius.toPx())
         drawRoundRect(fill, size = Size(size.width, tall), cornerRadius = round)
@@ -115,6 +117,21 @@ fun Modifier.glides(): Modifier {
 @Composable
 fun Unfold(open: Boolean, content: @Composable () -> Unit) = AnimatedVisibility(open,
     enter = fadeIn(snappy()) + expandVertically(snappy(IntSize.VisibilityThreshold), Alignment.Top), exit = fadeOut(snappy()) + shrinkVertically(snappy(IntSize.VisibilityThreshold), Alignment.Top)) { content() }
+
+/** How many [Folds] are on their way. */
+private val folding = mutableIntStateOf(0)
+
+/** What a card in a list shows once it is tapped. Its height really changes, frame by frame, and meanwhile the list and the cards in it don't glide but follow its edge.
+ *  With the height there at once, the cards from below the screen were in their places while the closing one still lay over them. */
+@Composable
+fun Folds(open: Boolean, content: @Composable () -> Unit) {
+    val state = remember { MutableTransitionState(open) }
+    state.targetState = open
+    if (!state.isIdle) DisposableEffect(Unit) { folding.intValue++; onDispose { folding.intValue-- } }
+    // Without a bounce: the edge would go past its place and come back.
+    AnimatedVisibility(state, enter = fadeIn(springy(0.4f)) + expandVertically(springy(0.4f, threshold = IntSize.VisibilityThreshold), Alignment.Top),
+        exit = fadeOut(springy(0.3f)) + shrinkVertically(springy(0.4f, threshold = IntSize.VisibilityThreshold), Alignment.Top)) { content() }
+}
 
 private class MovingRow<T>(val key: Any, var item: T) {
     /** Where it belongs, and where it was seen when the rows last changed. */

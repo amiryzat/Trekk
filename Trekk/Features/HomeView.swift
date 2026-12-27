@@ -60,6 +60,7 @@ private struct HomePage: View, @MainActor Equatable {
     @State private var accountsPage: AccountsTarget?
     @State private var trendRange: TrendRange = .week
     @State private var trendScrub = TrendScrub()
+    @State private var trendMotion = TrendMotion()
     /// The chart draws itself and the amount rolls up once, when the card is first seen.
     @State private var trendIsDrawn = false
 
@@ -254,47 +255,8 @@ private struct HomePage: View, @MainActor Equatable {
             .padding(.horizontal, 20)
 
             Chart {
-                ForEach(points) { point in
-                    AreaMark(
-                        x: .value("Day", center(point.day)),
-                        y: .value("Spent", point.amountSen)
-                    )
-                    .interpolationMethod(.monotone)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: light ? [Theme.lightTrendFill.opacity(0.14), Theme.lightTrendFill.opacity(0)]
-                                : [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-
-                    LineMark(
-                        x: .value("Day", center(point.day)),
-                        y: .value("Spent", point.amountSen)
-                    )
-                    .interpolationMethod(.monotone)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: light ? [Theme.lightTrendStroke, Theme.lightTrendStroke] : [Theme.amber, Theme.apricot],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .lineStyle(StrokeStyle(lineWidth: light ? 3 : 4, lineCap: .round, lineJoin: .round))
-                    .shadow(color: light ? .clear : Theme.amber.opacity(0.45), radius: 6)
-                }
-                // Marks "now"; also draws something when only one bucket exists. In a ForEach, so it stays on its own line while the
-                // range changes.
-                ForEach(points.suffix(1)) { last in
-                    PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
-                        .symbolSize(trendIsDrawn ? 190 : 0)
-                        .foregroundStyle(Theme.card)
-                        .accessibilityHidden(true)
-                    PointMark(x: .value("Day", center(last.day)), y: .value("Spent", last.amountSen))
-                        .symbolSize(trendIsDrawn ? 80 : 0)
-                        .foregroundStyle(light ? Theme.lightTrendStroke : Theme.apricot)
-                }
+                // Not to be seen: they keep the scale, the touch and VoiceOver. `TrendCurve` draws the line.
+                ForEach(points) { LineMark(x: .value("Day", center($0.day)), y: .value("Spent", $0.amountSen)).opacity(0) }
             }
             .chartXSelection(value: Binding { trendScrub.date } set: { trendScrub.date = $0 })
             .onChange(of: trendRange) { _, _ in trendScrub.date = nil }
@@ -303,14 +265,14 @@ private struct HomePage: View, @MainActor Equatable {
             .chartXScale(domain: trendDomain, range: .plotDimension(padding: trendRange == .week ? 34 : 22))
             .chartYAxis(.hidden)
             .chartXAxis(.hidden)
-            .mask(alignment: .leading) { Rectangle().scaleEffect(x: trendIsDrawn ? 1 : 0, anchor: .leading) }
-            .chartBackground { trendGrid(proxy: $0, dates: trendAxisDates) }
+            // The old labels are gone before the new ones can be read, each in its own place.
+            .chartBackground { proxy in ZStack { trendGrid(proxy: proxy, dates: trendAxisDates).id(trendRange).transition(.swap) } }
             .chartOverlay { proxy in
-                TrendScrubber(scrub: trendScrub, proxy: proxy, points: points.map { (center($0.day), $0) }, byMonth: trendRange == .year)
+                TrendDrawing(scrub: trendScrub, motion: trendMotion, proxy: proxy, points: points.map { (center($0.day), $0) }, range: trendRange, drawn: trendIsDrawn ? 1 : 0)
             }
             .padding(.bottom, 20)
             .frame(height: 200)
-            .clipped()  // marks and labels fly across while the range changes; keep them in the chart
+            .clipped()
             .onScrollVisibilityChange(threshold: 0.4) { isSeen in
                 guard isSeen, !trendIsDrawn else { return }
                 Task {
@@ -553,13 +515,16 @@ private struct MetricCard: View {
     }
 }
 
-/// The line under the finger, its dot on the curve, and the day it is nearest to.
-private struct TrendScrubber: View {
+/// The line of the trend and, while a finger touches it, the line under the finger with the day it is nearest to.
+private struct TrendDrawing: View {
     let scrub: TrendScrub
+    let motion: TrendMotion
     let proxy: ChartProxy
     /// The middle of each day (W, M) or month (Y), and what was spent.
     let points: [(middle: Date, spend: DailySpend)]
-    let byMonth: Bool
+    let range: TrendRange
+    /// 0 before the card was seen, 1 once the chart has drawn itself.
+    let drawn: Double
 
     var body: some View {
         GeometryReader { geometry in
@@ -569,8 +534,11 @@ private struct TrendScrubber: View {
                 }
                 if spots.count == points.count, !spots.isEmpty {
                     let plot = geometry[frame]
+                    let curve = TrendGeometry.curve(through: spots)
                     let texts = points.map { (day: dayText($0.spend.day), amount: Money.format($0.spend.amountSen)) }
-                    TrendScrubLine(scrub: scrub, proxy: proxy, plot: plot.size, spots: spots, curve: TrendGeometry.curve(through: spots),
+                    TrendCurve(drawn: drawn, motion: motion, shown: TrendMotion.Shown(range: range, amounts: points.map(\.spend.amountSen)),
+                               line: TrendMotion.Line(points: TrendGeometry.curve(through: spots, step: 1), zero: proxy.position(forY: 0) ?? plot.height), plot: plot)
+                    TrendScrubLine(scrub: scrub, proxy: proxy, plot: plot.size, spots: spots, curve: curve,
                                    texts: texts, box: box(for: texts, in: plot.size))
                         .offset(x: plot.minX, y: plot.minY)
                 }
@@ -581,7 +549,7 @@ private struct TrendScrubber: View {
 
     private func dayText(_ day: Date) -> String {
         let style = Date.FormatStyle(timeZone: Ledger.timeZone)
-        return day.formatted(byMonth ? style.month(.wide).year() : style.weekday(.abbreviated).day().month(.abbreviated))
+        return day.formatted(range == .year ? style.month(.wide).year() : style.weekday(.abbreviated).day().month(.abbreviated))
     }
 
     /// One size for every day, so the readout doesn't shift when its text changes.
@@ -592,6 +560,95 @@ private struct TrendScrubber: View {
         }
         let widest = texts.map { max(width($0.day, small, .medium), width($0.amount, large, .semibold)) }.max() ?? 0
         return CGSize(width: min(ceil(widest) + 2, plot.width * 0.45), height: ceil(small.lineHeight + large.lineHeight) + 2)
+    }
+}
+
+/// The line on its way to another range or to changed payments. It starts from what is on the screen, also in the middle of
+/// a change. The rules are `TrendGeometry.between`, the same as on Android.
+@MainActor private final class TrendMotion {
+    struct Shown: Equatable { var range: TrendRange, amounts: [Int] }
+    /// `alpha` is how much of it can be seen beside its dot. A single day has only the dot, or its line would be a post under it.
+    struct Line { var points: [CGPoint], zero: CGFloat, alpha = 1.0 }
+
+    let clock = FrameClock()
+    private var shown: Shown?
+    private var from: Line?
+    private var asked: Date?
+    private var start: Date?
+    private var last: Line?
+
+    func line(_ shown: Shown, _ goal: Line, still: Bool) -> Line {
+        let now = clock.frame
+        if shown != self.shown {
+            from = still ? nil : last
+            (asked, start) = (nil, nil)  // so this frame still shows the old line
+            self.shown = shown
+        }
+        var line = goal
+        let alpha = goal.points.count > 1 ? 1.0 : 0
+        line.alpha = alpha
+        // From the first frame after the page has changed: what that takes would use up the movement.
+        if let asked, start == nil, now != asked { start = now; clock.run(until: now + ChartDrawing.change) }
+        if let from {
+            let at = start.map { min(max(now.timeIntervalSince($0) / ChartDrawing.change, 0), 1) } ?? 0, ends = ChartDrawing.point(0, at: at)
+            line.points = TrendGeometry.between(from.points, goal.points, at: at, fromZero: from.zero, toZero: goal.zero)
+            line.zero = from.zero + (goal.zero - from.zero) * ends
+            line.alpha = from.alpha + (alpha - from.alpha) * ends
+            if at == 1 { self.from = nil }
+        }
+        last = line
+        return line
+    }
+
+    func run() {
+        guard from != nil else { return }
+        asked = clock.frame
+        clock.run(until: .now + 2 * ChartDrawing.change)
+    }
+}
+
+/// Only this is drawn again while the line moves.
+private struct TrendCurve: View, @MainActor Animatable {
+    var drawn: Double
+    let motion: TrendMotion
+    let shown: TrendMotion.Shown
+    let line: TrendMotion.Line
+    let plot: CGRect
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var animatableData: Double { get { drawn } set { drawn = newValue } }
+
+    var body: some View {
+        let now = motion.line(shown, line, still: reduceMotion || drawn == 0), light = colorScheme == .light
+        Canvas { context, size in
+            guard let first = now.points.first, let end = now.points.last else { return }
+            // From left to right when the card is first seen.
+            if drawn < 1 { context.clip(to: Path(CGRect(x: 0, y: 0, width: size.width * drawn, height: size.height))) }
+            context.translateBy(x: plot.minX, y: plot.minY)
+            let path = Path { $0.addLines(now.points) }
+            let area = Path { area in
+                area.addPath(path)
+                area.addLine(to: CGPoint(x: end.x, y: now.zero))
+                area.addLine(to: CGPoint(x: first.x, y: now.zero))
+                area.closeSubpath()
+            }
+            let ys = line.points.map(\.y) + [line.zero]
+            let fill = light ? [Theme.lightTrendFill.opacity(0.14), Theme.lightTrendFill.opacity(0)] : [Theme.amber.opacity(0.34), Theme.amber.opacity(0.02)]
+            let ink = light ? [Theme.lightTrendStroke, Theme.lightTrendStroke] : [Theme.amber, Theme.apricot]
+            var trend = context
+            trend.opacity = now.alpha
+            trend.fill(area, with: .linearGradient(Gradient(colors: fill), startPoint: CGPoint(x: 0, y: ys.min() ?? 0), endPoint: CGPoint(x: 0, y: ys.max() ?? 0)))
+            if !light { trend.addFilter(.shadow(color: Theme.amber.opacity(0.45), radius: 6)) }
+            trend.stroke(path, with: .linearGradient(Gradient(colors: ink), startPoint: CGPoint(x: first.x, y: 0), endPoint: CGPoint(x: max(end.x, first.x + 1), y: 0)),
+                         style: StrokeStyle(lineWidth: light ? 3 : 4, lineCap: .round, lineJoin: .round))
+            let dot = ChartDrawing.dot(at: drawn)
+            for (radius, color) in [(7.8, Theme.card), (5, ink[1])] {
+                context.fill(Path(ellipseIn: CGRect(x: end.x - radius * dot, y: end.y - radius * dot, width: 2 * radius * dot, height: 2 * radius * dot)), with: .color(color))
+            }
+        }
+        .accessibilityHidden(true)
+        .onChange(of: shown) { motion.run() }
     }
 }
 

@@ -360,7 +360,9 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
 fun LazyListScope.emptyPage(title: String, icon: Int, /** Less under a selector. */ share: Float = 1f) = item("empty") { Box(Modifier.fillParentMaxWidth().fillParentMaxHeight(share), Alignment.Center) { Empty(title, icon) } }
 
 /** The same under a card: in the middle of the room the phone has left there. */
-fun LazyListScope.emptyBelow(title: String, icon: Int) = item("empty") { Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon) } }
+fun LazyListScope.emptyBelow(title: String, icon: Int) = item("empty") { EmptyBelow(title, icon) }
+@Composable
+fun EmptyBelow(title: String, icon: Int) = Box(Modifier.fillMaxWidth().heightIn(min = 330.dp), Alignment.Center) { Empty(title, icon) }
 
 @Composable
 fun Empty(title: String, icon: Int) = Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
@@ -719,11 +721,11 @@ fun MoreLink(title: String, onClick: () -> Unit) = Row(Modifier.clip(CircleShape
 
 /** A card that shows what is in it when its title is tapped. */
 @Composable
-fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier, /** Until it is tapped. */ opensByItself: Boolean = false, content: @Composable () -> Unit) {
-    var choice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier, /** Until it is tapped. */ opensByItself: Boolean = false,
+    /** Where the page remembers what was tapped, when the card itself can go away. */ kept: MutableState<Boolean?> = rememberSaveable { mutableStateOf(null) }, content: @Composable () -> Unit) {
+    var choice by kept
     val open = choice ?: opensByItself
     val turn by animateFloatAsState(if (open) 180f else 0f, snappy(), label = "fold")
-    // At its full height at once: the edge of the card and the items below glide there.
     Column(modifier.movingCard(20.dp).fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { choice = !open }.heightIn(min = 52.dp).padding(16.dp, 10.dp)
             .semantics(mergeDescendants = true) { stateDescription = if (open) "Expanded" else "Collapsed" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -731,7 +733,7 @@ fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier,
             if (note != null) RollingText(note, F.subhead, c.muted)
             Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).rotate(turn), c.muted)
         }
-        if (open) Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() }
+        Folds(open) { Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() } }
     }
 }
 

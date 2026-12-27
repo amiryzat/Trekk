@@ -56,6 +56,25 @@ private struct BillForm: View {
     }
 }
 
+/// Which way the months go: 1 to a later one, -1 to an earlier one.
+@MainActor private final class MonthWay { var sign = 1.0 }
+
+/// `side` 0 is in its place, 1 where a month comes from, -1 where it goes to. A leaving view keeps the transition it came
+/// with, so the way is read when it starts to move.
+private struct MonthTurn: ViewModifier {
+    let way: MonthWay
+    let side: Double
+
+    func body(content: Content) -> some View { content.modifier(Shift(part: side * way.sign)) }
+
+    /// As one picture, by its own width.
+    private struct Shift: GeometryEffect {
+        var part: Double
+        var animatableData: Double { get { part } set { part = newValue } }
+        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: part * size.width, y: 0)) }
+    }
+}
+
 /// The Bills half: what is left to pay in a month, then what was paid.
 struct BillsView: View {
     let repository: Repository
@@ -75,6 +94,8 @@ struct BillsView: View {
     @State private var question: LoggedPaymentQuestion?
     /// A bill and its payment are two records: the page waits for both, or the bill is gone for a moment.
     @State private var resting = Resting<BillsOverview>()
+    @State private var way = MonthWay()
+    @State private var showsPaid: Bool?
 
     private var isCurrent: Bool { month == Ledger.startOfMonth(containing: .now) }
 
@@ -85,27 +106,13 @@ struct BillsView: View {
                           purchases: debts.purchases, ledger: debts.ledger)
         }
         let isEmpty = overview.toPay.isEmpty && overview.paid.isEmpty
-        VStack(alignment: .leading, spacing: 20) {
-                overviewCard(overview, isEmpty: isEmpty)
-                if isEmpty { ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark").belowCards() }
-                if !overview.toPay.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("To pay").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
-                            .accessibilityAddTraits(.isHeader)
-                        rows(overview.toPay, debts).padding(.horizontal, 12).card(radius: 22)
-                    }
-                    .transition(.opacity)
-                }
-                if !overview.paid.isEmpty {
-                    FoldCard(title: "Paid", note: "\(overview.paid.count)", opensByItself: overview.toPay.isEmpty) { rows(overview.paid, debts) }
-                        .transition(.opacity)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 5)  // where Debt's first card stands
-            .padding(.bottom, 12)
-            // A bill that is only ticked saves no payment, so nothing else would move it.
-            .animation(reduceMotion ? nil : .snappy, value: overview.toPay.map(\.id))
+        VStack(spacing: 20) {
+            overviewCard(overview, isEmpty: isEmpty).padding(.horizontal, 20)
+            ZStack(alignment: .top) { monthPart(overview, debts, isEmpty: isEmpty).id(month).transition(turn) }
+        }
+        .fixedSize(horizontal: false, vertical: true)  // or very large text is cut to one line
+        .padding(.top, 5)  // where Debt's first card stands
+        .padding(.bottom, 12)
         .debtPages($route, repository: repository)
         .sensoryFeedback(.success, trigger: paidCount)
         .toolbar {
@@ -127,13 +134,40 @@ struct BillsView: View {
         .loggedPaymentQuestion($question)
     }
 
+    /// The months lie side by side: a later one comes in from the right and pushes the old one out to the left.
+    private var turn: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .modifier(active: MonthTurn(way: way, side: 1), identity: MonthTurn(way: way, side: 0)),
+                                              removal: .modifier(active: MonthTurn(way: way, side: -1), identity: MonthTurn(way: way, side: 0)))
+    }
+
+    private func monthPart(_ overview: BillsOverview, _ debts: PayLaterSnapshot, isEmpty: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if isEmpty { ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark").belowCards() }
+            if !overview.toPay.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("To pay").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    rows(overview.toPay, debts).padding(.horizontal, 12).card(radius: 22)
+                }
+                .transition(.swap)
+            }
+            if !overview.paid.isEmpty {
+                FoldCard(title: "Paid", note: "\(overview.paid.count)", opensByItself: overview.toPay.isEmpty, kept: $showsPaid) { rows(overview.paid, debts) }
+                    .transition(.swap)
+            }
+        }
+        .padding(.horizontal, 20)
+        // A bill that is only ticked saves no payment, so nothing else would move it.
+        .animation(reduceMotion ? nil : .snappy, value: overview.toPay.map(\.id))
+    }
+
     // MARK: Overview
 
     private func overviewCard(_ overview: BillsOverview, isEmpty: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 0) {
                 monthButton(-1, label: "Previous month", icon: "chevron.left")
-                Text(month.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year()))
+                Text(month.formatted(Date.FormatStyle(timeZone: Ledger.timeZone).month(.wide).year())).contentTransition(.identity)
                     .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -160,12 +194,15 @@ struct BillsView: View {
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(.rect(cornerRadius: 22))  // what a month without bills doesn't have fades inside the shrinking card
         .card(radius: 22)
     }
 
     private func monthButton(_ offset: Int, label: String, icon: String) -> some View {
         Button {
-            if let date = Ledger.calendar.date(byAdding: .month, value: offset, to: month) { month = date }
+            guard let date = Ledger.calendar.date(byAdding: .month, value: offset, to: month) else { return }
+            way.sign = Double(offset)
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { month = date }
         } label: {
             Image(systemName: icon)
                 .font(Theme.font(.subheadline, weight: .semibold))
@@ -189,7 +226,7 @@ struct BillsView: View {
                     case .instalment(let purchase, let line): instalmentRow(purchase, line, debts)
                     }
                 }
-                .transition(.opacity)
+                .transition(.swap)
             }
         }
     }

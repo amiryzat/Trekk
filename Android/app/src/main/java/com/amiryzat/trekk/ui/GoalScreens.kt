@@ -28,12 +28,15 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.TransformOrigin
@@ -696,6 +699,8 @@ fun BillsPage(showsDebt: Boolean = false) {
     }
 }
 
+private data class BillsPart(val toPay: Boolean, val bills: List<BillItem>)
+
 /** What is left to pay in a month, then what was paid. */
 @Composable
 private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () -> Unit) {
@@ -704,6 +709,7 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
     val today = Ledger.today()
     val current = YearMonth.from(today)
     var month by chosen
+    val showsPaid = rememberSaveable { mutableStateOf<Boolean?>(null) }
     var paying by remember { mutableStateOf<BillOccurrence?>(null) }
     val bills = remember(book, month, today) { book.bills(month, today) }
     val none = bills.toPay.isEmpty() && bills.paid.isEmpty()
@@ -772,12 +778,25 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                 }
             }
         }
-        if (none) emptyBelow("No bills this month", R.drawable.ic_event_available)
-        if (bills.toPay.isNotEmpty()) {
-            item("to pay title") { Heading("To pay") }
-            item("to pay") { rows(bills.toPay, Modifier.movingCard(22.dp).padding(start = 4.dp, end = 14.dp)) }
+        item("month") {
+            val apart = with(LocalDensity.current) { 40.dp.roundToPx() } // the margins of both
+            // The months lie side by side: a later one comes in from the right and pushes the old one out to the left.
+            AnimatedContent(month, transitionSpec = {
+                val way = if (targetState > initialState) 1 else -1
+                val spring = springy<IntOffset>(0.45f, threshold = IntOffset.VisibilityThreshold)
+                slideInHorizontally(spring) { way * (it + apart) } togetherWith slideOutHorizontally(spring) { -way * (it + apart) } using null
+            }, contentAlignment = Alignment.TopCenter, label = "month") { one ->
+                val shown = remember(book, one, today) { book.bills(one, today) }
+                val parts = remember(shown) { listOfNotNull(BillsPart(true, shown.toPay).takeIf { shown.toPay.isNotEmpty() }, BillsPart(false, shown.paid).takeIf { shown.paid.isNotEmpty() }) }
+                if (parts.isEmpty()) EmptyBelow("No bills this month", R.drawable.ic_event_available)
+                else MovingRows(parts, { it.toPay }, inset = null) { part ->
+                    if (part.toPay) Column(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+                        Heading("To pay")
+                        rows(part.bills, Modifier.movingCard(22.dp).padding(start = 4.dp, end = 14.dp))
+                    } else FoldCard("Paid", "${part.bills.size}", Modifier.padding(top = 10.dp), opensByItself = shown.toPay.isEmpty(), kept = showsPaid) { rows(part.bills, Modifier.offset(x = (-12).dp)) }
+                }
+            }
         }
-        if (bills.paid.isNotEmpty()) item("paid") { FoldCard("Paid", "${bills.paid.size}", Modifier.padding(top = 10.dp), opensByItself = bills.toPay.isEmpty()) { rows(bills.paid, Modifier.offset(x = (-12).dp)) } }
     }
     paying?.let { PayDialog(it) { paying = null } }
 }

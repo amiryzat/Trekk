@@ -106,13 +106,13 @@ fun BillSplitPage(focus: String? = null) {
                     mine > 0 -> "Awaiting ${Money.format(mine)}"
                     else -> "You owe ${Money.format(-mine)}"
                 }
-                MovingRows(listOfNotNull(false, true.takeIf { open }), { it }, Modifier.movingCard(20.dp).clip(RoundedCornerShape(20.dp)), inset = null) { details ->
-                    if (!details) CardRow(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_restaurant, bill.label, "${Ledger.day(bill.at).dayText} · ${bill.method.label}",
+                Column(Modifier.movingCard(20.dp).clip(RoundedCornerShape(20.dp))) {
+                    CardRow(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_restaurant, bill.label, "${Ledger.day(bill.at).dayText} · ${bill.method.label}",
                         amount = Money.format(bill.totalSen), caption = status, highlighted = open, grouped = true) { expanded = if (open) null else bill.id }
-                    else Column {
+                    Folds(open) { Column {
                         if (result == null || !book.hasLinks(bill)) Box(Modifier.padding(14.dp)) { Notice("A linked payment is missing or changed. Sync to check this split before editing.") }
                         else BillDetails(bill, result)
-                    }
+                    } }
                 }
             }
         }
