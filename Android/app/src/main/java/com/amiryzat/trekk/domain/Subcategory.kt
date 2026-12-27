@@ -87,6 +87,8 @@ private fun Category.joined(stored: List<Subcategory>): List<Subcategory> {
             keys.add(found[0], key)
         }
     }
+    val dropped = CategoryRules.dropped[CategoryRules.categoryKey(name)].orEmpty()
+    for (index in keys.indices) if (keys[index] in dropped) all[index] = all[index].copy(archived = true)
     return all
 }
 

@@ -103,6 +103,8 @@ extension Category {
                 keys.insert(key, at: found[0])
             }
         }
+        let dropped = CategoryRules.dropped[CategoryRules.categoryKey(name)] ?? []
+        for index in keys.indices where dropped.contains(keys[index]) { all[index].archived = true }
         return all
     }
 

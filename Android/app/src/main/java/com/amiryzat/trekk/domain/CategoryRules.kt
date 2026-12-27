@@ -12,7 +12,7 @@ object CategoryRules {
 
     const val life = "Life & Entertainment"
     val lifeDetails = listOf("Health care, doctor", "Wellness, beauty", "Active sport, fitness", "Culture, sport events", "Life events", "Hobbies, games",
-        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Alcohol, tobacco", "Lottery, gambling", "Stationery")
+        "Education, development", "Books, audio", "Movies, TV", "Holiday, trips, hotels", "Charity, gifts", "Stationery")
     /**
      * The categories it took the place of, by their key, and the subcategory of a payment that only had the category. [merged] says what
      * became of their subcategories; the user's own ones move along as they are.
@@ -48,7 +48,6 @@ object CategoryRules {
         "home" to listOf("Home Services", "Household & Garden", "Tools & Hardware"),
         "subscriptions" to listOf("Music & Audio"),
         "personal care" to listOf("Toiletries"),
-        "entertainment" to listOf("Alcohol & Tobacco", "Lottery & Gambling"),
         "travel" to listOf("Bus & Train", "Business Trips"),
         "family" to listOf("Child Support"),
         "gifts donations" to listOf("Celebrations"),
@@ -94,6 +93,8 @@ object CategoryRules {
             "Charity, gifts" to listOf("gifts", "charity"),
         ),
     )
+    /** Defaults the user didn't want any more, put away together with those in [merged]. */
+    val dropped = mapOf("life entertainment" to listOf("alcohol tobacco", "lottery gambling"))
     fun mergedName(name: String, categoryKey: String) = normalized(name).let { key -> merged[categoryKey]?.find { key in it.second }?.first }
     const val starterVersion = 2
     /** Those that came later (0.11.7). Existing data gets them once. */
