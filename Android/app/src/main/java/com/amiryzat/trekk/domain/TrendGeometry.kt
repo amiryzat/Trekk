@@ -44,6 +44,23 @@ object TrendGeometry {
         return if (b.x - a.x < 0.001f) b.y else a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
     }
 
+    /** The line on its way [from] one range [to] the next. Every point goes from the old line's height to its own, and is never outside the two.
+     *  A single day has no line, only its dot: there the other line grows out of the dot, up from zero, or goes back into it. */
+    fun between(from: List<Pt>, to: List<Pt>, at: Float, fromZero: Float, toZero: Float): List<Pt> {
+        if (at >= 1 || from.isEmpty() || to.isEmpty()) return to
+        // The line with more points keeps its shape best.
+        val base = if (to.size >= from.size) to else from
+        val width = base.last().x - base.first().x
+        val ends = ChartDrawing.point(0f, at * 0.6f) // the ends glide over the whole time, so the points keep their order
+        return base.map { p ->
+            val u = if (width == 0f) 1f else (p.x - base.first().x) / width
+            fun on(line: List<Pt>, zero: Float) = if (line === base) p else if (line.size == 1) Pt(line[0].x, zero + (line[0].y - zero) * u * u) else (line.first().x + (line.last().x - line.first().x) * u).let { Pt(it, height(line, it)) }
+            val a = on(from, fromZero)
+            val b = on(to, toZero)
+            Pt(a.x + (b.x - a.x) * ends, a.y + (b.y - a.y) * ChartDrawing.point(u, at))
+        }
+    }
+
     /** Where the readout goes while a finger moves: x from the scrub line, y in the plot. It keeps its [place] right beside the line until something is in the way.
      *  Then it looks for a spot close by, then on the other side, and only then further away. */
     fun follow(place: Pt?, width: Float, height: Float, plotWidth: Float, plotHeight: Float, scrub: Pt, curve: List<Pt>, gap: Float, clear: Float, step: Float): Pt {

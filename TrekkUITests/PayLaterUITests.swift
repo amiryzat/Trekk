@@ -200,6 +200,7 @@ final class PayLaterUITests: XCTestCase {
         app.textFields["e.g. iPhone 15"].typeText("Free plan")
         XCTAssertFalse(app.staticTexts["Down payment"].exists)
         app.staticTexts["AMOUNT FINANCED"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5)) // while it closes, a swipe goes too far
         let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category'")).firstMatch
         scrollTo(category, in: app)
         category.tap()
@@ -237,13 +238,48 @@ final class PayLaterUITests: XCTestCase {
         app.buttons["Full schedule"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         snap(app, "schedule")
-        app.buttons["Plan"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Instalment 1'")).firstMatch.waitForExistence(timeout: 5))
-        app.swipeUp()
-        snap(app, "schedule-scrolled")
-        app.swipeDown(); app.swipeDown()
-        app.buttons["Provider"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1 of 12'")).firstMatch.waitForExistence(timeout: 5))
+        // One plan: months to unfold and nothing to choose. The next month is open.
+        XCTAssertFalse(app.buttons["Provider"].exists)
+        let instalment = { (n: Int) in app.buttons.matching(NSPredicate(format: "label CONTAINS '\(n) of 12'")).firstMatch }
+        XCTAssertTrue(instalment(1).exists)
+        XCTAssertFalse(instalment(2).exists)
+        app.buttons.matching(NSPredicate(format: "value == 'Collapsed'")).firstMatch.tap()
+        XCTAssertTrue(instalment(2).waitForExistence(timeout: 5))
+        sleep(1)
+        snap(app, "schedule-unfolded")
+        let all = app.buttons["Show all 12"]
+        scrollTo(all, in: app)
+        all.tap()
+        scrollTo(app.buttons["Show less"], in: app)
+        snap(app, "schedule-all")
+        app.buttons["Show less"].tap()
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars["Bills & Debt"].buttons.element(boundBy: 0).tap()
+
+        // A second plan brings the choice.
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        sleep(1)
+        add.tap()
+        XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForExistence(timeout: 5))
+        app.buttons["Atome"].tap()
+        app.textFields.firstMatch.tap()
+        app.textFields.firstMatch.typeText("300")
+        app.navigationBars["Loans & BNPL"].buttons["Add"].tap()
+        XCTAssertTrue(app.navigationBars["Loans & BNPL"].waitForNonExistence(timeout: 5))
+        app.buttons["Bills & Debt"].firstMatch.tap()
+        app.buttons["Full schedule"].firstMatch.tap()
+        let provider = app.buttons["Provider"]
+        XCTAssertTrue(provider.waitForExistence(timeout: 5))
+        snap(app, "schedule-two-plans")
+        provider.tap()
+        let tiktok = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'TikTok PayLater' AND value == 'Collapsed'")).firstMatch
+        XCTAssertTrue(tiktok.waitForExistence(timeout: 5))
+        XCTAssertFalse(instalment(1).exists)
         snap(app, "schedule-provider")
+        tiktok.tap()
+        XCTAssertTrue(instalment(12).waitForExistence(timeout: 5))
+        sleep(1)
+        snap(app, "schedule-provider-open")
     }
 }

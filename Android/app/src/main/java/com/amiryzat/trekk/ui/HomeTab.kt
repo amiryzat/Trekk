@@ -420,7 +420,6 @@ private class Span(val range: TrendRange, val points: List<DailySpend>, val star
 /** A straight scale from values to pixels. */
 private class Scale(val zero: Double, val unit: Double) {
     fun at(value: Double) = (zero + value * unit).toFloat()
-    fun value(at: Float) = (at - zero) / unit
 }
 private fun scale(from: Double, to: Double, start: Float, end: Float) = ((end - start) / (to - from)).let { Scale(start - from * it, it) }
 
@@ -493,7 +492,14 @@ private class Scrub(private val scope: CoroutineScope) {
     fun release() { scope.launch { alpha.animateTo(0f, tween(200)) } }
 }
 
-/** Changing the range moves the line, gridlines and labels from where they were to where they belong, as Swift Charts does on the iPhone. */
+/** The line as last drawn, where its zero is, and how much of it can be seen beside its dot. */
+private class TrendLine { var points = emptyList<Pt>(); var zero = 0f; var alpha = 1f }
+
+/** On the way to another range: the line it started from, and how far it is. */
+private class TrendChange(val from: List<Pt>, val zero: Float, val alpha: Float, val clock: Animatable<Float, AnimationVector1D>)
+
+/** Changing the range moves every point of the line from its old height to the new one, from left to right. The two scales are never mixed:
+ *  in a week without spending that made the month's line a hundred times too tall. */
 @Composable
 private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
     val scope = rememberCoroutineScope()
@@ -512,9 +518,12 @@ private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
         val all = shown.points.flatMap { listOf(title(it).size, amount(it).size) }
         IntSize(all.maxOf { it.width }, all[0].height + all[1].height)
     }
-    // How much of each range is on screen. They always add up to 1, so a tap in the middle of a change carries on from there. The spring is iOS's .snappy.
-    val change = updateTransition(range, label = "trend range")
-    val shares = spans.map { span -> change.animateFloat({ spring(dampingRatio = 0.85f, stiffness = 158f, visibilityThreshold = 0.0005f) }, label = span.range.name) { if (it == span.range) 1f else 0f } }
+    // A new range starts from the line on screen, also in the middle of a change. Made here, so no frame shows the new line in its place first.
+    val screen = remember { TrendLine() }
+    val change = remember(range) { TrendChange(screen.points, screen.zero, screen.alpha, Animatable(if (screen.points.isEmpty()) 1f else 0f)) }
+    LaunchedEffect(change) { change.clock.animateTo(1f, tween(ChartDrawing.change, easing = LinearEasing)) }
+    // The old labels leave before the new ones come, each in its own place.
+    val names = spans.map { animateFloatAsState(if (it === shown) 1f else 0f, tween(320, easing = LinearEasing), label = "trend labels") }
     val spoken = shown.points.filter { it.amountSen != 0L }.joinToString { "${it.day.show(if (shown.year) "MMMM" else "d MMMM")} ${Money.format(it.amountSen)}" }
     // A payment that was added, changed or deleted moves the line from where it was. The scale goes along, so the highest day stays in the chart.
     val figures = gliding(remember(spans) {
@@ -540,71 +549,65 @@ private fun Chart(spans: List<Span>, range: TrendRange, drawn: () -> Float) {
         // Everything here is worked out once and only again while the range changes. A moving finger only draws.
         val plotHeight = size.height - 20.dp.toPx()
         val inner = 14.dp.toPx() // room for the glow
-        // Where each range puts everything once it is the only one on screen.
-        val across = spans.map {
-            val week = it.range == TrendRange.WEEK
+        fun across(span: Span): Scale {
+            val week = span.range == TrendRange.WEEK
             val pad = (if (week) 34.dp else 22.dp).toPx()
             val half = if (week) 43_200 else 0
-            scale(it.start.epochSecond.toDouble() + half, it.end.epochSecond.toDouble() - half, pad, size.width - pad)
+            return scale(span.start.epochSecond.toDouble() + half, span.end.epochSecond.toDouble() - half, pad, size.width - pad)
         }
-        val down = spans.map { span -> scale(figures[span.range to "top"].toDouble(), figures[span.range to "bottom"].toDouble(), inner, plotHeight - inner) }
-        fun mix(scales: List<Scale>, part: List<Double>) = Scale(scales.indices.sumOf { part[it] * scales[it].zero }, scales.indices.sumOf { part[it] * scales[it].unit })
-        val x = mix(across, shares.map { it.value.toDouble() })
-        // Week and month both count days, so they share a height on the way. A month's total is far taller than a day's: the year keeps its own.
-        val days = spans.mapIndexed { i, span -> if (span.year) 0.0 else shares[i].value.coerceAtLeast(0f).toDouble() }
-        val heights = spans.mapIndexed { i, span -> if (span.year || days.sum() < 0.001) down[i] else mix(down, days.map { it / days.sum() }) }
-        val names = mutableListOf<DrawScope.() -> Unit>()
-        val lines = mutableListOf<DrawScope.() -> Unit>()
-
+        val grid = mutableListOf<DrawScope.() -> Unit>()
         for ((i, span) in spans.withIndex()) {
-            val alpha = shares[i].value.coerceIn(0f, 1f)
-            if (alpha == 0f && span !== shown) continue
-            val y = heights[i]
+            val alpha = (names[i].value * 2 - 1).coerceIn(0f, 1f)
+            if (alpha == 0f) continue
+            val x = across(span)
+            val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
             for (day in span.ticks) {
-                val middle = span.middle(day)
-                val at = x.at(middle)
+                val at = x.at(span.middle(day))
                 val text = measurer.measure(day.show(when (span.range) { TrendRange.WEEK -> "EEE"; TrendRange.MONTH -> "d"; TrendRange.YEAR -> "MMM" }), labels)
-                // Kept inside the card where it comes to rest, not on the way there.
-                val rest = across[i].at(middle)
-                val left = (rest - text.size.width / 2).coerceIn(0f, size.width - text.size.width) - rest
-                val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
-                names += {
+                val left = (at - text.size.width / 2).coerceIn(0f, size.width - text.size.width) // kept inside the card
+                grid += {
                     drawLine(colors.gridline, Offset(at, 0f), Offset(at, plotHeight), 1.dp.toPx(), pathEffect = dash, alpha = alpha)
-                    drawText(text, topLeft = Offset(at + left, plotHeight + 3.dp.toPx()), alpha = alpha)
+                    drawText(text, topLeft = Offset(left, plotHeight + 3.dp.toPx()), alpha = alpha)
                 }
             }
-            val points = TrendGeometry.curve(span.points.map { Pt(across[i].at(span.middle(it.day)), down[i].at(figures[span.range to it.day].toDouble())) }, 3.dp.toPx())
-                .map { Pt(x.at(across[i].value(it.x)), y.at(down[i].value(it.y))) }
-            if (span === shown) { scrub.curve = points; scrub.days = span.points.map { x.at(span.middle(it.day)) } }
-            val line = Path().apply { points.forEachIndexed { n, p -> if (n == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
-            val area = Path().apply { addPath(line); lineTo(points.last().x, y.at(0.0)); lineTo(points.first().x, y.at(0.0)); close() }
-            val fill = Brush.verticalGradient(colors.trendFill, 0f, plotHeight)
-            val stroke = Brush.horizontalGradient(colors.trendStroke)
-            // The same soft glow as the iPhone's shadow.
-            val glow = if (!colors.dark) null else Paint().apply {
-                color = colors.amber.copy(alpha = 0.45f * alpha)
-                style = PaintingStyle.Stroke
-                strokeWidth = 4.dp.toPx()
-                strokeCap = StrokeCap.Round
-                strokeJoin = StrokeJoin.Round
-                asFrameworkPaint().maskFilter = BlurMaskFilter(9.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-            }
-            lines += {
-                drawPath(area, fill, alpha)
-                glow?.let { paint -> drawIntoCanvas { it.drawPath(line, paint) } }
-                drawPath(line, stroke, alpha, Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                val last = Offset(points.last().x, points.last().y)
-                val dot = ChartDrawing.dot(drawn())
-                drawCircle(colors.card, 7.5.dp.toPx() * dot, last, alpha)
-                drawCircle(colors.trendStroke.last(), 5.dp.toPx() * dot, last, alpha)
-            }
+        }
+        val x = across(shown)
+        val y = scale(figures[range to "top"].toDouble(), figures[range to "bottom"].toDouble(), inner, plotHeight - inner)
+        val at = change.clock.value
+        val points = TrendGeometry.between(change.from, TrendGeometry.curve(shown.points.map { Pt(x.at(shown.middle(it.day)), y.at(figures[range to it.day].toDouble())) }, 3.dp.toPx()), at, change.zero, y.at(0.0).toFloat())
+        val zero = change.zero + (y.at(0.0) - change.zero) * ChartDrawing.point(0f, at)
+        // Going back into a single dot, the line fades, or it would end as a post under the dot.
+        val alpha = change.alpha + ((if (shown.points.size > 1) 1f else 0f) - change.alpha) * ChartDrawing.point(0f, at)
+        screen.points = points; screen.zero = zero; screen.alpha = alpha
+        scrub.curve = points; scrub.days = shown.points.map { x.at(shown.middle(it.day)) }
+        val line = Path().apply { points.forEachIndexed { n, p -> if (n == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+        val area = Path().apply { addPath(line); lineTo(points.last().x, zero); lineTo(points.first().x, zero); close() }
+        val fill = Brush.verticalGradient(colors.trendFill, 0f, plotHeight)
+        val stroke = Brush.horizontalGradient(colors.trendStroke)
+        // The same soft glow as the iPhone's shadow.
+        val glow = if (!colors.dark) null else Paint().apply {
+            color = colors.amber.copy(alpha = 0.45f * alpha)
+            style = PaintingStyle.Stroke
+            strokeWidth = 4.dp.toPx()
+            strokeCap = StrokeCap.Round
+            strokeJoin = StrokeJoin.Round
+            asFrameworkPaint().maskFilter = BlurMaskFilter(9.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+        }
+        fun DrawScope.trend() {
+            drawPath(area, fill, alpha)
+            glow?.let { paint -> drawIntoCanvas { it.drawPath(line, paint) } }
+            drawPath(line, stroke, alpha, Stroke((if (colors.dark) 4 else 3).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val last = Offset(points.last().x, points.last().y)
+            val dot = ChartDrawing.dot(drawn())
+            drawCircle(colors.card, 7.5.dp.toPx() * dot, last)
+            drawCircle(colors.trendStroke.last(), 5.dp.toPx() * dot, last)
         }
 
         onDrawBehind {
-            names.forEach { it() }
+            grid.forEach { it() }
             // From left to right, up to the last point.
-            val at = ChartDrawing.line(drawn())
-            if (at < 1) clipRect(right = size.width * at) { lines.forEach { it() } } else lines.forEach { it() }
+            val far = ChartDrawing.line(drawn())
+            if (far < 1) clipRect(right = size.width * far) { trend() } else trend()
         }
     })
     Spacer(Modifier.fillMaxSize().drawBehind {

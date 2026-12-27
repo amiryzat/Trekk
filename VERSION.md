@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 154); Android 0.17.0
+- **Version:** 1.0 (build 155); Android 0.17.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 155) and Android 0.17.1, a shorter Schedule and a calmer spending chart
+
+- Schedule: Plan is gone. Month / Provider shows only when more than one plan has something left to pay.
+- Months and providers are folded cards that open with a tap. The next month is open, and so is one with something overdue. Six show, the rest is behind Show all.
+- Android: changing the spending chart between week, month and year moves each point of the line by itself, from left to right. A week without spending no longer blows the month's line out of the chart.
+- For developers: a test agent (`.claude/agents/trekk-tester.md`), `test-iphone.sh` and `Android/test-android.sh`, and the testing workflow in CLAUDE.md.
 
 ### 1.0 (build 154) and Android 0.17.0, a Loans & BNPL form for each provider
 

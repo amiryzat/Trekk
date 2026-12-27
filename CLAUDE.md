@@ -10,6 +10,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | Schedule folded by month or provider, with a choice only from two plans on | Build 155, Android 0.17.1. UI tests and looked at on simulators, not yet confirmed by the user. |
+| UI | Android: the spending chart changes between W, M and Y point by point | Android 0.17.1. Unit test, recorded on the emulator, not yet confirmed by the user. |
 | Debt | Loans & BNPL form made for each provider, with its logo, real charges and subcategories; plans in Goals; paid instalments with a tick; a budget opens into its payments; no selector over the rows | Build 154, Android 0.17.0. Unit, store and UI tests, looked at on simulators, not yet confirmed by the user. |
 | Debt | Bills & Debt redesigned: what is left first, details behind a tap, one page for each plan, a schedule by month, provider or plan | Build 153, Android 0.16.0. Unit, store and UI tests, looked at on simulators in Dark, Light and very large text, not yet confirmed by the user. |
 | Plans | Trips and Reminders removed | Build 152, Android 0.15.5, at the user's request. Only built, no tests. |
@@ -130,7 +132,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.17.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.17.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -241,10 +243,30 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 - **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
 - **Test by risk** (the user, 25 December 2026). Skip tests for small UI changes, text changes and simple fixes: build, install, and let the user check. For complex features, critical functions (money, parsing, sync, stored data) and anything likely to break something else, test the parts it touches and what depends on them, not the whole app. Decide this yourself, and don't spend long on what the user can check in a moment.
 - **Ship when the tests a change needs pass** (the user, 24 December 2026). No approval or phone check is needed first. Bump the versions (`CURRENT_PROJECT_VERSION`, and `versionName` and `versionCode` on Android), update every relevant Markdown file, including `VERSION.md` and the project handoff, commit, merge to `main` with `--no-ff`, push to `origin/main`, then install on both phones with `./install-iphone.sh` and `Android/install.sh`. Follow any explicit instruction to hold. Never rebase or force-push `main`.
-- **Tests run in an agent, with Sonnet** (the user, 28 December 2026). Use the Agent tool with `model: "sonnet"` for UI tests and any other testing.
+- **Tests run in an agent, with Sonnet** (the user, 28 December 2026). Use the Agent tool with `model: "sonnet"` for UI tests and any other testing. How is in "Testing workflow".
 - **Test your own work, on simulators and emulators only.** Both phones hold the user's real data: never erase or uninstall Trekk there, and never run tests on them.
 - **Installs come from this folder**, never from another one. If a build or install fails, fix or report it; if a phone is locked or offline, say so.
 - **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), what you tested, and a short checklist for the user to test by hand. The rule "never claim something works unless it was run" still applies.
+
+## Testing workflow (all agents)
+
+`.claude/agents/trekk-tester.md` is the test agent: what it may never do, how it runs tests, how it looks at pages, known traps and the form of its report. Two scripts do the running, and neither can reach a phone:
+
+| Command | Does |
+|---|---|
+| `./test-iphone.sh build`, then `./test-iphone.sh TrekkTests TrekkUITests/BillsUITests` | iPhone simulator; each suite on a fresh install; collects the screenshots; restarts a simulator that hangs |
+| `Android/test-android.sh unit` | plain Kotlin rules on the Mac |
+| `Android/test-android.sh build`, then `Android/test-android.sh StoreTest ScheduleTest` | emulator; starts it when it is off |
+
+1. **Understand, plan and build** with `FABLE_SKILL.md`. Build both apps before testing, and write or change the test that fails if the new thing breaks.
+2. **Choose what to test** by risk (see "Git workflow"): the suites of what changed and of what depends on it.
+3. **Hand it to the agent:** `subagent_type: "trekk-tester"`. A session that started before that file existed doesn't know the name: use `general-purpose` with `model: "sonnet"` and tell it to read the file first. The prompt says what changed and in which files, what must be true now (also what must be gone), which suites to run, which pages to look at in which appearance, and the folder for pictures. It knows nothing else of the conversation.
+4. **Meanwhile write the docs,** never code: a build in the middle of a change tests the wrong thing.
+5. **Judge the report yourself.** Open the pictures of every page that changed. Fix what is wrong, and let the agent run again what the fix touches.
+6. **For movement,** record it and look at frames; a UI test doesn't notice a missing or ugly animation. Use data like the user's, such as a week without spending.
+7. **Ship** as "Git workflow" says, and say in the reply what was tested and what wasn't.
+
+When a trap costs time, add it to the agent's file.
 
 ## Stack
 
@@ -335,12 +357,13 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
   - **Bills:** the month with what is left, To pay (overdue first, also from earlier months), Paid folded. Details opens the month by account. `BillsOverview` (Domain, ported to Kotlin) makes these figures for Home too: never add up bills in a view.
   - **Debt:** Total owed, the next 30 days and what is overdue; Upcoming (`ledger.upcoming`: every overdue bill, then the next four) with Record; Active debts, a card for each plan, five and Show all; Monthly repayments; Completed, folded, with providers that have nothing owed. Tracked manually is a small label that explains itself when tapped.
   - **A plan's page** (`PayLaterPurchaseDetailView`, Kotlin `PlanPage`) has what remains, the facts and one Record payment button, for that plan only. Schedule, Payments, Changes, Cost and About are `FoldCard`s; the rest is in the Manage plan menu.
-  - **Repayments** has everything that looks ahead: the chart, 7, 30 and 90 days, debt-free by, budget, debt service ratio and cash forecast. Without an income it says "No income yet", never a percentage. The full schedule is by month, provider or plan.
+  - **Repayments** has everything that looks ahead: the chart, 7, 30 and 90 days, debt-free by, budget, debt service ratio and cash forecast. Without an income it says "No income yet", never a percentage. The full schedule is by month or provider.
+  - **The full schedule (build 155, Android 0.17.1).** The user saw the same twelve rows in Month, Provider and Plan. Plan is gone, and the choice shows only when more than one plan has something left to pay. Each month or provider is a `FoldCard`; by month the next one is open, and any with something overdue. Six groups, then Show all.
   - **An instalment's state** is `PayLaterLineStatus` (`line.status(today:)`), nowhere else. A paid one has a green tick and "Paid" before its date (`DueText(paid:)`), as the user asked.
 - **Headers that stay (build 153).** A plain `List` pins its section headers, and here they lay over the rows. A page with section headers is a `CardPage`, never a plain `List`.
-- **Selectors scroll away (build 154, Android 0.17.0).** The user found Bills / Debt and Month / Provider / Plan lying over the rows. On both phones they are now the first thing in what scrolls (Kotlin `Page(top:)`). On iPhone each half or order must be content of one `ScrollView` (`CardStack`), never a scroll view of its own: a new one kept the old position and the page was blank. `solidTop` (Theme.swift) ends what scrolls under the title. It is on every form (`themedForm`), Bills & Debt and Schedule.
+- **Selectors scroll away (build 154, Android 0.17.0).** The user found Bills / Debt and Month / Provider lying over the rows. On both phones they are now the first thing in what scrolls (Kotlin `Page(top:)`). On iPhone each half or order must be content of one `ScrollView` (`CardStack`), never a scroll view of its own: a new one kept the old position and the page was blank. `solidTop` (Theme.swift) ends what scrolls under the title. It is on every form (`themedForm`), Bills & Debt and Schedule.
 - **Back swipe on Android (0.9.6).** A page follows the finger and slides off in one piece; a form slides down. The page below is dimmed until it is back in place. `Screen.open` is the only number that places both pages, so don't shrink or round the page as well: that left strips of the page below around it.
-- **Trend chart on Android (0.9.5).** Changing W / M / Y moves the line and labels from their old places to the new ones, as Swift Charts does. Each range has a share of the screen (`shares`, always adding up to 1) on the `.snappy` spring, so a tap in the middle of a change carries on. Week and month share a height on the way; the year keeps its own, because a month's total is far taller than a day's.
+- **Trend chart on Android (0.17.1).** Until then it mixed the scales of two ranges on the way, and a week without spending blew the month's line out of the chart (the user's recording, 28 December 2026). Never mix scales. There is one line: each point goes from the old line's height to its own, the left ones first (`TrendGeometry.between`, `ChartDrawing.point`), so it can't leave the chart. A week with a single day so far is only a dot: the next line grows out of it, and the last one fades back into it. It starts from the line on screen, also in the middle of a change (`TrendChange`). Old labels fade out before the new ones fade in, each in its place. The iPhone keeps Swift Charts' own movement, which doesn't have the fault.
 - **Trend chart scrubbing (build 83, Android 0.9.9).** The line and its dot follow the finger along the drawn curve, never from day to day. The text beside it names the nearest day or month, because nothing was spent between two. The line stops at today. The text keeps its place beside the line (`TrendGeometry.follow`) and springs only when the curve or the edge is in the way. A moving finger redraws the line alone: on iPhone only `TrendScrubLine` observes `TrendScrub`, on Android the chart is kept by `drawWithCache`. Don't read the finger's position in HomeView's body. Marks and labels use the bucket midpoint (`center(_:)` in HomeView), and labels sit below the plot.
 - **The iPhone's trend line glides (build 86).** The user found it jagged next to Android's. Causes that were measured: the chart's binding read the observed finger position in HomeView's body, so every touch rebuilt Home and the chart (keep `TrendScrub.date` unobserved); views move only in whole pixels (line and dot are one `Canvas`, the text moves by a transform); touches arrive at uneven moments and tremble (`TrendFollow` evens them out, about 25 ms behind the finger, resting exactly on it); and `.animation(_:body:)` never animated the text. A display link that asks for 120 Hz draws the frames and stops when all is at rest. With Reduce Motion the line goes straight to the finger. The Android version is the one the user likes: leave it.
 - **120 frames a second.** `Trekk-Info.plist` holds the one key Xcode can't generate, `CADisableMinimumFrameDurationOnPhone`. Without it iOS keeps animations at 60.
@@ -522,7 +545,7 @@ Trekk/
     CSVTransferView.swift         — Wallet CSV import preview/confirm and export
     ReceiptScanView.swift         — camera scan / photo import, Vision OCR, opens the transaction form with suggestions
     AccountEditView.swift         — add or edit an account with the live card, opening balance and balance adjustment
-    TrendGeometry.swift           — plain geometry for the trend scrub readout, and `TrendFollow`, which evens out the finger's movement
+    TrendGeometry.swift           — plain geometry for the trend scrub readout (Android's also moves the line to another range), and `TrendFollow`, which evens out the finger's movement
     AICategorizer.swift           — fills categories for logged expenses after saving: chain list, then the on-device model
     ReviewInboxView.swift         — review inbox: list needsReview items, view raw text, convert or dismiss, JSONL export
     CategoryRing.swift            — the ring of categories and its card
@@ -594,7 +617,7 @@ TrekkUITests/
   BillsUITests.swift              — opens Bills from Home and checks payment and Undo across tabs
   AppearanceUITests.swift         — exercises both themes, sheets, and preference persistence across relaunch
   PeriodPanelUITests.swift        — periods and filters by swipe and pull on Transactions and Statistics, and the way there and back
-  PayLaterUITests.swift           — Loans & BNPL flow (plan, 0% that stays, schedule orders, running balance, payment, Bills) with screenshots in both appearances
+  PayLaterUITests.swift           — Loans & BNPL flow (plan, 0% that stays, the folded schedule with one and two plans, running balance, payment, Bills) with screenshots in both appearances
   PlanningUITests.swift           — opens every page and add form of build 76, and drags an account to the top
   AccountCardsUITests.swift       — an account from its logo to its deletion, through the deck, the stack, the list and hidden balances
   WelcomeUITests.swift            — every sign-in page, the password field key by key, and a real account from sign-up to deletion (TEST_RUNNER_TREKK_LIVE_SIGNUP=1)
@@ -621,6 +644,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 155, Android 0.17.1: waiting for the user: the folded schedule on both phones, and how the spending chart changes on the Xiaomi. TalkBack, VoiceOver and Reduce Motion weren't tried.
 - Build 154, Android 0.17.0: waiting for the user: the form and charges of each provider against a real checkout, the logos, plans in Goals, and how a budget opens on both phones. Both phones must have this version: an older one drops a plan's subcategory when it edits it. VoiceOver, TalkBack and Reduce Motion weren't tried.
 - Build 153, Android 0.16.0: waiting for the user: the redesigned Bills & Debt with their real loans on both phones, and how it moves there. VoiceOver, TalkBack and Reduce Motion weren't tried.
 - Build 152, Android 0.15.5: waiting for the user: the More page without Planning, and choosing an expense for a bill split, whose picker was moved to its own place. Only built, at the user's request.

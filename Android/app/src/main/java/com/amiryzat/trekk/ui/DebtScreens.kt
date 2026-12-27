@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.*
@@ -519,39 +520,50 @@ private fun Card(title: String, action: String, onClick: () -> Unit, content: @C
     content()
 }
 
-private enum class Order(val title: String) { MONTH("Month"), PROVIDER("Provider"), PLAN("Plan") }
+private enum class Order(val title: String) { MONTH("Month"), PROVIDER("Provider") }
 
-/** Every instalment, by month, by provider or by plan. What is paid is folded away at the end. */
+/** More are behind Show all. */
+private const val visibleGroups = 6
+
+/** Every instalment, folded by month or by provider. The next month is open, and so is one with something overdue. What is paid comes last. */
 @Composable
 private fun SchedulePage() {
     val ui = LocalUi.current
     val book = LocalBook.current
-    var order by rememberSaveable { mutableStateOf(Order.MONTH) }
-    var showsPaid by rememberSaveable { mutableStateOf(false) }
-    fun group(line: PayLaterLine): Any = when (order) { Order.MONTH -> YearMonth.from(line.due); Order.PROVIDER -> line.accountId; Order.PLAN -> line.purchaseId }
+    val today = Ledger.today()
+    var chosen by rememberSaveable { mutableStateOf(Order.MONTH) }
+    var showsAll by rememberSaveable { mutableStateOf(false) }
     val lines = remember(book) { book.ledger.lines.sortedWith(compareBy({ it.due }, { it.item })) }
-    val open = remember(lines, order) { lines.filter { it.remainingSen > 0 }.groupBy(::group) }
-    // In the same order as the open ones, so a plan's or provider's stay together.
+    // With one plan both orders would say the same.
+    val hasChoice = remember(lines) { lines.filter { it.remainingSen > 0 && !it.isCharge }.distinctBy { it.purchaseId }.size > 1 }
+    val order = if (hasChoice) chosen else Order.MONTH
+    fun group(line: PayLaterLine): Any = when (order) { Order.MONTH -> YearMonth.from(line.due); Order.PROVIDER -> line.accountId }
+    val open = remember(lines, order) { lines.filter { it.remainingSen > 0 }.groupBy(::group).toList() }
+    // In the same order as the open ones, so a provider's stay together.
     val paid = remember(lines, order) { lines.filter { it.remainingSen == 0L }.groupBy(::group).values.flatten() }
-    val row = @Composable { line: PayLaterLine ->
-        val profile = book.profile(line.accountId)
-        ScheduleRow(if (order == Order.PLAN && line.remainingSen > 0) "Instalment ${line.number}" else line.item, line,
-            if (order == Order.MONTH) ({ ProviderBadge(profile?.provider, book[Kinds.purchases][line.purchaseId]?.logo ?: profile?.logo) }) else null) {
-            ui.push { if (line.isCharge) BillPage(BillId(line.accountId, YearMonth.from(line.due))) else PlanPage(line.purchaseId) }
+    val rows = @Composable { some: List<PayLaterLine> ->
+        Rows(inset = if (order == Order.MONTH) 52.dp else 0.dp) {
+            for (line in some) key(line.key) {
+                val profile = book.profile(line.accountId)
+                ScheduleRow(line.item, line, if (order == Order.MONTH) ({ ProviderBadge(profile?.provider, book[Kinds.purchases][line.purchaseId]?.logo ?: profile?.logo) }) else null) {
+                    ui.push { if (line.isCharge) BillPage(BillId(line.accountId, YearMonth.from(line.due))) else PlanPage(line.purchaseId) }
+                }
+            }
         }
     }
-    Page("Schedule", top = { Segments(Order.entries, order, { it.title }) { order = it } }) {
-        if (lines.isEmpty()) return@Page emptyPage("No instalments", R.drawable.ic_calendar_today, 0.8f)
-        for ((key, some) in open) {
+    Page("Schedule", top = if (hasChoice) ({ Segments(Order.entries, order, { it.title }) { chosen = it } }) else null) {
+        if (lines.isEmpty()) return@Page emptyPage("No instalments", R.drawable.ic_calendar_today)
+        for ((i, one) in (if (showsAll) open else open.take(visibleGroups)).withIndex()) {
+            val (key, some) = one
             item("$order $key") {
-                Heading(when (order) { Order.MONTH -> (key as YearMonth).show("MMM yyyy"); Order.PROVIDER -> book.nameOf(key as String); Order.PLAN -> some.first().item }) { Text(Money.format(some.sumOf { it.remainingSen }), style = F.subhead, color = c.muted) }
+                FoldCard(if (order == Order.MONTH) (key as YearMonth).show("MMM yyyy") else book.nameOf(key as String), Money.format(some.sumOf { it.remainingSen }),
+                    opensByItself = order == Order.MONTH && (i == 0 || some.any { it.status(today) == LineStatus.OVERDUE })) { rows(some) }
             }
-            // Long ones in parts, so a plan over many years isn't built in one go.
-            val parts = some.chunked(12)
-            item("$order $key rows") { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = if (order == Order.MONTH) 52.dp else 0.dp) { for (line in parts.first()) key(line.key) { row(line) } } }
-            for ((i, part) in parts.drop(1).withIndex()) item("$order $key rows $i") { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = if (order == Order.MONTH) 52.dp else 0.dp) { for (line in part) key(line.key) { row(line) } } }
         }
-        if (paid.isNotEmpty()) item("paid") { FoldCard("Paid", "${paid.size}", Modifier.padding(top = 10.dp)) { Rows(inset = if (order == Order.MONTH) 52.dp else 0.dp) { for (line in paid) key(line.key) { row(line) } } } }
+        if (open.size > visibleGroups) item("all") {
+            Text(if (showsAll) "Show less" else "Show all ${open.size}", Modifier.fillMaxWidth().clip(CircleShape).clickable(role = Role.Button) { showsAll = !showsAll }.padding(12.dp), style = F.subhead.semi, color = c.apricot, textAlign = TextAlign.Center)
+        }
+        if (paid.isNotEmpty()) item("paid") { FoldCard("Paid", "${paid.size}", Modifier.padding(top = 10.dp)) { rows(paid) } }
     }
 }
 

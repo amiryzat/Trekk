@@ -65,7 +65,7 @@ Pair the “My Cards” heading with a “See All” action. Show the selected c
 
 ### Spending Overview
 
-Show what was spent as one large amount. Show the trend as a smooth orange line with a soft glow and a subtle orange gradient fill underneath, and a faint dashed grid. Provide a Week, Month, and Year period selector.
+Show what was spent as one large amount. Show the trend as a smooth orange line with a soft glow and a subtle orange gradient fill underneath, and a faint dashed grid. Provide a Week, Month, and Year period selector. On Android the line changes point by point from left to right, inside the chart, and the old labels fade out before the new ones fade in.
 
 ### Recent Transactions
 
@@ -166,6 +166,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The Light-mode trend uses a 3-point orange line without glow and a fill that fades from 14% orange to clear. Dark keeps its 4-point line, glow, and original gradient.
 - Debt: one card with Total owed, the next 30 days and what is overdue. Upcoming is one card of rows with a small grey Record button. Active debts are a card each: badge, name, provider, what remains, a thin bar, the monthly amount and "1 of 12 paid". Monthly repayments is a small bar chart that opens Repayments. Completed is folded.
 - A plan's page shows what remains, a short list of facts and folded cards (Schedule, Payments, Cost, About), with one peach Record payment button at the bottom. A folded card is a title, a count and a chevron. Provider badges are the provider's own app icon, or a bank icon for another lender. A paid instalment is muted, with a green tick and "Paid" before its date.
+- The full schedule is a list of folded cards with the title and what is left to pay. The next month is open. After six cards a centred Show all follows.
 - The "Loans & BNPL" add sheet has an Instalment plan / Running balance switch, the amount, provider chips with logos, then Purchase, Tenure, Charges, Schedule, Paid from and Payment. The chosen chip and tile are always scrolled into sight.
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.
 - Bills & Debt uses the solid secondary canvas with shared cards. An estimate says "Estimate" beside its date. A possible late charge is a card of its own with a Charged button, and is in no total until then.

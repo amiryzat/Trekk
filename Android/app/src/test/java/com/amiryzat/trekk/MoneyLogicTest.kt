@@ -177,6 +177,26 @@ class MoneyLogicTest {
         assertTrue("jumped $moves times", moves in 1..3)
     }
 
+    /** A new range: the line starts as it was, ends as it will be, and stays inside the chart in between, also from a week with a single empty day. */
+    @Test fun trendMovesPointByPoint() {
+        val day = listOf(Pt(34f, 160f))
+        val month = TrendGeometry.curve(listOf(Pt(22f, 14f), Pt(33f, 160f), Pt(60f, 80f), Pt(200f, 160f), Pt(320f, 150f)))
+        val year = TrendGeometry.curve(listOf(Pt(30f, 160f), Pt(270f, 160f), Pt(300f, 14f), Pt(330f, 30f)))
+        val spent = listOf(Pt(34f, 14f)) // a single day with spending
+        for ((from, to) in listOf(day to month, month to day, spent to year, year to spent, month to year, year to month, day to day)) {
+            assertEquals(to, TrendGeometry.between(from, to, 1f, 160f, 160f))
+            TrendGeometry.between(from, to, 0f, 160f, 160f).let { if (from.size > 1) assertEquals(from.first(), it.first()); assertEquals(from.last(), it.last()) }
+            for (at in 0..100) {
+                val line = TrendGeometry.between(from, to, at / 100f, 160f, 160f)
+                assertTrue("outside at $at", line.all { it.y in 13.9f..160.1f && it.x in 21.9f..330.1f })
+                assertTrue("backwards at $at", line.zipWithNext().all { (a, b) -> b.x >= a.x - 0.01f })
+            }
+        }
+        // The left end is there while the right end has hardly begun.
+        val half = TrendGeometry.between(TrendGeometry.curve(listOf(Pt(0f, 100f), Pt(100f, 100f))), TrendGeometry.curve(listOf(Pt(0f, 0f), Pt(100f, 0f))), 0.45f, 160f, 160f)
+        assertTrue(half.first().y < 5 && half.last().y > 75)
+    }
+
     /** The loan form: the lender's figures beat Trekk's estimate, and an edit that changes nothing keeps the total, the dates and what is already due. */
     @Test fun loanFormPlan() {
         val day = LocalDate.of(2026, 12, 23)
