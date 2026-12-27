@@ -269,8 +269,8 @@ import Testing
             let categories = try phone.repo.categories(), life = try #require(categories.first { $0.name == CategoryRules.life })
             #expect(life.id == UUID(stable: "category|life entertainment"))
             #expect(Set(categories.map(\.name)).isDisjoint(with: ["Education, development", "Personal Care", "Health"]) && categories.contains { $0.name == "Entertainment" })
-            #expect(life.choices.prefix(13).map(\.name) == CategoryRules.lifeDetails)
-            #expect(life.choices.dropFirst(13).map(\.name) == ["Own one"])
+            #expect(life.choices.prefix(CategoryRules.lifeDetails.count).map(\.name) == CategoryRules.lifeDetails)
+            #expect(life.choices.dropFirst(CategoryRules.lifeDetails.count).map(\.name) == ["Own one"])
             let rows = try phone.repo.transactions()
             #expect(rows.count == before.count && rows.compactMap(\.amountSen).reduce(0, +) == before.compactMap(\.amountSen).reduce(0, +))
             for row in rows where row.id != food.id && row.categoryID == life.id { #expect(life.subcategory(of: row.extra)?.name == expected[row.id]!, "\(String(describing: row.extra.detail))") }
