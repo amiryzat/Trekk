@@ -215,12 +215,7 @@ struct SubscriptionForm: View {
                                 .foregroundStyle(Theme.muted)
                         }
                         AccountPicker(accounts: accounts, selection: $subscription.accountID, none: "None")
-                        Picker("Paid with", selection: $subscription.paymentMethod) {
-                            Text("None").tag(PaymentMethod?.none)
-                            ForEach(PaymentMethod.allCases, id: \.self) { method in
-                                Text(method.displayName).tag(Optional(method))
-                            }
-                        }.tint(Theme.muted)
+                        PaymentMethodPicker(title: "Paid with", selection: $subscription.paymentMethod)
                     }
                 }
                 .listRowBackground(Theme.card)

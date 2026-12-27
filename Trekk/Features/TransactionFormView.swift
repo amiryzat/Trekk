@@ -125,12 +125,7 @@ struct TransactionFormView: View {
                     }
                     ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
                     if type != .transfer {
-                        Picker("Payment method", selection: $paymentMethod) {
-                            Text("None").tag(PaymentMethod?.none)
-                            ForEach(PaymentMethod.allCases, id: \.self) { method in
-                                Text(method.displayName).tag(PaymentMethod?.some(method))
-                            }
-                        }.tint(Theme.muted)
+                        PaymentMethodPicker(selection: $paymentMethod)
                     }
                     if let metadata = editing?.csvMetadata?.data(using: .utf8),
                        let fields = try? JSONDecoder().decode([String: String].self, from: metadata),

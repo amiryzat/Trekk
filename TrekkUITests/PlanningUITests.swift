@@ -42,6 +42,8 @@ final class PlanningUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-trekk.tests.home", "YES"]
         app.launch()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
         app.tabBars.buttons["More"].tap()
         for page in ["Templates", "Money Plan", "Trips", "Reminders", "Who Owes Who", "Bill Split", "Net Worth"] {
             guard open(page, in: app) else { continue }

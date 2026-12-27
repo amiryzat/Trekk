@@ -21,6 +21,8 @@ import UIKit
     @Test func everyLogoHasAPicture() {
         #expect(Set(BankLogo.all.map(\.id)).count == BankLogo.all.count)
         for logo in BankLogo.all { #expect(UIImage(named: logo.imageName) != nil, "\(logo.id)") }
+        for method in PaymentMethod.allCases { #expect(UIImage(systemName: method.symbol) != nil, "\(method)") }
+        #expect(Set(PaymentMethod.allCases.map(\.symbol)).count == PaymentMethod.allCases.count)
         for icon in CardIcon.all { #expect(UIImage(systemName: icon.symbolName) != nil, "\(icon.id)") }
         for provider in Provider.allCases { #expect(provider.logoID == nil || BankLogo.find(provider.logoID)?.provider == provider) }
     }

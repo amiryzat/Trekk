@@ -503,19 +503,27 @@ fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, below: 
         below()
     }
 
-/** Shows the choice; tapping opens a menu. */
+/** The only way to choose a payment method: each with its icon, in the colour of its words. */
 @Composable
-fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) {
+fun PaymentMethodPicker(selected: PaymentMethod?, label: String = "Payment method", onSelect: (PaymentMethod?) -> Unit) =
+    Picker(label, listOf(null) + PaymentMethod.entries, selected, { it?.label ?: "None" }, { m -> m?.let { symbolIcon(it.symbol) } }, onSelect)
+
+/** Shows the choice; tapping opens a menu. [icon]: beside a choice, where it has one. */
+@Composable
+fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> String, icon: ((T) -> Int?)? = null, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     FormRow(Modifier.clickable(onClickLabel = "Change", role = Role.DropdownList) { open = true }.semantics(mergeDescendants = true) {}) {
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
         Box(Modifier.widthIn(max = 220.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                icon?.invoke(selected)?.let { Icon(painterResource(it), null, Modifier.padding(end = 6.dp).size(20.dp), c.muted) }
                 Text(title(selected), Modifier.weight(1f, false), style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp), c.muted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp), containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
                 for (item in options) DropdownMenuItem({ Text(title(item), style = F.subhead, color = if (item == selected) c.apricot else c.text) }, { open = false; onSelect(item) },
+                    // Also beside a choice without one, so that all the words start at the same place.
+                    leadingIcon = if (icon == null) null else ({ Box(Modifier.size(20.dp)) { icon(item)?.let { Icon(painterResource(it), null, tint = c.text) } } }),
                     trailingIcon = if (item == selected) ({ Icon(painterResource(R.drawable.ic_check), "Selected", Modifier.size(18.dp), c.apricot) }) else null)
             }
         }

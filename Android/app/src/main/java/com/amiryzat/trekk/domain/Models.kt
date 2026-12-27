@@ -14,9 +14,10 @@ enum class TransactionType(val label: String) {
 }
 enum class Source { MANUAL, NOTIFICATION, WALLET, RECEIPT, SCREENSHOT, CSV }
 enum class Status { CONFIRMED, NEEDS_REVIEW, DISCARDED }
-enum class PaymentMethod(val label: String) {
-    CARD("Card"), QR("QR"), BANK_TRANSFER("Bank transfer"), DEBIT_CARD("Debit card"),
-    MOBILE_PAYMENT("Mobile payment"), WEB_PAYMENT("Web payment"), VOUCHER("Voucher")
+/** [symbol]: its icon everywhere, under the iPhone's name for it. */
+enum class PaymentMethod(val label: String, val symbol: String) {
+    CARD("Card", "creditcard"), QR("QR", "qrcode"), BANK_TRANSFER("Bank transfer", "building.columns"), DEBIT_CARD("Debit card", "creditcard.fill"),
+    MOBILE_PAYMENT("Mobile payment", "iphone"), WEB_PAYMENT("Web payment", "globe"), VOUCHER("Voucher", "ticket")
 }
 
 val Enum<*>.wire: String get() = name.lowercase().split("_").reduce { all, part -> all + part.replaceFirstChar(Char::uppercase) }

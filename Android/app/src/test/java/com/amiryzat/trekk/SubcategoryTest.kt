@@ -61,6 +61,7 @@ class SubcategoryTest {
         }
         // On Android every one needs a picture, and no two may share it.
         assertEquals(emptyList<String>(), CategoryRules.detailSymbols.filter { it != "tag" && symbolIcon(it) == symbolIcon("tag") })
+        assertEquals(PaymentMethod.entries.size, PaymentMethod.entries.map { symbolIcon(it.symbol) }.filter { it != symbolIcon("tag") }.toSet().size)
         assertEquals(emptyList<List<String>>(), CategoryRules.detailSymbols.groupBy(::symbolIcon).values.filter { it.size > 1 })
     }
 

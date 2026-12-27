@@ -179,7 +179,7 @@ private val symbols = mapOf("ellipsis.circle" to R.drawable.ic_pending, "wifi" t
     "chart.line.uptrend.xyaxis" to R.drawable.ic_trending_up, "moon.stars" to R.drawable.ic_mosque, "percent" to R.drawable.ic_percent,
     "exclamationmark.triangle" to R.drawable.ic_warning, "bubble.left.and.bubble.right" to R.drawable.ic_forum, "star" to R.drawable.ic_star,
     "chart.pie" to R.drawable.ic_pie_chart, "wallet.bifold" to R.drawable.ic_account_balance_wallet, "storefront" to R.drawable.ic_storefront,
-    "trophy" to R.drawable.ic_trophy)
+    "trophy" to R.drawable.ic_trophy, "creditcard.fill" to R.drawable.ic_credit_card_fill, "qrcode" to R.drawable.ic_qr_code_2, "globe" to R.drawable.ic_language)
 @DrawableRes fun symbolIcon(name: String): Int = symbols[name] ?: R.drawable.ic_sell
 /** For screen readers, in the icon picker. */
 fun symbolLabel(name: String) = name.replace(".", " ")
