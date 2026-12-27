@@ -137,11 +137,14 @@ fun Fit(text: String, style: TextStyle, color: Color, modifier: Modifier = Modif
 
 /** Clears the status bar. Pages have a round back button and their title in the middle, as on iPhone; forms close with a cross, like Material's full screen dialogs. */
 @Composable
-fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+fun Bar(title: String, form: Boolean, header: (@Composable () -> Unit)?, close: (() -> Unit)? = null, /** Small, under the title of a page. */ subtitle: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
     val ui = LocalUi.current
     if (!form && header == null) return Layout({
         BackButton(close ?: ui::back)
-        Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.invoke()
+        }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }, Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 6.dp)) { (back, name, more), limits ->
         val loose = limits.copy(minWidth = 0, minHeight = 0)
@@ -174,9 +177,9 @@ private fun BackButton(back: () -> Unit) =
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
-        Bar(title, false, header, actions = actions)
+        Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) { if (moves) moving(content) else content() }
         if (bottom != null) Box(Modifier.fillMaxWidth().background(c.canvas).drawTop(c.hairline).navigationBarsPadding().padding(20.dp, 12.dp)) { bottom() }
