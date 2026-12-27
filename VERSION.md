@@ -16,7 +16,7 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 ### 1.0 (build 140) and Android 0.13.2, a notification when an update has arrived
 
 - After an install both phones show "Trekk updated" with the build or version, also while Trekk is closed. A tap opens Trekk.
-- iPhone: `install-iphone.sh` starts Trekk in the background after installing, because iOS doesn't tell an app that it was updated. This also moves the renew reminder to its new date. A renewal of the same build says nothing.
+- iPhone: `install-iphone.sh` starts Trekk in the background after installing, because iOS doesn't tell an app that it was updated. This also moves the renew reminder to its new date. Every install by hand is announced, also with the same build number. The Mac's renewal of the same build says nothing.
 - Tests: an update over an installed copy on the Android emulator, and on the iPhone simulator a new build, the same build again and a normal start. No test suites were run.
 
 ### 1.0 (build 139), Transactions title during scrolling
