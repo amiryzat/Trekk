@@ -90,7 +90,10 @@ fun GoalsTab() {
         }
         item { Heading("Subscriptions") }
         item { SubscriptionCard() }
-        item { Heading("Loans & BNPL") }
+        item {
+            val debts = remember(book) { book.debts().size }
+            Heading("Loans & BNPL") { if (book.purchases.isNotEmpty() || debts > 0) MoreLink(if (debts > plansShown) "Show all $debts" else "Bills & Debt") { ui.push { BillsPage(true) } } }
+        }
         item("plans") { PlansCard(today) }
         if (shown.isNotEmpty()) item("budgets") { BudgetsCard(shown) }
         if (book.goals.isNotEmpty()) item { Heading("Savings Goals") }
@@ -117,13 +120,15 @@ fun GoalsTab() {
     }
 }
 
+private const val plansShown = 3
+
 /** The plans with the nearest payments, and a way to add one. All of them are in Bills & Debt. */
 @Composable
 private fun PlansCard(today: LocalDate) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val debts = remember(book) { book.debts() }
-    val shown = debts.take(3)
+    val shown = debts.take(plansShown)
     Column(Modifier.movingCard(18.dp).padding(16.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             RollingText("${Money.format(book.ledger.outstandingSen)} owed", F.headline, c.text, Modifier.weight(1f))
@@ -134,9 +139,6 @@ private fun PlansCard(today: LocalDate) {
             DueRow({ ProviderBadge(debt.provider, debt.logo) }, debt.title,
                 listOfNotNull(debt.next?.due?.dueText(today) ?: debt.lender, debt.paid?.let { "${it.first} of ${it.second} paid" }).joinToString(" · "),
                 debt.next?.status(today) == LineStatus.OVERDUE, debt.next?.let { Money.format(it.remainingSen) }, Modifier.clickable { debt.open(ui) })
-        }
-        if (book.purchases.isNotEmpty() || debts.isNotEmpty()) Box(Modifier.fillMaxWidth(), Alignment.Center) {
-            MoreLink(if (debts.size > shown.size) "Show all ${debts.size}" else "Bills & Debt") { ui.push { BillsPage(true) } }
         }
     }
 }

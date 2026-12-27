@@ -422,7 +422,14 @@ private struct PlansCard: View {
     var body: some View {
         let active = DebtCard.all(in: debts)
         let shown = Array(active.prefix(Self.visible))
-        Text("Loans & BNPL").foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader).padding(.top, 14)
+        HStack(alignment: .firstTextBaseline) {
+            Text("Loans & BNPL").foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if !debts.purchases.isEmpty || !active.isEmpty {
+                MoreLink(active.count > shown.count ? "Show all \(active.count)" : "Bills & Debt") { open(.debt) }.padding(.vertical, -8)
+            }
+        }
+        .padding(.top, 14)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 RollingText("\(Money.format(debts.ledger.outstandingSen)) owed", font: Theme.font(.headline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
@@ -435,9 +442,6 @@ private struct PlansCard: View {
                     Button { tap(debt) } label: { row(debt) }.buttonStyle(.press)
                 }
                 .transition(.opacity)
-            }
-            if !debts.purchases.isEmpty || !active.isEmpty {
-                MoreLink(active.count > shown.count ? "Show all \(active.count)" : "Bills & Debt") { open(.debt) }.frame(maxWidth: .infinity)
             }
         }
         .padding(16)

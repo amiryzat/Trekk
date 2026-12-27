@@ -84,9 +84,10 @@ private struct CategoryChoice: View {
     }
 
     private var matches: [Match] {
-        categories.flatMap { category in
-            (category.name.localizedStandardContains(search) ? [Match(category: category)] : [])
-                + (onlyMain ? [] : category.choices).filter { $0.name.localizedStandardContains(search) }.map { Match(category: category, detail: $0) }
+        let typed = SearchText(search)
+        return categories.flatMap { category in
+            (typed.finds(category.name) ? [Match(category: category)] : [])
+                + (onlyMain ? [] : category.choices).filter { typed.finds($0.name) }.map { Match(category: category, detail: $0) }
         }
     }
 

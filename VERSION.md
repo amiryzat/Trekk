@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 158); Android 0.17.4
+- **Version:** 1.0 (build 159); Android 0.17.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 159) and Android 0.17.5, search finds every detail
+
+- Search finds a payment by anything about it: subcategory, category, shop, note, account, bank, kind, payment method, items, amount, date and time. Several words narrow it down, in any order. Accents, apostrophes and dashes make no difference.
+- The same search in Transactions, its calendar, the expense pickers of bill splits, the category page and the logos.
+- iPhone: opening Filtered alerts froze Trekk. Fixed.
+- iPhone: Review Inbox, Filtered Alerts and CSV Import & Export show their titles again.
+- Goals: the way to Bills & Debt stands beside the Loans & BNPL heading instead of in the middle of the card.
 
 ### 1.0 (build 158) and Android 0.17.4, Recurring tidied
 

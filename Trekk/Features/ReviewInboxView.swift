@@ -13,6 +13,7 @@ struct ReviewInboxView: View {
     @State private var resolving: Transaction?
     @State private var errorMessage: String?
     @State private var showExportDone = false
+    @State private var showsFiltered = false
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
@@ -32,10 +33,10 @@ struct ReviewInboxView: View {
             }
 
             if putAway.contains(where: FilteredAlertsView.isFiltered) {
-                NavigationLink { FilteredAlertsView(repository: repository) } label: {
+                Button { showsFiltered = true } label: {
                     CardRow(symbol: "bell.slash", title: "Filtered alerts", subtitle: "Promotions Trekk put away in the last 30 days")
                 }
-                .navigationLinkIndicatorVisibility(.hidden)
+                .buttonStyle(.press)
                 .cardListRow()
             }
         }
@@ -43,6 +44,7 @@ struct ReviewInboxView: View {
         .themedForm()
         .emptyPage(reviewModels.isEmpty, "No items to review", systemImage: "checkmark.circle")
         .navigationTitle("Review Inbox")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -55,6 +57,7 @@ struct ReviewInboxView: View {
                 .tint(Theme.amber)
             }
         }
+        .navigationDestination(isPresented: $showsFiltered) { FilteredAlertsView(repository: repository, models: putAway, accounts: accounts) }
         .sheet(item: $selected) { tx in
             ReviewDetailView(transaction: tx, accounts: accounts, onResolve: { resolving = tx; selected = nil }, onDiscard: {
                 discard(tx)
@@ -135,8 +138,9 @@ struct ReviewInboxView: View {
 /// What Trekk put away by itself, so a mistake can be seen and undone.
 private struct FilteredAlertsView: View {
     let repository: Repository
-    @Query(Self.recent) private var models: [TransactionModel]
-    @Query private var accountModels: [AccountModel]
+    /// From the inbox. With a `@Query` of its own this page and the inbox drew each other without end, and Trekk froze.
+    let models: [TransactionModel]
+    let accounts: [Account]
     @State private var selected: Transaction?
     @State private var errorMessage: String?
 
@@ -165,8 +169,9 @@ private struct FilteredAlertsView: View {
         .listStyle(.plain)
         .themedForm()
         .navigationTitle("Filtered Alerts")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { tx in
-            ReviewDetailView(transaction: tx, accounts: accountModels.map(\.value), onKeep: {
+            ReviewDetailView(transaction: tx, accounts: accounts, onKeep: {
                 do { try repository.keepAlert(id: tx.id) } catch { errorMessage = userMessage(for: error) }
                 selected = nil
             })
