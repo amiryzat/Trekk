@@ -16,6 +16,25 @@ struct WalletCSVRow: Sendable {
     var account: String { fields["account"] ?? "" }
     var category: String { fields["category"] ?? "" }
     var destination: String { fields["destination_account"] ?? "" }
+    var subcategory: String { (fields["subcategory"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The category and subcategory of the row, or nil when it names none that exist. Another app's category can be a subcategory
+    /// here, such as Fuel; when more than one has that name it isn't guessed.
+    func pick(in categories: [Category]) -> CategoryPick? {
+        guard type != .transfer, !category.isEmpty else { return nil }
+        let key = CategoryRules.categoryKey(category)
+        if let main = categories.filter({ CategoryRules.categoryKey($0.name) == key }).min(by: { CategoryRules.prefers($0, over: $1) }) {
+            var pick = CategoryPick(main: main.id)
+            pick.detail = subcategory.isEmpty ? nil : subcategory
+            return CategoryPick(main, main.subcategory(of: pick))
+        }
+        guard subcategory.isEmpty else { return nil }
+        let name = CategoryRules.normalizedName(category)
+        let found = categories.filter { CategoryRules.isIncome($0) == (type == .income) }.flatMap { category in
+            category.choices.filter { CategoryRules.normalizedName($0.name) == name }.map { CategoryPick(category, $0) }
+        }
+        return found.count == 1 ? found[0] : nil
+    }
     var key: String {
         WalletCSV.key(account: account, date: date, amount: amountSen, type: type,
                       note: fields["note"], payee: fields["payee"])
@@ -25,7 +44,7 @@ struct WalletCSVRow: Sendable {
 enum WalletCSV {
     static let columns = ["account", "category", "currency", "amount", "ref_currency_amount", "type",
                           "payment_type", "payment_type_local", "note", "date", "transfer", "payee",
-                          "labels", "envelope_id", "custom_category", "trekk_type", "destination_account"]
+                          "labels", "envelope_id", "custom_category", "trekk_type", "destination_account", "subcategory"]
 
     static func formatter() -> DateFormatter {
         let f = DateFormatter()
@@ -117,7 +136,7 @@ enum WalletCSV {
 
     static func export(_ transactions: [Transaction], accounts: [Account], categories: [Category]) throws -> String {
         let accounts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
-        let categories = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+        let categories = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
         var lines = [columns.map(escape).joined(separator: ";")]
         for t in transactions.filter({ $0.status == .confirmed }).sorted(by: { ($0.occurredAt ?? .distantPast) < ($1.occurredAt ?? .distantPast) }) {
             guard let type = t.type, let amount = t.amountSen, let date = t.occurredAt,
@@ -127,7 +146,9 @@ enum WalletCSV {
             var fields = t.csvMetadata.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
             let originalCategory = fields["category"]
             fields["account"] = account
-            fields["category"] = t.categoryID.flatMap { categories[$0] } ?? ""
+            let category = t.categoryID.flatMap { categories[$0] }
+            fields["category"] = category?.name ?? ""
+            fields["subcategory"] = category?.subcategory(of: t.extra)?.name ?? ""
             if originalCategory != fields["category"] { fields["custom_category"] = "true" }
             fields["currency"] = "MYR"
             fields["amount"] = Money.plain([.expense, .balanceDecrease, .transfer].contains(type) ? -amount : amount)

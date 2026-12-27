@@ -29,6 +29,26 @@ object CategoryRules {
         "Other" to listOf(),
     )
     val defaultCategories = starters.keys
+    /**
+     * Subcategories that came after those above, by the category's key. [Category.subcategories] adds them, also to existing data.
+     * More later: a new list with its own number, or removed ones come back.
+     */
+    val newDetails: Map<String, List<String>> = mapOf(
+        "food" to listOf("Fast Food"),
+        "transport" to listOf("Car Insurance", "Car Loan", "Car Rental"),
+        "shopping" to listOf("Postage & Courier"),
+        "bills" to listOf("Gas"),
+        "home" to listOf("Home Services", "Household & Garden", "Tools & Hardware", "Home Insurance"),
+        "subscriptions" to listOf("Music & Audio"),
+        "personal care" to listOf("Toiletries"),
+        "entertainment" to listOf("Alcohol & Tobacco", "Lottery & Gambling"),
+        "travel" to listOf("Bus & Train", "Business Trips"),
+        "family" to listOf("Child Support"),
+        "gifts donations" to listOf("Celebrations"),
+        "finance" to listOf("Professional Advice"),
+        "income" to listOf("Interest", "Grants & Aid", "Cashback & Vouchers", "Winnings", "Tax Refund", "Child Support", "Gifts"),
+    )
+    const val starterVersion = 1
     /** Those that came later (0.11.7). Existing data gets them once. */
     val laterStarters = listOf("Home", "Personal Care", "Travel", "Education", "Family", "Gifts & Donations", "Finance", "Income")
     fun starter(name: String, now: Long, id: String = java.util.UUID.randomUUID().toString()) = Category(id, name, now, extra = CategoryExtra(details = starters[name]?.ifEmpty { null }))
@@ -278,7 +298,7 @@ object CategoryRules {
     fun spendingChoices(categories: List<Category>) = ordered(categories).filter { suggestedSymbol(it.name) !in setOf("ellipsis.circle", "arrow.down.circle") }
 
     /** "Personal Care (Haircut, Skincare)": a name alone says too little. */
-    fun meaning(category: Category) = category.name + category.extra.details.orEmpty().let { if (it.isEmpty()) "" else it.joinToString(prefix = " (", postfix = ")") }
+    fun meaning(category: Category) = category.name + category.choices.let { all -> if (all.isEmpty()) "" else all.joinToString(prefix = " (", postfix = ")") { it.name } }
 
     private val emptyWords = setOf(
         "studio", "house", "centre", "center", "enterprise", "ent", "resources", "trading", "holdings", "services", "global",
@@ -336,6 +356,113 @@ object CategoryRules {
         "banknote" to listOf("finance", "financial", "tax", "insurance", "investment", "investments", "savings", "zakat"),
     )
     val symbols = iconRules.map { it.first }
+
+    /**
+     * Icons of subcategories. The first rule with a word of the name wins, so the longer ones stand first. Main categories don't
+     * use them: their icons stay as they are.
+     */
+    private val detailIcons = listOf(
+        "car.side.rear.and.collision.and.car.side.front" to listOf("car insurance", "motor insurance"),
+        "lock.shield" to listOf("home insurance", "house insurance"),
+        "umbrella" to listOf("insurance", "takaful"),
+        "car.badge.gearshape" to listOf("car maintenance", "car service", "car repair", "car repairs", "workshop", "tyres", "bengkel"),
+        "licenseplate" to listOf("road tax", "roadtax", "cukai jalan"),
+        "creditcard" to listOf("car loan", "credit card"),
+        "car.2" to listOf("car rental"),
+        "takeoutbag.and.cup.and.straw" to listOf("fast food", "takeaway", "take away", "tapau"),
+        "fork.knife.circle" to listOf("restaurant", "restaurants", "dining", "restoran"),
+        "cup.and.saucer" to listOf("coffee", "cafe", "kopi", "tea", "drinks", "minuman"),
+        "popcorn" to listOf("snack", "snacks", "dessert", "desserts", "kuih"),
+        "moped" to listOf("delivery", "penghantaran"),
+        "fuelpump" to listOf("fuel", "petrol", "diesel", "minyak"),
+        "parkingsign.circle" to listOf("parking", "parkir"),
+        "road.lanes" to listOf("toll", "tolls", "tol"),
+        "figure.wave" to listOf("ride hailing", "taxi", "teksi", "grab"),
+        "train.side.front.car" to listOf("train", "trains", "ets", "ktm"),
+        "bus" to listOf("public transport", "bus", "bas", "lrt", "mrt"),
+        "tshirt" to listOf("clothes", "clothing", "shoes", "fashion", "pakaian", "baju"),
+        "laptopcomputer" to listOf("electronics", "gadgets", "computer", "freelance", "invoices"),
+        "watch.analog" to listOf("accessories", "jewellery", "jewelry", "watches"),
+        "shippingbox" to listOf("online shopping", "parcel", "parcels"),
+        "envelope" to listOf("postage", "courier", "mail", "pos"),
+        "bolt" to listOf("electricity", "electric", "elektrik", "tnb"),
+        "drop" to listOf("water"),
+        "iphone" to listOf("phone", "mobile", "prepaid", "postpaid", "telefon"),
+        "flame" to listOf("gas"),
+        "key" to listOf("rent", "sewa"),
+        "building.columns" to listOf("mortgage", "fees", "fee", "yuran"),
+        "sofa" to listOf("furniture", "perabot"),
+        "washer" to listOf("laundry", "dobi"),
+        "bubbles.and.sparkles" to listOf("home services", "cleaning", "cleaner", "maid"),
+        "leaf" to listOf("garden", "gardening", "household", "plants"),
+        "hammer" to listOf("tools", "hardware"),
+        "wrench.and.screwdriver" to listOf("repairs", "repair", "maintenance", "renovation"),
+        "tv" to listOf("streaming", "tv", "television"),
+        "square.grid.2x2" to listOf("apps", "app", "software"),
+        "cloud" to listOf("cloud"),
+        "person.text.rectangle" to listOf("membership", "memberships"),
+        "headphones" to listOf("music", "audio", "podcasts"),
+        "stethoscope" to listOf("clinic", "doctor", "hospital", "medical", "klinik"),
+        "pills" to listOf("pharmacy", "medicine", "farmasi", "ubat"),
+        "mouth" to listOf("dental", "dentist", "gigi"),
+        "eyeglasses" to listOf("eye", "optical", "glasses"),
+        "dumbbell" to listOf("fitness", "gym"),
+        "comb" to listOf("haircut", "hair", "barber", "rambut"),
+        "face.smiling" to listOf("skincare", "facial"),
+        "paintbrush.pointed" to listOf("cosmetics", "makeup"),
+        "camera.macro" to listOf("spa", "massage", "urut"),
+        "shower" to listOf("toiletries"),
+        "movieclapper" to listOf("movies", "movie", "cinema", "wayang"),
+        "gamecontroller" to listOf("games", "game", "gaming"),
+        "ticket" to listOf("events", "event", "concerts", "tickets"),
+        "soccerball" to listOf("sports", "sport", "sukan"),
+        "paintpalette" to listOf("hobbies", "hobby"),
+        "wineglass" to listOf("alcohol", "tobacco", "cigarettes"),
+        "dice" to listOf("lottery", "gambling"),
+        "airplane.departure" to listOf("flights", "flight"),
+        "bed.double" to listOf("hotels", "hotel", "accommodation"),
+        "map" to listOf("activities", "tours", "sightseeing"),
+        "suitcase.rolling" to listOf("business trips", "business trip", "outstation"),
+        "briefcase" to listOf("business", "perniagaan"),
+        "play.rectangle" to listOf("courses", "course", "classes", "kursus"),
+        "book" to listOf("books", "book", "buku"),
+        "pencil.and.ruler" to listOf("stationery", "alat tulis"),
+        "figure.2" to listOf("parents", "ibu bapa"),
+        "stroller" to listOf("child support", "baby", "nafkah"),
+        "figure.child" to listOf("children", "child", "kids", "anak"),
+        "pawprint" to listOf("pets", "pet", "cat", "dog", "kucing"),
+        "giftcard" to listOf("gifts", "gift", "hadiah"),
+        "hands.and.sparkles" to listOf("charity", "donation", "donations", "sedekah", "grants", "aid", "bantuan"),
+        "heart" to listOf("weddings", "wedding", "kahwin"),
+        "party.popper" to listOf("celebrations", "celebration", "party", "birthday", "birthdays", "kenduri"),
+        "signature" to listOf("loan", "loans", "pinjaman"),
+        "chart.line.uptrend.xyaxis" to listOf("investment", "investments", "stocks", "pelaburan"),
+        "doc.text" to listOf("tax refund"),
+        "moon.stars" to listOf("zakat", "fitrah"),
+        "percent" to listOf("tax", "interest", "cukai"),
+        "exclamationmark.triangle" to listOf("fines", "fine", "summons", "saman"),
+        "bubble.left.and.bubble.right" to listOf("advice", "advisory", "legal", "lawyer", "consultation"),
+        "banknote" to listOf("salary", "wages", "gaji"),
+        "star" to listOf("bonus"),
+        "chart.pie" to listOf("dividends", "dividend"),
+        "wallet.bifold" to listOf("allowance", "elaun"),
+        "storefront" to listOf("sale", "sales", "jualan"),
+        "house" to listOf("rental"),
+        "arrow.uturn.backward" to listOf("cashback", "vouchers", "voucher"),
+        "trophy" to listOf("winnings", "prize", "prizes"),
+    )
+
+    /** Every icon a subcategory can have. */
+    val detailSymbols = (detailIcons.map { it.first } + symbols).distinct()
+
+    /** Null: nothing fits the name, so it looks like its category. */
+    fun detailSymbol(name: String): String? {
+        val key = " ${normalized(name)} "
+        return detailIcons.find { (_, words) -> words.any { " $it " in key } }?.first ?: suggestedSymbol(name).takeIf { it != "tag" }
+    }
+
+    /** The one for money in. */
+    fun isIncome(category: Category) = suggestedSymbol(category.name) == "arrow.down.circle"
 
     /** For a category whose colour nobody chose. Every one is also offered in the form. */
     private val colors = mapOf(

@@ -37,7 +37,7 @@ struct CategoriesView: View {
                     Button { form = .edit(category) } label: {
                         CardRow(symbol: category.displaySymbol,
                                 iconColor: Theme.categoryIcon(category.displayColor), title: category.name,
-                                subtitle: category.extra.details?.joined(separator: ", "))
+                                subtitle: category.choices.isEmpty ? nil : category.choices.map(\.name).joined(separator: ", "))
                     }
                     .buttonStyle(.press)
                     .cardListRow()
@@ -224,9 +224,11 @@ private struct CategoryTransferSheet: View {
 
 private struct DetailLine: Identifiable, Codable, Equatable {
     var id = UUID()
-    /// The saved name. Nil for a new one.
-    var old: String?
+    /// Nil for a new one.
+    var subcategory: UUID?
     var name = ""
+    /// Nil follows the name.
+    var symbol: String?
 }
 
 private struct CategoryFormView: View {
@@ -240,6 +242,8 @@ private struct CategoryFormView: View {
     @Kept private var details: [DetailLine]
     @Kept private var isNeed: Bool?
     @State private var errorMessage: String?
+    /// The line whose icon is being chosen.
+    @State private var choosing: DetailLine?
 
     private let names = [0xFF7938: "Orange", 0x4ADE80: "Green", 0x60A5FA: "Blue", 0xA78BFA: "Violet", 0xF472B6: "Pink", 0xFACC15: "Yellow", 0xFB7185: "Rose", 0x22D3EE: "Cyan",
                          0x2DD4BF: "Teal", 0xA3E635: "Lime", 0x818CF8: "Indigo", 0xE879F9: "Fuchsia", 0xFDBA74: "Peach", 0xF87171: "Red", 0x34D399: "Emerald", 0x94A3B8: "Grey"]
@@ -253,7 +257,7 @@ private struct CategoryFormView: View {
         _name = Kept(category?.name ?? "", "name", draft)
         _symbol = Kept(category?.symbolName ?? "tag", "symbol", draft)
         _colorHex = Kept(category?.displayColor ?? 0xFF7938, "colorHex", draft)
-        _details = Kept((category?.extra.details ?? []).map { DetailLine(old: $0, name: $0) }, "details", draft)
+        _details = Kept((category?.choices ?? []).map { DetailLine(subcategory: $0.id, name: $0.name, symbol: $0.symbol) }, "subcategories", draft)
         _isNeed = Kept(category?.extra.isNeed, "isNeed", draft)
     }
 
@@ -296,6 +300,12 @@ private struct CategoryFormView: View {
                             }
                             .buttonStyle(.press)
                             .accessibilityLabel("Remove \(line.name.isEmpty ? "subcategory" : line.name)")
+                            Button { choosing = line } label: {
+                                Image(systemName: line.symbol ?? automatic(line)).foregroundStyle(Theme.categoryIcon(colorHex)).frame(width: 32, height: 32)
+                                    .background(Theme.raised, in: .circle)
+                            }
+                            .buttonStyle(.press)
+                            .accessibilityLabel("Icon for \(line.name.isEmpty ? "subcategory" : line.name)")
                             ClearableTextField(title: "Subcategory name", text: $line.name)
                         }
                     }
@@ -323,25 +333,76 @@ private struct CategoryFormView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
+            .sheet(item: $choosing) { line in
+                SubcategoryIcons(name: line.name, symbol: line.symbol, automatic: automatic(line), color: colorHex) { symbol in
+                    if let index = details.firstIndex(where: { $0.id == line.id }) { details[index].symbol = symbol }
+                }
+            }
         }
         .ends(draft)
     }
 
+    private func automatic(_ line: DetailLine) -> String {
+        CategoryRules.detailSymbol(for: line.name) ?? (symbol == "tag" ? CategoryRules.suggestedSymbol(for: name) : symbol)
+    }
+
     private func save() {
-        var extra = category?.extra ?? CategoryExtra(), names: [String] = [], renamed: [String: String] = [:]
-        for line in details {
-            let name = line.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            if let old = line.old, old != name { renamed[old] = name }
-            if !names.contains(name) { names.append(name) }
-        }
-        extra.details = names.isEmpty ? nil : names
+        // A new category gets its id here, because those of its subcategories come from it.
+        let category = category ?? Category(id: UUID(), name: name, createdAt: .now, updatedAt: .now)
+        var extra = category.extra
+        extra.keep(category.subcategories(from: details.map { ($0.subcategory, $0.name, $0.symbol) }))
         extra.isNeed = isNeed
         do {
-            if let category {
-                try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra, renamed: renamed)
-            } else { try repository.createCategory(name: name, symbolName: symbol, colorHex: colorHex, extra: extra) }
+            if self.category != nil {
+                try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra)
+            } else { try repository.createCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra) }
             dismiss()
         } catch { errorMessage = userMessage(for: error) }
+    }
+}
+
+/// The icon of one subcategory: by itself, or one of all there are.
+private struct SubcategoryIcons: View {
+    let name: String
+    let symbol: String?
+    let automatic: String
+    let color: Int
+    let choose: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 8)], spacing: 12) {
+                    ForEach(CategoryRules.detailSymbols, id: \.self) { item in
+                        let isOn = item == (symbol ?? automatic)
+                        Button { pick(item) } label: {
+                            Image(systemName: item).font(.system(size: 20, weight: .semibold)).frame(width: 52, height: 52)
+                                .foregroundStyle(isOn ? Theme.onCategorySwatch : Theme.muted)
+                                .background(isOn ? Color(hex: UInt32(color)) : Theme.raised, in: .circle)
+                        }
+                        .buttonStyle(.press)
+                        .accessibilityLabel(item.replacing(".", with: " "))
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
+                    }
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle(name.isEmpty ? "Icon" : name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if symbol != nil { ToolbarItem(placement: .confirmationAction) { Button("Automatic") { pick(nil) } } }
+            }
+        }
+        .tint(Theme.amber)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.background)
+    }
+
+    private func pick(_ symbol: String?) {
+        choose(symbol)
+        dismiss()
     }
 }

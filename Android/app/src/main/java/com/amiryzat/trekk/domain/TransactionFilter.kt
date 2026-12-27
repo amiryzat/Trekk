@@ -47,6 +47,7 @@ enum class Breakdown { SPENDING, INCOME }
 sealed interface FilterPart {
     data class Type(val type: TransactionType) : FilterPart
     data class InCategory(val id: String) : FilterPart
+    data class InSubcategory(val id: String) : FilterPart
     data class InAccount(val id: String) : FilterPart
     data object NoCategory : FilterPart
     data object Amount : FilterPart
@@ -62,11 +63,12 @@ sealed interface FilterPart {
 data class TransactionFilter(override val id: String = newId(), val name: String = "", val query: String? = null, val types: Set<TransactionType> = emptySet(),
     val categoryIds: Set<String> = emptySet(), /** Payments without a category, together with [categoryIds]. */ val noCategory: Boolean = false, val accountIds: Set<String> = emptySet(),
     val minSen: Long? = null, val maxSen: Long? = null, val period: DatePeriod? = null, val from: LocalDate? = null, val to: LocalDate? = null,
-    val sort: TransactionSort = TransactionSort.NEWEST) : Record {
+    val sort: TransactionSort = TransactionSort.NEWEST,
+    /** Subcategories, together with [categoryIds]. Not needed for one whose category is chosen. */ val subcategoryIds: Set<String> = emptySet()) : Record {
     val search get() = query.orEmpty().trim()
 
     /** Whether anything is left out. Sorting leaves nothing out. */
-    val isOn get() = types.isNotEmpty() || categoryIds.isNotEmpty() || noCategory || accountIds.isNotEmpty() || minSen != null || maxSen != null || search.isNotEmpty() || period != null || from != null
+    val isOn get() = types.isNotEmpty() || categoryIds.isNotEmpty() || subcategoryIds.isNotEmpty() || noCategory || accountIds.isNotEmpty() || minSen != null || maxSen != null || search.isNotEmpty() || period != null || from != null
 
     fun days(today: LocalDate): Pair<LocalDate, LocalDate>? = period?.days(today) ?: from?.let { minOf(it, to ?: it) to maxOf(it, to ?: it) }
 
@@ -86,11 +88,13 @@ data class TransactionFilter(override val id: String = newId(), val name: String
         val limits = listOfNotNull(on.minSen, on.maxSen)
         val least = if (on.minSen == null) 0 else limits.min()
         val most = if (on.maxSen == null) Long.MAX_VALUE else limits.max()
+        val found = mutableMapOf<CategoryPick, Boolean>()
+        fun isChosen(t: Transaction) = on.subcategoryIds.isNotEmpty() && found.getOrPut(t.pick) { book.category(t.categoryId)?.subcategory(t.extra)?.id in on.subcategoryIds }
         return Ledger.filter(transactions, on.search, on.days(today), book.accounts, book.categories).filter { t ->
             (on.types.isEmpty() || t.type in on.types) && (on.accountIds.isEmpty() || t.accountId in on.accountIds || t.destinationId in on.accountIds) &&
                 (limits.isEmpty() || (t.amountSen ?: -1) in least..most) && when {
-                    !on.noCategory && on.categoryIds.isEmpty() -> true
-                    book.category(t.categoryId) != null -> t.categoryId in on.categoryIds
+                    !on.noCategory && on.categoryIds.isEmpty() && on.subcategoryIds.isEmpty() -> true
+                    book.category(t.categoryId) != null -> t.categoryId in on.categoryIds || isChosen(t)
                     else -> on.noCategory && t.type != TransactionType.TRANSFER && t.type?.isAdjustment != true // those never have one
                 }
         }
@@ -100,6 +104,8 @@ data class TransactionFilter(override val id: String = newId(), val name: String
     fun parts(book: Book): List<Pair<FilterPart, String>> = buildList {
         Companion.types.filter { it in types }.forEach { add(FilterPart.Type(it) to it.label) }
         book.categories.filter { it.id in categoryIds }.forEach { add(FilterPart.InCategory(it.id) to it.name) }
+        if (subcategoryIds.isNotEmpty()) for (category in book.categories) category.subcategories.filter { it.id in subcategoryIds }
+            .forEach { add(FilterPart.InSubcategory(it.id) to "${category.name}: ${it.name}") }
         if (noCategory) add(FilterPart.NoCategory to "No category")
         book.accounts.filter { it.id in accountIds }.forEach { add(FilterPart.InAccount(it.id) to it.name) }
         if (minSen != null && maxSen != null) add(FilterPart.Amount to "${Money.format(minOf(minSen, maxSen))} – ${Money.format(maxOf(minSen, maxSen))}")
@@ -113,6 +119,7 @@ data class TransactionFilter(override val id: String = newId(), val name: String
     fun removing(part: FilterPart) = when (part) {
         is FilterPart.Type -> copy(types = types - part.type)
         is FilterPart.InCategory -> copy(categoryIds = categoryIds - part.id)
+        is FilterPart.InSubcategory -> copy(subcategoryIds = subcategoryIds - part.id)
         is FilterPart.InAccount -> copy(accountIds = accountIds - part.id)
         FilterPart.NoCategory -> copy(noCategory = false)
         FilterPart.Amount -> copy(minSen = null, maxSen = null)
@@ -132,7 +139,8 @@ data class TransactionFilter(override val id: String = newId(), val name: String
     }
 
     /** A deleted account or category leaves nothing to filter by. */
-    fun known(book: Book) = copy(categoryIds = categoryIds.filterTo(mutableSetOf()) { book.category(it) != null }, accountIds = accountIds.filterTo(mutableSetOf()) { book.account(it) != null })
+    fun known(book: Book) = copy(categoryIds = categoryIds.filterTo(mutableSetOf()) { book.category(it) != null }, accountIds = accountIds.filterTo(mutableSetOf()) { book.account(it) != null },
+        subcategoryIds = if (subcategoryIds.isEmpty()) subcategoryIds else subcategoryIds intersect book.categories.flatMap { it.subcategories }.mapTo(mutableSetOf()) { it.id })
 
     companion object {
         /** The types to choose from. Balance adjustments aren't payments. */
@@ -146,7 +154,7 @@ data class TransactionFilter(override val id: String = newId(), val name: String
 val FilterType = ItemType<TransactionFilter>("filter", {
     put("name", it.name); putOpt("query", it.search.ifEmpty { null })
     fun some(key: String, values: List<String>) { if (values.isNotEmpty()) put(key, JSONArray(values.sorted())) }
-    some("types", it.types.map { type -> type.wire }); some("categoryIDs", it.categoryIds.map(String::uppercase)); some("accountIDs", it.accountIds.map(String::uppercase))
+    some("types", it.types.map { type -> type.wire }); some("categoryIDs", it.categoryIds.map(String::uppercase)); some("subcategoryIDs", it.subcategoryIds.map(String::uppercase)); some("accountIDs", it.accountIds.map(String::uppercase))
     if (it.noCategory) put("noCategory", true)
     putOpt("minSen", it.minSen); putOpt("maxSen", it.maxSen); putOpt("period", it.period?.wire)
     if (it.period == null) { putDay("from", it.from); putDay("to", it.to) }
@@ -156,7 +164,8 @@ val FilterType = ItemType<TransactionFilter>("filter", {
     TransactionFilter(id, text("name").orEmpty(), text("query"), several("types", "type").mapNotNullTo(mutableSetOf()) { fromWire<TransactionType>(it) },
         several("categoryIDs", "categoryID").mapTo(mutableSetOf(), String::lowercase), bool("noCategory") == true, several("accountIDs", "accountID").mapTo(mutableSetOf(), String::lowercase),
         long("minSen"), long("maxSen"), DatePeriod.entries.find { it.wire == text("period") }, appleDay("from"), appleDay("to"),
-        TransactionSort.entries.find { it.wire == text("sort") } ?: TransactionSort.NEWEST)
+        TransactionSort.entries.find { it.wire == text("sort") } ?: TransactionSort.NEWEST,
+        texts("subcategoryIDs").orEmpty().mapTo(mutableSetOf(), String::lowercase))
 })
 
 /** The same payment again, as typed in now: nothing of where it came from or what it was linked to. */

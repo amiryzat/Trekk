@@ -34,11 +34,12 @@ private fun Book.newBill(scan: SplitReceipt?, row: Transaction?): SharedBill {
     val charges = scan?.changes?.map { BillCharge(name = it.name, amountSen = it.amountSen, included = it.included) }
         ?: recorded.filter { it.amountSen < 0 }.map { BillCharge(name = it.name, amountSen = it.amountSen) }
     val merchant = row?.merchant ?: scan?.merchant.orEmpty()
+    val pick = if (row != null) row.pick else AlertPipeline.suggestCategory(merchant, transactions, categories) ?: CategoryPick()
     return SharedBill(title = row?.note.orEmpty(), merchant = merchant, totalSen = total, lines = lines, charges = charges,
         receipt = scan?.receipt.orEmpty(), method = if (lines.isEmpty()) BillMethod.EQUAL else BillMethod.ITEMS,
         at = row?.occurredAt ?: scan?.date?.atZone(Ledger.zone)?.toInstant()?.toEpochMilli() ?: System.currentTimeMillis(),
         people = listOf(BillPerson(name = "Me", isMe = true, paidSen = total)),
-        categoryId = if (row != null) row.categoryId else AlertPipeline.suggestCategory(merchant, transactions, categories),
+        categoryId = pick.categoryId, detail = pick.detail, subcategoryId = pick.subcategoryId,
         accountId = row?.accountId ?: payable.firstOrNull()?.id, expenseId = row?.id, linked = row != null)
 }
 
@@ -114,7 +115,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             Amount("Total", bill.totalSen, change = ::total)
             MomentRow("Date", bill.at) { bill = bill.copy(at = it) }
             if (bill.linked) ValueRow("Linked expense", Money.format(book[Kinds.transactions][bill.expenseId]?.amountSen ?: 0))
-            else CategoryPicker(bill.categoryId) { id, _ -> bill = bill.copy(categoryId = id) }
+            else CategoryPicker(CategoryPick.of(bill.categoryId, bill)) { bill = bill.copy(categoryId = it.categoryId, detail = it.detail, subcategoryId = it.subcategoryId) }
             if (scan != null || bill.receipt.isNotEmpty()) InputRow(bill.receipt, "Receipt details", 4) { bill = bill.copy(receipt = it) }
         }
         Section("People") {

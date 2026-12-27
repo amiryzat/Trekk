@@ -74,7 +74,9 @@ struct SharedBillEditor: View {
         self.repository = repository
         var initial = initial
         if original == nil, !initial.linked, !initial.merchant.isEmpty {
-            initial.categoryID = try? repository.suggestedCategoryID(for: initial.merchant, type: .expense)
+            let pick = try? repository.suggestedCategory(for: initial.merchant, type: .expense)
+            initial.categoryID = pick?.categoryID
+            initial.take(pick)
         }
         self.initial = initial
         self.original = original
@@ -164,7 +166,7 @@ struct SharedBillEditor: View {
             ClearableTextField(title: "Merchant", text: $bill.merchant)
             SplitAmount("Total", $bill.totalSen)
             DatePicker("Date", selection: $bill.date).environment(\.timeZone, Ledger.timeZone)
-            if !bill.linked && match == nil { CategoryPicker(categories: categories.map(\.value), selection: $bill.categoryID) }
+            if !bill.linked && match == nil { CategoryPicker(categories: categories.map(\.value), selection: .pick($bill.categoryID, $bill)) }
             if !initial.receipt.isEmpty || !bill.receipt.isEmpty { ClearableTextField(title: "Receipt details", text: $bill.receipt, axis: .vertical) }
             Picker("Split", selection: $bill.method) {
                 ForEach(BillMethod.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -339,6 +341,7 @@ struct SharedBillEditor: View {
                 next.accountID = tx.accountID
                 next.expenseID = tx.id
                 next.categoryID = tx.categoryID
+                next.take(CategoryPick(tx.categoryID, tx.extra))
             }
             try repository.saveSharedBill(next, replacing: original)
             finish()

@@ -22,13 +22,14 @@ class TemplateStoreTest {
         store.write { saveItem(TemplateType, Template(newId(), "Synthetic", TransactionType.EXPENSE, categoryId = old, detail = "Petrol")) }
         fun extra(id: String) = store.book()[Kinds.transactions][id]!!.extra
 
-        store.write { saveCategory(old, "Synthetic car", "tag", 1, CategoryExtra(listOf("Fuel", "Toll"), true), mapOf("Petrol" to "Fuel")) }
-        assertEquals(TransactionExtra(true, "Fuel", splitId = old, items = listOf(ReceiptLine("Synthetic", 100))), extra(mine))
+        store.write { val car = book.category(old)!!; saveCategory(old, "Synthetic car", "tag", 1, car.extra.keep(car.subcategories(car.choices.map { SubcategoryLine(it.id, if (it.name == "Petrol") "Fuel" else it.name) }))) }
+        val petrol = Subcategory.id("petrol", old)
+        assertEquals("only the name changes", TransactionExtra(true, "Fuel", splitId = old, items = listOf(ReceiptLine("Synthetic", 100)), subcategoryId = petrol), extra(mine))
         assertEquals("Petrol", extra(other).detail)
         assertEquals("Fuel", store.book().items(TemplateType).single().detail)
 
         store.write { deleteCategory(old, true, new) }
-        assertEquals(CategoryExtra(listOf("Toll", "Hotel", "Fuel")), store.book().category(new)!!.extra)
+        assertEquals(listOf("Toll", "Hotel", "Fuel"), store.book().category(new)!!.let { target -> assertEquals(petrol, target.subcategory(extra(mine))!!.id); target.choices.map { it.name } })
         assertEquals("Fuel", extra(mine).detail)
         assertEquals(new, store.book().items(TemplateType).single().categoryId)
 

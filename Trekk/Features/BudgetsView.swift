@@ -489,7 +489,7 @@ private struct BudgetFormView: View {
         NavigationStack {
             Form {
                 Section {
-                    CategoryPicker(title: "Applies to", categories: categories, selection: $categoryID, none: "All spending")
+                    CategoryPicker(title: "Applies to", categories: categories, main: $categoryID, none: "All spending")
                     MoneyField(title: period == .fortnightly ? "2-week limit" : "\(period.title) limit", text: $amountText)
                 }.listRowBackground(Theme.card)
                 Section {

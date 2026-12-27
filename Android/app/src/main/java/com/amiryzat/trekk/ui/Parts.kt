@@ -323,13 +323,13 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
     val account = book.account(t.accountId)?.name ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account"
     val category = book.category(t.categoryId)
     val transfer = t.type == TransactionType.TRANSFER
-    val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else t.title(category?.name)
+    val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else t.title(category?.label(t.extra))
     val detail = when {
         t.extra.groupId != null && t.extra.personalSen == null -> "Bill repayment"
         t.extra.personalSen != null -> if (hidden) "Bill split" else "Your share ${Money.format(t.extra.personalSen)}"
         t.type?.isAdjustment == true -> t.note ?: account
         transfer -> t.note
-        else -> category?.name ?: t.type?.label ?: "Transaction"
+        else -> category?.label(t.extra) ?: t.type?.label ?: "Transaction"
     }
     val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
     val sen = t.amountSen?.let { if (hidden) "••••" else Money.format(it) }
@@ -340,7 +340,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
         CardRow(when {
             transfer -> R.drawable.ic_swap_horiz
             t.type?.isAdjustment == true -> R.drawable.ic_tune
-            category != null -> symbolIcon(category.symbol)
+            category != null -> symbolIcon(category.symbol(t.extra))
             t.type == TransactionType.INCOME -> R.drawable.ic_account_balance
             t.type == TransactionType.REFUND -> R.drawable.ic_undo
             else -> R.drawable.ic_sell

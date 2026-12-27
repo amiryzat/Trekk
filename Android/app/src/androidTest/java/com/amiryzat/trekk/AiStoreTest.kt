@@ -24,16 +24,16 @@ class AiStoreTest {
         assertEquals(listOf("auto"), store.book().unsorted().map { it.id })
         assertEquals(listOf("paid"), store.book().unread().map { it.id })
 
-        store.write { sortLogged("auto", other) }
+        store.write { sortLogged("auto", CategoryPick(other)) }
         assertEquals("Other is no answer", 1, store.book().unsorted().size)
-        store.write { sortLogged("auto", food); sortLogged("edited", food); fillReview("paid", AiRead(TransactionType.EXPENSE, 500, "Kedai Ujian")); fillReview("declined", AiRead(TransactionType.EXPENSE, 500, null)) }
+        store.write { sortLogged("auto", CategoryPick(food)); sortLogged("edited", CategoryPick(food)); fillReview("paid", AiRead(TransactionType.EXPENSE, 500, "Kedai Ujian")); fillReview("declined", AiRead(TransactionType.EXPENSE, 500, null)) }
         val book = store.book()
         val rows = book.transactions.associateBy { it.id }
         assertEquals(food to true, rows["auto"]!!.let { it.categoryId to it.autoCategory })
         assertEquals("an edited row is the user's", other, rows["edited"]!!.categoryId)
         assertEquals(listOf(Status.NEEDS_REVIEW, 500L, "Kedai Ujian", AiReading.reason), rows["paid"]!!.let { listOf(it.status, it.amountSen, it.merchant, it.reviewReason) })
         assertNull(rows["declined"]!!.amountSen)
-        assertTrue("never teaches the shop's history", AlertPipeline.suggestCategory("QX auto", book.transactions, categories) == other)
+        assertTrue("never teaches the shop's history", AlertPipeline.suggestCategory("QX auto", book.transactions, categories)?.categoryId == other)
         assertEquals("a review item counts nowhere until confirmed", listOf("auto", "edited", "sorted"), book.confirmed.map { it.id }.sorted())
         store.close()
     }

@@ -15,13 +15,30 @@ data class CsvRow(val fields: Map<String, String>, val type: TransactionType, va
     val account get() = fields["account"].orEmpty().trim()
     val category get() = fields["category"].orEmpty().trim()
     val destination get() = fields["destination_account"].orEmpty().trim()
+    val subcategory get() = fields["subcategory"].orEmpty().trim()
+
+    /**
+     * The category and subcategory of the row, or null when it names none that exist. Another app's category can be a subcategory
+     * here, such as Fuel; when more than one has that name it isn't guessed.
+     */
+    fun pick(categories: List<Category>): CategoryPick? {
+        if (type == TransactionType.TRANSFER || category.isEmpty()) return null
+        val key = CategoryRules.categoryKey(category)
+        categories.filter { CategoryRules.categoryKey(it.name) == key }.minWithOrNull(CategoryRules.preferred)?.let { main ->
+            return CategoryPick(main, main.subcategory(CategoryPick(main.id, detail = subcategory.ifEmpty { null })))
+        }
+        if (subcategory.isNotEmpty()) return null
+        val name = CategoryRules.normalized(category)
+        return categories.filter { CategoryRules.isIncome(it) == (type == TransactionType.INCOME) }
+            .flatMap { main -> main.choices.filter { CategoryRules.normalized(it.name) == name }.map { CategoryPick(main, it) } }.singleOrNull()
+    }
     val key get() = WalletCsv.key(account, at, amountSen, type, fields["note"], fields["payee"])
 }
 
 /** Port of WalletCSV.swift; change both. Keys must match the iPhone's, or a file imported on both phones counts twice. */
 object WalletCsv {
     val columns = listOf("account", "category", "currency", "amount", "ref_currency_amount", "type", "payment_type", "payment_type_local", "note",
-        "date", "transfer", "payee", "labels", "envelope_id", "custom_category", "trekk_type", "destination_account")
+        "date", "transfer", "payee", "labels", "envelope_id", "custom_category", "trekk_type", "destination_account", "subcategory")
     private val dates = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
     private val outgoing = setOf(TransactionType.EXPENSE, TransactionType.BALANCE_DECREASE, TransactionType.TRANSFER)
     private val codes = mapOf(PaymentMethod.CARD to "CREDIT_CARD", PaymentMethod.DEBIT_CARD to "DEBIT_CARD", PaymentMethod.QR to "QR",
@@ -109,20 +126,21 @@ object WalletCsv {
     /** [metadata] reads the fields kept from an import. */
     fun export(transactions: Collection<Transaction>, accounts: Collection<Account>, categories: Collection<Category>, metadata: (String) -> Map<String, String>): String {
         val names = accounts.associate { it.id to it.name }
-        val labels = categories.associate { it.id to it.name }
+        val labels = categories.associateBy { it.id }
         val lines = transactions.filter { it.status == Status.CONFIRMED }.sortedBy { it.occurredAt }.map { t ->
             val type = t.type
             val sen = t.amountSen
             val account = names[t.accountId]
             if (type == null || sen == null || account == null) throw Problem("A confirmed transaction is incomplete; export was cancelled.")
             val fields = t.csvMetadata?.let(metadata).orEmpty().toMutableMap()
-            val category = labels[t.categoryId].orEmpty()
+            val main = labels[t.categoryId]
+            val category = main?.name.orEmpty()
             if (fields["category"] != category) fields["custom_category"] = "true"
             fields += mapOf("account" to account, "category" to category, "currency" to "MYR", "amount" to Money.plain(if (type in outgoing) -sen else sen),
                 "ref_currency_amount" to Money.plain(if (type in outgoing) -sen else sen),
                 "type" to when (walletType(type)) { TransactionType.TRANSFER -> "Transfer"; TransactionType.EXPENSE -> "Expenses"; else -> "Income" },
                 "trekk_type" to type.wire, "date" to dateText(t.occurredAt), "note" to t.note.orEmpty(), "payee" to t.merchant.orEmpty(),
-                "transfer" to "${type == TransactionType.TRANSFER}", "destination_account" to names[t.destinationId].orEmpty())
+                "transfer" to "${type == TransactionType.TRANSFER}", "destination_account" to names[t.destinationId].orEmpty(), "subcategory" to main?.subcategory(t.extra)?.name.orEmpty())
             if (t.method != null) {
                 if (fields["payment_type"] != codes[t.method] || fields["payment_type_local"].isNullOrEmpty()) fields["payment_type_local"] = t.method.label
                 fields["payment_type"] = codes.getValue(t.method)

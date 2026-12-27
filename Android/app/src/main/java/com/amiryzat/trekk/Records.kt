@@ -63,6 +63,10 @@ fun JSONObject.texts(key: String): List<String>? = optJSONArray(key)?.list()?.ma
 fun linesJson(lines: List<ReceiptLine>) = JSONArray(lines.map { JSONObject().put("name", it.name).put("amountSen", it.amountSen).putOpt("quantity", it.quantity) })
 fun JSONObject.lines(key: String): List<ReceiptLine>? = optJSONArray(key)?.list()?.map { it as JSONObject; ReceiptLine(it.getString("name"), it.getLong("amountSen"), it.int("quantity")) }
 
+private fun subsJson(all: List<Subcategory>) = JSONArray(all.map { JSONObject().putId("id", it.id).put("name", it.name).putOpt("symbol", it.symbol).putOpt("archived", it.archived) })
+private fun JSONObject.subs(key: String) = optJSONArray(key)?.list()?.map { it as JSONObject; Subcategory(it.id("id")!!, it.getString("name"), it.text("symbol"), it.bool("archived")) }
+private fun JSONObject.putPick(it: Subcategorised) = putOpt("detail", it.detail).putId("subcategoryID", it.subcategoryId)
+
 private fun JSONObject.extra(write: JSONObject.() -> Unit) { val it = JSONObject().apply(write); set("extra", it.takeIf { o -> o.length() > 0 }) }
 private fun <T> JSONObject.extra(empty: T, read: JSONObject.() -> T): T = optJSONObject("extra")?.let { runCatching { it.read() }.getOrNull() } ?: empty
 
@@ -81,11 +85,11 @@ object Kinds {
     val categories = Kind<Category>("categories", {
         set("name", it.name); set("symbol_name", it.symbolName); set("color_hex", it.colorHex)
         set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putOpt("details", it.extra.details?.let(::JSONArray)); putOpt("isNeed", it.extra.isNeed) }
+        extra { putOpt("details", it.extra.details?.let(::JSONArray)); putOpt("isNeed", it.extra.isNeed); putOpt("subs", it.extra.subs?.let(::subsJson)); putOpt("starters", it.extra.starters) }
     }, {
         val created = ms("created_at") ?: 0
         Category(getString("id"), text("name").orEmpty(), created, text("symbol_name") ?: "tag", int("color_hex") ?: Category.defaultColor, ms("edited_at") ?: created,
-            extra(CategoryExtra()) { CategoryExtra(texts("details"), bool("isNeed")) })
+            extra(CategoryExtra()) { CategoryExtra(texts("details"), bool("isNeed"), subs("subs"), int("starters")) })
     })
 
     val payLaterAccounts = Kind<PayLaterAccount>("pay_later_accounts", {
@@ -134,11 +138,11 @@ object Kinds {
         set("payment_method", it.method?.wire); set("category_id", it.categoryId); set("latest_payment_id", it.latestPaymentId)
         set("reminder_dates", it.reminderDates.takeIf { d -> d.isNotEmpty() }?.let { d -> JSONArray(d.map { day -> day.wire }) })
         set("reopened_dates", it.reopenedDates.takeIf { d -> d.isNotEmpty() }?.let { d -> JSONArray(d.map { day -> day.wire }) })
-        extra { putOpt("isBill", it.extra.isBill); putOpt("varies", it.extra.varies); putDay("endsOn", it.extra.endsOn); if (waits) put("automatic", true) }
+        extra { putOpt("isBill", it.extra.isBill); putOpt("varies", it.extra.varies); putDay("endsOn", it.extra.endsOn); if (waits) put("automatic", true); putPick(it.extra) }
     }, {
         val next = day("next_billing_date") ?: LocalDate.of(9999, 1, 1)
         fun days(key: String) = optJSONArray(key).list().map { Ledger.day(millis(it as String)) }
-        val extra = extra(SubscriptionExtra()) { SubscriptionExtra(bool("isBill"), bool("varies"), appleDay("endsOn"), bool("automatic")) }
+        val extra = extra(SubscriptionExtra()) { SubscriptionExtra(bool("isBill"), bool("varies"), appleDay("endsOn"), bool("automatic"), text("detail"), id("subcategoryID")) }
         val payment = case("payment", BillPayment.REMINDER)
         Subscription(getString("id"), text("name").orEmpty(), sen("amount_sen"), text("logo"), case("cycle", BillingCycle.MONTHLY), next, int("billing_day") ?: next.dayOfMonth,
             bool("shows_in_bills") ?: false, if (extra.automatic == true && payment == BillPayment.ON_CHECK) BillPayment.AUTOMATIC else payment, text("account_id"), fromWire<PaymentMethod>(text("payment_method")), text("category_id"),
@@ -149,12 +153,12 @@ object Kinds {
         set("type", it.type.wire); set("amount_sen", it.amountSen); set("account_id", it.accountId); set("category_id", it.categoryId); set("merchant", it.merchant)
         set("note", it.note); set("day_of_month", it.dayOfMonth); set("next_due_date", it.nextDue.wire); set("is_active", it.isActive)
         set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putOpt("cycle", it.extra.cycle?.wire); putOpt("skipDays", it.extra.skipDays?.let(::JSONArray)); putId("destinationAccountID", it.extra.destinationId); putOpt("active", it.extra.active) }
+        extra { putOpt("cycle", it.extra.cycle?.wire); putOpt("skipDays", it.extra.skipDays?.let(::JSONArray)); putId("destinationAccountID", it.extra.destinationId); putOpt("active", it.extra.active); putPick(it.extra) }
     }, {
         val created = ms("created_at") ?: 0
         RecurringItem(getString("id"), case("type", TransactionType.EXPENSE), sen("amount_sen"), text("account_id").orEmpty(), text("category_id"), text("merchant"), text("note"),
             int("day_of_month") ?: 1, day("next_due_date") ?: LocalDate.of(9999, 1, 1), bool("is_active") ?: false, created, ms("edited_at") ?: created,
-            extra(RecurringExtra()) { RecurringExtra(fromWire<RepeatCycle>(text("cycle")), ints("skipDays"), id("destinationAccountID"), bool("active")) })
+            extra(RecurringExtra()) { RecurringExtra(fromWire<RepeatCycle>(text("cycle")), ints("skipDays"), id("destinationAccountID"), bool("active"), text("detail"), id("subcategoryID")) })
     })
 
     val budgets = Kind<Budget>("budgets", {
@@ -179,7 +183,7 @@ object Kinds {
         set("previous_subscription_payment_id", it.subscription?.previousPaymentId); set("automatic_subscription_payment", it.subscription?.automatic)
         set("pay_later_purchase_id", it.payLaterPurchaseId); set("pay_later_instalment", it.payLaterInstalment)
         set("logged_by", it.loggedBy); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putOpt("leftOut", it.extra.leftOut); putOpt("detail", it.extra.detail); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment)
+        extra { putOpt("leftOut", it.extra.leftOut); putPick(it.extra); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment)
             putId("groupID", it.extra.groupId); putOpt("personalSen", it.extra.personalSen); putOpt("detected", it.extra.detected); putOpt("renamed", it.extra.renamed) }
     }, {
         val created = ms("created_at") ?: 0
@@ -190,7 +194,7 @@ object Kinds {
             text("linked_transaction_id"), text("logged_by"), text("provider_reference"), text("csv_metadata"), text("csv_import_key"),
             text("subscription_id")?.let { id -> billed?.let { SubscriptionLink(id, it, text("previous_subscription_payment_id"), bool("automatic_subscription_payment") ?: false) } },
             text("pay_later_purchase_id"), int("pay_later_instalment"),
-            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen"), text("detected"), bool("renamed")) })
+            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen"), text("detected"), bool("renamed"), id("subcategoryID")) })
     })
 
     val settings = Kind<MoneySetting>("money_settings", { set("setting", it.name); set("value_sen", it.sen); set("edited_at", time(it.updatedAt)) },

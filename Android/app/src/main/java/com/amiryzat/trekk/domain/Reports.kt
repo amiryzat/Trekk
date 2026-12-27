@@ -198,11 +198,12 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
                 ReportLine(key, all[0].first.second, sum.spendingSen, sum.incomeSen, all.size)
             }.sortedWith(compareByDescending<ReportLine> { it.spendingSen }.thenByDescending { it.incomeSen }.thenBy { it.name })
 
-        /** Spending under a category by its finer label. Empty when no row has one. */
-        fun details(rows: List<Transaction>): List<CategorySpend> {
-            val totals = rows.groupBy { it.extra.detail?.trim().orEmpty() }.mapValues { (_, all) -> all.sumOf(Ledger::spendingSen) }
+        /** Spending under a category by its subcategories. Empty when no row has one. */
+        fun details(rows: List<Transaction>, category: Category): List<CategorySpend> {
+            val names = mutableMapOf<CategoryPick, String>()
+            val totals = rows.groupBy { t -> names.getOrPut(CategoryPick.of(category.id, t.extra)) { category.subcategory(t.extra)?.name.orEmpty() } }.mapValues { (_, all) -> all.sumOf(Ledger::spendingSen) }
             if (totals.keys.all { it.isEmpty() }) return emptyList()
-            return totals.filter { it.value != 0L }.map { CategorySpend(it.key.ifEmpty { "No label" }, it.value) }
+            return totals.filter { it.value != 0L }.map { CategorySpend(it.key.ifEmpty { "No subcategory" }, it.value) }
                 .sortedWith(compareByDescending<CategorySpend> { it.amountSen }.thenBy { it.name })
         }
     }

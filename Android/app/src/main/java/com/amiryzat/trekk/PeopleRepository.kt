@@ -157,7 +157,7 @@ fun Edit.markPaid(splitId: String, partId: String, accountId: String?) {
     val id = split.refundId(partId)
     if (id in rows) return // ticked on another phone meanwhile
     val refund = Transaction(id, TransactionType.REFUND, part.amountSen, now, accountId, categoryId = expense.categoryId, merchant = part.name, note = "Paid back",
-        autoCategory = expense.categoryId?.let { false }, createdAt = now, updatedAt = now, linkedId = expense.id, extra = TransactionExtra(leftOut = expense.extra.leftOut, splitId = split.id))
+        autoCategory = expense.categoryId?.let { false }, createdAt = now, updatedAt = now, linkedId = expense.id, extra = TransactionExtra(leftOut = expense.extra.leftOut, splitId = split.id).with(expense.pick))
     check(refund)
     put(Kinds.transactions, refund)
 }
@@ -197,8 +197,7 @@ fun Edit.checkPeople(old: Transaction, new: Transaction) {
         if (refunds.any { book.item(SplitType, it.extra.splitId) != null }) throw Problem(PeopleProblem.paidBack)
     }
     for (refund in refunds) {
-        val moved = refund.copy(categoryId = if (refund.categoryId == old.categoryId) new.categoryId else refund.categoryId,
-            extra = if (old.extra.leftOut != new.extra.leftOut) refund.extra.copy(leftOut = new.extra.leftOut) else refund.extra)
+        val moved = (if (refund.pick == old.pick) refund.with(new.pick) else refund).let { if (old.extra.leftOut != new.extra.leftOut) it.copy(extra = it.extra.copy(leftOut = new.extra.leftOut)) else it }
         if (moved != refund) put(Kinds.transactions, moved.copy(updatedAt = now))
     }
 }

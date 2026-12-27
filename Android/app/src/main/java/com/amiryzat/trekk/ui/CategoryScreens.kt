@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -24,32 +25,42 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.R
-import com.amiryzat.trekk.domain.Category
-import com.amiryzat.trekk.domain.CategoryRules
+import com.amiryzat.trekk.domain.*
 
-/** The form row that chooses a category. Tapping opens all of them as icons. [none] is what no category is called. With [income], the ones for money in come first.
- *  The second value of [onSelect] is a subcategory found by the search. */
+/** The form row that chooses a category or one of its subcategories. Tapping opens the main ones as icons. [none] is what no category is called. With [income], the ones for money in come first. */
 @Composable
-fun CategoryPicker(selected: String?, label: String = "Category", none: String = "None", income: Boolean = false, onSelect: (String?, String?) -> Unit) {
+fun CategoryPicker(selected: CategoryPick, label: String = "Category", none: String = "None", income: Boolean = false, onSelect: (CategoryPick) -> Unit) = PickerRow(selected, label, none, income, false, onSelect)
+
+/** For what counts per main category, such as a budget. */
+@Composable
+fun MainCategoryPicker(selected: String?, label: String = "Category", none: String = "None", onSelect: (String?) -> Unit) = PickerRow(CategoryPick(selected), label, none, false, true) { onSelect(it.categoryId) }
+
+@Composable
+private fun PickerRow(selected: CategoryPick, label: String, none: String, income: Boolean, onlyMain: Boolean, onSelect: (CategoryPick) -> Unit) {
     val ui = LocalUi.current
     val focus = LocalFocusManager.current
-    val category = LocalBook.current.category(selected)
+    val category = LocalBook.current.category(selected.categoryId)
+    val detail = category?.subcategory(selected)
     val choose by rememberUpdatedState(onSelect)
     FormRow(Modifier.clickable(onClickLabel = "Change", role = Role.Button) {
         focus.clearFocus()
-        ui.push(form = true) { CategoryChoice(label, selected, none, income) { id, detail -> choose(id, detail); ui.back() } }
+        ui.push(form = true) { CategoryChoice(label, selected, none, income, onlyMain) { choose(it); ui.back() } }
     }.semantics(mergeDescendants = true) {}) {
         Text(label, Modifier.weight(1f), style = F.body, color = c.text)
         Row(Modifier.widthIn(max = 230.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            if (category != null) Icon(painterResource(symbolIcon(category.symbol)), null, Modifier.size(20.dp), c.category(category.color))
-            Text(category?.name ?: none, Modifier.weight(1f, false), style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (category != null) Icon(painterResource(symbolIcon(category.symbol(selected))), null, Modifier.size(20.dp), c.category(category.color))
+            Column(Modifier.weight(1f, false), horizontalAlignment = Alignment.End) {
+                Text(detail?.name ?: category?.name ?: none, style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(category.name, style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
         }
     }
 }
 
 @Composable
-private fun CategoryChoice(title: String, selected: String?, none: String, income: Boolean, choose: (String?, String?) -> Unit) {
+private fun CategoryChoice(title: String, selected: CategoryPick, none: String, income: Boolean, onlyMain: Boolean, choose: (CategoryPick) -> Unit) {
+    val ui = LocalUi.current
     val book = LocalBook.current
     val categories = remember(book.categories, income) { CategoryRules.ordered(book.categories, income) }
     var search by remember { mutableStateOf("") }
@@ -59,40 +70,80 @@ private fun CategoryChoice(title: String, selected: String?, none: String, incom
             Input(search, "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { search = it }
         }
         val text = search.trim()
-        if (text.isEmpty()) {
-            val columns = if (LocalDensity.current.fontScale >= 1.3f) 3 else 4
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                for (row in (categories + null).chunked(columns)) Row {
-                    for (item in row) Cell(item, item?.name ?: none, item?.id == selected, Modifier.weight(1f)) { choose(item?.id, null) }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+        if (text.isEmpty()) Grid(categories + null) { item, place ->
+            Cell(item?.name ?: none, item?.let { symbolIcon(it.symbol) }, item?.color, item?.id == selected.categoryId, place) {
+                if (item == null || onlyMain || item.choices.isEmpty()) choose(item?.let { CategoryPick(it) } ?: CategoryPick())
+                else ui.push { SubcategoryChoice(item, selected) { ui.back(); choose(it) } }
             }
         } else {
             val found = categories.flatMap { item ->
-                (if (item.name.contains(text, true)) listOf(item to null) else emptyList()) + item.extra.details.orEmpty().filter { it.contains(text, true) }.map { item to it }
+                (if (item.name.contains(text, true)) listOf(item to null) else emptyList()) + (if (onlyMain) emptyList() else item.choices).filter { it.name.contains(text, true) }.map { item to it }
             }
             if (found.isEmpty()) Text("No categories found", Modifier.fillMaxWidth().padding(top = 40.dp), style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
             else Rows(Modifier.fillMaxWidth().card(18.dp), inset = 66.dp) {
-                for ((item, detail) in found) CardRow(symbolIcon(item.symbol), detail ?: item.name, if (detail == null) null else item.name, iconColor = c.category(item.color), grouped = true) { choose(item.id, detail) }
+                for ((item, detail) in found) CardRow(symbolIcon(detail?.symbol(item) ?: item.symbol), detail?.name ?: item.name, if (detail == null) null else item.name, iconColor = c.category(item.color), grouped = true) { choose(CategoryPick(item, detail)) }
+            }
+        }
+    }
+}
+
+/** The category itself first, then its subcategories. */
+@Composable
+private fun SubcategoryChoice(item: Category, selected: CategoryPick, choose: (CategoryPick) -> Unit) {
+    val isHere = selected.categoryId == item.id
+    val chosen = if (isHere) item.subcategory(selected)?.id else null
+    Page(item.name) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(Modifier.fillMaxWidth().card(18.dp).clickable(role = Role.RadioButton) { choose(CategoryPick(item)) }.semantics(mergeDescendants = true) { this.selected = isHere && chosen == null }.padding(14.dp),
+                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    IconBadge(symbolIcon(item.symbol), color = c.category(item.color))
+                    Text("Use ${item.name}", Modifier.weight(1f), style = F.headline, color = c.text)
+                    if (isHere && chosen == null) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), c.amber)
+                }
+                Grid(item.choices) { one, place -> Cell(one.name, symbolIcon(one.symbol(item)), item.color, one.id == chosen, place) { choose(CategoryPick(item, one)) } }
             }
         }
     }
 }
 
 @Composable
-private fun Cell(item: Category?, name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
+private fun <T> Grid(items: List<T>, cell: @Composable (T, Modifier) -> Unit) {
+    val columns = if (LocalDensity.current.fontScale >= 1.3f) 3 else 4
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        for (row in items.chunked(columns)) Row {
+            for (item in row) cell(item, Modifier.weight(1f))
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** An icon in a circle with its name below. */
+@Composable
+private fun Cell(name: String, icon: Int?, color: Int?, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
     Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.RadioButton, onClick = onClick).semantics(mergeDescendants = true) { selected = on }.padding(2.dp, 4.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(62.dp).border(2.5.dp, if (on) c.controlAccent else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape)
-            .background(if (item == null) c.raised else Color(0xFF000000 or item.color.toLong())), Alignment.Center) {
-            Icon(painterResource(item?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_close), null, Modifier.size(26.dp), if (item == null) c.muted else c.onSwatch)
+            .background(if (color == null) c.raised else Color(0xFF000000 or color.toLong())), Alignment.Center) {
+            Icon(painterResource(icon ?: R.drawable.ic_close), null, Modifier.size(26.dp), if (color == null) c.muted else c.onSwatch)
         }
         Text(name, style = if (on) F.caption.semi else F.caption, color = if (on) c.apricot else c.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 
-/** The subcategories of the chosen category as chips; tapping the chosen one again takes it off. Shows nothing when it has none. One removed from the category stays on the entries that have it. */
+/** The icon of one subcategory: by itself, or one of all there are. */
 @Composable
-fun SubcategoryPicker(category: Category?, detail: String?, onSelect: (String?) -> Unit) {
-    val options = (category ?: return).extra.details.orEmpty().let { if (detail == null || detail in it) it else it + detail }
-    if (options.isNotEmpty()) Chips(options, detail, { it.orEmpty() }) { onSelect(if (it == detail) null else it) }
+fun SubcategoryIcons(name: String, symbol: String?, automatic: String, color: Int, choose: (String?) -> Unit) =
+    FormPage(name.ifBlank { "Icon" }, save = if (symbol == null) null else "Automatic", onSave = { choose(null) }) {
+        SymbolGrid(CategoryRules.detailSymbols, symbol ?: automatic, color, choose)
+    }
+
+@Composable
+fun SymbolGrid(symbols: List<String>, chosen: String, color: Int, choose: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    for (row in symbols.chunked(6)) Row {
+        for (choice in row) Box(Modifier.weight(1f), Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (chosen == choice) Color(0xFF000000 or color.toLong()) else c.raised).clickable(role = Role.RadioButton) { choose(choice) }
+                .semantics { selected = chosen == choice; contentDescription = symbolLabel(choice) }, Alignment.Center) { Icon(painterResource(symbolIcon(choice)), null, Modifier.size(22.dp), if (chosen == choice) c.onSwatch else c.muted) }
+        }
+        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+    }
 }

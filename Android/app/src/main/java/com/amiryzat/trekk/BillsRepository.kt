@@ -66,7 +66,7 @@ private fun Edit.completeBill(s: Subscription, date: LocalDate, automatically: B
     if (s.payment == BillPayment.REMINDER) return s.copy(reminderDates = s.reminderDates + date, reopenedDates = reopened)
     val t = Transaction(freeId("subscription|${s.id.uppercase()}|${date.epochSecond}"), TransactionType.EXPENSE, if (s.asksAmount) sen else s.amountSen, if (automatically) date.startMs else now,
         s.accountId.orEmpty(), categoryId = s.categoryId, merchant = s.name, method = s.method, autoCategory = s.categoryId?.let { false }, createdAt = now, updatedAt = now,
-        subscription = SubscriptionLink(s.id, date, s.latestPaymentId, automatically))
+        subscription = SubscriptionLink(s.id, date, s.latestPaymentId, automatically), extra = TransactionExtra().with(CategoryPick.of(s.categoryId, s.extra)))
     check(t)
     put(Kinds.transactions, t)
     return s.copy(latestPaymentId = t.id, reopenedDates = reopened)
@@ -191,7 +191,7 @@ fun Edit.savePurchase(input: Purchase): Purchase {
     if (p.downPaymentSen > 0 && p.downPaymentAccountId != null) {
         val t = (down ?: Transaction(newId(), TransactionType.EXPENSE, 0, 0, "", createdAt = now, updatedAt = now)).copy(type = TransactionType.EXPENSE, amountSen = p.downPaymentSen,
             occurredAt = p.purchasedAt, accountId = p.downPaymentAccountId!!, categoryId = p.categoryId, autoCategory = p.categoryId?.let { false }, merchant = p.merchant ?: p.item,
-            note = "Down payment", status = Status.CONFIRMED, updatedAt = now)
+            note = "Down payment", status = Status.CONFIRMED, updatedAt = now).let { if (it.categoryId == down?.categoryId) it else it.with(CategoryPick(p.categoryId)) }
         check(t)
         put(Kinds.transactions, t)
         p = p.copy(downPaymentTransactionId = t.id)
@@ -202,7 +202,7 @@ fun Edit.savePurchase(input: Purchase): Purchase {
     // Payments follow the plan's category (a plan that never had one leaves theirs alone) and, for transfers from old builds, its provider account.
     for (t in book.transactions) if (t.payLaterPurchaseId == p.id) {
         var moved = t
-        if (t.type == TransactionType.EXPENSE && t.categoryId != p.categoryId && (p.categoryId != null || old?.categoryId != null)) moved = moved.copy(categoryId = p.categoryId, autoCategory = null)
+        if (t.type == TransactionType.EXPENSE && t.categoryId != p.categoryId && (p.categoryId != null || old?.categoryId != null)) moved = moved.with(CategoryPick(p.categoryId)).copy(autoCategory = null)
         if (old != null && old.accountId != p.accountId && t.destinationId == old.accountId) moved = moved.copy(destinationId = p.accountId)
         if (moved != t) put(Kinds.transactions, moved.copy(updatedAt = now))
     }
@@ -287,8 +287,8 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
         if (answer != null && answer != ANOTHER_PAYMENT) {
             val t = found.find { it.id == answer } ?: throw Problem(gone)
             val plan = parts.keys.single()
-            return put(Kinds.transactions, t.copy(payLaterPurchaseId = plan.id, categoryId = plan.categoryId ?: t.categoryId,
-                autoCategory = if (plan.categoryId != null) false else t.autoCategory, extra = t.extra.copy(matchedPayment = instalment ?: 0), updatedAt = now))
+            return put(Kinds.transactions, (if (plan.categoryId == null || plan.categoryId == t.categoryId) t else t.with(CategoryPick(plan.categoryId))).let { it.copy(payLaterPurchaseId = plan.id,
+                autoCategory = if (plan.categoryId != null) false else t.autoCategory, extra = it.extra.copy(matchedPayment = instalment ?: 0), updatedAt = now) })
         }
     }
     val label = "${book.account(accountId)?.name} instalment"

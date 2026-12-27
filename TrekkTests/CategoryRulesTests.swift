@@ -57,7 +57,7 @@ struct CategoryRulesTests {
         #expect(all.inOrder().map(\.name) == ["Food", "Transport", "Apples", "Zoo", "Income", "Other"])
         #expect(all.inOrder(income: true).map(\.name) == ["Income", "Food", "Transport", "Apples", "Zoo", "Other"])
         #expect(CategoryRules.spendingChoices(all).map(\.name) == ["Food", "Transport", "Apples", "Zoo"])
-        #expect(CategoryRules.meaning(make("Personal Care", details: ["Haircut", "Skincare"])) == "Personal Care (Haircut, Skincare)")
+        #expect(CategoryRules.meaning(make("Personal Care", details: ["Haircut", "Skincare"])) == "Personal Care (Haircut, Skincare, Toiletries)")
         #expect(make("Transport").displayColor == 0x60A5FA && make("Transport", color: 0xA78BFA).displayColor == 0xA78BFA && make("Zoo").displayColor == 0xE8742E)
         let icons = CategoryRules.starters.map { CategoryRules.suggestedSymbol(for: $0.name) }
         #expect(Set(icons).count == icons.count && !icons.contains("tag"))

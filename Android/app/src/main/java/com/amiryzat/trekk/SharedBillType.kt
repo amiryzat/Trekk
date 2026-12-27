@@ -12,7 +12,7 @@ private fun <T> JSONObject.byPerson(key: String, read: JSONObject.(String) -> T)
 
 val SharedBillType = ItemType<SharedBill>("sharedBill", { b ->
     put("title", b.title); put("merchant", b.merchant); put("date", apple(b.at)); put("totalSen", b.totalSen); put("method", b.method.wire)
-    putId("accountID", b.accountId); putId("categoryID", b.categoryId); putId("expenseID", b.expenseId)
+    putId("accountID", b.accountId); putId("categoryID", b.categoryId); putOpt("detail", b.detail); putId("subcategoryID", b.subcategoryId); putId("expenseID", b.expenseId)
     put("linked", b.linked); put("receipt", b.receipt)
     put("people", JSONArray(b.people.map { p -> JSONObject().apply {
         putId("id", p.id); put("name", p.name); put("isMe", p.isMe); put("amountSen", p.amountSen)
@@ -36,7 +36,7 @@ val SharedBillType = ItemType<SharedBill>("sharedBill", { b ->
         rows("charges") { BillCharge(id("id")!!, getString("name"), getLong("amountSen"), getInt("basisPoints"), getBoolean("included"),
             getBoolean("equal"), ids("people"), ids("lines"), byPerson("manual") { getLong(it) }) },
         accountId = id("accountID"), categoryId = id("categoryID"), expenseId = id("expenseID"),
-        linked = getBoolean("linked"), receipt = getString("receipt"))
+        linked = getBoolean("linked"), receipt = getString("receipt"), detail = text("detail"), subcategoryId = id("subcategoryID"))
 })
 
 val BillSettlementType = ItemType<BillSettlement>("billPayment", {

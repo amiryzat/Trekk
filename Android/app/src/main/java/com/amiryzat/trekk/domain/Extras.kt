@@ -11,8 +11,7 @@ data class ReceiptLine(val name: String, val amountSen: Long, val quantity: Int?
 data class TransactionExtra(
     /** Leaves the row out of spending, income, budgets and reports. It still moves the account's balance. */
     val leftOut: Boolean? = null,
-    /** A finer label under the category, such as "Fuel" under Transport. One of [CategoryExtra.details]. */
-    val detail: String? = null,
+    override val detail: String? = null,
     /** The debt this row lent, borrowed or paid back. */
     val debtId: String? = null,
     /** The bill split this expense belongs to. */
@@ -31,10 +30,15 @@ data class TransactionExtra(
     val detected: String? = null,
     /** The user named this row, or removed its name: it no longer follows [detected]. */
     val renamed: Boolean? = null,
-)
+    override val subcategoryId: String? = null,
+) : Subcategorised
 
-/** [isNeed]: true a need, false a want, null not decided. For the Money Plan. */
-data class CategoryExtra(val details: List<String>? = null, val isNeed: Boolean? = null)
+/**
+ * Its subcategories ([Category.subcategories]): [details] are the names of those on offer, for app versions before 0.14.0. No [subs] means
+ * it was last changed by one of those. [starters]: up to which [CategoryRules.starterVersion] the user has seen Trekk's own ones.
+ * [isNeed]: true a need, false a want, null not decided. For the Money Plan.
+ */
+data class CategoryExtra(val details: List<String>? = null, val isNeed: Boolean? = null, val subs: List<Subcategory>? = null, val starters: Int? = null)
 
 /** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. [logo], [design], [icon]: how the card looks, ids from CardStyle.kt; null follows the provider. */
 data class AccountExtra(val leftOutOfNetWorth: Boolean? = null, val note: String? = null, val order: Int? = null,
@@ -51,14 +55,16 @@ data class GoalExtra(val deadline: LocalDate? = null, val autoSen: Long? = null,
  * transfer goes. [active]: whether an item that isn't a plain monthly expense or income is running. Its isActive is stored as
  * false, because app versions before these existed would record it as a monthly payment.
  */
-data class RecurringExtra(val cycle: RepeatCycle? = null, val skipDays: List<Int>? = null, val destinationId: String? = null, val active: Boolean? = null)
+data class RecurringExtra(val cycle: RepeatCycle? = null, val skipDays: List<Int>? = null, val destinationId: String? = null, val active: Boolean? = null,
+    override val detail: String? = null, override val subcategoryId: String? = null) : Subcategorised
 
 /**
  * [isBill]: added as a bill, not a subscription. [varies]: the amount is asked for when it is ticked. [endsOn]: the last day it can fall due.
  * [automatic]: it records itself, though its payment is stored as "when I tick it": app versions without end dates would go on
  * recording after the last one. Only read and written together with the payment, in Records.kt.
  */
-data class SubscriptionExtra(val isBill: Boolean? = null, val varies: Boolean? = null, val endsOn: LocalDate? = null, val automatic: Boolean? = null) : java.io.Serializable
+data class SubscriptionExtra(val isBill: Boolean? = null, val varies: Boolean? = null, val endsOn: LocalDate? = null, val automatic: Boolean? = null,
+    override val detail: String? = null, override val subcategoryId: String? = null) : Subcategorised, java.io.Serializable
 
 /** How often something repeats. */
 enum class RepeatCycle(val label: String) {

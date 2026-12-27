@@ -62,7 +62,8 @@ final class Repository {
         try context.fetch(FetchDescriptor<CategoryModel>(sortBy: [SortDescriptor(\.name)])).map(\.value)
     }
 
-    func suggestedCategoryID(for merchant: String?, type: TransactionType?) throws -> UUID? {
+    /// Also the subcategory the user last gave this merchant. The rules only know main categories: a name isn't enough for more.
+    func suggestedCategory(for merchant: String?, type: TransactionType?) throws -> CategoryPick? {
         guard let type, type != .transfer, !type.isBalanceAdjustment,
               let merchantKey = CategoryRules.merchantKey(merchant) else { return nil }
 
@@ -93,7 +94,7 @@ final class Repository {
                 && CategoryRules.categoryKey(category.name) == CategoryRules.categoryKey(CategoryRules.subscriptions) {
                 continue
             }
-            return id
+            return CategoryPick(category, category.subcategory(of: transaction.details).flatMap { $0.isOffered ? $0 : nil })
         }
 
         // Who paid says nothing about what money in is for.
@@ -101,7 +102,7 @@ final class Repository {
             let key = CategoryRules.categoryKey(name)
             if let category = categories.filter({ CategoryRules.categoryKey($0.name) == key })
                 .min(by: { CategoryRules.prefers($0, over: $1) }) {
-                return category.id
+                return CategoryPick(category)
             }
         }
         return nil
@@ -123,11 +124,11 @@ final class Repository {
     }
 
     /// Gives a row from `loggedExpensesNeedingCategory` an automatic ("Auto") category, unless it was edited since.
-    func setAutomaticCategory(_ categoryID: UUID, for id: UUID) throws {
+    func setAutomaticCategory(_ pick: CategoryPick, for id: UUID) throws {
         guard let model = try transactionModel(id), model.updatedAt == model.createdAt, model.details.groupID == nil,
               model.statusRaw == TransactionStatus.confirmed.rawValue,
-              try categoryModel(categoryID) != nil else { return }
-        model.categoryID = categoryID
+              let categoryID = pick.categoryID, try categoryModel(categoryID) != nil else { return }
+        model.take(pick)
         model.categoryIsAutomatic = true
         model.updatedAt = now()
         try commit()
@@ -183,13 +184,15 @@ final class Repository {
         guard !models.isEmpty else { return }
         // Another phone did it before this one signed in: what the user deleted since then stays away.
         let isDone = models.contains { model in
-            CategoryRules.laterStarters.contains(model.name) && CategoryRules.starters.contains { $0.name == model.name && $0.details == model.value.extra.details }
+            let extra = model.value.extra
+            return CategoryRules.laterStarters.contains(model.name)
+                && (extra.starters != nil || CategoryRules.starters.contains { $0.name == model.name && $0.details == extra.details })
         }
         let t = now()
         for (name, details) in isDone ? [] : CategoryRules.starters {
             let key = CategoryRules.categoryKey(name), extra = CategoryExtra(details: details.isEmpty ? nil : details)
             if let model = models.first(where: { CategoryRules.categoryKey($0.name) == key }) {
-                guard !details.isEmpty, model.value.extra.details == nil else { continue }
+                guard !details.isEmpty, model.value.extra.details == nil, model.value.extra.starters == nil else { continue }
                 var old = model.value.extra
                 old.details = details
                 model.extraData = old.stored
@@ -334,37 +337,52 @@ final class Repository {
     // MARK: Categories
 
     @discardableResult
-    func createCategory(name: String, symbolName: String = "tag", colorHex: Int = 0xE8742E, extra: CategoryExtra = CategoryExtra()) throws -> Category {
+    func createCategory(id: UUID = UUID(), name: String, symbolName: String = "tag", colorHex: Int = 0xE8742E, extra: CategoryExtra = CategoryExtra()) throws -> Category {
         let clean = try validCategoryName(name, existing: categoryModels())
         let t = now()
-        let category = Category(id: UUID(), name: clean, symbolName: symbolName, colorHex: colorHex, createdAt: t, updatedAt: t, extra: extra)
+        let category = Category(id: id, name: clean, symbolName: symbolName, colorHex: colorHex, createdAt: t, updatedAt: t, extra: extra)
         context.insert(CategoryModel(category))
         try commit()
         return category
     }
 
-    /// `renamed`: subcategories that got another name, old to new. The rows and templates using them follow.
+    /// What uses a subcategory that got another name follows.
     func updateCategory(id: UUID, name: String, symbolName: String? = nil, colorHex: Int? = nil,
-                        extra: CategoryExtra? = nil, renamed: [String: String] = [:]) throws {
+                        extra: CategoryExtra? = nil) throws {
         guard let model = try categoryModel(id) else { throw RepositoryError.notFound }
+        let before = model.value
         let others = try categoryModels().filter { $0.id != id }
         model.name = try validCategoryName(name, existing: others)
         if let symbolName { model.symbolName = symbolName }
         if let colorHex { model.colorHex = colorHex }
         if let extra { model.extraData = extra.stored }
         model.updatedAt = now()
+        let names = Dictionary(uniqueKeysWithValues: before.subcategories.map { ($0.id, $0.name) })
+        let renamed = Dictionary(uniqueKeysWithValues: model.value.subcategories.filter { names[$0.id] != nil && names[$0.id] != $0.name }.map { ($0.id, $0) })
         if !renamed.isEmpty {
+            func follow(_ entry: inout some Subcategorised) -> Bool {
+                guard let new = before.subcategory(of: entry).flatMap({ renamed[$0.id] }) else { return false }
+                entry.take(CategoryPick(before, new))
+                return true
+            }
+            let stamp = now()
             for row in try allTransactionModels() where row.categoryID == id {
-                var extra = row.value.extra
-                guard let new = extra.detail.flatMap({ renamed[$0] }) else { continue }
-                extra.detail = new
-                row.extraData = extra.stored
-                row.updatedAt = now()
+                var extra = row.details
+                if follow(&extra) { row.extraData = extra.stored; row.updatedAt = stamp }
+            }
+            for item in try recurringModels() where item.categoryID == id {
+                var extra = RecurringExtra.read(item.extraData)
+                if follow(&extra) { item.extraData = extra.stored; item.updatedAt = stamp }
+            }
+            for item in try subscriptionModels() where item.categoryID == id {
+                var extra = SubscriptionExtra.read(item.extraData)
+                if follow(&extra) { item.extraData = extra.stored }
             }
             for var template in try items(Template.self) where template.categoryID == id {
-                guard let new = template.detail.flatMap({ renamed[$0] }) else { continue }
-                template.detail = new
-                try put(template)
+                if follow(&template) { try put(template) }
+            }
+            for var bill in try items(SharedBill.self) where bill.categoryID == id {
+                if follow(&bill) { try put(bill) }
             }
         }
         try commit()
@@ -384,9 +402,14 @@ final class Repository {
     /// Subcategories go with the rows that move to another category.
     private func moveDetails(of source: CategoryModel, to target: CategoryModel, mergingNeed: Bool = false) {
         let old = source.value.extra, before = target.value.extra
-        var extra = before
-        let new = (old.details ?? []).filter { before.details?.contains($0) != true }
-        if !new.isEmpty { extra.details = (before.details ?? []) + new }
+        var extra = before, all = target.value.subcategories, changed = false
+        for one in source.value.ownSubcategories {
+            let key = CategoryRules.normalizedName(one.name)
+            if let same = all.firstIndex(where: { CategoryRules.normalizedName($0.name) == key }) {
+                if one.isOffered, !all[same].isOffered { all[same].archived = nil; changed = true }
+            } else { all.append(one); changed = true }
+        }
+        if changed { extra.keep(all) }
         if mergingNeed { extra.isNeed = before.isNeed ?? old.isNeed }
         guard extra != before else { return }
         target.extraData = extra.stored
@@ -491,17 +514,18 @@ final class Repository {
             }
             let stamp = now()
             for t in users {
-                t.categoryID = newID
-                if newID == nil {
-                    t.categoryIsAutomatic = nil
-                    var extra = t.value.extra
-                    extra.detail = nil
-                    t.extraData = extra.stored
-                }
+                if newID == nil { t.take(nil); t.categoryIsAutomatic = nil } else { t.categoryID = newID }
                 t.updatedAt = stamp
             }
-            for item in recurringUsers { item.categoryID = newID; item.updatedAt = stamp }
-            for item in subscriptionUsers { item.categoryID = newID }
+            for item in recurringUsers {
+                if newID == nil { var extra = RecurringExtra.read(item.extraData); extra.take(nil); item.extraData = extra.stored }
+                item.categoryID = newID
+                item.updatedAt = stamp
+            }
+            for item in subscriptionUsers {
+                if newID == nil { var extra = SubscriptionExtra.read(item.extraData); extra.take(nil); item.extraData = extra.stored }
+                item.categoryID = newID
+            }
             for plan in planUsers { plan.categoryID = newID; plan.updatedAt = stamp }
             for budget in sourceBudgets { budget.categoryID = newID; budget.updatedAt = stamp }
             if let newID {
@@ -511,6 +535,7 @@ final class Repository {
         }
         for var bill in try items(SharedBill.self) where bill.categoryID == id {
             bill.categoryID = nil
+            bill.take(nil)
             try put(bill)
         }
         context.delete(model)
@@ -627,6 +652,7 @@ final class Repository {
             item.extra.destinationAccountID = nil
         }
         if let categoryID = item.categoryID, try categoryModel(categoryID) == nil { throw RepositoryError.missingReference }
+        if item.categoryID == nil { item.extra.take(nil) }
         item.merchant = clean(item.merchant); item.note = clean(item.note)
         if item.cycle == .monthly { item.extra.cycle = nil }
         let skipped = Set(item.extra.skipDays ?? []).intersection(1...7).sorted()
@@ -670,6 +696,8 @@ final class Repository {
                 if item.type == .transfer {
                     guard let to = item.extra.destinationAccountID, to != item.accountID, accountIDs.contains(to) else { continue }
                 }
+                var extra = TransactionExtra()
+                extra.take(CategoryPick(item.categoryID, item.extra))
                 let draft = TransactionDraft(type: item.type, amountSen: item.amountSen, occurredAt: item.nextDueDate, accountID: item.accountID,
                                              destinationAccountID: item.extra.destinationAccountID, categoryID: item.categoryID,
                                              merchant: item.merchant, note: item.note)
@@ -683,7 +711,7 @@ final class Repository {
                             id: id, type: draft.type, amountSen: draft.amountSen, occurredAt: item.nextDueDate,
                             accountID: draft.accountID, destinationAccountID: draft.destinationAccountID, categoryID: draft.categoryID,
                             merchant: clean(draft.merchant), note: clean(draft.note), source: .manual, status: .confirmed,
-                            createdAt: stamp, updatedAt: stamp)))
+                            createdAt: stamp, updatedAt: stamp, extra: extra)))
                     }
                     item.nextDueDate = item.nextDate(after: item.nextDueDate)
                     model.updatedAt = stamp
@@ -814,10 +842,12 @@ final class Repository {
             model.reopenedDates = subscription.reopenedDates.filter { $0 != date }
             return nil
         }
+        var extra = TransactionExtra()
+        extra.take(CategoryPick(subscription.categoryID, subscription.extra))
         let draft = TransactionDraft(type: .expense, amountSen: subscription.asksAmount ? amountSen : subscription.amountSen,
                                      occurredAt: automatically ? date : now(), accountID: subscription.accountID,
                                      categoryID: subscription.categoryID, merchant: subscription.name,
-                                     paymentMethod: subscription.paymentMethod)
+                                     paymentMethod: subscription.paymentMethod, extra: extra)
         try checkDraft(draft)
         let link = SubscriptionPaymentLink(subscriptionID: model.id, billingDate: date,
                                            previousPaymentID: model.latestPaymentID, automatic: automatically)
@@ -848,7 +878,9 @@ final class Repository {
         try checkDraft(draft)
         let needsSuggestion = automaticallyCategorize && draft.categoryID == nil
         if needsSuggestion {
-            draft.categoryID = try suggestedCategoryID(for: draft.merchant, type: draft.type)
+            let pick = try suggestedCategory(for: draft.merchant, type: draft.type)
+            draft.categoryID = pick?.categoryID
+            if pick?.detail != nil { var extra = draft.extra ?? TransactionExtra(); extra.take(pick); draft.extra = extra }
         }
         // Logged by an automation, not typed. The category above used the full name.
         if automaticallyCategorize { (draft.merchant, draft.extra) = try named(draft.merchant, draft.extra) }
@@ -914,7 +946,7 @@ final class Repository {
             model.occurredAt = transfer.occurredAt
             model.accountID = sourceID
             model.destinationAccountID = destinationID
-            model.categoryID = nil
+            model.take(nil)
             model.categoryIsAutomatic = nil
             var out = existing
             if outgoing { out.merchant = transfer.merchant; out.extra.detected = transfer.merchant; out.extra.renamed = nil }
@@ -940,7 +972,7 @@ final class Repository {
             keep.occurredAt = pair.outgoing.occurredAt
             keep.accountID = pair.outgoing.accountID
             keep.destinationAccountID = pair.incoming.accountID
-            keep.categoryID = nil
+            keep.take(nil)
             keep.categoryIsAutomatic = nil
             try takeName(of: pair.outgoing, for: keep)
             keep.paymentMethodRaw = PaymentMethod.bankTransfer.rawValue
@@ -1014,9 +1046,10 @@ final class Repository {
         model.occurredAt = draft.occurredAt
         model.accountID = draft.accountID
         model.destinationAccountID = draft.destinationAccountID
-        model.categoryID = draft.categoryID
+        if model.categoryID != draft.categoryID { model.take(CategoryPick(main: draft.categoryID)) }
         model.categoryIsAutomatic = draft.categoryID.map { _ in false }
         if var extra = draft.extra {
+            if draft.categoryID == nil { extra.take(nil) }
             (extra.detected, extra.renamed) = (model.details.detected, model.details.renamed)
             model.extraData = extra.stored
         }
@@ -1300,7 +1333,7 @@ extension Repository {
         return CSVImportPreview(rows: fresh, skipped: rows.count - fresh.count,
                                 newAccounts: unknown.filter { csvAccount($0, in: accounts) == nil },
                                 matchedAccounts: unknown.compactMap { name in csvAccount(name, in: accounts).map { "\(name) → \($0.name)" } },
-                                newCategories: missing(fresh.filter { $0.type != .transfer }.map(\.category), existing: categories.map(\.name), key: CategoryRules.categoryKey))
+                                newCategories: missing(fresh.filter { $0.type != .transfer && $0.pick(in: categories) == nil }.map(\.category), existing: categories.map(\.name), key: CategoryRules.categoryKey))
     }
 
     /// Rechecks duplicates at confirmation and saves the entire file as one operation.
@@ -1321,21 +1354,22 @@ extension Repository {
                 context.insert(CategoryModel(Category(id: UUID(), name: name, createdAt: t, updatedAt: t)))
             }
             let accounts = try accounts()
-            let categories = Dictionary(
-                try categories().sorted { CategoryRules.prefers($0, over: $1) }
-                    .map { (CategoryRules.categoryKey($0.name), $0.id) },
-                uniquingKeysWith: { preferred, _ in preferred }
-            )
+            let categories = try addingSubcategories(of: preview.rows)
+            var picks: [[String]: CategoryPick?] = [:]
             for row in preview.rows {
                 let account = csvAccount(row.account, in: accounts)
                 let destination = row.type == .transfer ? csvAccount(row.destination, in: accounts) : nil
+                let words = [row.type.rawValue, row.category, row.subcategory]
+                let pick = picks[words] ?? row.pick(in: categories)
+                picks[words] = .some(pick)
                 let draft = TransactionDraft(type: row.type, amountSen: row.amountSen, occurredAt: row.date,
                     accountID: account?.id, destinationAccountID: destination?.id,
-                    categoryID: row.type == .transfer ? nil : categories[CategoryRules.categoryKey(row.category)],
+                    categoryID: pick?.categoryID,
                     merchant: row.fields["payee"], note: row.fields["note"], source: .csv, paymentMethod: row.paymentMethod)
                 try checkDraft(draft)
                 // Names typed in the other app stay as they are.
-                let (merchant, extra) = SmartName.looksDetected(draft.merchant ?? "") ? try named(draft.merchant) : (clean(draft.merchant), TransactionExtra())
+                var (merchant, extra) = SmartName.looksDetected(draft.merchant ?? "") ? try named(draft.merchant) : (clean(draft.merchant), TransactionExtra())
+                extra.take(pick)
                 let metadata = String(decoding: try JSONEncoder().encode(row.fields), as: UTF8.self)
                 let recorded = recordedAt(row.date, in: [account, destination], now: t)
                 let transaction = Transaction(id: UUID(), type: draft.type, amountSen: draft.amountSen,
@@ -1354,6 +1388,21 @@ extension Repository {
         }
     }
 
+    /// The categories, with the subcategories that only the file knows. Doesn't save.
+    private func addingSubcategories(of rows: [WalletCSVRow]) throws -> [Category] {
+        var all = try categories()
+        var seen = Set<[String]>()
+        for row in rows where !row.subcategory.isEmpty && seen.insert([row.type.rawValue, row.category, row.subcategory]).inserted {
+            guard let pick = row.pick(in: all), let index = all.firstIndex(where: { $0.id == pick.categoryID }),
+                  let new = all[index].subcategory(of: pick), !all[index].subcategories.contains(where: { $0.id == new.id }) else { continue }
+            all[index].extra.keep(all[index].subcategories + [Subcategory(id: new.id, name: new.name)])
+            guard let model = try categoryModel(all[index].id) else { continue }
+            model.extraData = all[index].extra.stored
+            model.updatedAt = now()
+        }
+        return all
+    }
+
     /// `createdAt` for an imported payment. One from before the user set the balance is already part of it.
     func recordedAt(_ date: Date, in accounts: [Account?], now t: Date) -> Date {
         let balanceSet = accounts.compactMap { $0?.balanceBaselineAt }.filter { $0 > date }.min()
@@ -1368,14 +1417,16 @@ extension Repository {
         defer { context.autosaveEnabled = autosave }
         do {
             let t = now()
-            var categories: [String: UUID?] = [:]
+            var categories: [String: CategoryPick?] = [:]
             for row in rows {
                 let type: TransactionType = row.isIncoming ? .income : .expense
                 let key = "\(type)|\(row.text)"
-                if categories[key] == nil { categories[key] = .some(try suggestedCategoryID(for: row.text, type: type)) }
-                let (merchant, extra) = try named(row.text)
+                if categories[key] == nil { categories[key] = .some(try suggestedCategory(for: row.text, type: type)) }
+                var (merchant, extra) = try named(row.text)
+                let pick = categories[key] ?? nil
+                extra.take(pick)
                 let draft = TransactionDraft(type: type, amountSen: row.amountSen, occurredAt: row.date, accountID: accountID,
-                                             categoryID: categories[key] ?? nil, merchant: merchant, source: .csv)
+                                             categoryID: pick?.categoryID, merchant: merchant, source: .csv)
                 try checkDraft(draft)
                 context.insert(TransactionModel(Transaction(id: UUID(), type: type, amountSen: draft.amountSen, occurredAt: draft.occurredAt,
                     accountID: accountID, categoryID: draft.categoryID, merchant: clean(draft.merchant), source: .csv, status: .confirmed,

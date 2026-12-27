@@ -74,7 +74,7 @@ struct BillResult: Equatable, Sendable {
     var breakdown: [UUID: [ReceiptLine]]
 }
 
-struct SharedBill: SyncedItem {
+struct SharedBill: SyncedItem, Subcategorised {
     static let kind = "sharedBill"
     var id = UUID()
     var title = ""
@@ -88,12 +88,14 @@ struct SharedBill: SyncedItem {
     var payments: [BillPayment] = []
     var accountID: UUID?
     var categoryID: UUID?
+    var detail: String?
+    var subcategoryID: UUID?
     var expenseID: UUID?
     var linked = false
     var receipt = ""
 
     private enum CodingKeys: CodingKey {
-        case id, title, merchant, date, totalSen, method, people, lines, charges, accountID, categoryID, expenseID, linked, receipt
+        case id, title, merchant, date, totalSen, method, people, lines, charges, accountID, categoryID, detail, subcategoryID, expenseID, linked, receipt
     }
 
     var me: BillPerson? { people.first(where: \.isMe) }

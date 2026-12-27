@@ -152,7 +152,33 @@ private val symbols = mapOf("ellipsis.circle" to R.drawable.ic_pending, "wifi" t
     "heart" to R.drawable.ic_favorite, "cart" to R.drawable.ic_shopping_cart, "fork.knife" to R.drawable.ic_restaurant, "airplane" to R.drawable.ic_flight,
     "car" to R.drawable.ic_directions_car, "arrow.triangle.2.circlepath" to R.drawable.ic_autorenew, "doc.text" to R.drawable.ic_description,
     "bag" to R.drawable.ic_shopping_bag, "film" to R.drawable.ic_movie, "house" to R.drawable.ic_home, "gift" to R.drawable.ic_redeem, "graduationcap" to R.drawable.ic_school,
-    "scissors" to R.drawable.ic_content_cut, "figure.and.child.holdinghands" to R.drawable.ic_family_restroom, "banknote" to R.drawable.ic_payments)
+    "scissors" to R.drawable.ic_content_cut, "figure.and.child.holdinghands" to R.drawable.ic_family_restroom, "banknote" to R.drawable.ic_payments,
+    // Subcategories.
+    "car.side.rear.and.collision.and.car.side.front" to R.drawable.ic_car_crash, "lock.shield" to R.drawable.ic_shield_with_house, "umbrella" to R.drawable.ic_umbrella,
+    "car.badge.gearshape" to R.drawable.ic_car_repair, "licenseplate" to R.drawable.ic_pin, "creditcard" to R.drawable.ic_credit_card,
+    "car.2" to R.drawable.ic_car_rental, "takeoutbag.and.cup.and.straw" to R.drawable.ic_fastfood, "fork.knife.circle" to R.drawable.ic_dinner_dining,
+    "cup.and.saucer" to R.drawable.ic_local_cafe, "popcorn" to R.drawable.ic_cookie, "moped" to R.drawable.ic_moped, "fuelpump" to R.drawable.ic_local_gas_station,
+    "parkingsign.circle" to R.drawable.ic_local_parking, "road.lanes" to R.drawable.ic_road, "figure.wave" to R.drawable.ic_hail,
+    "train.side.front.car" to R.drawable.ic_train, "bus" to R.drawable.ic_directions_bus, "tshirt" to R.drawable.ic_apparel, "laptopcomputer" to R.drawable.ic_laptop_mac,
+    "watch.analog" to R.drawable.ic_watch, "shippingbox" to R.drawable.ic_package_2, "envelope" to R.drawable.ic_mail, "bolt" to R.drawable.ic_bolt,
+    "drop" to R.drawable.ic_water_drop, "iphone" to R.drawable.ic_smartphone, "flame" to R.drawable.ic_local_fire_department, "key" to R.drawable.ic_key,
+    "building.columns" to R.drawable.ic_account_balance, "sofa" to R.drawable.ic_chair, "washer" to R.drawable.ic_local_laundry_service,
+    "bubbles.and.sparkles" to R.drawable.ic_cleaning_services, "leaf" to R.drawable.ic_potted_plant, "hammer" to R.drawable.ic_hardware,
+    "wrench.and.screwdriver" to R.drawable.ic_build, "tv" to R.drawable.ic_tv, "square.grid.2x2" to R.drawable.ic_apps, "cloud" to R.drawable.ic_cloud,
+    "person.text.rectangle" to R.drawable.ic_id_card, "headphones" to R.drawable.ic_headphones, "stethoscope" to R.drawable.ic_stethoscope, "pills" to R.drawable.ic_pill,
+    "mouth" to R.drawable.ic_dentistry, "eyeglasses" to R.drawable.ic_eyeglasses, "dumbbell" to R.drawable.ic_fitness_center, "comb" to R.drawable.ic_self_care,
+    "face.smiling" to R.drawable.ic_face_retouching_natural, "paintbrush.pointed" to R.drawable.ic_brush, "camera.macro" to R.drawable.ic_spa,
+    "shower" to R.drawable.ic_shower, "movieclapper" to R.drawable.ic_theaters, "gamecontroller" to R.drawable.ic_sports_esports,
+    "ticket" to R.drawable.ic_local_activity, "soccerball" to R.drawable.ic_sports_soccer, "paintpalette" to R.drawable.ic_palette, "wineglass" to R.drawable.ic_wine_bar,
+    "dice" to R.drawable.ic_casino, "airplane.departure" to R.drawable.ic_flight_takeoff, "bed.double" to R.drawable.ic_bed, "map" to R.drawable.ic_map,
+    "suitcase.rolling" to R.drawable.ic_luggage, "briefcase" to R.drawable.ic_business_center, "play.rectangle" to R.drawable.ic_smart_display,
+    "book" to R.drawable.ic_menu_book, "pencil.and.ruler" to R.drawable.ic_design_services, "figure.2" to R.drawable.ic_group, "stroller" to R.drawable.ic_stroller,
+    "figure.child" to R.drawable.ic_child_care, "pawprint" to R.drawable.ic_pets, "giftcard" to R.drawable.ic_featured_seasonal_and_gifts,
+    "hands.and.sparkles" to R.drawable.ic_volunteer_activism, "party.popper" to R.drawable.ic_celebration, "signature" to R.drawable.ic_signature,
+    "chart.line.uptrend.xyaxis" to R.drawable.ic_trending_up, "moon.stars" to R.drawable.ic_mosque, "percent" to R.drawable.ic_percent,
+    "exclamationmark.triangle" to R.drawable.ic_warning, "bubble.left.and.bubble.right" to R.drawable.ic_forum, "star" to R.drawable.ic_star,
+    "chart.pie" to R.drawable.ic_pie_chart, "wallet.bifold" to R.drawable.ic_account_balance_wallet, "storefront" to R.drawable.ic_storefront,
+    "trophy" to R.drawable.ic_trophy)
 @DrawableRes fun symbolIcon(name: String): Int = symbols[name] ?: R.drawable.ic_sell
 /** For screen readers, in the icon picker. */
 fun symbolLabel(name: String) = name.replace(".", " ")

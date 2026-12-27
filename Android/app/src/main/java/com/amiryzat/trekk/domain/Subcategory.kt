@@ -1,0 +1,116 @@
+package com.amiryzat.trekk.domain
+
+// Port of Subcategory.swift; change both.
+//
+// A payment always keeps its main category in `categoryId`, and the subcategory beside it. So every total, budget and
+// chart of a category includes its subcategories, once, without knowing about them.
+
+/**
+ * A finer kind inside one category, such as Fuel in Transport. It is stored in that category ([CategoryExtra.subs]). No [symbol] follows
+ * the name. [archived]: removed by the user, so no longer offered, but the entries that have it still show it.
+ */
+data class Subcategory(val id: String, val name: String, val symbol: String? = null, val archived: Boolean? = null) : java.io.Serializable {
+    val isOffered get() = archived != true
+    fun symbol(category: Category) = symbol ?: CategoryRules.detailSymbol(name) ?: category.symbol
+
+    companion object {
+        /** The same on every phone for the same name in the same category. */
+        fun id(key: String, category: String) = stableId("subcategory|${category.uppercase()}|$key")
+    }
+}
+
+/** Something that can carry a subcategory next to its category. */
+interface Subcategorised {
+    /** The subcategory's name, so that the entry stays readable without its category, and in older app versions. */
+    val detail: String?
+    /** Null on entries from before 0.14.0: [detail] says which one it is. */
+    val subcategoryId: String?
+}
+
+/** What the user chose: a category, or one of its subcategories. */
+data class CategoryPick(val categoryId: String? = null, override val subcategoryId: String? = null, override val detail: String? = null) : Subcategorised, java.io.Serializable {
+    constructor(category: Category, one: Subcategory? = null) : this(category.id, one?.id, one?.name)
+    companion object {
+        /** Nothing without a category. */
+        fun of(category: String?, entry: Subcategorised?) = if (category == null) CategoryPick() else CategoryPick(category, entry?.subcategoryId, entry?.detail)
+    }
+}
+
+/** Nothing without a category. */
+fun TransactionExtra.with(pick: CategoryPick?) = pick?.takeIf { it.categoryId != null }.let { copy(detail = it?.detail, subcategoryId = it?.subcategoryId) }
+fun RecurringExtra.with(pick: CategoryPick?) = pick?.takeIf { it.categoryId != null }.let { copy(detail = it?.detail, subcategoryId = it?.subcategoryId) }
+fun SubscriptionExtra.with(pick: CategoryPick?) = pick?.takeIf { it.categoryId != null }.let { copy(detail = it?.detail, subcategoryId = it?.subcategoryId) }
+/** The category with its subcategory, or neither. */
+fun Transaction.with(pick: CategoryPick?) = copy(categoryId = pick?.categoryId, extra = extra.with(pick))
+val Transaction.pick get() = CategoryPick.of(categoryId, extra)
+
+fun CategoryExtra.keep(all: List<Subcategory>) =
+    copy(subs = all.ifEmpty { null }, details = all.filter { it.isOffered }.map { it.name }.ifEmpty { null }, starters = CategoryRules.starterVersion)
+
+/** Those of this category itself, without the ones that came with a newer Trekk. */
+val Category.ownSubcategories: List<Subcategory>
+    get() = extra.subs ?: extra.details.orEmpty().distinctBy(CategoryRules::normalized).map { Subcategory(Subcategory.id(CategoryRules.normalized(it), id), it) }
+
+/**
+ * All of them, the removed ones too, in the user's order. The ones a newer Trekk brings are added while reading and only
+ * stored with the user's next change, so updating writes nothing and two phones can't add them twice.
+ */
+val Category.subcategories: List<Subcategory>
+    get() {
+        val all = ownSubcategories
+        if ((extra.starters ?: 0) >= CategoryRules.starterVersion || all.none { it.isOffered }) return all
+        return CategoryRules.newDetails[CategoryRules.categoryKey(name)].orEmpty().fold(all) { list, name ->
+            val key = CategoryRules.normalized(name)
+            if (list.any { CategoryRules.normalized(it.name) == key }) list else list + Subcategory(freeId(key, list), name)
+        }
+    }
+
+/** The ones to choose from. */
+val Category.choices get() = subcategories.filter { it.isOffered }
+
+/** An old name can still belong to one that was renamed. */
+private fun Category.freeId(key: String, all: List<Subcategory>): String {
+    var free = Subcategory.id(key, id)
+    while (all.any { it.id == free }) free = stableId(free.uppercase())
+    return free
+}
+
+/** The subcategory of an entry in this category: by its id, else by its name. One that isn't here any more is still named. */
+fun Category.subcategory(entry: Subcategorised?): Subcategory? {
+    val name = entry?.detail.orEmpty().trim()
+    if (entry == null || (entry.subcategoryId == null && name.isEmpty())) return null
+    val all = subcategories
+    fun named(name: String) = CategoryRules.normalized(name).let { key -> all.filter { CategoryRules.normalized(it.name) == key }.minByOrNull { !it.isOffered } }
+    all.find { it.id == entry.subcategoryId }?.let { return if (it.isOffered) it else named(it.name) }
+    if (name.isEmpty()) return null
+    val old = Subcategory.id(CategoryRules.normalized(name), id)
+    return named(name) ?: all.find { it.id == old } ?: Subcategory(entry.subcategoryId ?: old, name, archived = true)
+}
+
+/** The name and icon of what was chosen: the subcategory, or the category itself. */
+fun Category.label(entry: Subcategorised?) = subcategory(entry)?.name ?: name
+fun Category.symbol(entry: Subcategorised?) = subcategory(entry)?.symbol(this) ?: symbol
+
+/** A line of the category's page. No [id]: it is new. */
+data class SubcategoryLine(val id: String?, val name: String, val symbol: String? = null) : java.io.Serializable
+
+/**
+ * What the editor's lines make of them. A line without an id is new, or brings back a removed one of that name. What is
+ * left out is put away, not forgotten.
+ */
+fun Category.subcategories(lines: List<SubcategoryLine>): List<Subcategory> {
+    val old = subcategories
+    val result = mutableListOf<Subcategory>()
+    val names = mutableSetOf<String>()
+    val taken = lines.mapNotNullTo(mutableSetOf()) { it.id }
+    for (line in lines) {
+        val name = line.name.trim()
+        val key = CategoryRules.normalized(name)
+        if (name.isEmpty() || !names.add(key)) continue
+        val before = if (line.id == null) old.find { it.id !in taken && CategoryRules.normalized(it.name) == key } else null
+        val id = line.id ?: before?.id ?: freeId(key, old + result)
+        taken += id
+        result += Subcategory(id, name, line.symbol ?: before?.symbol)
+    }
+    return result + old.filter { one -> result.none { it.id == one.id } }.map { it.copy(archived = true) }
+}

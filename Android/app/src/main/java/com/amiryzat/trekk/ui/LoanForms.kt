@@ -193,7 +193,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 if (details) {
                     InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
                     DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
-                    CategoryPicker(d.category) { id, _ -> d = d.copy(category = id) }
+                    MainCategoryPicker(d.category) { d = d.copy(category = it) }
                     LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
                     LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
                     if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }

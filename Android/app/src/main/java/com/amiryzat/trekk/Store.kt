@@ -179,9 +179,8 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
                     // Filled in, so it can be confirmed by hand if the bank's alert never comes.
                     if (outcome.reason == FuelHold.waitingReason) it.copy(type = TransactionType.EXPENSE, amountSen = FuelHold.charged(it.rawText!!)).let { row -> book.named(row, "Setel") } else it
                 }
-                is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, occurredAt, account.id, null,
-                    outcome.categoryId, source = Source.NOTIFICATION, method = outcome.method,
-                    autoCategory = outcome.categoryId?.let { true }, createdAt = now, updatedAt = now, loggedBy = device).let { book.named(it, outcome.merchant) }
+                is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, occurredAt, account.id, source = Source.NOTIFICATION, method = outcome.method,
+                    autoCategory = outcome.pick?.let { true }, createdAt = now, updatedAt = now, loggedBy = device).let { book.named(it, outcome.merchant).with(outcome.pick) }
                 is Outcome.Pair -> book.takeName(outcome.transfer, outcome.transfer).copy(updatedAt = now)
             }
             if (result == null) return@write null

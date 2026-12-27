@@ -104,8 +104,8 @@ class DomainTest {
 
     @Test fun decidesWhatToDo() {
         val logged = decide("RM11.80 paid at 99 SPEEDMART-2027 using your Main Account.", title = "RM99.00 cashback!") as Outcome.Log
-        assertEquals(Outcome.Log(TransactionType.EXPENSE, 1180, "99 SPEEDMART-2027", PaymentMethod.CARD, "Groceries"), logged)
-        assertEquals("Other", (decide("RM5.00 paid at ACME TEST using your Main Account.") as Outcome.Log).categoryId)
+        assertEquals(Outcome.Log(TransactionType.EXPENSE, 1180, "99 SPEEDMART-2027", PaymentMethod.CARD, CategoryPick("Groceries")), logged)
+        assertEquals("Other", (decide("RM5.00 paid at ACME TEST using your Main Account.") as Outcome.Log).pick?.categoryId)
         assertTrue(decide("Paid RM9.90 at Merchant Test", app = "TNG eWallet", account = tng) is Outcome.Review)
         assertEquals("no amount, not a payment", Outcome.Ignore, decide("New rewards are here!"))
         assertEquals("parser follows the app, not the account's type", TransactionType.EXPENSE,
@@ -131,8 +131,8 @@ class DomainTest {
 
     @Test fun categoriesLearnFromTheUser() {
         val t = leg(TransactionType.EXPENSE, "ryt", "7E").copy(categoryId = "Groceries")
-        assertEquals("Food", AlertPipeline.suggestCategory("7-ELEVEN MALAYSIA SDN BHD", listOf(t.copy(autoCategory = true)), categories))
-        assertEquals("Groceries", AlertPipeline.suggestCategory("7-ELEVEN MALAYSIA SDN BHD", listOf(t), categories))
+        assertEquals("Food", AlertPipeline.suggestCategory("7-ELEVEN MALAYSIA SDN BHD", listOf(t.copy(autoCategory = true)), categories)?.categoryId)
+        assertEquals("Groceries", AlertPipeline.suggestCategory("7-ELEVEN MALAYSIA SDN BHD", listOf(t), categories)?.categoryId)
     }
 
     @Test fun aWordInTheNameSaysWhatIsSold() {
@@ -142,8 +142,8 @@ class DomainTest {
             "DOBI UJIAN" to "Home", "MASJID UJIAN" to "Gifts & Donations", "LEMBAGA HASIL DALAM NEGERI" to "Finance", "TADIKA UJIAN" to "Education", "UJIAN STUDIO" to null))
             assertEquals(shop, category, CategoryRules.categoryName(shop))
         val all = listOf(Category("i", "Income"), Category("p", "Personal Care"))
-        assertEquals("p", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all))
-        assertEquals("i", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all, TransactionType.INCOME))
+        assertEquals("p", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all)?.categoryId)
+        assertEquals("i", AlertPipeline.suggestCategory("MAWAR HAIR STUDIO", emptyList(), all, TransactionType.INCOME)?.categoryId)
     }
 
     @Test fun categoryOrderAndLooks() {

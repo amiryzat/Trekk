@@ -57,7 +57,7 @@ private func day(_ y: Int, _ m: Int, _ d: Int, _ hour: Int = 0) -> Date {
             #expect(Report.totals(report.rows(for: line.id, accounts: [bank, cash], categories: [food, fun, other])).spendingSen == line.spendingSen)
         }
         #expect(report.shops.map(\.spendingSen) == [4_000, 3_000] && report.biggest.first?.spendingSen == 4_000)
-        #expect(Report.details(report.rows.filter { $0.categoryID == food.id && $0.spendingSen != 0 }) == [CategorySpend(name: "No label", amountSen: 2_000), CategorySpend(name: "Coffee", amountSen: 1_000)])
+        #expect(Report.details(report.rows.filter { $0.categoryID == food.id && $0.spendingSen != 0 }, in: food) == [CategorySpend(name: "No subcategory", amountSen: 2_000), CategorySpend(name: "Coffee", amountSen: 1_000)])
         let year = self.report(ReportPeriod(.year, containing: today), rows)
         #expect(year.barsAreMonths && year.bars.count == 12 && year.bars.reduce(0) { $0 + $1.amountSen } == year.totals.spendingSen)
     }

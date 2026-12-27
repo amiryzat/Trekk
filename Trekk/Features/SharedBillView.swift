@@ -6,7 +6,7 @@ extension SharedBill {
         let total = row?.amountSen ?? scan?.totalSen ?? 0
         var bill = SharedBill(title: row?.note ?? "", merchant: row?.merchant ?? scan?.merchant ?? "", date: row?.occurredAt ?? scan?.date ?? .now,
                               totalSen: total, people: [BillPerson(name: "Me", isMe: true, paidSen: total)],
-                              accountID: row?.accountID, categoryID: row?.categoryID, expenseID: row?.id,
+                              accountID: row?.accountID, categoryID: row?.categoryID, detail: row?.extra.detail, subcategoryID: row?.extra.subcategoryID, expenseID: row?.id,
                               linked: row != nil, receipt: scan?.receipt ?? "")
         if let scan {
             bill.lines = scan.items.map { BillLine(name: $0.name, quantity: $0.quantity, unitSen: $0.unitSen, discountSen: $0.discountSen) }

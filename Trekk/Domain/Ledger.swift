@@ -175,6 +175,7 @@ enum Ledger {
                 (t.extra.detected?.lowercased().contains(q) ?? false) ||
                 (t.note?.lowercased().contains(q) ?? false) ||
                 (t.categoryID.flatMap { categoryNames[$0]?.contains(q) } ?? false) ||
+                (t.categoryID != nil && t.extra.detail?.lowercased().contains(q) ?? false) ||
                 (t.accountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||
                 (t.destinationAccountID.flatMap { accountNames[$0]?.contains(q) } ?? false) ||
                 (t.type?.rawValue.lowercased().contains(q) ?? false) ||

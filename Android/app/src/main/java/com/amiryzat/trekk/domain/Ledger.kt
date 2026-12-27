@@ -94,7 +94,7 @@ object Ledger {
         val names = (accounts.associate { it.id to it.name } + categories.associate { it.id to it.name }).mapValues { it.value.lowercase() }
         return transactions.filter { t ->
             t.status == Status.CONFIRMED && (from == null || (t.occurredAt >= from && t.occurredAt < to!!)) && (q.isEmpty() ||
-                listOfNotNull(t.merchant?.lowercase(), t.extra.detected?.lowercase(), t.note?.lowercase(), names[t.categoryId], names[t.accountId], names[t.destinationId],
+                listOfNotNull(t.merchant?.lowercase(), t.extra.detected?.lowercase(), t.note?.lowercase(), names[t.categoryId], t.extra.detail?.lowercase()?.takeIf { t.categoryId != null }, names[t.accountId], names[t.destinationId],
                     t.type?.wire?.lowercase(), t.amountSen?.let(Money::plain)).any { q in it })
         }
     }

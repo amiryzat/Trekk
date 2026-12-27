@@ -72,7 +72,7 @@ struct FilterOptions: View, Equatable {
                             row(.accounts, "Accounts", words(chosen), isOn: !chosen.isEmpty) { accountCells }
                             line
                         }
-                        let chosen = categories.filter { filter.categoryIDs.contains($0.id) }.map(\.name) + (filter.noCategory ? ["No category"] : [])
+                        let chosen = categories.flatMap(chosenNames) + (filter.noCategory ? ["No category"] : [])
                         row(.categories, "Categories", words(chosen), isOn: !chosen.isEmpty) { categoryCells }
                         line
                         let amount = filter.parts(accounts: [], categories: []).first { $0.part == .amount }?.label
@@ -224,14 +224,40 @@ struct FilterOptions: View, Equatable {
         }
     }
 
+    /// Chosen as a whole or in part.
+    private func isChosen(_ category: Category) -> Bool { filter.categoryIDs.contains(category.id) || !chosenDetails(category).isEmpty }
+    private func chosenDetails(_ category: Category) -> [Subcategory] {
+        filter.subcategoryIDs.isEmpty ? [] : category.subcategories.filter { filter.subcategoryIDs.contains($0.id) }
+    }
+    private func chosenNames(_ category: Category) -> [String] {
+        filter.categoryIDs.contains(category.id) ? [category.name] : chosenDetails(category).map(\.name)
+    }
+
     private var categoryCells: some View {
-        cells {
-            ForEach(categories) { category in
-                cell(category.name, isOn: filter.categoryIDs.contains(category.id)) { icon(category.displaySymbol) } tap: {
-                    filter.categoryIDs.formSymmetricDifference([category.id])
+        VStack(alignment: .leading, spacing: 10) {
+            cells {
+                ForEach(categories) { category in
+                    let isOn = isChosen(category)
+                    cell(category.name, isOn: isOn) { icon(category.displaySymbol) } tap: {
+                        filter.subcategoryIDs.subtract(chosenDetails(category).map(\.id))
+                        if isOn { filter.categoryIDs.remove(category.id) } else { filter.categoryIDs.insert(category.id) }
+                    }
+                }
+                cell("No category", isOn: filter.noCategory) { icon("questionmark") } tap: { filter.noCategory.toggle() }
+            }
+            // Narrowing what was chosen: the whole category until one of its subcategories is tapped.
+            ForEach(categories.filter { isChosen($0) && !$0.choices.isEmpty }) { category in
+                Text(category.name).font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted).padding(.leading, 14)
+                    .accessibilityAddTraits(.isHeader)
+                cells {
+                    ForEach(category.choices) { detail in
+                        cell(detail.name, isOn: filter.subcategoryIDs.contains(detail.id)) { icon(detail.symbol(in: category)) } tap: {
+                            filter.subcategoryIDs.formSymmetricDifference([detail.id])
+                            if chosenDetails(category).isEmpty { filter.categoryIDs.insert(category.id) } else { filter.categoryIDs.remove(category.id) }
+                        }
+                    }
                 }
             }
-            cell("No category", isOn: filter.noCategory) { icon("questionmark") } tap: { filter.noCategory.toggle() }
         }
     }
 

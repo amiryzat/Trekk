@@ -24,11 +24,11 @@ struct ReceiptLine: Codable, Equatable, Sendable {
     var quantity: Int?
 }
 
-struct TransactionExtra: Extra {
+struct TransactionExtra: Extra, Subcategorised {
     /// Leaves the row out of spending, income, budgets and reports. It still moves the account's balance.
     var leftOut: Bool?
-    /// A finer label under the category, such as "Fuel" under Transport. One of `CategoryExtra.details`.
     var detail: String?
+    var subcategoryID: UUID?
     /// The debt this row lent, borrowed or paid back.
     var debtID: UUID?
     /// The bill split this expense belongs to.
@@ -48,7 +48,12 @@ struct TransactionExtra: Extra {
 }
 
 struct CategoryExtra: Extra {
+    /// The names of `subs` that can be chosen. All that app versions before build 144 know.
     var details: [String]?
+    /// Read `Category.subcategories` instead: this is nil until somebody changes the category.
+    var subs: [Subcategory]?
+    /// How many of `CategoryRules.newDetails` this list has been offered, so a removed one stays away.
+    var starters: Int?
     /// True: a need, false: a want, nil: not decided. For the Money Plan.
     var isNeed: Bool?
 }
@@ -84,7 +89,9 @@ struct GoalExtra: Extra {
     var autoDay: Int?
 }
 
-struct RecurringExtra: Extra {
+struct RecurringExtra: Extra, Subcategorised {
+    var detail: String?
+    var subcategoryID: UUID?
     /// A `RepeatCycle`. Nil is monthly, on `dayOfMonth`.
     var cycle: String?
     /// Days a daily item doesn't happen on, 1 = Monday to 7 = Sunday.
@@ -96,7 +103,9 @@ struct RecurringExtra: Extra {
     var active: Bool?
 }
 
-struct SubscriptionExtra: Extra {
+struct SubscriptionExtra: Extra, Subcategorised {
+    var detail: String?
+    var subcategoryID: UUID?
     /// Added as a bill, such as electricity, not as a subscription.
     var isBill: Bool?
     /// The amount changes, so it is asked for when the bill is ticked. `amountSen` is the usual amount, or 0.
