@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "179",
+    "iosVersion": "1.0",
+    "androidBuild": 102,
+    "androidVersion": "0.18.13",
+    "improvements": [
+      "Debt payment details are easier to scan."
+    ]
+  },
+  {
     "iosBuild": "178",
     "iosVersion": "1.0",
     "androidBuild": 101,

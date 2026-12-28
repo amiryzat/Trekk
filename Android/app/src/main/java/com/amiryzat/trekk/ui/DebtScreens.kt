@@ -332,50 +332,55 @@ fun PlanPage(id: String) {
             }
         }
         item("facts") {
-            Column(Modifier.card(20.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(14.dp)) {
-                if (next != null) {
-                    val late = next.status(today) == LineStatus.OVERDUE
-                    val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.due)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Next payment", Modifier.weight(1f), style = F.subhead, color = c.muted)
-                        Text(if (days > 7) "Upcoming" else next.due.dueText(today), style = F.caption.semi, color = if (late) c.warning else c.muted, textAlign = TextAlign.End)
-                    }
-                    Fit(Money.format(next.remainingSen), F.title2.bold, c.text)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(next.due.show("d MMM yyyy"), Modifier.weight(1f), style = F.caption, color = c.muted)
-                        if (next.count > 1) Text("Instalment ${next.number} of ${next.count}", style = F.caption, color = c.muted, textAlign = TextAlign.End)
-                    }
-                } else {
-                    Text(if (left > 0) "No upcoming payment" else p.endTitle, style = F.subhead.semi, color = c.muted)
-                }
-                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                BoxWithConstraints {
-                    val stacked = maxWidth / LocalDensity.current.fontScale < 280.dp
-                    @Composable fun metric(label: String, value: String, modifier: Modifier = Modifier) {
-                        Column(modifier, Arrangement.spacedBy(4.dp)) {
-                            Text(label, style = F.caption, color = c.muted)
-                            Fit(value, F.subhead.semi, c.text)
-                        }
-                    }
-                    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        metric("Paid so far", Money.format(ledger.paidSen(id)))
-                        metric("Total repayment", Money.format(p.totalRepaymentSen))
-                    } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        metric("Paid so far", Money.format(ledger.paidSen(id)), Modifier.weight(1f))
-                        metric("Total repayment", Money.format(p.totalRepaymentSen), Modifier.weight(1f))
+            BoxWithConstraints(Modifier.card(20.dp).fillMaxWidth().padding(18.dp)) {
+                val stacked = maxWidth / LocalDensity.current.fontScale < 270.dp
+                val payer = book.account(p.paidFromAccountId)
+                val last = if (lines.size > 1) ledger.lastDue(id) else null
+                @Composable fun metric(label: String, value: String, modifier: Modifier = Modifier, primary: Boolean = false, detail: String? = null, detailColor: Color = c.muted) {
+                    Column(modifier, Arrangement.spacedBy(4.dp)) {
+                        Text(label, style = F.caption, color = c.muted)
+                        Text(value, style = if (primary) F.headline.semi else F.subhead.semi, color = c.text)
+                        if (detail != null) Text(detail, style = F.caption, color = detailColor)
                     }
                 }
-                if (lines.size > 1) ledger.lastDue(id)?.let { FigureRow("Final unpaid", it.show("MMM yyyy")) }
-                run {
+                @Composable fun pair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+                    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        first(Modifier.fillMaxWidth()); second(Modifier.fillMaxWidth())
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        first(Modifier.weight(1f)); second(Modifier.weight(1f))
+                    }
+                }
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+                    if (next != null) {
+                        val late = next.status(today) == LineStatus.OVERDUE
+                        val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.due)
+                        pair(
+                            { modifier -> metric("Next payment", Money.format(next.remainingSen), modifier, primary = true,
+                                detail = if (next.count > 1) "Instalment ${next.number} of ${next.count}" else null) },
+                            { modifier -> metric("Due date", next.due.show("d MMM yyyy"), modifier, primary = true,
+                                detail = if (days > 7) "Upcoming" else next.due.dueText(today), detailColor = if (late) c.warning else c.muted) }
+                        )
+                    } else {
+                        Text(if (left > 0) "No upcoming payment" else p.endTitle, style = F.subhead.semi, color = c.muted)
+                    }
                     HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val payer = book.account(p.paidFromAccountId)
-                        payer?.let { CardLogo(it.style, 28.dp, c.badge, c.text) }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    pair(
+                        { modifier -> metric("Paid so far", Money.format(ledger.paidSen(id)), modifier) },
+                        { modifier -> metric("Total repayment", Money.format(p.totalRepaymentSen), modifier) }
+                    )
+                    @Composable fun account(modifier: Modifier) {
+                        Column(modifier, Arrangement.spacedBy(4.dp)) {
                             Text("Paid from", style = F.caption, color = c.muted)
-                            Text(payer?.name ?: if (p.paidFromAccountId == null) "None" else "Unknown account", style = F.subhead.semi, color = c.text)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                payer?.let { CardLogo(it.style, 24.dp, c.badge, c.text) }
+                                Text(payer?.name ?: if (p.paidFromAccountId == null) "None" else "Unknown account", style = F.subhead.semi, color = c.text)
+                            }
                         }
                     }
+                    if (last != null) pair(
+                        { modifier -> metric("Final unpaid", last.show("MMM yyyy"), modifier) },
+                        { modifier -> account(modifier) }
+                    ) else account(Modifier.fillMaxWidth())
                 }
             }
         }
