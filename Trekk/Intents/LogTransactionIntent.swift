@@ -75,6 +75,7 @@ enum LogTransactionHandler {
             return "No \(provider.displayName) account in Trekk. Create one first."
         }
 
+        let paidAt = AlertReader.time(receivedText, arrived: now)
         switch NotificationParser.parse(provider: provider, text: receivedText) {
         case .skip:
             return "Skipped: not a transaction"
@@ -85,15 +86,18 @@ enum LogTransactionHandler {
             let item = try repository.addReviewItem(
                 accountID: account.id, source: .notification,
                 reason: noise ?? "Unrecognised \(provider.displayName) notification",
-                rawText: receivedText, status: noise == nil ? .needsReview : .discarded)
+                rawText: receivedText, status: noise == nil ? .needsReview : .discarded, occurredAt: paidAt)
             if noise != nil { return "Skipped: not a payment" }
             if let transfer = pairedTransfer(item.id, repository) { return transfer }
+            if let read = try? repository.readReview(only: item.id).first {
+                return settledFuel(read.id, repository) ?? confirm(read, account.name)
+            }
             return "Logged for review (\(provider.displayName))"
 
         case .parsed(let parsed):
             let draft = TransactionDraft(
                 type: parsed.type, amountSen: parsed.amountSen,
-                occurredAt: now, accountID: account.id,
+                occurredAt: paidAt, accountID: account.id,
                 merchant: parsed.merchant, source: .notification,
                 paymentMethod: parsed.paymentMethod)
             if try repository.isDuplicateCardPayment(draft) { return "Skipped: duplicate of an Apple Pay log" }
@@ -104,13 +108,26 @@ enum LogTransactionHandler {
             if transaction.type == .transfer { return confirmTransfer(transaction, repository) }
             if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
             if let settled = settledFuel(transaction.id, repository) { return settled }
-            let msg = "Logged \(Money.format(parsed.amountSen)) — \(transaction.merchant ?? provider.displayName)"
-            TrekkNotification.post(
-                amountSen: parsed.amountSen,
-                counterparty: transaction.merchant ?? provider.displayName,
-                accountName: account.name)
-            return msg
+            return confirm(transaction, account.name, provider)
         }
+    }
+
+    private static func confirm(_ payment: Transaction, _ account: String, _ provider: Provider? = nil) -> String {
+        let who = payment.merchant ?? provider?.displayName ?? account
+        TrekkNotification.post(amountSen: payment.amountSen ?? 0, counterparty: who, accountName: account)
+        return "Logged \(Money.format(payment.amountSen ?? 0)) — \(who)"
+    }
+
+    /// Right after an update, which may have taught Trekk new wordings: the alerts it couldn't read are read again.
+    static func lookBack(_ repository: Repository) {
+        _ = try? repository.pairOwnTransfers()
+        let read = (try? repository.readReview()) ?? []
+        _ = try? repository.settleFuelHolds()
+        for id in read.map(\.id) {
+            guard let t = (try? repository.transactions())?.first(where: { $0.id == id }) else { continue }
+            _ = confirm(t, (try? repository.accounts())?.first { $0.id == t.accountID }?.name ?? "")
+        }
+        if !read.isEmpty { BudgetAlerts.check(repository) }
     }
 
     /// Wallet's notification for a tap that didn't go through. Its Apple Pay log may come before or after.
@@ -181,11 +198,13 @@ enum TrekkNotification {
 
     /// Once for each new build. iOS doesn't tell an app that it was updated, so `install-iphone.sh` starts Trekk in the background.
     /// iOS shows nothing when the user has already opened it. A renewal installs the same build and stays quiet.
-    static func saysUpdated(on device: UserDefaults) {
+    /// Returns whether there is a new build.
+    static func saysUpdated(on device: UserDefaults) -> Bool {
         let key = "trekk.build"
-        guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, device.string(forKey: key) != build else { return }
+        guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, device.string(forKey: key) != build else { return false }
         device.set(build, forKey: key)
         post(title: "Trekk updated", body: "Build \(build) is ready to use.", identifier: "trekk.updated")
+        return true
     }
 
     static func requestPermission() {

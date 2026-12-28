@@ -160,7 +160,9 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - It should work without opening the app. Verify locked-phone behaviour on a real device.
 - The app bundles signed `.shortcut` automation files (notification trigger and Wallet trigger) and provides setup guides in the More tab.
 - Each provider has an isolated parser with its own tests.
-- Parser formats come only from real, anonymised samples. **Never guess a format.**
+- Parser formats come only from real, anonymised samples. **Never guess a format.** An alert no parser knows is recorded only when it plainly says that the payment went through and has one amount and one name.
+- After each update, alerts that could not be read before are read again.
+- An alert that arrives late is filed at the time written in it.
 
 **Accept when:** supported samples parse correctly, unrecognised payment messages create a review item with no invented values, and a confirmation notification appears after each auto-logged transaction.
 
@@ -291,7 +293,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Financial data may go only to Trekk's own Supabase project, and only after the user logs in. This includes the text of alerts kept in Review. It is not end-to-end encrypted: whoever manages the project can read it. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
 - PayLater provider logos and brand artwork are not used; providers appear as neutral initial badges. (Account cards do show bank logos, at the user's request.)
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
-- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is unrecognised creates a review item with the provider, received time and filtered raw text. A message without an amount isn't stored. Promotions with an amount are kept as discarded rows, so Trekk can learn from them.
+- Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is not plainly a completed payment creates a review item with the provider, received time and filtered raw text. A message without an amount isn't stored. Promotions with an amount are kept as discarded rows, so Trekk can learn from them.
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.
 - Do not commit real names, account numbers, reference numbers or unredacted samples.
 - Test fixtures must be anonymised. Synthetic fixtures must be labelled as synthetic and cannot prove a provider's real format.

@@ -172,14 +172,16 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
 
             val account = book.account(app.accountId) ?: return@write null
             val device = db.deviceId()
-            val result = when (val outcome = AlertPipeline.decide(alert, app.label, account, book.transactions, book.categories)) {
+            // Repeats are told apart by when an alert came, payments by when they were made.
+            val paidAt = AlertReader.time("$title\n$body", occurredAt)
+            val result = when (val outcome = AlertPipeline.decide(alert.copy(occurredAt = paidAt), app.label, account, book.transactions, book.categories)) {
                 Outcome.Ignore -> null
-                is Outcome.Review -> Transaction(newId(), null, null, occurredAt, account.id, source = Source.NOTIFICATION,
+                is Outcome.Review -> Transaction(newId(), null, null, paidAt, account.id, source = Source.NOTIFICATION,
                     status = if (outcome.reason.startsWith(AlertNoise.prefix)) Status.DISCARDED else Status.NEEDS_REVIEW, rawText = "$title\n$body".trim(), reviewReason = outcome.reason, createdAt = now, updatedAt = now, loggedBy = device).let {
                     // Filled in, so it can be confirmed by hand if the bank's alert never comes.
                     if (outcome.reason == FuelHold.waitingReason) it.copy(type = TransactionType.EXPENSE, amountSen = FuelHold.charged(it.rawText!!)).let { row -> book.named(row, "Setel") } else it
                 }
-                is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, occurredAt, account.id, source = Source.NOTIFICATION, method = outcome.method,
+                is Outcome.Log -> Transaction(newId(), outcome.type, outcome.amountSen, paidAt, account.id, source = Source.NOTIFICATION, method = outcome.method,
                     autoCategory = outcome.pick?.let { true }, createdAt = now, updatedAt = now, loggedBy = device).let { book.named(it, outcome.merchant).with(outcome.pick) }
                 is Outcome.Pair -> book.takeName(outcome.transfer, outcome.transfer).copy(updatedAt = now)
             }
@@ -187,6 +189,7 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
             put(Kinds.transactions, result)
             if (result.status == Status.DISCARDED) return@write null // an advert is nothing to tell the user about
             val pair = pairOwnTransfers().find { it.keep == result.id || it.remove == result.id }
+            if (result.status == Status.NEEDS_REVIEW && pair == null) readReview(only = result.id)
             val fuel = settleFuelHolds().find { it.payment == result.id || it.alert == result.id }
             book[Kinds.transactions][pair?.keep ?: fuel?.payment ?: result.id]
         }

@@ -37,7 +37,7 @@ Answer:"""
     }
 
     // The model takes a declined payment for a real one and a bill reminder for income, so alerts with these words never reach it.
-    private val notMoved = Regex("""\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|""" +
+    val notMoved = Regex("""\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|""" +
         """gagal|tidak berjaya|ditolak|dibatalkan|belum|menunggu|perlu dibayar|tertunggak|peringatan|penyata)\b""", RegexOption.IGNORE_CASE)
 
     fun mayHoldPayment(text: String) = NotificationParser.mentionsMoney(text) && !NotificationFilter.isOtp(text) && !notMoved.containsMatchIn(text)

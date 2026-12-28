@@ -29,6 +29,12 @@ enum AlertNoise {
         return nil
     }
 
+    /// The user dismissed an alert like this, or deleted what was made of it, so one is never recorded again without asking.
+    static func isRejected(_ text: String, past: [Transaction]) -> Bool {
+        let mine = words(text)
+        return past.contains { $0.status == .discarded && ($0.reviewReason == nil || isUnread($0.reviewReason)) && ($0.rawNotificationText.map { isAlike(mine, words($0)) } ?? false) }
+    }
+
     /// The same message with another amount, day or shop.
     private static func isAlike(_ a: Set<Substring>, _ b: Set<Substring>) -> Bool {
         min(a.count, b.count) >= 3 && Double(a.intersection(b).count) >= 0.6 * Double(a.union(b).count)
@@ -40,7 +46,7 @@ enum AlertNoise {
         + #"\b(?:successful|successfully|unsuccessful|completed|received|credited|debited|deducted|withdrawn|refunded|charged|declined|failed|paid (?:at|to|with)|spent (?:at|on))\b|\b(?:paid|sent|spent|transferred|reloaded|(?<!min )(?<!min\. )(?<!minimum )(?:payment|purchase|bayaran|pembayaran|pembelian)) (?:RM|MYR)|(?:RM|MYR)\s*[\d.,]+ (?:payment|paid|was|has been)\b|"#
         + #"(?<!min )(?<!min\. )(?<!minimum )\b(?:payment|transfer|purchase|transaction|withdrawal|reload|refund|bayaran|pembayaran|pemindahan|pindahan|pembelian|transaksi|pengeluaran) (?:of|amounting to|sebanyak|berjumlah) (?:RM|MYR)|"#
         + #"\b(?:berjaya|gagal|diterima|menerima|dikreditkan|didebitkan|dipindahkan|ditolak|dibayar|dikeluarkan|telah)\b"#)
-    private static let offer = OwnTransfers.regex(#"\b(?:off|vouchers?|cash ?back|promo|promotion|win|prizes?|claim|redeem|earn|gifts?|rewards?|discounts?|deals?|offers?|free|bonus|lucky draw|"#
+    static let offer = OwnTransfers.regex(#"\b(?:off|vouchers?|cash ?back|promo|promotion|win|prizes?|claim|redeem|earn|gifts?|rewards?|discounts?|deals?|offers?|free|bonus|lucky draw|"#
         + #"up to|min(?:imum)? spend|spend min|tap to|tap here|learn more|find out more|apply now|limited time|p\.a|per annum|"#
         + #"baucar|percuma|diskaun|hadiah|menang|tebus|ganjaran|tawaran|jimat|pulangan tunai|serendah|sehingga)(?!\w)|\b(?:get|just|only|from|save|dari) (?:RM|MYR)|\bcode:"#)
 }

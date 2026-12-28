@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 161); Android 0.17.7
+- **Version:** 1.0 (build 162); Android 0.18.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 162) and Android 0.18.0, alerts are read again
+
+- After every update Trekk goes back to the alerts it couldn't read, also those it had filtered, and records the payments the new version understands, with a notification for each. Before, this happened only when Trekk was opened and only for alerts in Review.
+- A payment alert in a wording Trekk doesn't know is recorded when it plainly says that the payment went through and has one amount and one name. Everything else still waits in Review, and so do alerts like one the user dismissed or deleted.
+- An alert that arrives late, for example after the phone was offline, is filed at the time written in it (Ryt Bank, Maybank FPX, AEON Bank).
+- Tests: unit tests in both apps with the same made-up alerts, and the store tests on the emulator.
 
 ### 1.0 (build 161) and Android 0.17.7, Maybank FPX payments
 
