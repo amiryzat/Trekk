@@ -58,18 +58,14 @@ object Notices {
 
     /** Android tells Trekk when a new version has replaced it, also while Trekk is closed. */
     @Synchronized fun updated(context: Context) {
-        val notes = ReleaseNotes.current(context) ?: return
+        val buildNumber = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
         val prefs = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
-        if (prefs.getLong("trekk.update.build", -1) == notes.build) return
-        prefs.edit().putLong("trekk.update.build", notes.build).apply()
+        ReleaseNotes.seedAcknowledgement(context, prefs)
+        if (prefs.getLong("trekk.update.build", 0) >= buildNumber) return
+        prefs.edit().putLong("trekk.update.build", buildNumber).apply()
         manager(context).run {
             createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
-            val expanded = notes.sections.joinToString("\n\n") { (heading, entries) ->
-                heading + "\n" + entries.joinToString("\n") { "• $it" }
-            }
-            val notice = build(context, "Trekk updated", notes.summary, "updated", "updates")
-                .setStyle(Notification.BigTextStyle().bigText(expanded.take(500)).setSummaryText(notes.summary))
-            notify("updated".hashCode(), notice.build())
+            notify("updated".hashCode(), build(context, "Trekk updated", "Build $buildNumber is ready to use.", channel = "updates").build())
         }
     }
 

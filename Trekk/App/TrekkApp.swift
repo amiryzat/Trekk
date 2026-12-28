@@ -6,6 +6,7 @@ import UserNotifications
     init() {
         UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
         let repository = Spaces.shared.current
+        ReleaseNotes.seedAcknowledgement(repository.device)
         // Someone new is asked when the sign-in page closes.
         if repository.linkedUserID != nil {
             TrekkNotification.requestPermission()

@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
         LockScreen(this)
         val stores = Store.current(this)
         val prefs = getSharedPreferences("trekk", Context.MODE_PRIVATE)
+        ReleaseNotes.seedAcknowledgement(this, prefs)
         var dark by mutableStateOf(prefs.getString("trekk.appearance", "dark") != "light")
         /** The sign-in page. It closes itself, once someone is signed in. A code on its way opens it again. */
         var signingIn by mutableStateOf(Sync.get(this).run { this.state.value.needsSignIn || registering })
@@ -56,10 +57,13 @@ class MainActivity : ComponentActivity() {
             val store = stores.collectAsState().value!!
             val ui = remember(store) { Ui(store, scope, prefs) { signingIn = true } }
             val book by store.books.collectAsState()
+            var initialized by remember(store) { mutableStateOf(false) }
+            val lifecycleState by lifecycle.currentStateFlow.collectAsState()
             LaunchedEffect(store) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) { // when Trekk opens, and again at midnight
                         withContext(Dispatchers.IO) { dailyWork(store) }?.let { ui.problem = "Couldn't set up" to it }
+                        initialized = true
                         delay((Ledger.today().plusDays(1).startMs - System.currentTimeMillis()).coerceAtLeast(1000))
                     }
                 }
@@ -78,7 +82,6 @@ class MainActivity : ComponentActivity() {
                         ui.push { BudgetPage(budget) }
                     }
                 }
-                if (target == "updated") ui.push { ReleaseNotesPage() }
                 if (target == "debt") ui.push { BillsPage(showsDebt = true) }
 
                 if (page == Notices.openAutomation && !closed) ui.push { AutomationPage() }
@@ -97,7 +100,17 @@ class MainActivity : ComponentActivity() {
                             val reveal = remember { Reveal() }
                             AnimatedVisibility(!closed || reveal.built, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
                                 val nearer = if (reveal.built) Modifier.graphicsLayer { scaleX = 1 + 0.06f * reveal.cover.value; scaleY = scaleX } else Modifier
-                                key(store) { Box(nearer.closesSwiped(ui)) { Root(dark) { dark = it; prefs.edit().putString("trekk.appearance", if (it) "dark" else "light").apply(); SpendingWidget.update(this@MainActivity) } } }
+                                val canShowUpdate = initialized && !closed && !reveal.built && !sync.offering && page == null &&
+                                    lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AppLock.locked
+                                key(store) {
+                                    Box(nearer.closesSwiped(ui)) {
+                                        Root(dark, canShowUpdate) { useDark ->
+                                            dark = useDark
+                                            prefs.edit().putString("trekk.appearance", if (useDark) "dark" else "light").apply()
+                                            SpendingWidget.update(this@MainActivity)
+                                        }
+                                    }
+                                }
                             }
                             AnimatedVisibility(closed, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) { Welcome(reveal) { reveal.built = false; signingIn = false } }
                             // The first sync only worked after the page was left.

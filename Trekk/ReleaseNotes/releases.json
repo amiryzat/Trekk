@@ -1,5 +1,24 @@
 [
   {
+    "iosBuild": "164",
+    "iosVersion": "1.0",
+    "improvements": [
+      "See what changed in a scrollable sheet when you first open Trekk after an update.",
+      "Find earlier release notes in More → What's New."
+    ]
+  },
+  {
+    "androidBuild": 91,
+    "androidVersion": "0.18.2",
+    "improvements": [
+      "See what changed in a scrollable sheet when you first open Trekk after an update.",
+      "Find earlier release notes in More → What's New."
+    ],
+    "fixes": [
+      "What's New is readable in Dark appearance."
+    ]
+  },
+  {
     "iosBuild": "163",
     "iosVersion": "1.0",
     "androidBuild": 90,

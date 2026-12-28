@@ -18,6 +18,15 @@ else:
     version = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)[1]
 
 releases = json.loads((folder / "releases.json").read_text())
+for target in ("ios", "android"):
+    build_key, version_key = target + "Build", target + "Version"
+    indexed = [release for release in releases if build_key in release or version_key in release]
+    ids = [str(release.get(build_key, "")) for release in indexed]
+    if (any(not number.isdecimal() or int(number) <= 0 for number in ids)
+            or len(set(ids)) != len(ids)
+            or any(not isinstance(release.get(version_key), str) or not release[version_key].strip()
+                   for release in indexed)):
+        sys.exit(f"Each {target} history entry must have a unique build and a version.")
 matches = [release for release in releases if release.get(platform + "Build") == build]
 if len(matches) != 1 or matches[0].get(platform + "Version") != version:
     sys.exit(f"Expected one {platform} release note for version {version}, build {build}.")

@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 163); Android 0.18.1
+- **Version:** 1.0 (build 164); Android 0.18.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 164) and Android 0.18.2, What's New in Trekk
+
+- The update notice is short again and opens Trekk normally.
+- After updating, What's New opens once when Home is ready. Scroll through the changes, including notes for skipped builds, and tap Continue. Earlier releases are in More → What's New.
+- Android uses Trekk's text and surface colours throughout What's New in Dark and Light.
+- The simulator and emulator verified skipped builds, acknowledgement on relaunch, and Dark and Light layouts. The emulator also checked the notification text and tap.
 
 ### 1.0 (build 163) and Android 0.18.1, clearer alerts and subscription payments
 

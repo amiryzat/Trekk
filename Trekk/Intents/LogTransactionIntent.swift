@@ -187,10 +187,9 @@ enum TrekkNotification {
         post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)")
     }
 
-    static func post(title: String, body: String, identifier: String = UUID().uuidString, subtitle: String = "") {
+    static func post(title: String, body: String, identifier: String = UUID().uuidString) {
         let content = UNMutableNotificationContent()
         content.title = title
-        content.subtitle = subtitle
         content.body = body
         content.sound = .default
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
@@ -202,14 +201,10 @@ enum TrekkNotification {
     /// Returns whether there is a new build.
     static func saysUpdated(on device: UserDefaults) -> Bool {
         let key = "trekk.build"
-        guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, device.string(forKey: key) != build else { return false }
+        guard let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
+              let number = Int(build), number > (device.string(forKey: key).flatMap(Int.init) ?? 0) else { return false }
         device.set(build, forKey: key)
-        if let notes = ReleaseNotes.current {
-            let body = notes.sections.map { name, entries in
-                ([name] + entries.map { "• \($0)" }).joined(separator: "\n")
-            }.joined(separator: "\n\n")
-            post(title: "Trekk updated", body: String(body.prefix(500)), identifier: "trekk.updated", subtitle: notes.summary)
-        }
+        post(title: "Trekk updated", body: "Build \(build) is ready to use.", identifier: "trekk.updated")
         return true
     }
 

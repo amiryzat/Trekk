@@ -69,11 +69,13 @@ private enum class Tab(val label: String, val icon: Int) {
 }
 
 @Composable
-fun Root(dark: Boolean, setDark: (Boolean) -> Unit) {
+fun Root(dark: Boolean, canShowUpdate: Boolean, setDark: (Boolean) -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val kept = rememberSaveableStateHolder()
+    ReleaseNotesPrompt(canShowUpdate && tab == Tab.HOME && ui.stack.isEmpty() && !ui.busy &&
+        ui.problem == null && ui.loggedPayment == null)
     val barLift = animateDpAsState(if (tab == Tab.STATISTICS) panelHeight else 0.dp, spring(0.86f, 280f), label = "bar")
     val sync = Sync.get(LocalContext.current)
     val cloud by sync.state.collectAsState()
