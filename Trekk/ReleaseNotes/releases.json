@@ -1,0 +1,15 @@
+[
+  {
+    "iosBuild": "162",
+    "iosVersion": "1.0",
+    "androidBuild": 89,
+    "androidVersion": "0.18.0",
+    "improvements": [
+      "Trekk rereads waiting bank alerts after an update.",
+      "Clearly successful payments can be logged even when the bank changes its wording."
+    ],
+    "fixes": [
+      "Late alerts with a payment time are filed on the day the payment happened."
+    ]
+  }
+]

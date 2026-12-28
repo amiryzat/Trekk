@@ -455,7 +455,7 @@ private fun deadlineNote(target: Long, saved: Long, deadline: LocalDate, today: 
 
 /** A budget opened: how it stands, two buttons, and what was spent on it in its period. */
 @Composable
-private fun BudgetPage(opened: Budget) {
+internal fun BudgetPage(opened: Budget) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val book = LocalBook.current
@@ -514,7 +514,7 @@ private fun BudgetForm(budget: Budget?, saved: (String?) -> Unit = {}) {
             Picker("Period", budgetPeriods, period, { it.label }) { period = it }
             if (period == RepeatCycle.DAILY) WeekdayRow(days) { days = it }
         }
-        Section(footer = "At 80%, 95% and 100%, for all your budgets on this phone.") {
+        Section(footer = "At 80%, at the limit and when you go over.") {
             SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
         }
     }

@@ -73,6 +73,10 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 **Budget:** `id: UUID`, optional `categoryID` (nil means the overall budget), `limitSen`, `createdAt`, `updatedAt`.
 
+Budget alerts use event titles when spending reaches 80%, reaches the limit, or exceeds it. Each alert names the budget in its body and opens that budget. A refund keeps the warnings already delivered for the cycle. Deleting or reclassifying spending can rearm a warning. Changing a limit sets a new baseline.
+
+App updates show a version-specific release summary once per newly installed build. Tapping opens More → What's New, with the full notes for that build.
+
 **Savings goal:** `id: UUID`, `name`, `targetSen`, `savedSen`, `createdAt`, `updatedAt`.
 
 **Profile** (one per user): optional `username` and `picture` (320 px JPEG, cropped by the user), `createdAt`, `updatedAt`.

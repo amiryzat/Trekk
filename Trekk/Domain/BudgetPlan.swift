@@ -106,7 +106,6 @@ struct BudgetOrder: SyncedItem {
 }
 
 enum BudgetPlan {
-    static let levels = [100, 95, 80]
     /// A payment counts as new this long after it was recorded. Older ones came with a sync, and the phone that recorded them warned.
     static let freshFor: TimeInterval = 10 * 60
     /// More budgets than this fold behind Show more.
@@ -162,7 +161,7 @@ enum BudgetPlan {
         return transactions.filter { counts($0, budget, status) }
     }
 
-    static func level(_ sen: Int, of limitSen: Int) -> Int { levels.first { sen * 100 >= limitSen * $0 } ?? 0 }
+    static func level(_ sen: Int, of limitSen: Int) -> Int { sen > limitSen ? 101 : sen == limitSen ? 100 : sen >= limitSen - limitSen / 5 ? 80 : 0 }
 
     /// What to remember, and whether to warn now. The first look at a budget, and at one that was changed, only remembers.
     static func check(_ budget: Budget, _ status: BudgetStatus, _ memory: BudgetMemory?, now: Date) -> (memory: BudgetMemory, warns: Bool) {
@@ -170,16 +169,17 @@ enum BudgetPlan {
         let level = level(status.spentSen, of: status.limitSen)
         guard let memory, memory.setup == setup else { return (BudgetMemory(setup: setup, start: status.window.start, level: level), false) }
         // A refund doesn't bring an earlier warning back. A payment that was removed, or became a transfer, does.
-        let given = memory.start == status.window.start ? min(memory.level, self.level(status.paidSen, of: status.limitSen)) : 0
+        let given = memory.start == status.window.start ? min(memory.level == 95 ? 80 : memory.level, self.level(status.paidSen, of: status.limitSen)) : 0
         let isNew = status.lastEdit.map { $0 > now - freshFor } ?? false
         return (BudgetMemory(setup: setup, start: status.window.start, level: max(level, given)), level > given && isNew)
     }
 
     static func warning(_ name: String, _ status: BudgetStatus) -> (title: String, body: String) {
         let left = status.remainingSen
-        let title = left > 0 ? "\(name) budget: \(status.spentSen * 100 / status.limitSen)% used"
-            : left == 0 ? "\(name) budget is used up" : "\(name) budget is over by \(Money.format(-left))"
-        return (title, "\(Money.format(status.spentSen)) of \(Money.format(status.limitSen)) spent \(status.when)")
+        if left < 0 { return ("Budget exceeded", "\(name) · \(Money.format(-left)) over") }
+        if left == 0 { return ("Budget limit reached", "\(name) · \(Money.format(status.limitSen)) used") }
+        let percent = status.spentSen * 100 / status.limitSen
+        return ("Approaching budget limit", "\(name) · \(percent)% used, \(Money.format(left)) left")
     }
 }
 

@@ -82,7 +82,6 @@ data class BudgetOrder(val ids: List<String>) : Record {
 }
 
 object BudgetPlan {
-    val levels = listOf(100, 95, 80)
     /** A payment counts as new this long after it was recorded. Older ones came with a sync, and the phone that recorded them warned. */
     const val freshMs = 10 * 60_000L
     /** More budgets than this fold behind Show more. */
@@ -130,7 +129,12 @@ object BudgetPlan {
         return transactions.filter { Ledger.spendingSen(it) != 0L && (budget.categoryId == null || it.categoryId == budget.categoryId) && it.occurredAt in from until to }
     }
 
-    fun level(sen: Long, limitSen: Long): Int = levels.find { sen * 100 >= limitSen * it } ?: 0
+    fun level(sen: Long, limitSen: Long): Int = when {
+        sen > limitSen -> 101
+        sen == limitSen -> 100
+        sen >= limitSen - limitSen / 5 -> 80
+        else -> 0
+    }
 
     /** What to remember, and whether to warn now. The first look at a budget, and at one that was changed, only remembers. */
     fun check(budget: Budget, status: BudgetStatus, memory: BudgetMemory?, now: Long): Pair<BudgetMemory, Boolean> {
@@ -138,15 +142,17 @@ object BudgetPlan {
         val level = level(status.spentSen, status.limitSen)
         if (memory?.setup != setup) return BudgetMemory(setup, status.start, level) to false
         // A refund doesn't bring an earlier warning back. A payment that was removed, or became a transfer, does.
-        val given = if (memory.start == status.start) minOf(memory.level, level(status.paidSen, status.limitSen)) else 0
+        val given = if (memory.start == status.start) minOf(if (memory.level == 95) 80 else memory.level, level(status.paidSen, status.limitSen)) else 0
         return BudgetMemory(setup, status.start, maxOf(level, given)) to (level > given && status.lastEdit != null && status.lastEdit > now - freshMs)
     }
 
     /** Title and text. */
     fun warning(name: String, status: BudgetStatus): Pair<String, String> {
         val left = status.remainingSen
-        val title = if (left > 0) "$name budget: ${status.spentSen * 100 / status.limitSen}% used" else if (left == 0L) "$name budget is used up" else "$name budget is over by ${Money.format(-left)}"
-        return title to "${Money.format(status.spentSen)} of ${Money.format(status.limitSen)} spent ${status.`when`}"
+        if (left < 0) return "Budget exceeded" to "$name · ${Money.format(-left)} over"
+        if (left == 0L) return "Budget limit reached" to "$name · ${Money.format(status.limitSen)} used"
+        val percent = status.spentSen * 100 / status.limitSen
+        return "Approaching budget limit" to "$name · $percent% used, ${Money.format(left)} left"
     }
 }
 

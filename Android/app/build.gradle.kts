@@ -20,6 +20,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceSets["main"].assets.srcDir("../../Trekk/ReleaseNotes")
     buildFeatures { compose = true }
     // What goes on the phone. Signed with the same key as the debug build, so either one updates the other and keeps its data.
     buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }

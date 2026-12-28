@@ -11,6 +11,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 adb="$ANDROID_HOME/platform-tools/adb"
 
 if [ "$1" = pair ]; then exec "$adb" pair "$2" "$3"; fi
+python3 ../validate-release-notes.py android
 if [ -n "$1" ]; then "$adb" connect "$1"; fi
 
 # Real phones only. The emulator is left alone.

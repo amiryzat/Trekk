@@ -1,7 +1,13 @@
 import Foundation
+import Observation
 import UserNotifications
 
-/// Says when spending passes 80%, 95% or 100% of a budget. The rules are `BudgetPlan.check`; what was already said is kept
+@MainActor @Observable final class NoticeRoute {
+    static let shared = NoticeRoute()
+    var pending: String?
+}
+
+/// Says when spending passes 80%, 100% or when the limit is exceeded of a budget. The rules are `BudgetPlan.check`; what was already said is kept
 /// on this phone only.
 @MainActor enum BudgetAlerts {
     static let enabledKey = "trekk.budgetAlerts"
@@ -51,7 +57,13 @@ final class BudgetAlertPresenter: NSObject, UNUserNotificationCenterDelegate, Se
     static let prefix = "trekk.budget."
     static let shared = BudgetAlertPresenter()
 
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let id = response.notification.request.identifier
+        guard id == "trekk.updated" || id.hasPrefix(Self.prefix) || id.hasPrefix(PayLaterReminders.prefix) else { return }
+        await MainActor.run { NoticeRoute.shared.pending = id }
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [Self.prefix, RenewReminder.prefix].contains { notification.request.identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
+        [Self.prefix, RenewReminder.prefix, "trekk.updated"].contains { notification.request.identifier.hasPrefix($0) } ? [.banner, .list, .sound] : []
     }
 }
