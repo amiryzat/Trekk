@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Loan form selector spacing restored with edge-to-edge scrolling | Build 173. Awaiting phone check. |
 | UI | Loan form selectors scroll to the rounded card edges | Build 172. Awaiting phone check. |
 | UI | Budget delete inside the card; subscription and bill edit actions side by side | Build 171, Android 0.18.8. Awaiting phone check. |
 | UI | Budget details: tap the card to edit, delete inside it | Build 170, Android 0.18.7. Awaiting phone check. |

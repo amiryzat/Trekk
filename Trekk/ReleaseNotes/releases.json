@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "173",
+    "iosVersion": "1.0",
+    "fixes": [
+      "Restored the spacing around loan form choices while keeping edge-to-edge scrolling."
+    ]
+  },
+  {
     "iosBuild": "172",
     "iosVersion": "1.0",
     "fixes": [

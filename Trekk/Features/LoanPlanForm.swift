@@ -512,7 +512,7 @@ struct PayLaterPurchaseForm: View {
     }
 
     private var providerSection: some View {
-        Section("Provider") { ProviderChips(provider: $provider).listRowInsets(EdgeInsets()) }.listRowBackground(Theme.card)
+        Section("Provider") { ProviderChips(provider: $provider).padding(.horizontal, -20) }.listRowBackground(Theme.card)
     }
 
     private var nameRow: some View {
@@ -545,7 +545,7 @@ struct PayLaterPurchaseForm: View {
 
     private var paidFromSection: some View {
         Section {
-            AccountChips(accounts: cashAccounts, selection: $paidFromID, horizontalInset: 20).listRowInsets(EdgeInsets())
+            AccountChips(accounts: cashAccounts, selection: $paidFromID, horizontalInset: 20).padding(.horizontal, -20)
         } header: { Text("Paid from").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
@@ -554,7 +554,7 @@ struct PayLaterPurchaseForm: View {
         let options = provider.tenures.filter { $0 <= 24 || provider.tenures.count <= 6 }
         let free = rule?.freeTenures ?? []
         return Section {
-            TenureTiles(options: options, free: free, tenure: $tenure).listRowInsets(EdgeInsets())
+            TenureTiles(options: options, free: free, tenure: $tenure).padding(.horizontal, -20)
         } header: { Text("Tenure").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
