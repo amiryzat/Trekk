@@ -90,7 +90,7 @@ struct Account: Identifiable, Equatable, Sendable {
 extension [Account] {
     /// The user's own order; by name until they choose one.
     var inOrder: [Account] {
-        sorted { ($0.extra.order ?? .max, $0.name, $0.id.uuidString) < ($1.extra.order ?? .max, $1.name, $1.id.uuidString) }
+        sorted { ($0.extra.order ?? .max, $0.name.lowercased(), $0.id.uuidString) < ($1.extra.order ?? .max, $1.name.lowercased(), $1.id.uuidString) }
     }
 }
 

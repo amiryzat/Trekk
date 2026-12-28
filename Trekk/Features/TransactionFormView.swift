@@ -45,7 +45,8 @@ struct TransactionFormView: View {
     init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil,
          template: Template? = nil, type: TransactionType = .expense, accountID: UUID? = nil) {
         self.repository = repository
-        self.accounts = accounts
+        let ordered = accounts.inOrder
+        self.accounts = ordered
         self.categories = categories
         self.editing = editing
         self.captureDraft = captureDraft
@@ -55,7 +56,7 @@ struct TransactionFormView: View {
         _type = Kept(editing?.type ?? captureDraft?.type ?? type, "type", draft)
         _amountText = Kept((editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "", "amountText", draft)
         _date = Kept(editing?.occurredAt ?? captureDraft?.occurredAt ?? .now, "date", draft)
-        _accountID = Kept(editing?.accountID ?? (captureDraft == nil ? accountID ?? accounts.first?.id : captureDraft?.accountID), "accountID", draft)
+        _accountID = Kept(editing?.accountID ?? (captureDraft == nil ? accountID ?? ordered.first?.id : captureDraft?.accountID), "accountID", draft)
         _destinationID = Kept(editing?.destinationAccountID ?? captureDraft?.destinationAccountID, "destinationID", draft)
         _showsAutomaticCategory = Kept(editing?.categoryIsAutomatic == true, "showsAutomaticCategory", draft)
         _merchant = Kept(editing?.merchant ?? captureDraft?.merchant ?? "", "merchant", draft)

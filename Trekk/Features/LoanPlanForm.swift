@@ -190,7 +190,7 @@ struct PayLaterPurchaseForm: View {
     private let originalProvider: PayLaterProvider?
 
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
+    @Query private var accountModels: [AccountModel]
     @Query private var profileModels: [PayLaterAccountModel]
     @State private var kind: LoanKind
     @State private var provider: PayLaterProvider
@@ -326,7 +326,7 @@ struct PayLaterPurchaseForm: View {
                                 ?? profiles.first { $0.provider == provider && !$0.isRunningBalance })
     }
 
-    private var cashAccounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater } }
+    private var cashAccounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater }.inOrder }
     private var rule: PayLaterRule? { PayLaterRule.latest(for: provider) }
     /// Down payments, discounts and yearly rates exist at a shop or a bank, never at a PayLater. A figure that was entered always shows.
     private var isLender: Bool { provider == .custom }
@@ -786,7 +786,7 @@ struct PayLaterStatementForm: View {
 
     private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \AccountModel.name) private var accountModels: [AccountModel]
+    @Query private var accountModels: [AccountModel]
     @Kept private var amountText: String
     @Kept private var dueDate: Date
     @Kept private var paidFromID: UUID?
@@ -808,10 +808,10 @@ struct PayLaterStatementForm: View {
         let lastDue = previous?.schedule.first?.dueDate ?? .now
         let next = Ledger.calendar.date(byAdding: .month, value: 1, to: lastDue) ?? lastDue
         _dueDate = Kept(max(next, Ledger.calendar.startOfDay(for: .now)), "dueDate", draft)
-        _paidFromID = Kept(previous?.paidFromAccountID ?? cashAccounts.first?.id, "paidFromID", draft)
+        _paidFromID = Kept(previous?.paidFromAccountID ?? cashAccounts.inOrder.first?.id, "paidFromID", draft)
     }
 
-    private var cashAccounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater } }
+    private var cashAccounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater }.inOrder }
 
     var body: some View {
         NavigationStack {

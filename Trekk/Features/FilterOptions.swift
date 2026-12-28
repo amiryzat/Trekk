@@ -212,7 +212,7 @@ struct FilterOptions: View, Equatable {
 
     private var accountCells: some View {
         cells {
-            ForEach(accounts) { account in
+            ForEach(accounts.inOrder) { account in
                 cell(account.name, isOn: filter.accountIDs.contains(account.id)) {
                     if let logo = account.style.logo {
                         Image(logo.imageName).resizable().scaledToFill().frame(width: 22, height: 22).clipShape(.rect(cornerRadius: 6))

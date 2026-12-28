@@ -224,7 +224,7 @@ struct AccountChips: View {
     var none: String? = "None"
 
     var body: some View {
-        ChoiceChips(items: (none == nil ? [] : [nil]) + accounts.map { Optional($0.id) }, selection: $selection,
+        ChoiceChips(items: (none == nil ? [] : [nil]) + accounts.inOrder.map { Optional($0.id) }, selection: $selection,
                     title: { id in accounts.first { $0.id == id }?.name ?? none ?? "" },
                     style: { id in accounts.first { $0.id == id }?.style })
             .scrollClipDisabled()  // to the edge of the card, which cuts them

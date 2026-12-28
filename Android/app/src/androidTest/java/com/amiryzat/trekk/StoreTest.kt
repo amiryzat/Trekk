@@ -207,6 +207,23 @@ class StoreTest {
     }
 
     /** "Ryt Bank" in a file once made a second account beside "RYT", and November's payments moved the total. */
+    @Test fun accountOrderKeepsThePaymentAccountAndBalance() {
+        val store = Store(context, null)
+        try {
+            val first = store.account("Synthetic Alpha", sen = 1_000)
+            val second = store.account("Synthetic Beta", sen = 2_000)
+            val stamp = System.currentTimeMillis()
+            val payment = Transaction(newId(), TransactionType.EXPENSE, 100, stamp, first.id, createdAt = stamp, updatedAt = stamp)
+            store.write { saveTransaction(payment); arrangeAccounts(listOf(second.id, first.id)) }
+            val extra = store.account("Another synthetic account")
+            store.write { updateAccount(second.id, "Synthetic Z", second.provider) }
+            val book = store.book()
+            assertEquals(listOf(second.id, first.id, extra.id), book.payable.map { it.id })
+            assertEquals(first.id, book.confirmed.single().accountId)
+            assertEquals(900L, book.balances[first.id])
+        } finally { store.close() }
+    }
+
     @Test fun aBanksNameInAFileGoesToTheAccountAtThatBank() {
         val store = phone()
         val set = day(2026, 11, 1).startMs
