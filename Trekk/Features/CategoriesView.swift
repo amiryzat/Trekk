@@ -273,7 +273,7 @@ private struct CategoryFormView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                         ForEach(CategoryRules.symbols, id: \.self) { item in
                             Button { symbol = item } label: {
-                                TrekkGlyph(item).frame(width: 36, height: 36)
+                                TrekkGlyph(item, size: 24).frame(width: 36, height: 36)
                                     .foregroundStyle(symbol == item ? Theme.onCategorySwatch : Theme.muted)
                                     .background(symbol == item ? Color(hex: UInt32(colorHex)) : Theme.raised, in: .circle)
                             }.buttonStyle(.press).accessibilityLabel(item.replacing(".", with: " ")).accessibilityAddTraits(symbol == item ? .isSelected : [])
@@ -299,7 +299,7 @@ private struct CategoryFormView: View {
                             .buttonStyle(.press)
                             .accessibilityLabel("Remove \(line.name.isEmpty ? "subcategory" : line.name)")
                             Button { choosing = line } label: {
-                                TrekkGlyph(line.symbol ?? automatic(line)).foregroundStyle(Theme.categoryIcon(colorHex)).frame(width: 32, height: 32)
+                                TrekkGlyph(line.symbol ?? automatic(line), size: 22).foregroundStyle(Theme.categoryIcon(colorHex)).frame(width: 32, height: 32)
                                     .background(Theme.raised, in: .circle)
                             }
                             .buttonStyle(.press)
@@ -366,7 +366,7 @@ private struct SubcategoryIcons: View {
                     ForEach(CategoryRules.detailSymbols, id: \.self) { item in
                         let isOn = item == (symbol ?? automatic)
                         Button { pick(item) } label: {
-                            TrekkGlyph(item, size: 20).font(.system(size: 20, weight: .semibold)).frame(width: 52, height: 52)
+                            TrekkGlyph(item, size: 24).frame(width: 52, height: 52)
                                 .foregroundStyle(isOn ? Theme.onCategorySwatch : Theme.muted)
                                 .background(isOn ? Color(hex: UInt32(color)) : Theme.raised, in: .circle)
                         }

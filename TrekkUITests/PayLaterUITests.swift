@@ -189,6 +189,7 @@ final class PayLaterUITests: XCTestCase {
         app.launch()
         app.tabBars.buttons["Goals"].tap()
         let add = app.buttons["Add plan"]
+        if !add.waitForExistence(timeout: 3) { app.tabBars.buttons["Goals"].tap() }
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         snap(app, "goals-empty")
         add.tap()
@@ -208,8 +209,12 @@ final class PayLaterUITests: XCTestCase {
         app.buttons["Fuel"].firstMatch.tap()
         snap(app, "tiktok-form")
         let year = app.buttons["12 months"]
-        scrollTo(year, in: app)
+        let nine = app.buttons["9 months"]
+        scrollTo(nine, in: app)
+        nine.swipeLeft()
+        XCTAssertTrue(year.isHittable)
         year.tap()
+        XCTAssertTrue(year.isSelected)
         let free = app.buttons["0%"]
         scrollTo(free, in: app)
         XCTAssertFalse(free.isSelected)

@@ -1,5 +1,22 @@
 [
   {
+    "iosBuild": "166",
+    "iosVersion": "1.0",
+    "improvements": [
+      "Icons are easier to see in tabs, rows, pickers and budget rings. Subscription logos and debt covers have more room."
+    ],
+    "fixes": [
+      "Account pickers follow the order you set in Accounts."
+    ]
+  },
+  {
+    "androidBuild": 93,
+    "androidVersion": "0.18.4",
+    "fixes": [
+      "Account pickers use the same order as your account cards."
+    ]
+  },
+  {
     "iosBuild": "165",
     "iosVersion": "1.0",
     "androidBuild": 92,

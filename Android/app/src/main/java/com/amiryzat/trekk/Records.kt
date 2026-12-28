@@ -222,7 +222,7 @@ class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps:
     operator fun <T : Record> get(kind: Kind<T>): Map<String, T> = tables[kind].orEmpty() as Map<String, T>
 
     /** The user's own order; by name until they choose one. */
-    val accounts by lazy { this[Kinds.accounts].values.sortedWith(compareBy({ it.extra.order ?: Int.MAX_VALUE }, { it.name.lowercase() }, { it.id })) }
+    val accounts by lazy { this[Kinds.accounts].values.inOrder }
     val categories by lazy { this[Kinds.categories].values.sortedBy { it.name.lowercase() } }
     val payLaterAccounts by lazy { this[Kinds.payLaterAccounts].values.toList() }
     val purchases by lazy { this[Kinds.purchases].values.sortedWith(compareBy({ it.purchasedAt }, { it.id })) }

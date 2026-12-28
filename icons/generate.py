@@ -99,7 +99,9 @@ if args.fetch:
             raise SystemExit("Missing upstream icons: " + ", ".join(missing))
         write(folder / "TABLER-LICENSE.txt", archive.extractfile("package/LICENSE").read().decode())
         for name in vectors:
-            write(ios / (ios_names[name] + ".imageset") / "icon.svg", archive.extractfile(f"package/icons/{name}.svg").read().decode())
+            path = ios / (ios_names[name] + ".imageset") / "icon.svg"
+            if not path.exists():
+                write(path, archive.extractfile(f"package/icons/{name}.svg").read().decode())
 
 license_text = (folder / "TABLER-LICENSE.txt").read_text()
 write(root / "Trekk/Tabler-Icons-LICENSE.txt", license_text)

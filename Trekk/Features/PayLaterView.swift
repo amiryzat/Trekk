@@ -399,7 +399,7 @@ struct PayLaterView: View {
             HStack(alignment: .top, spacing: 12) {
                 figure("This month", Money.format(load.dueSen))
                 if let last = snapshot.ledger.lastDue() { figure("Debt-free by", PayLaterFormat.month(last)) }
-                TrekkGlyph("chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                TrekkGlyph("chevron.right", size: 14).foregroundStyle(Theme.muted).accessibilityHidden(true)
             }
             MonthBars(sen: months).frame(height: 44).accessibilityHidden(true)
             if load.budgetSen > 0 { BudgetLine(load: load) }
@@ -489,7 +489,7 @@ struct DebtRow: View {
     var body: some View {
         let texts = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         HStack(spacing: 12) {
-            if let provider { ProviderBadge(provider: provider, logo: logo) }
+            if let provider { ProviderBadge(provider: provider, logo: logo, size: 46) }
             texts {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text).lineLimit(2)

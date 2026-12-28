@@ -136,11 +136,10 @@ struct LogoButton: View {
         PictureButton(chooser: chooser, picture: logo, remove: { logo = nil }) {
             SubscriptionLogo(data: logo, empty: "photo")
                 .overlay { if chooser.isLoading { ProgressView() } }
-                .frame(width: 52, height: 52)
+                .frame(width: 56, height: 56)
                 .clipShape(.rect(cornerRadius: 12))
                 .overlay(alignment: .bottomTrailing) {
-                    TrekkGlyph(logo == nil ? "plus" : "pencil")
-                        .font(.system(size: 10, weight: .bold))
+                    TrekkGlyph(logo == nil ? "plus" : "pencil", size: 13)
                         .foregroundStyle(Theme.onAction)
                         .frame(width: 20, height: 20)
                         .background(Theme.actionFill, in: .circle)

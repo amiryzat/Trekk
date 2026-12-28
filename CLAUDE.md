@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Account pickers follow the saved card order, and larger iPhone icons and image previews | Build 166, Android 0.18.4. |
 | UI | Shared icons for categories, payment methods, navigation and actions | Build 165, Android 0.18.3. |
 | UI | A short update notice and a scrollable What's New sheet, with release history in More | Build 164, Android 0.18.2. |
 | UI | Budget and update notifications, with budget links and What's New | Build 163, Android 0.18.1. |
@@ -140,7 +141,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.18.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.18.4 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -340,7 +341,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **The end of the transaction form (build 142, Android 0.13.4).** Split this transaction, Items and Leave out of spending are one card. Below it Delete and Save as Template stand side by side like the Profile buttons (`besideButton`, Kotlin `BigButton`). All forms have one distance between cards, 22.
 - **Less orange (build 141, Android 0.13.3).** The user found everything too orange, above all the chosen account with a blue logo on orange and the Save changes button. What is chosen takes `selected` and `onSelected`: cream with dark text in Dark, espresso with white in Light. `actionFill` is only for the one main button of a page, in a peach that is lighter than the brand. Values such as "Card ⌄" or a category's name are `muted`. The brand itself is a shade quieter. Never put orange behind a logo or on a selection again.
 - **Forms (build 141, Android 0.13.3).** The user wants the Subscription form's look for everything that takes input, the same on both phones: `Theme.card` cards on the solid background, without lines between the rows, no glow, no glass. `Form` in Theme.swift takes the place of SwiftUI's and hides the lines; Kotlin's `Section` draws none. Lists of records in a card still have lines (`Rows`). What a form is about (Expense or Income, I lent or I borrowed) is a `KindSelector` (Kotlin `Segments`) above the cards.
-- **Accounts in forms (build 141).** `AccountPicker` (both apps) is the only way to ask for an account: the title, then `AccountChips` with each bank's logo. No account, where that is allowed, comes first. `TransferAccounts` leaves the From account out of the To choices, and choosing the other one's account swaps them.
+- **Accounts in forms (build 141).** `AccountPicker` (both apps) is the only way to ask for an account: the title, then `AccountChips` with each bank's logo. The common chips use the saved account order, including when a caller supplies a filtered list. Unplaced accounts follow by case-insensitive name and ID. No account, where that is allowed, comes first. `TransferAccounts` leaves the From account out of the To choices, and choosing the other one's account swaps them.
 - **Only what fits the kind of transaction (build 141).** A transfer has no merchant, payment method, items, splitting or leaving out. Hiding a field never deletes what was recorded. Income says "Received from" and "Leave out of income", and shows items only when it has some. Split this transaction shows only while Expense is chosen; on Android the repayment offers show while the saved type is.
 - **Account cards (build 83, Android 0.9.9).** One card everywhere (`AccountCard`: Home, the accounts screen, the editor): near-black with a glow in the bottom right corner, logo, name, kind, balance, and this month's income and spending. It looks the same in Dark and Light. My Cards on Home is a right-peeking stack; both apps use the same spring (stiffness 280, damping ratio 0.86), and swiping back brings the previous card in over the stack.
 - **Logos, designs, icons.** `CardStyle` (Domain, ported to Kotlin) holds the lists. The choice is in `AccountExtra` (`logo`, `design`, `icon`) and syncs. Nil follows the provider; logo `none` is the plain icon. Ids are stored: never rename or reuse one. The 41 pictures are the institutions' own app icons (`Assets.xcassets/Logos`, `res/drawable-nodpi`), added at the user's request; a test checks that each logo has one. They are trademarks, so think again before publishing Trekk. On an existing account a logo never changes the provider, because that decides which bank alerts belong to it. In the editor these are **Provider** and **Logo** (build 85, Android 0.9.11): the user found "Type" and "Bank or e-wallet" confusing, so keep both names.
@@ -674,6 +675,8 @@ At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 on
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 166, Android 0.18.4: check icon weight on the iPhone and saved account order in Edit Plan → Paid from on both phones. VoiceOver and TalkBack listening checks are pending.
 
 - Build 163, Android 0.18.1: check notification previews and taps for budgets, updates and PayLater. Late alerts after a subscription expense still need reconciliation.
 

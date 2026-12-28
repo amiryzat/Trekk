@@ -80,7 +80,7 @@ struct GoalsView: View {
                     Menu {
                         Button("Add Budget", glyph: "gauge") { showingAddBudget = true }
                         Button("Add Savings Goal", glyph: "target") { showingAddGoal = true }
-                    } label: { Label("Add", glyph: "plus") }
+                    } label: { Label("Add", image: "trekk_outline_plus") }
                 }
             }
             .sheet(item: $subscription) {
@@ -209,7 +209,7 @@ private struct BudgetCards: View {
                 Button { withAnimation(reduceMotion ? nil : Self.motion) { isExpanded.toggle() } } label: {
                     HStack(spacing: 6) {
                         Text(isExpanded ? "Show less" : "Show more").contentTransition(.identity)
-                        TrekkGlyph("chevron.down").imageScale(.small).rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
+                        TrekkGlyph("chevron.down", size: 15).rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
                     }
                     .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
@@ -399,7 +399,7 @@ private struct BudgetRing: View {
     var body: some View {
         let line = size / 14
         Circle().fill(Theme.tint(ink)).padding(line * 1.75)
-            .overlay { TrekkGlyph(symbol, size: size * 0.32).foregroundStyle(ink) }
+            .overlay { TrekkGlyph(symbol, size: size * 0.40).foregroundStyle(ink) }
             .overlay {
                 Circle().inset(by: line / 2).stroke(ink.opacity(0.22), lineWidth: line)
                 Circle().inset(by: line / 2).trim(from: 0, to: min(max(progress, 0), 1))

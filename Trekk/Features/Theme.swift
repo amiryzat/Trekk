@@ -278,7 +278,7 @@ struct FoldCard<Content: View>: View {
                     Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                     Spacer(minLength: 8)
                     if let note { RollingText(note, font: Theme.font(.subheadline), color: Theme.muted) }
-                    TrekkGlyph("chevron.down").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
+                    TrekkGlyph("chevron.down", size: 14).foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .accessibilityHidden(true)
                 }
@@ -310,7 +310,7 @@ struct MoreLink: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)
-                TrekkGlyph("chevron.right").font(Theme.font(.caption2, weight: .semibold)).accessibilityHidden(true)
+                TrekkGlyph("chevron.right", size: 13).accessibilityHidden(true)
             }
             .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
             .padding(.vertical, 8).contentShape(Rectangle())
@@ -456,7 +456,7 @@ struct IconBadge: View {
 
     var body: some View {
         Group {
-            if let logo { Image(logo).resizable().scaledToFit().frame(width: 20, height: 20) } else { TrekkGlyph(symbol) }
+            if let logo { Image(logo).resizable().scaledToFit().frame(width: 20, height: 20) } else { TrekkGlyph(symbol, size: 23) }
         }
         .font(.system(size: 18, weight: .semibold))
         .foregroundStyle(color)
@@ -558,8 +558,8 @@ struct PaymentMethodPicker: View {
             Spacer(minLength: 8)
             Group {
                 Text(selection?.displayName ?? "None").lineLimit(1)
-                TrekkGlyph(selection?.symbol ?? "nosign").frame(width: 32)  // below the category's
-                TrekkGlyph("chevron.up.chevron.down").font(Theme.font(.caption, weight: .semibold))
+                TrekkGlyph(selection?.symbol ?? "nosign", size: 20).frame(width: 32)  // below the category's
+                TrekkGlyph("chevron.up.chevron.down", size: 14)
             }
             .foregroundStyle(Theme.muted)
         }

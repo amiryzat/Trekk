@@ -118,5 +118,7 @@ import Testing
         try b.repo.updateAccount(id: id("C"), name: "Synthetic Z", provider: .cash)
         #expect(try names(b) == ["Z", "A", "B", "D"])
         #expect(try b.repo.balanceSen(for: id("A")) == 100)
+        try b.repo.deleteAccount(id: id("B"))
+        #expect(try names(b) == ["Z", "A", "D"])
     }
 }

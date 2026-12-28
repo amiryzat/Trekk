@@ -601,7 +601,7 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
 /** The accounts, each with its bank's logo. [none]: what no account is called, or null where one is needed. */
 @Composable
 fun AccountChips(accounts: List<Account>, selected: String?, none: String? = "None", onSelect: (String?) -> Unit) =
-    Chips((if (none == null) emptyList() else listOf(null)) + accounts.map { it.id }, selected, { id -> accounts.find { it.id == id }?.name ?: none.orEmpty() }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
+    Chips((if (none == null) emptyList() else listOf(null)) + accounts.inOrder.map { it.id }, selected, { id -> accounts.find { it.id == id }?.name ?: none.orEmpty() }, style = { id -> accounts.find { it.id == id }?.style }, onSelect = onSelect)
 
 /** The only way a form asks for an account. */
 @Composable
