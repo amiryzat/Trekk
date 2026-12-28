@@ -35,4 +35,34 @@ class AlertNoiseStoreTest {
         assertTrue("nothing counts as spent", store.book().confirmed.isEmpty())
         store.close()
     }
+
+    /** An alert that waited until an update knew its wording. Rows are put there as an older version left them. */
+    @Test fun waitingAlertsAreRecordedOnceTheirWordingIsKnown() {
+        val mae = store.write { createAccount("Synthetic", Provider.MAYBANK, 0) }.id
+        val ryt = store.write { createAccount("Synthetic two", Provider.RYT, 0) }.id
+        val at = 1_800_000_000_000
+        fun wait(id: String, amount: String, said: String = "Successful", reason: String = "Unrecognised Maybank notification", after: Long = 0) = store.write {
+            put(Kinds.transactions, Transaction(id, null, null, at + after, mae, source = Source.NOTIFICATION, status = Status.NEEDS_REVIEW, createdAt = at, updatedAt = at, reviewReason = reason,
+                rawText = "Maybank2u: FPX Payments\n$said payment of RM$amount to TGV CINEMA on 28 Dec 2026 10:02:55. Did not perform this transaction? FPX ID: 0000000000000000"))
+        }
+        fun paid(id: String, sen: Long, type: TransactionType, from: String, to: String? = null) = store.write {
+            put(Kinds.transactions, Transaction(id, type, sen, at - 180_000, from, destinationId = to, source = Source.MANUAL, createdAt = at, updatedAt = at))
+        }
+        wait("new", "13.50"); paid("topup", 1350, TransactionType.TRANSFER, ryt, mae) // money that came in for it isn't the payment
+        wait("twin a", "2.00"); wait("twin b", "2.00", after = 60_000)
+        wait("ai", "3.00", reason = AiReading.reason)
+        wait("by hand", "4.00"); paid("typed", 400, TransactionType.EXPENSE, mae)
+        wait("failed", "5.00", said = "Unsuccessful")
+        repeat(2) { store.write { pairOwnTransfers(); readReview(); filterReview() } }
+
+        val rows = store.book()[Kinds.transactions]
+        assertEquals(setOf("by hand", "failed"), store.book().review.map { it.id }.toSet())
+        for ((id, sen) in mapOf("new" to 1350L, "twin a" to 200L, "twin b" to 200L, "ai" to 300L)) {
+            val t = rows.getValue(id)
+            assertEquals(id, listOf(Status.CONFIRMED, TransactionType.EXPENSE, sen, "TGV CINEMA", PaymentMethod.WEB_PAYMENT, mae, null), listOf(t.status, t.type, t.amountSen, t.extra.detected, t.method, t.accountId, t.reviewReason))
+            assertEquals("Life & Entertainment", store.book().category(t.categoryId)?.name)
+        }
+        assertEquals(TransactionType.TRANSFER, rows.getValue("topup").type)
+        store.close()
+    }
 }

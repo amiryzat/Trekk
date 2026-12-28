@@ -285,6 +285,7 @@ struct RootView: View {
             BudgetAlerts.checkSoon(repository)
             _ = try? repository.pairOwnTransfers()  // tried again after the next alert or sync
             _ = try? repository.settleFuelHolds()
+            try? repository.readReview()
             try? repository.filterReview()
             _ = try? repository.removeDeclinedPayments()
             try? repository.tidyNames()

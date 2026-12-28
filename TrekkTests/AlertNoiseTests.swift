@@ -75,4 +75,36 @@ struct AlertNoiseTests {
         #expect(try repo.transactions().allSatisfy { $0.status != .confirmed })
         withExtendedLifetime(container) {}
     }
+
+    /// An alert that waited until an update knew its wording. Rows are put there as an older version left them.
+    @MainActor @Test func waitingAlertsAreRecordedOnceTheirWordingIsKnown() throws {
+        let container = try Store.container(inMemory: true)
+        let repo = Repository(context: container.mainContext, defaults: try #require(UserDefaults(suiteName: "trekk.waiting.\(UUID())")))
+        try repo.seedDefaultCategoriesIfNeeded()
+        let mae = try repo.createAccount(name: "Synthetic", provider: .maybank)
+        let ryt = try repo.createAccount(name: "Synthetic two", provider: .ryt)
+        func wait(_ amount: String, said: String = "Successful", reason: String = "Unrecognised Maybank notification") throws -> UUID {
+            try repo.addReviewItem(accountID: mae.id, source: .notification, reason: reason, rawText: "Maybank2u: FPX Payments\n\(said) payment of RM\(amount) to TGV CINEMA on 28 Dec 2026 10:02:55. Did not perform this transaction? FPX ID: 0000000000000000").id
+        }
+        let new = try wait("13.50"), twins = [try wait("2.00"), try wait("2.00")], ai = try wait("3.00", reason: OwnTransfers.aiReason)
+        let typed = try wait("4.00"), failed = try wait("5.00", said: "Unsuccessful")
+        // Money that came in for it isn't the payment.
+        try repo.addTransaction(TransactionDraft(type: .transfer, amountSen: 1350, occurredAt: .now, accountID: ryt.id, destinationAccountID: mae.id))
+        try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 400, occurredAt: .now, accountID: mae.id))
+        for _ in 1...2 {
+            try repo.pairOwnTransfers()
+            try repo.readReview()
+            try repo.filterReview()
+        }
+
+        #expect(Set(try repo.reviewItems().map(\.id)) == [typed, failed])
+        for (id, sen) in [(new, 1350), (twins[0], 200), (twins[1], 200), (ai, 300)] {
+            let t = try #require(try repo.transactions().first { $0.id == id })
+            #expect(t.status == .confirmed && t.type == .expense && t.amountSen == sen && t.extra.detected == "TGV CINEMA")
+            #expect(t.paymentMethod == .webPayment && t.accountID == mae.id && t.reviewReason == nil)
+            #expect(try repo.categories().first { $0.id == t.categoryID }?.name == "Life & Entertainment")
+        }
+        #expect(try repo.transactions().filter { $0.type == .transfer }.count == 1)
+        withExtendedLifetime(container) {}
+    }
 }

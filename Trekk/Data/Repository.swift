@@ -1275,6 +1275,37 @@ final class Repository {
         try commit()
     }
 
+    /// Records alerts that waited in Review until an update taught Trekk their wording. Runs after `pairOwnTransfers`, which
+    /// takes halves of a transfer first. One that may be recorded already, by hand for example, stays in Review.
+    func readReview() throws {
+        let models = try allTransactionModels()
+        let recorded = models.map(\.value).filter { $0.status == .confirmed }
+        for model in models where model.statusRaw == TransactionStatus.needsReview.rawValue && AlertNoise.isUnread(model.reviewReason) {
+            guard let text = model.rawNotificationText, let id = model.accountID, let at = model.occurredAt,
+                  let provider = try accountModel(id)?.value.provider,
+                  case .parsed(let read) = NotificationParser.parse(provider: provider, text: text) else { continue }
+            let isKnown = recorded.contains {
+                guard $0.amountSen == read.amountSen, let then = $0.occurredAt, abs(then.timeIntervalSince(at)) < 86_400 else { return false }
+                return read.type == .expense ? $0.accountID == id && ($0.type == .expense || $0.type == .transfer)
+                    : $0.destinationAccountID == id || ($0.accountID == id && ($0.type == .income || $0.type == .refund))
+            }
+            if isKnown { continue }
+            let pick = try suggestedCategory(for: read.merchant, type: read.type)
+            var row = model.value
+            (row.merchant, row.extra.detected, row.extra.renamed) = (read.merchant, read.merchant, nil)
+            try takeName(of: row, for: model)
+            model.typeRaw = read.type.rawValue
+            model.amountSen = read.amountSen
+            model.paymentMethodRaw = read.paymentMethod?.rawValue
+            model.take(pick)
+            model.categoryIsAutomatic = pick.map { _ in true }
+            model.statusRaw = TransactionStatus.confirmed.rawValue
+            model.reviewReason = nil
+            model.updatedAt = now()
+        }
+        try commit()
+    }
+
     func reviewItems() throws -> [Transaction] {
         try allTransactionModels()
             .filter { $0.statusRaw == TransactionStatus.needsReview.rawValue }

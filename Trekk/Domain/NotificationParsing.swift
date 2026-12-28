@@ -161,7 +161,7 @@ enum TNGParser {
 }
 
 // MARK: - Maybank
-// Patterns from real anonymised samples: money received and Scan & Pay. Other alerts go to Review.
+// Patterns from real anonymised samples: money received, Scan & Pay and FPX. Other alerts go to Review.
 
 enum MaybankParser {
     static func parse(_ text: String) -> NotificationParseResult {
@@ -169,8 +169,13 @@ enum MaybankParser {
         if let m = normalized.firstMatch(of: /(?i)You've just received rm\s*(\d[\d,]*(?:\.\d{1,2})?) in your account/), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(type: .income, amountSen: sen, merchant: nil, paymentMethod: .bankTransfer))
         }
-        if let m = normalized.firstMatch(of: /(?i)Successful payment of rm\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?)\.?\s*REF:\s*QR/), let sen = NotificationParser.amountSen(m.1) {
+        // \b, or "Unsuccessful payment of" would match too.
+        if let m = normalized.firstMatch(of: /(?i)\bSuccessful payment of rm\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?)\.?\s*REF:\s*QR/), let sen = NotificationParser.amountSen(m.1) {
             return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: .qr))
+        }
+        // FPX: an online shop, so never one half of a transfer.
+        if let m = normalized.firstMatch(of: /(?i)\bSuccessful payment of rm\s*(\d[\d,]*(?:\.\d{1,2})?) to (.+?) on \d{1,2} [a-z]{3,9} \d{4}\b/), let sen = NotificationParser.amountSen(m.1) {
+            return .parsed(.init(type: .expense, amountSen: sen, merchant: trimmed(m.2), paymentMethod: .webPayment))
         }
         return .unrecognised
     }
