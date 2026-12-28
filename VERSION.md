@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 168); Android 0.18.6
+- **Version:** 1.0 (build 169); Android 0.18.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 169), account sliders
+
+- Account choices stay within the slider while scrolling, like provider and tenure choices.
 
 ### 1.0 (build 168) and Android 0.18.6, tidier bills
 

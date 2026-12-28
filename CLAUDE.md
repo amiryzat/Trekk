@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | iPhone account sliders clip within their card padding | Build 169. Awaiting phone check. |
 | UI | Bill and instalment rows have shorter payment statuses | Build 168, Android 0.18.6. Awaiting phone check. |
 | UI | Bills and subscriptions without a picture show their chosen category icon | Build 167, Android 0.18.5. Awaiting phone check. |
 | UI | Account pickers follow the saved card order, and larger iPhone icons and image previews | Build 166, Android 0.18.4. |
