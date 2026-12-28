@@ -737,6 +737,7 @@ struct PayLaterPurchaseDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var today = Date.now
+    @State private var factsWidth: CGFloat = 353
     @State private var sheet: PlanSheet?
     @State private var route: PayLaterRoute?
     @State private var confirmingDelete = false
@@ -888,59 +889,56 @@ struct PayLaterPurchaseDetailView: View {
     private func facts(_ plan: PayLaterPurchase, lines: [PayLaterLine], _ snapshot: PayLaterSnapshot) -> some View {
         let next = snapshot.ledger.nextLine(for: plan.id)
         let payer = plan.paidFromAccountID.flatMap { id in snapshot.accounts.first { $0.id == id } }
+        let last = lines.count > 1 ? snapshot.ledger.lastDue(for: plan.id) : nil
+        let stacked = textSize.isAccessibilitySize || factsWidth < 300
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
         return VStack(alignment: .leading, spacing: 14) {
             if let next {
                 let late = next.status(today: today) == .overdue
                 let days = Ledger.calendar.dateComponents([.day], from: Ledger.calendar.startOfDay(for: today), to: Ledger.calendar.startOfDay(for: next.dueDate)).day ?? 0
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Next payment").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
-                    Spacer(minLength: 4)
-                    Text(days > 7 ? "Upcoming" : PayLaterFormat.due(next.dueDate, today: today)).font(Theme.font(.caption, weight: .semibold))
-                        .foregroundStyle(late ? Theme.warning : Theme.muted).multilineTextAlignment(.trailing)
+                layout {
+                    factValue("Next payment", Money.format(next.remainingSen), primary: true,
+                              detail: next.count > 1 ? "Instalment \(next.number) of \(next.count)" : nil)
+                    factValue("Due date", PayLaterFormat.dayYear(next.dueDate), primary: true,
+                              detail: days > 7 ? "Upcoming" : PayLaterFormat.due(next.dueDate, today: today),
+                              detailColor: late ? Theme.warning : Theme.muted)
                 }
-                Text(Money.format(next.remainingSen)).font(Theme.font(.title2, weight: .bold))
-                    .foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.65)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(PayLaterFormat.dayYear(next.dueDate))
-                    Spacer(minLength: 4)
-                    if next.count > 1 { Text("Instalment \(next.number) of \(next.count)").multilineTextAlignment(.trailing) }
-                }
-                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             } else {
                 Text(snapshot.ledger.remainingSen(for: plan.id) > 0 ? "No upcoming payment" : plan.endTitle)
                     .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted)
             }
             Rectangle().fill(Theme.divider).frame(height: 0.5)
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             layout {
                 factValue("Paid so far", Money.format(snapshot.ledger.paidSen(for: plan.id)))
                 factValue("Total repayment", Money.format(plan.totalRepaymentSen))
             }
-            if lines.count > 1, let last = snapshot.ledger.lastDue(for: plan.id) {
-                FigureRow(label: "Final unpaid", value: PayLaterFormat.month(last))
-            }
-            Group {
-                Rectangle().fill(Theme.divider).frame(height: 0.5)
-                HStack(spacing: 10) {
-                    if let payer { AccountLogo(style: payer.style, ink: Theme.text, size: 28) }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Paid from").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        Text(payer?.name ?? (plan.paidFromAccountID == nil ? "None" : "Unknown account")).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+            let lastLayout = last == nil ? AnyLayout(VStackLayout(alignment: .leading)) : layout
+            lastLayout {
+                if let last { factValue("Final unpaid", PayLaterFormat.month(last)) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Paid from").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    HStack(spacing: 8) {
+                        if let payer { AccountLogo(style: payer.style, ink: Theme.text, size: 24) }
+                        Text(payer?.name ?? (plan.paidFromAccountID == nil ? "None" : "Unknown account"))
+                            .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { factsWidth = $0 }
         .card(radius: 20)
     }
 
-    private func factValue(_ title: String, _ value: String) -> some View {
+    private func factValue(_ title: String, _ value: String, primary: Bool = false, detail: String? = nil, detailColor: Color = Theme.muted) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            Text(value).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
-                .lineLimit(1).minimumScaleFactor(0.65)
+            Text(value).font(Theme.font(primary ? .headline : .subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail { Text(detail).font(Theme.font(.caption)).foregroundStyle(detailColor).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
