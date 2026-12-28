@@ -602,7 +602,7 @@ private fun SubscriptionCard(bills: Boolean = false) {
         Rows(inset = 52.dp) {
             for (s in mine) key(s.id) {
                 Row(Modifier.clickable { ui.push(form = true) { SubscriptionForm(s, true) } }.heightIn(min = 58.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Logo(s.logo)
+                    Logo(s.logo, empty = symbolIcon(book.category(s.categoryId)?.symbol(s.extra) ?: "arrow.triangle.2.circlepath"))
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Note("${s.cycle.title} · ${if (s.hasEnded()) "Ended" else s.nextDate.dayText}")
@@ -736,7 +736,7 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                             s.asksAmount -> paying = bill
                             else -> ui.write(failed, felt) { tickBill(s.id, bill.date) }
                         }
-                    }, { Logo(s.logo, 36.dp) }, if (bill.isPaid) (if (payment?.subscription?.automatic == true) "Paid automatically" else "Paid")
+                    }, { Logo(s.logo, 36.dp, symbolIcon(book.category(s.categoryId)?.symbol(s.extra) ?: "arrow.triangle.2.circlepath")) }, if (bill.isPaid) (if (payment?.subscription?.automatic == true) "Paid automatically" else "Paid")
                         else listOfNotNull(bill.date.dueText(today), if (missing) "Choose account" else if (automatic) "Automatic" else null).joinToString(" · "),
                         warns || missing, if (payment != null) Money.format(bill.amountSen) else s.amountText, edit)
                 }

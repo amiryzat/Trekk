@@ -241,7 +241,7 @@ struct BillsView: View {
         return BillRow(name: subscription.name, status: status, amount: paid && bill.transaction != nil ? Money.format(bill.amountSen) : subscription.amountText,
                        isPaid: paid, warns: !paid && (missing || isOverdue(bill.date)), canTick: paid || missing || !automatic || !isAhead(bill.date),
                        tick: { toggle(bill) }, open: { form = .edit(subscription) }) {
-            SubscriptionLogo(data: subscription.logo).frame(width: 42, height: 42).clipShape(.rect(cornerRadius: 10))
+            SubscriptionLogo(data: subscription.logo, empty: categories.map(\.value).first { $0.id == subscription.categoryID }?.symbol(of: subscription.extra) ?? "arrow.triangle.2.circlepath").frame(width: 42, height: 42).clipShape(.rect(cornerRadius: 10))
         }
     }
 
