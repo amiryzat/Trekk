@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "176",
+    "iosVersion": "1.0",
+    "fixes": [
+      "Paid and overdue status icons now align with their text."
+    ]
+  },
+  {
     "iosBuild": "175",
     "iosVersion": "1.0",
     "androidBuild": 99,

@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | iPhone paid and overdue status icons aligned with their text | Build 176. Awaiting phone check. |
 | UI | Budget details show limit and remaining; deletion moves into Edit Budget | Build 175, Android 0.18.10. Awaiting phone check. |
 | UI | Active filters have bounded scrolling and responsive edge fades | Build 174, Android 0.18.9. Awaiting phone check. |
 | UI | Loan form selector spacing restored with edge-to-edge scrolling | Build 173. Awaiting phone check. |

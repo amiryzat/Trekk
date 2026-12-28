@@ -393,10 +393,22 @@ struct DueText: View {
     }
 
     var body: some View {
-        (warns ? Text("\(Image(trekkSymbol: "exclamationmark.circle.fill")) \(text)")
-            : paid.map { Text("\(Text("\(Image(trekkSymbol: "checkmark.circle.fill")) \($0)").foregroundStyle(Theme.income)) · \(text)") } ?? Text(text))
-            .font(Theme.font(.caption)).foregroundStyle(warns ? Theme.warning : Theme.muted)
-            .accessibilityLabel([paid, text].compactMap { $0 }.joined(separator: " · "))
+        HStack(alignment: .center, spacing: 4) {
+            if warns || paid != nil {
+                TrekkGlyph(warns ? "exclamationmark.circle.fill" : "checkmark.circle.fill", size: 14)
+                    .foregroundStyle(warns ? Theme.warning : Theme.income)
+                    .accessibilityHidden(true)
+            }
+            if let paid, !warns {
+                Text("\(Text(paid).foregroundColor(Theme.income)) · \(text)")
+            } else {
+                Text(text)
+            }
+        }
+        .font(Theme.font(.caption))
+        .foregroundStyle(warns ? Theme.warning : Theme.muted)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([paid, text].compactMap { $0 }.joined(separator: " · "))
     }
 }
 

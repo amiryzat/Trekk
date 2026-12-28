@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 175); Android 0.18.10
+- **Version:** 1.0 (build 176); Android 0.18.10
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 176), payment status alignment
+
+- Paid and overdue status icons align with their text in bills and debt pages.
 
 ### 1.0 (build 175) and Android 0.18.10, budget details
 
