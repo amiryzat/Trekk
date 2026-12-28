@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 172); Android 0.18.8
+- **Version:** 1.0 (build 173); Android 0.18.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 173), loan selector spacing
+
+- Restored the original vertical spacing around the provider, tenure and paid-from selectors while keeping edge-to-edge scrolling.
 
 ### 1.0 (build 172), loan form sliders
 
