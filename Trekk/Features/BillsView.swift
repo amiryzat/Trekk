@@ -236,8 +236,8 @@ struct BillsView: View {
         let paid = bill.isPaid
         let missing = !paid && subscription.payment != .reminder && bill.accountID == nil
         let automatic = subscription.payment == .automatic && !subscription.asksAmount && !missing
-        let status = paid ? (bill.transaction?.subscriptionPayment?.automatic == true ? "Paid automatically" : "Paid")
-            : [PayLaterFormat.due(bill.date), missing ? "Choose account" : automatic ? "Automatic" : nil].compactMap { $0 }.joined(separator: " · ")
+        let status = paid ? "Paid"
+            : [PayLaterFormat.due(bill.date), missing ? "Choose account" : nil].compactMap { $0 }.joined(separator: " · ")
         return BillRow(name: subscription.name, status: status, amount: paid && bill.transaction != nil ? Money.format(bill.amountSen) : subscription.amountText,
                        isPaid: paid, warns: !paid && (missing || isOverdue(bill.date)), canTick: paid || missing || !automatic || !isAhead(bill.date),
                        tick: { toggle(bill) }, open: { form = .edit(subscription) }) {
@@ -255,7 +255,7 @@ struct BillsView: View {
         let status = [running ? purchase.item : line.count > 1 ? "\(line.number) of \(line.count)" : nil,
                       !paid && line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid" : nil,
                       paid ? "Paid" : PayLaterFormat.due(line.dueDate),
-                      missing ? "Choose account" : !paid && purchase.paymentMode == .automatic ? "Automatic" : nil].compactMap { $0 }.joined(separator: " · ")
+                      missing ? "Choose account" : nil].compactMap { $0 }.joined(separator: " · ")
         return BillRow(name: title, status: status, amount: Money.format(paid ? line.amountSen : line.remainingSen), isPaid: paid,
                        warns: !paid && (missing || isOverdue(line.dueDate)), canTick: paid || purchase.paymentMode != .automatic || !isAhead(line.dueDate),
                        tick: { togglePlan(purchase, line) }, open: { route = running ? .provider(purchase.accountID) : .purchase(purchase.id) }) {

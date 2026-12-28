@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "168",
+    "iosVersion": "1.0",
+    "androidBuild": 95,
+    "androidVersion": "0.18.6",
+    "improvements": [
+      "Bill and instalment rows are less crowded."
+    ]
+  },
+  {
     "iosBuild": "167",
     "iosVersion": "1.0",
     "androidBuild": 94,
