@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "172",
+    "iosVersion": "1.0",
+    "fixes": [
+      "Account, provider and tenure choices scroll smoothly to the edges of their cards."
+    ]
+  },
+  {
     "iosBuild": "171",
     "iosVersion": "1.0",
     "androidBuild": 97,
