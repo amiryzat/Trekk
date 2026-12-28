@@ -230,9 +230,18 @@ struct SubscriptionForm: View {
                 }
 
                 Section {
-                    VStack(spacing: 8) {
+                    if editing {
+                        HStack(spacing: 12) {
+                            Button(action: save) { Text("Save changes").besideButton(Theme.apricot, fill: Theme.amberWash) }
+                                .disabled(chooser.isLoading)
+                            Button(role: .destructive) { confirmingDelete = true } label: {
+                                Text("Delete \(noun)").besideButton(Theme.error)
+                            }
+                        }
+                        .buttonStyle(.press)
+                    } else {
                         Button(action: save) {
-                            Text(editing ? "Save changes" : "Add \(noun)")
+                            Text("Add \(noun)")
                                 .font(Theme.font(.headline))
                                 .foregroundStyle(Theme.onAction)
                                 .frame(maxWidth: .infinity)
@@ -241,19 +250,6 @@ struct SubscriptionForm: View {
                         .tint(Theme.actionFill)
                         .controlSize(.large)
                         .disabled(chooser.isLoading)
-
-                        if editing {
-                            Button(role: .destructive) { confirmingDelete = true } label: {
-                                Text("Delete \(noun)")
-                                    .font(Theme.font(.body))
-                                    .foregroundStyle(Theme.error)
-                                    .multilineTextAlignment(.center)
-                                    .padding(.horizontal, 16)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(Theme.card, in: .capsule)
-                            }
-                            .buttonStyle(.press)
-                        }
                     }
                 }
                 .listRowBackground(Color.clear)

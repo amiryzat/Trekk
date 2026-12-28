@@ -493,7 +493,8 @@ struct BudgetPage: View {
                     }
                     .accessibilityHint("Edit budget")
                     Button { confirmingDelete = true } label: {
-                        Text("Delete Budget").besideButton(Theme.error)
+                        Text("Delete Budget").font(Theme.font(.body, weight: .semibold)).foregroundStyle(Theme.error)
+                            .frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect)
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
