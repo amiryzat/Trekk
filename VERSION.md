@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 173); Android 0.18.8
+- **Version:** 1.0 (build 174); Android 0.18.9
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 174) and Android 0.18.9, filter chip scrolling
+
+- Active filters on Transactions and Statistics stay within the page and fade at edges with more choices.
 
 ### 1.0 (build 173), loan selector spacing
 

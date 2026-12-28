@@ -172,3 +172,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.
 - Bills & Debt uses the solid secondary canvas with shared cards. An estimate says "Estimate" beside its date. A possible late charge is a card of its own with a Charged button, and is in no total until then.
 - Deleting an in-use category opens a dark From/To sheet with category icons, one destination picker and a separate Move & Delete action.
+
+- Standalone active filter rows stay aligned with page margins, keep clear controls fixed, and fade only edges with more chips to scroll. Rounded form selectors keep their own full-width scrolling boundary.
