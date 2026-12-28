@@ -59,7 +59,7 @@ final class BudgetAlertPresenter: NSObject, UNUserNotificationCenterDelegate, Se
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier
-        guard id == "trekk.updated" || id.hasPrefix(Self.prefix) || id.hasPrefix(PayLaterReminders.prefix) else { return }
+        guard id.hasPrefix(Self.prefix) || id.hasPrefix(PayLaterReminders.prefix) else { return }
         await MainActor.run { NoticeRoute.shared.pending = id }
     }
 

@@ -124,7 +124,7 @@ struct AppView: View {
         ZStack {
             if !(isSigningIn || mustSignIn) || home != .closed {
                 let repository = engine.repository
-                RootView(repository: repository, appearance: $appearance)
+                RootView(repository: repository, appearance: $appearance, canShowUpdate: !isSigningIn && !mustSignIn && home != .built)
                     .modelContainer(repository.context.container)
                     .defaultAppStorage(repository.defaults)
                     .id([visit, ObjectIdentifier(repository).hashValue])  // nothing of the previous person's screens stays
@@ -160,6 +160,7 @@ struct RootView: View {
     let repository: Repository
     @Environment(\.scenePhase) private var scenePhase
     @Binding var appearance: AppAppearance
+    var canShowUpdate = true
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
     @State private var selection: AppTab = .home
@@ -170,6 +171,8 @@ struct RootView: View {
     @State private var swap = PanelSwap()
     @State private var page = PageOverTabs()
     @State private var showingAdd = false
+    @State private var initialized = false
+    @State private var update: ReleaseNotes.Presentation?
     @State private var notice: String?
     @State private var showingNotice = false
     /// Grows once a change has been saved and its movement is over.
@@ -180,6 +183,12 @@ struct RootView: View {
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
+
+    private var readyForUpdate: Bool {
+        initialized && canShowUpdate && scenePhase == .active && !AppLock.shared.isLocked &&
+        selection == .home && !showingAdd && !showingNotice && NoticeRoute.shared.pending == nil &&
+        page.transactions == nil && !page.homeHasSheet && errorMessage == nil
+    }
 
     private func go(to tab: AppTab) {
         swap.go(from: selection, to: tab)
@@ -252,9 +261,7 @@ struct RootView: View {
         .sheet(isPresented: $showingNotice) {
             NavigationStack {
                 Group {
-                    if notice == "trekk.updated" {
-                        ReleaseNotesView()
-                    } else if notice?.hasPrefix(PayLaterReminders.prefix) == true {
+                    if notice?.hasPrefix(PayLaterReminders.prefix) == true {
                         BillsAndDebtView(repository: repository, showsDebt: true)
                     } else if let notice, let id = UUID(uuidString: String(notice.dropFirst(BudgetAlertPresenter.prefix.count))) {
                         BudgetPage(repository: repository, id: id)
@@ -266,6 +273,18 @@ struct RootView: View {
                     }
                 }
             }
+        }
+        .task(id: readyForUpdate) {
+            guard readyForUpdate, (try? await Task.sleep(for: .milliseconds(400))) != nil,
+                  readyForUpdate, update == nil else { return }
+            update = ReleaseNotes.presentation(on: repository.device)
+        }
+        .sheet(item: $update) { update in
+            ReleaseNotesView(presentation: update) {
+                ReleaseNotes.acknowledge(update.id, on: repository.device)
+                self.update = nil
+            }
+            .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showingAdd) {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)
@@ -289,6 +308,7 @@ struct RootView: View {
                 try repository.seedDefaultCategoriesIfNeeded()
                 try repository.mergeDuplicateCategories()
                 try repository.migratePayLaterToPaidAsSpent()
+                initialized = true
             } catch { errorMessage = userMessage(for: error) }
         }
         .task(id: scenePhase) {

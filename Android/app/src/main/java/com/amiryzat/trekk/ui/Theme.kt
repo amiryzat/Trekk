@@ -4,6 +4,7 @@ import android.app.UiModeManager
 import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -122,7 +123,7 @@ fun TrekkTheme(dark: Boolean, content: @Composable () -> Unit) {
     // The contrast slider of Android 14 and newer: 0 is normal, 0.5 and 1 are more.
     val strong = Build.VERSION.SDK_INT >= 34 && LocalContext.current.getSystemService(UiModeManager::class.java).contrast >= 0.5f
     val palette = remember(dark, strong) { Palette(dark, strong) }
-    CompositionLocalProvider(LocalPalette provides palette) { MaterialTheme(palette.scheme, content = content) }
+    CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.text) { MaterialTheme(palette.scheme, content = content) }
 }
 
 /** The iPhone app's text styles in the phone's own font. sp, so they follow the phone's text size. */
