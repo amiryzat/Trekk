@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "174",
+    "iosVersion": "1.0",
+    "androidBuild": 98,
+    "androidVersion": "0.18.9",
+    "improvements": [
+      "Active filters scroll within the page with softer edges."
+    ]
+  },
+  {
     "iosBuild": "173",
     "iosVersion": "1.0",
     "fixes": [

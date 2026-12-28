@@ -42,11 +42,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -324,7 +328,19 @@ private fun OwnPeriod(days: Pair<LocalDate, LocalDate>, onChoose: (LocalDate, Lo
 /** What is on, each with its own way off. */
 @Composable
 fun FilterChips(filter: TransactionFilter, parts: List<Pair<FilterPart, String>>, modifier: Modifier = Modifier, onChange: (TransactionFilter) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+    val scroll = rememberScrollState()
+    Row(Modifier.weight(1f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val fade = minOf(14.dp.toPx(), size.width / 2)
+        if (fade > 0 && scroll.canScrollBackward) drawRect(
+            Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = fade),
+            size = Size(fade, size.height), blendMode = BlendMode.DstIn
+        )
+        if (fade > 0 && scroll.canScrollForward) drawRect(
+            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+            topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height), blendMode = BlendMode.DstIn
+        )
+    }.horizontalScroll(scroll), Arrangement.spacedBy(8.dp)) {
         for ((part, label) in parts) key(part) {
             Row(Modifier.clip(CircleShape).background(c.card).clickable(onClickLabel = "Remove filter", role = Role.Button) { onChange(filter.removing(part)) }.heightIn(min = 40.dp).padding(start = 14.dp, end = 10.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {

@@ -548,6 +548,38 @@ private extension DatePeriod {
     }
 }
 
+/// A bounded chip row whose edges fade only while more content is available.
+struct FadingChipScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var edges = Edges()
+
+    private struct Edges: Equatable {
+        var leading = false
+        var trailing = false
+    }
+
+    var body: some View {
+        ScrollView(.horizontal) { content }
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Edges.self) { geometry in
+                let offset = geometry.contentOffset.x + geometry.contentInsets.leading
+                let maximum = geometry.contentSize.width + geometry.contentInsets.leading + geometry.contentInsets.trailing - geometry.containerSize.width
+                return Edges(leading: offset > 1, trailing: offset < maximum - 1)
+            } action: { _, value in edges = value }
+            .mask {
+                GeometryReader { geometry in
+                    let fade = min(14 / max(geometry.size.width, 1), 0.5)
+                    LinearGradient(stops: [
+                        .init(color: edges.leading ? .clear : .black, location: 0),
+                        .init(color: .black, location: fade),
+                        .init(color: .black, location: 1 - fade),
+                        .init(color: edges.trailing ? .clear : .black, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
+            }
+    }
+}
+
 /// What is on, each with its own way off.
 struct ActiveFilters: View {
     @Binding var filter: TransactionFilter
@@ -556,7 +588,7 @@ struct ActiveFilters: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal) {
+            FadingChipScroll {
                 HStack(spacing: 8) {
                     ForEach(parts, id: \.part) { part, label in
                         Button { withAnimation(motion) { filter = filter.removing(part) } } label: {
@@ -571,17 +603,15 @@ struct ActiveFilters: View {
                         .accessibilityLabel("Remove filter \(label)")
                     }
                 }
-                .padding(.leading, 20)
                 .padding(.trailing, 8)
             }
-            .scrollIndicators(.hidden)
 
             Button { withAnimation(motion) { filter = TransactionFilter().withDates(of: filter) } } label: {
                 TrekkGlyph("xmark.circle.fill").font(.title3).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
             }
             .accessibilityLabel("Clear filters")
-            .padding(.trailing, 20)
         }
+        .padding(.horizontal, 20)
         .buttonStyle(.press)
         .font(Theme.font(.subheadline, weight: .medium))
         .foregroundStyle(Theme.amber)
