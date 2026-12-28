@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 160); Android 0.17.6
+- **Version:** 1.0 (build 161); Android 0.17.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 161) and Android 0.17.7, Maybank FPX payments
+
+- Maybank's alert for an FPX payment (an online shop paid through Maybank2u) is logged as an expense, with the shop, its category and Web payment. It used to wait in Review.
+- An alert that waits in Review is recorded by itself when Trekk opens after an update that can read it. It stays when the same payment seems to be recorded already.
+- "Unsuccessful payment of…" from Maybank is never taken for a payment.
+- Tests: unit tests in both apps and the store tests on the emulator.
 
 ### 1.0 (build 160) and Android 0.17.6, smooth filtering
 

@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
 import java.time.LocalDate
+import kotlin.math.abs
 
 // What can be changed, with the same rules as Repository.swift; change both. Call inside Store.write.
 // A Problem's message is shown to the user as it is.
@@ -435,6 +436,28 @@ fun Edit.keepAlert(id: String) {
 fun Edit.filterReview() {
     for (t in book.review) if (AlertNoise.isUnread(t.reviewReason) && t.reviewReason != AlertNoise.kept) t.rawText?.let { AlertNoise.reason(it, book.transactions) }
         ?.let { put(Kinds.transactions, t.copy(status = Status.DISCARDED, reviewReason = it, updatedAt = now)) }
+}
+
+/**
+ * Records alerts that waited in Review until an update taught Trekk their wording. Runs after [pairOwnTransfers], which takes
+ * halves of a transfer first. One that may be recorded already, by hand for example, stays in Review.
+ */
+fun Edit.readReview() {
+    val recorded = book.confirmed
+    for (t in book.review) {
+        if (!AlertNoise.isUnread(t.reviewReason)) continue
+        val provider = book.account(t.accountId)?.provider ?: continue
+        val read = NotificationParser.parse(provider, t.rawText ?: continue) as? ParseResult.Parsed ?: continue
+        val isKnown = recorded.any {
+            it.amountSen == read.amountSen && abs(it.occurredAt - t.occurredAt) < 86_400_000 &&
+                (if (read.type == TransactionType.EXPENSE) it.accountId == t.accountId && it.type in setOf(TransactionType.EXPENSE, TransactionType.TRANSFER)
+                else it.destinationId == t.accountId || (it.accountId == t.accountId && it.type in setOf(TransactionType.INCOME, TransactionType.REFUND)))
+        }
+        if (isKnown) continue
+        val pick = AlertPipeline.suggestCategory(read.merchant, book.transactions, book.categories, read.type)
+        put(Kinds.transactions, book.named(t.copy(extra = t.extra.copy(detected = null, renamed = null)), read.merchant).copy(type = read.type, amountSen = read.amountSen,
+            method = read.method, status = Status.CONFIRMED, reviewReason = null, autoCategory = pick?.let { true }, updatedAt = now).with(pick))
+    }
 }
 
 /** Automatic logs without a real category that nobody has edited. */

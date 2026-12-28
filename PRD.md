@@ -181,6 +181,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Promotions, notices and questions to approve a payment stay out of Review. The ones that mention an amount can be seen for 30 days and brought back.
 - Trekk learns on the phone from what the user dismisses or brings back.
 - An alert that says money moved always goes to Review when it can't be read.
+- An alert waiting in Review is recorded by itself once an update can read it, unless the same payment seems to be recorded already.
 
 ### FR5: Scanning (Phase 4)
 - Scan with VisionKit or import an image, then extract text with Vision.

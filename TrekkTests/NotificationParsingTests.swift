@@ -361,8 +361,12 @@ struct LogTransactionHandlerTests {
             == .parsed(.init(type: .income, amountSen: 100, merchant: nil, paymentMethod: .bankTransfer)))
         #expect(mae("Maybank2u: Scan & Pay\nSuccessful payment of RM 1,250.50 to KEDAI UJIAN SDN. BHD. REF: QR00000000.")
             == .parsed(.init(type: .expense, amountSen: 125_050, merchant: "KEDAI UJIAN SDN. BHD", paymentMethod: .qr)))
+        let fpx = "Successful payment of RM1,013.50 to KEDAI UJIAN on 28 Dec 2026 10:02:55. Did not perform this transaction? Please call 03-00000000. FPX ID: 0000000000000000"
+        for text in [fpx, "Maybank2u: FPX Payments\n" + fpx] {
+            #expect(mae(text) == .parsed(.init(type: .expense, amountSen: 101_350, merchant: "KEDAI UJIAN", paymentMethod: .webPayment)))
+        }
         for text in ["The more you transact, the more you can earn.", "Successful payment of RM 1.00 to KEDAI UJIAN.",
-                     "RM 1.00 payment failed. REF: QR00000000"] { #expect(mae(text) == .unrecognised, "\(text)") }
+                     "RM 1.00 payment failed. REF: QR00000000", "Uns" + fpx.dropFirst(), "Unsuccessful payment of RM 1.00 to KEDAI UJIAN. REF: QR00000000."] { #expect(mae(text) == .unrecognised, "\(text)") }
         #expect(TNGParser.parse("RM1.00 received for AHMAD AMIRUL TESTING BIN UJIAN.")
             == .parsed(.init(type: .income, amountSen: 100, merchant: nil, paymentMethod: .qr)))
     }

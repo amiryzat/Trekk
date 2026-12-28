@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| 2 | Maybank FPX payments are read, and alerts waiting in Review are recorded once an update knows their wording | Build 161, Android 0.17.7. Unit and store tests in both apps, not yet confirmed by the user. |
 | UI | Filtering in Transactions moves without stutter on both phones; the iPhone's ring moves with its card | Build 160, Android 0.17.6. Measured and recorded on simulators, not yet confirmed by the user. |
 | UI | iPhone: the spending chart changes point by point too; Android: cards below a folding card follow its edge; Bills: months slide in from their side | Build 156, Android 0.17.2. Unit, store and UI tests, recorded on simulators, not yet confirmed by the user. |
 | Debt | Schedule folded by month or provider, with a choice only from two plans on | Build 155, Android 0.17.1. UI tests and looked at on simulators, not yet confirmed by the user. |
@@ -134,7 +135,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.17.6 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.17.7 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -181,6 +182,8 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Payments that name nobody (AEON).** "You have performed a transaction amounting to RM…" says neither how nor to whom, so it is logged as an expense and becomes a transfer only when the same amount arrives in another account within 10 minutes and the sender is the user or isn't named (`OwnTransfers.fits`). A shop payment can still be paired by mistake when the other bank doesn't name the sender.
 - **Fuel holds (build 75, Android 0.8).** Setel holds a round amount and the bank reports the hold as the payment. Setel's own alert ("You've paid RM7.1 using your bank card") corrects that row: `FuelHold`, ported to Kotlin, run by `settleFuelHolds` wherever `pairOwnTransfers` runs. If Setel's alert comes first it waits in Review, filled in. A corrected row carries `FuelHold.doneReason`, so nothing smaller overwrites it. Setel must be in the iPhone's notification automation: the user has Setel only on the iPhone.
 - **Promotions and notices (build 89, Android 0.9.13).** `AlertNoise` (Domain, ported to Kotlin) decides about an alert no parser can read, in this order: one like it was brought back or converted → Review; no amount → dropped, not stored; it asks to approve a payment → put away; it says money moved → Review; promotion words → put away; like a dismissed one → put away; else Review. "Put away" is `discarded` with a reason that starts with `Filtered:`. Those are listed for 30 days under Review Inbox → Filtered alerts, with Bring Back to Review. Dismiss as Noise is the lesson, so there is no model and no background work: both phones learn from the synced rows. `filterReview` also cleans what is already in Review, on opening and after each dismissal. When a rule changes, keep "money moved" before the promotion words: a shop can be called Gift Shop.
+- **Maybank FPX (build 161, Android 0.17.7).** "Successful payment of RM… to TGV CINEMA on 28 Dec 2026 10:02:55. … FPX ID: …" is an expense with method Web payment, not Bank transfer: a bank transfer could be paired with money that arrives by chance. Keep the word boundary before "Successful", or "Unsuccessful payment of" is read as a payment. On 28 December 2026 this was the only payment in the user's cloud data that no parser could read, and no real alert text of any Malaysian bank was found online.
+- **Alerts that waited (build 161, Android 0.17.7).** `readReview`, run on opening after `pairOwnTransfers`, records alerts in Review that a newer parser can read. One stays there when a payment of the same amount already moved that account the same way within a day, because the user may have typed it.
 - **Late halves.** After a sync, an Android notification that showed one half is replaced by the transfer's (`Notices.refresh`). The iPhone's isn't.
 - **Clocks.** A change to a row last edited by a phone whose clock is ahead is stamped `row's edit time + 1 ms`. With plain `now` it looks older, the cloud drops it, and a transfer turns back into an expense or a merged account's payments are left behind. Android does this in `Edit.put` and `Edit.remove`.
 
@@ -226,7 +229,7 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 
 | Phase | Feature | Notes |
 |-------|---------|-------|
-| 2 | Bank notification coverage | Ryt Bank, GXBank and Touch 'n Go log supported formats automatically. Maybank logs money received and Scan & Pay (build 72); its other alerts go to Review. AEON Bank logs DuitNow transfers received and payments (build 74); its payment alert names nobody, so those expenses have no merchant or category. Unrecognised formats from a configured provider go to Review Inbox, unless they are promotions or notices. Bank Islam has no parser and needs real anonymised samples; until then its alerts go to Review unless they pair as a transfer. |
+| 2 | Bank notification coverage | Ryt Bank, GXBank and Touch 'n Go log supported formats automatically. Maybank logs money received and Scan & Pay (build 72) and FPX payments (build 161); its other alerts go to Review. AEON Bank logs DuitNow transfers received and payments (build 74); its payment alert names nobody, so those expenses have no merchant or category. Unrecognised formats from a configured provider go to Review Inbox, unless they are promotions or notices. Bank Islam has no parser and needs real anonymised samples; until then its alerts go to Review unless they pair as a transfer. |
 | 2 | Automatic account selection | Bank alerts use the first account matching the provider. Apple Pay falls back to the first Trekk account when the Wallet card name cannot be matched. Both can assign a transaction to the wrong account. |
 | 3 | Transfer pairing edge cases | Pairing requires opposite alerts for the same amount across owned accounts within 10 minutes. A missing or late alert can leave a standalone expense or income. A late alert can also pair with the wrong leg of a back-to-back same-amount transfer. Ambiguous matches go to Review Inbox. |
 | 3 | General duplicate detection | Same-channel repeats can still log twice. The existing Apple Pay and bank card-alert check is cross-channel only and uses the same account and amount within 5 minutes. Provider-reference matching and review of suspected duplicates are pending on `main`. The `feature/duplicate-detection` branch is unmerged. |
@@ -660,6 +663,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 161, Android 0.17.7: waiting for the user: the next real FPX payment on the Xiaomi. Reloading an e-wallet by FPX is logged as an expense, because no real alert of the wallet's side is known.
 - Build 160, Android 0.17.6: waiting for the user: whether filtering is smooth now on both phones with nothing recording (the simulators draw 60 frames a second, the phones 120). VoiceOver, TalkBack and Reduce Motion weren't tried.
 - Build 159, Android 0.17.5: waiting for the user: Filtered alerts on the iPhone, the Loans & BNPL card in Goals and the search on both phones.
 - Build 158, Android 0.17.4: waiting for the user: the tidied Recurring page on both phones.
@@ -749,7 +753,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 - Still unchecked on the phone (no confirmation recorded; all are in build 65): card separation, the My Cards gap, compact Recent Activity rows, solid secondary backgrounds and Bills labels in both appearances (builds 55–59); Bills payment, undo and existing-store migration (46); editing a subscription opens with its saved amount (47); the scrolling subscription form actions (53); the Apple Pay + bank alert logged once (20); merchant category learning (27).
 - Idea under discussion, not started: on-device AI fallback (`FoundationModels`) for notifications the regex parsers return `.unrecognised` for. Create review items marked "AI-read" for the user to confirm, never auto-confirmed. Check first that the model can run inside the Shortcuts-launched intent (time limit) and how well it reads Malaysian bank text. No cloud models. Only optional Supabase sync may transmit financial data.
 - Transfer pairing cannot tell apart back-to-back identical transfers if notifications arrive late (see "Key design patterns").
-- Maybank: only "Funds Received" and "Scan & Pay" have real samples. Card payments, bills and transfers out still go to Review.
+- Maybank: only "Funds Received", "Scan & Pay" and "FPX Payments" have real samples. Card payments, bills and transfers out still go to Review.
 - The in-app Shortcuts setup depends on the user's automation including the apps used on the iPhone (Ryt, GXBank, Setel, and Wallet for declined payments); if auto-log silently stops, check Shortcuts → Automation first.
 
 ## Key design patterns

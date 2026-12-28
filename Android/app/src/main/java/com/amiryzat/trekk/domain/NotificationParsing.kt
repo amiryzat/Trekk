@@ -50,7 +50,10 @@ object NotificationParser {
             Format("$RM received for ", TransactionType.INCOME, PaymentMethod.QR)),
         Provider.MAYBANK to listOf(
             Format("You've just received $RM in your account", TransactionType.INCOME, PaymentMethod.BANK_TRANSFER),
-            Format("""Successful payment of $RM to (.+?)\.?\s*REF:\s*QR""", TransactionType.EXPENSE, PaymentMethod.QR)),
+            // \b, or "Unsuccessful payment of" would match too.
+            Format("""\bSuccessful payment of $RM to (.+?)\.?\s*REF:\s*QR""", TransactionType.EXPENSE, PaymentMethod.QR),
+            // FPX: an online shop, so never one half of a transfer.
+            Format("""\bSuccessful payment of $RM to (.+?) on [0-9]{1,2} [a-z]{3,9} [0-9]{4}\b""", TransactionType.EXPENSE, PaymentMethod.WEB_PAYMENT)),
         Provider.AEON to listOf(
             Format("You have received a DuitNow Transfer of $RM", TransactionType.INCOME, PaymentMethod.BANK_TRANSFER),
             // Says neither how nor to whom. A transfer to another bank reads like this.
