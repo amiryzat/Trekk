@@ -170,6 +170,8 @@ struct RootView: View {
     @State private var swap = PanelSwap()
     @State private var page = PageOverTabs()
     @State private var showingAdd = false
+    @State private var notice: String?
+    @State private var showingNotice = false
     /// Grows once a change has been saved and its movement is over.
     @State private var rests = 0
     @State private var saves = 0
@@ -240,6 +242,30 @@ struct RootView: View {
             selection = old
             // Add needs an account; the Home tab already explains this when there are none.
             if !accounts.isEmpty { showingAdd = true }
+        }
+        .onChange(of: NoticeRoute.shared.pending, initial: true) { _, target in
+            guard let target else { return }
+            NoticeRoute.shared.pending = nil
+            notice = target
+            showingNotice = true
+        }
+        .sheet(isPresented: $showingNotice) {
+            NavigationStack {
+                Group {
+                    if notice == "trekk.updated" {
+                        ReleaseNotesView()
+                    } else if notice?.hasPrefix(PayLaterReminders.prefix) == true {
+                        BillsAndDebtView(repository: repository, showsDebt: true)
+                    } else if let notice, let id = UUID(uuidString: String(notice.dropFirst(BudgetAlertPresenter.prefix.count))) {
+                        BudgetPage(repository: repository, id: id)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { showingNotice = false }
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showingAdd) {
             TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: nil)

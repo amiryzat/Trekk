@@ -50,12 +50,12 @@ class BudgetStoreTest {
                 put(Kinds.transactions, Transaction(newId(), TransactionType.EXPENSE, sen, System.currentTimeMillis(), account, createdAt = edited, updatedAt = edited)) }
             store.write { setBudget(null, 10_000) }
             assertEquals(emptyList<String>(), check())
-            pay(8_200); assertEquals(listOf("Overall budget: 82% used"), check()); assertEquals(emptyList<String>(), check())
+            pay(8_200); assertEquals(listOf("Approaching budget limit"), check()); assertEquals(emptyList<String>(), check())
             BudgetAlerts.turn(context, false)
             pay(1_400); assertEquals(emptyList<String>(), check())
             BudgetAlerts.turn(context, true)
             assertEquals(emptyList<String>(), check())
-            pay(1_000); assertEquals(listOf("Overall budget is over by RM6.00"), check())
+            pay(1_000); assertEquals(listOf("Budget exceeded"), check())
         } finally {
             prefs.edit().apply { for ((key, value) in saved) when (value) { null -> remove(key); is Boolean -> putBoolean(key, value); else -> putString(key, value.toString()) } }.commit()
             store.close()

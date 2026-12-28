@@ -4,7 +4,7 @@ import android.content.Context
 import com.amiryzat.trekk.domain.*
 import org.json.JSONObject
 
-/** Says when spending passes 80%, 95% or 100% of a budget. The rules are [BudgetPlan.check]; what was already said is kept on this phone only. */
+/** Says when spending passes 80%, 100% or when the limit is exceeded of a budget. The rules are [BudgetPlan.check]; what was already said is kept on this phone only. */
 object BudgetAlerts {
     private const val enabledKey = "trekk.budgetAlerts"
     private const val seenKey = "trekk.budgetAlerts.seen"

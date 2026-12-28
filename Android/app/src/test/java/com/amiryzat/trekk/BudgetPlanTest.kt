@@ -68,7 +68,7 @@ class BudgetPlanTest {
             return warns
         }
         rows += spent(8_500, today); assertFalse(check()) // the first look only remembers
-        rows += spent(1_600, today); assertTrue(check()); assertEquals(100, memory!!.level); assertFalse(check())
+        rows += spent(1_600, today); assertTrue(check()); assertEquals(101, memory!!.level); assertFalse(check())
         rows += spent(3_000, today, TransactionType.REFUND); assertFalse(check())
         rows += spent(3_000, today); assertFalse(check())
         val next = day(2027, 1, 5)
@@ -76,7 +76,12 @@ class BudgetPlanTest {
         rows += spent(9_000, next); assertFalse(check(next, minutes = 60)) // came with a sync, too late to say
         rows.removeAt(rows.lastIndex); assertFalse(check(next)) // removed, so its level is free again
         rows += spent(8_000, next); assertTrue(check(next))
-        assertEquals("Overall budget: 80% used" to "RM80.00 of RM100.00 spent this month", BudgetPlan.warning("Overall", BudgetPlan.status(b, next, rows)))
+        assertEquals("Approaching budget limit" to "Overall · 80% used, RM20.00 left", BudgetPlan.warning("Overall", BudgetPlan.status(b, next, rows)))
+    }
+
+    @Test fun limitAndOverageAreSeparateThresholds() {
+        assertEquals(listOf(0, 80, 80, 100, 101),
+            listOf(7_999L, 8_000L, 9_500L, 10_000L, 10_001L).map { BudgetPlan.level(it, 10_000) })
     }
 
     @Test fun goals() {

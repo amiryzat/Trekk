@@ -107,7 +107,7 @@ import Testing
         #expect(check().isEmpty)
         // Past two levels at once: only the highest.
         try pay(1_600)
-        #expect(check() == ["Overall budget is over by RM1.00 | RM101.00 of RM100.00 spent this month"])
+        #expect(check() == ["Budget exceeded | Overall · RM1.00 over"])
         try pay(100)
         #expect(check().isEmpty)
         // A refund doesn't bring it back.
@@ -128,13 +128,21 @@ import Testing
         try repo.deleteTransaction(id: half.id)
         #expect(check().isEmpty)
         try pay(8_000)
-        #expect(check() == ["Overall budget: 80% used | RM80.00 of RM100.00 spent this month"])
+        #expect(check() == ["Approaching budget limit | Overall · 80% used, RM20.00 left"])
 
         repo.defaults.set(false, forKey: BudgetAlerts.enabledKey)
         try pay(1_600)
         #expect(check().isEmpty)
         repo.defaults.set(true, forKey: BudgetAlerts.enabledKey)
         #expect(check().isEmpty)
+    }
+
+    @Test func limitAndOverageAreSeparateThresholds() {
+        #expect(BudgetPlan.level(7_999, of: 10_000) == 0)
+        #expect(BudgetPlan.level(8_000, of: 10_000) == 80)
+        #expect(BudgetPlan.level(9_500, of: 10_000) == 80)
+        #expect(BudgetPlan.level(10_000, of: 10_000) == 100)
+        #expect(BudgetPlan.level(10_001, of: 10_000) == 101)
     }
 
     @Test func goalDeadline() {

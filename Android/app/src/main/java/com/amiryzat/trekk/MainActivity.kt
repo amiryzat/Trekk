@@ -70,7 +70,17 @@ class MainActivity : ComponentActivity() {
             // Signing in leads Home, not to the page it was opened from.
             LaunchedEffect(sync.email) { if (closed && sync.email != null) ui.stack.clear() }
             LaunchedEffect(sync.needsSignIn, sync.reset) { if (sync.needsSignIn || sync.reset != null) signingIn = true }
-            LaunchedEffect(page) {
+            LaunchedEffect(page, closed, book != null) {
+                if (closed || book == null) return@LaunchedEffect
+                val target = page
+                if (target?.startsWith("budget:") == true) {
+                    book?.budgets?.firstOrNull { it.id == target.removePrefix("budget:") }?.let { budget ->
+                        ui.push { BudgetPage(budget) }
+                    }
+                }
+                if (target == "updated") ui.push { ReleaseNotesPage() }
+                if (target == "debt") ui.push { BillsPage(showsDebt = true) }
+
                 if (page == Notices.openAutomation && !closed) ui.push { AutomationPage() }
                 if (page == SpendingWidget.openAdd && !closed && store.books.filterNotNull().first().accounts.isNotEmpty()) ui.push(form = true) { TransactionForm() }
                 page = null

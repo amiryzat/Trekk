@@ -69,8 +69,8 @@ enum PayLaterReminders {
                   let fire = Ledger.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { return nil }
             return PlannedAlerts.Alert(
                 id: prefix + bill.accountID.uuidString + "." + String(Int(bill.dueDate.timeIntervalSince1970)),
-                title: "\(names[bill.accountID] ?? "PayLater") bill due \(PayLaterFormat.day(bill.dueDate))",
-                body: "\(Money.format(bill.remainingSen)) left to pay\(bill.hasEstimate ? ", including an estimate" : "").", fire: fire)
+                title: "PayLater bill due",
+                body: "\(names[bill.accountID] ?? "PayLater") · \(PayLaterFormat.day(bill.dueDate)) · \(Money.format(bill.remainingSen)) left to pay\(bill.hasEstimate ? ", including an estimate" : "").", fire: fire)
         }, for: prefix)
     }
 }

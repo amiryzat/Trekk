@@ -49,8 +49,8 @@ class Reminders : BroadcastReceiver() {
 
         /** The next alert after [from] of each unpaid bill. */
         private fun after(from: Long, book: Book): List<Alert> = bills(book).filter { it.first > from }.map { (at, bill) ->
-            Alert(at, "bill ${bill.id}".hashCode(), "${book.account(bill.id.accountId)?.name ?: "PayLater"} bill due ${bill.due.dayText}",
-                "${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
+            Alert(at, "bill ${bill.id}".hashCode(), "PayLater bill due",
+                "${book.account(bill.id.accountId)?.name ?: "PayLater"} · ${bill.due.dayText} · ${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
         }
 
         /** Every unpaid bill with reminders on, and when to remind. */
@@ -79,10 +79,12 @@ class Reminders : BroadcastReceiver() {
             prefs.edit().putLong(lastKey, now).apply()
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction("com.amiryzat.trekk.OPEN_DEBT")
+                .putExtra("open", "debt"), PendingIntent.FLAG_IMMUTABLE)
             if (Sync.isSignedOut(context)) return
             for (alert in after(from, book)) if (alert.at <= now) manager.notify(alert.id, Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(alert.title).setContentText(alert.text)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setStyle(Notification.BigTextStyle().bigText(alert.text))
                 .setContentIntent(open).setAutoCancel(true).build())
         }
     }
