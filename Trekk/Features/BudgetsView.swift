@@ -486,16 +486,22 @@ struct BudgetPage: View {
         CardPage {
             if let budget {
                 let rows = BudgetPlan.payments(of: budget, on: .now, transactions: payments)
-                BudgetCard(row: BudgetRow(budget: budget, category: category, status: BudgetPlan.status(of: budget, on: .now, transactions: payments)), beside: 1, width: width, isPage: true)
-                    .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-                    .cardListRow()
-                HStack(spacing: 12) {
-                    Button { form = budget } label: { Text("Edit Budget").besideButton(Theme.apricot, fill: Theme.amberWash) }
-                    Button { confirmingDelete = true } label: { Text("Delete Budget").besideButton(Theme.error) }
-                        .confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                            Button("Delete Budget", role: .destructive, action: delete)
-                        } message: { Text("Your transactions stay.") }
+                VStack(spacing: 0) {
+                    Button { form = budget } label: {
+                        BudgetCard(row: BudgetRow(budget: budget, category: category, status: BudgetPlan.status(of: budget, on: .now, transactions: payments)), beside: 1, width: width, isPage: true)
+                            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                    }
+                    .accessibilityHint("Edit budget")
+                    Button { confirmingDelete = true } label: {
+                        Text("Delete Budget").besideButton(Theme.error)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                    .confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                        Button("Delete Budget", role: .destructive, action: delete)
+                    } message: { Text("Your transactions stay.") }
                 }
+                .background(Theme.card, in: .rect(cornerRadius: 22))
                 .buttonStyle(.press)
                 .cardListRow()
                 if rows.isEmpty { ContentUnavailableView("No spending \(BudgetPlan.status(of: budget, on: .now, transactions: []).when)", glyph: "tray").belowCards() }
