@@ -51,6 +51,8 @@ open class PretendScreen : PretendPhone() {
 
     /** As on the day Trekk was installed. */
     @Before fun installed() {
+        // Only ReleaseNotesTest starts from an earlier acknowledged build.
+        ReleaseNotes.acknowledge(prefs, context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
         phone.uiAutomation.serviceInfo = phone.uiAutomation.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         phone.uiAutomation.grantRuntimePermission(context.packageName, "android.permission.POST_NOTIFICATIONS")
     }

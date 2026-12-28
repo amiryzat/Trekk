@@ -36,13 +36,13 @@ struct CategoryPicker: View {
                 }
                 // As it looks on the page that chooses it. One size, so the words always end at the same place.
                 if let chosen {
-                    Image(systemName: chosen.symbol(of: selection))
+                    TrekkGlyph(chosen.symbol(of: selection))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.onCategorySwatch)
                         .frame(width: 32, height: 32)
                         .background(Color(hex: UInt32(chosen.displayColor)), in: .circle)
                 }
-                Image(systemName: "chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
+                TrekkGlyph("chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
             }
             .contentShape(.rect)
         }
@@ -136,7 +136,7 @@ private struct CategoryChoice: View {
                         IconBadge(symbol: category.displaySymbol, color: Theme.categoryIcon(category.displayColor))
                         Text("Use \(category.name)").font(Theme.font(.headline)).foregroundStyle(Theme.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        if isHere, chosen == nil { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.amber) }
+                        if isHere, chosen == nil { TrekkGlyph("checkmark", size: 15).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.amber) }
                     }
                     .padding(14)
                     .background(Theme.card, in: .rect(cornerRadius: 18))
@@ -204,8 +204,7 @@ struct ChoiceCell: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 21, weight: .semibold))
+                TrekkGlyph(symbol, size: 24)
                     .foregroundStyle(color == nil ? Theme.muted : Theme.onCategorySwatch)
                     .frame(width: 54, height: 54)
                     .background(color.map { Color(hex: UInt32($0)) } ?? Theme.raised, in: .circle)

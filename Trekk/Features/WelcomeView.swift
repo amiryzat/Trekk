@@ -126,7 +126,7 @@ struct WelcomeView: View {
     private var pages: some View {
         VStack(spacing: 0) {
             Button(action: goBack) {
-                Image(systemName: "chevron.left").font(Theme.font(.title3, weight: .semibold)).frame(width: 44, height: 44, alignment: .leading)
+                TrekkGlyph("chevron.left").font(Theme.font(.title3, weight: .semibold)).frame(width: 44, height: 44, alignment: .leading)
             }
             .buttonStyle(.press)
             .foregroundStyle(Theme.text)

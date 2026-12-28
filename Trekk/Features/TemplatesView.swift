@@ -28,18 +28,18 @@ struct TemplatesView: View {
                     .swipeToDelete { delete(template) }
                     .cardListRow()
                     .contextMenu {
-                        Button("Edit", systemImage: "pencil") { form = TemplateForm(template: template, isNew: false) }
-                        Button("Delete", systemImage: "trash", role: .destructive) { delete(template) }
+                        Button("Edit", glyph: "pencil") { form = TemplateForm(template: template, isNew: false) }
+                        Button("Delete", glyph: "trash", role: .destructive) { delete(template) }
                     }
             }
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(templates.isEmpty, "No templates", systemImage: "square.on.square")
+        .emptyPage(templates.isEmpty, "No templates", glyph: "square.on.square")
         .navigationTitle("Templates")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add template", systemImage: "plus") { form = TemplateForm(template: Template(name: "", type: .expense), isNew: true) }
+                Button("Add template", glyph: "plus") { form = TemplateForm(template: Template(name: "", type: .expense), isNew: true) }
             }
         }
         .sheet(item: $using) {

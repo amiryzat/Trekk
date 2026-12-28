@@ -78,9 +78,9 @@ struct GoalsView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("Add Budget", systemImage: "gauge") { showingAddBudget = true }
-                        Button("Add Savings Goal", systemImage: "target") { showingAddGoal = true }
-                    } label: { Label("Add", systemImage: "plus") }
+                        Button("Add Budget", glyph: "gauge") { showingAddBudget = true }
+                        Button("Add Savings Goal", glyph: "target") { showingAddGoal = true }
+                    } label: { Label("Add", glyph: "plus") }
                 }
             }
             .sheet(item: $subscription) {
@@ -209,7 +209,7 @@ private struct BudgetCards: View {
                 Button { withAnimation(reduceMotion ? nil : Self.motion) { isExpanded.toggle() } } label: {
                     HStack(spacing: 6) {
                         Text(isExpanded ? "Show less" : "Show more").contentTransition(.identity)
-                        Image(systemName: "chevron.down").imageScale(.small).rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
+                        TrekkGlyph("chevron.down").imageScale(.small).rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
                     }
                     .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
@@ -399,7 +399,7 @@ private struct BudgetRing: View {
     var body: some View {
         let line = size / 14
         Circle().fill(Theme.tint(ink)).padding(line * 1.75)
-            .overlay { Image(systemName: symbol).resizable().scaledToFit().fontWeight(.semibold).foregroundStyle(ink).frame(width: size * 0.32, height: size * 0.32) }
+            .overlay { TrekkGlyph(symbol, size: size * 0.32).foregroundStyle(ink) }
             .overlay {
                 Circle().inset(by: line / 2).stroke(ink.opacity(0.22), lineWidth: line)
                 Circle().inset(by: line / 2).trim(from: 0, to: min(max(progress, 0), 1))
@@ -498,7 +498,7 @@ struct BudgetPage: View {
                 }
                 .buttonStyle(.press)
                 .cardListRow()
-                if rows.isEmpty { ContentUnavailableView("No spending \(BudgetPlan.status(of: budget, on: .now, transactions: []).when)", systemImage: "tray").belowCards() }
+                if rows.isEmpty { ContentUnavailableView("No spending \(BudgetPlan.status(of: budget, on: .now, transactions: []).when)", glyph: "tray").belowCards() }
                 ForEach(Ledger.groupedByDay(rows)) { group in
                     ReportCard(title: ReportPeriod.text(group.day, "EEEE d MMMM")) {
                         ReportRows(rows: group.transactions, accounts: accounts, categories: categories, repository: repository, showDate: false) { editing = $0 }
@@ -548,7 +548,7 @@ private struct GoalProgressCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(goal.name, systemImage: "target")
+                Label(goal.name, glyph: "target")
                     .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                 Spacer()
                 Text("\(percentage)%")

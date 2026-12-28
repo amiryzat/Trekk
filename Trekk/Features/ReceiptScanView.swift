@@ -24,10 +24,10 @@ struct ReceiptScanView: View {
             Section {
                 Text("Scan one page per receipt or import a receipt image. Review the suggested details before saving an expense.")
                     .font(Theme.font(.body)).foregroundStyle(Theme.muted)
-                Button { showingCamera = true } label: { Label("Scan Receipt", systemImage: "doc.viewfinder") }
+                Button { showingCamera = true } label: { Label("Scan Receipt", glyph: "doc.viewfinder") }
                     .disabled(!VNDocumentCameraViewController.isSupported || isReading)
                 PhotosPicker(selection: $photo, matching: .images) {
-                    Label("Import Receipt Image", systemImage: "photo")
+                    Label("Import Receipt Image", glyph: "photo")
                 }.disabled(isReading)
                 if isReading { ProgressView("Reading receipt…") }
                 if accountModels.isEmpty { Text("Add an account before saving your scanned expense.").foregroundStyle(Theme.muted) }

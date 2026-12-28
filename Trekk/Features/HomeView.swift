@@ -99,7 +99,7 @@ private struct HomePage: View, @MainActor Equatable {
                     if shown.confirmed.isEmpty {
                         ContentUnavailableView(
                             shown.data.accounts.isEmpty ? "Add an account first" : "No transactions yet",
-                            systemImage: shown.data.accounts.isEmpty ? "building.columns" : "tray")
+                            glyph: shown.data.accounts.isEmpty ? "building.columns" : "tray")
                         .homeRow()
                     }
 
@@ -157,7 +157,7 @@ private struct HomePage: View, @MainActor Equatable {
             }
             Spacer()
             Button { showingReviewInbox = true } label: {
-                Image(systemName: needsReview ? "bell.badge.fill" : "bell")
+                TrekkGlyph(needsReview ? "bell.badge.fill" : "bell")
                     .font(.title3.weight(.medium))
                     .foregroundStyle(needsReview ? Theme.amber : Theme.text)
                     .frame(width: 46, height: 46)
@@ -216,7 +216,7 @@ private struct HomePage: View, @MainActor Equatable {
                     }
                 }
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
+                TrekkGlyph("chevron.right")
                     .font(Theme.font(.caption, weight: .semibold))
                     .foregroundStyle(Theme.apricot)
                     .accessibilityHidden(true)
@@ -387,7 +387,7 @@ private struct HomePage: View, @MainActor Equatable {
                 Button { page?.transactions = .dates(.thisMonth) } label: {
                     HStack(spacing: 4) {
                         Text("View")
-                        Image(systemName: "chevron.right")
+                        TrekkGlyph("chevron.right")
                             .font(.caption.weight(.semibold))
                     }
                     .font(Theme.font(.subheadline, weight: .semibold))
@@ -410,7 +410,7 @@ private struct HomePage: View, @MainActor Equatable {
                             smallText: true
                         )
                     } menu: {
-                        Button("Delete", systemImage: "trash", role: .destructive) { delete([transaction]) }
+                        Button("Delete", glyph: "trash", role: .destructive) { delete([transaction]) }
                     }
                     .swipeToDelete(inCard: true) { delete([transaction]) }
                 }
@@ -453,7 +453,7 @@ private struct MetricCard: View {
                     .tracking(0.7)
                     .foregroundStyle(Theme.muted)
                 Spacer()
-                Image(systemName: symbol)
+                TrekkGlyph(symbol)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(color)
                     .frame(width: 32, height: 32)

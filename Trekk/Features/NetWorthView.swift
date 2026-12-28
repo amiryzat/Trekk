@@ -43,9 +43,9 @@ struct NetWorthView: View {
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(isEmpty, "Nothing to add up yet", systemImage: "scalemass")
+        .emptyPage(isEmpty, "Nothing to add up yet", glyph: "scalemass")
         .navigationTitle("Net Worth")
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button { editing = Asset() } label: { Label("Add something you own or owe", systemImage: "plus") } } }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button { editing = Asset() } label: { Label("Add something you own or owe", glyph: "plus") } } }
         .sheet(item: $editing) { AssetForm(repository: repository, asset: $0, isNew: !assets.contains($0)) }
     }
 
@@ -160,7 +160,7 @@ private struct AssetForm: View {
                         ForEach(asset.values.reversed(), id: \.date) { value in
                             HStack {
                                 LabeledContent(ReportPeriod.text(value.date, "d MMM yyyy"), value: Money.format(value.amountSen))
-                                Button { asset.values.removeAll { $0 == value } } label: { Image(systemName: "minus.circle").foregroundStyle(Theme.error) }
+                                Button { asset.values.removeAll { $0 == value } } label: { TrekkGlyph("minus.circle").foregroundStyle(Theme.error) }
                                     .buttonStyle(.press)
                                     .accessibilityLabel("Remove the value of \(ReportPeriod.text(value.date, "d MMM yyyy"))")
                             }

@@ -235,7 +235,7 @@ struct PayLaterView: View {
         let active = DebtCard.all(in: snapshot)
         let isEmpty = snapshot.payLaterAccounts.isEmpty && snapshot.purchases.isEmpty
         CardStack {
-            if isEmpty { ContentUnavailableView("No debts", systemImage: "creditcard").belowCards() } else {
+            if isEmpty { ContentUnavailableView("No debts", glyph: "creditcard").belowCards() } else {
                 overviewCard(snapshot, today: today).cardListRow()
                 ForEach(snapshot.ledger.possibleLateCharges(accounts: snapshot.profiles, purchases: snapshot.purchases, today: today), id: \.bill.id) {
                     lateChargeCard($0.bill, sen: $0.sen, snapshot).cardListRow().transition(.opacity)
@@ -280,10 +280,10 @@ struct PayLaterView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("Loan or instalment (BNPL)", systemImage: "bag") { sheet = .addPlan }
-                    Button("Postpaid plan (Grab PayLater, etc.)", systemImage: "calendar.badge.plus") { sheet = .addPostpaid }
-                    Button("PayLater account", systemImage: "creditcard") { sheet = .addAccount }
-                } label: { Label("Add loan or PayLater plan", systemImage: "plus") }
+                    Button("Loan or instalment (BNPL)", glyph: "bag") { sheet = .addPlan }
+                    Button("Postpaid plan (Grab PayLater, etc.)", glyph: "calendar.badge.plus") { sheet = .addPostpaid }
+                    Button("PayLater account", glyph: "creditcard") { sheet = .addAccount }
+                } label: { Label("Add loan or PayLater plan", glyph: "plus") }
             }
         }
         .alert("Tracked manually", isPresented: $showsManual) {
@@ -320,7 +320,7 @@ struct PayLaterView: View {
                     Text("Total owed").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                     Spacer(minLength: 8)
                     Button { showsManual = true } label: {
-                        Label("Tracked manually", systemImage: "info.circle").labelStyle(TrailingIcon())
+                        Label("Tracked manually", glyph: "info.circle").labelStyle(TrailingIcon())
                             .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                             .padding(.vertical, 8).contentShape(Rectangle())
                     }
@@ -399,7 +399,7 @@ struct PayLaterView: View {
             HStack(alignment: .top, spacing: 12) {
                 figure("This month", Money.format(load.dueSen))
                 if let last = snapshot.ledger.lastDue() { figure("Debt-free by", PayLaterFormat.month(last)) }
-                Image(systemName: "chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                TrekkGlyph("chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
             }
             MonthBars(sen: months).frame(height: 44).accessibilityHidden(true)
             if load.budgetSen > 0 { BudgetLine(load: load) }
@@ -649,7 +649,7 @@ struct PayLaterBillDetailView: View {
             }
         }
         .themedScroll()
-        .emptyPage(bill == nil, "Bill not found", systemImage: "calendar")
+        .emptyPage(bill == nil, "Bill not found", glyph: "calendar")
         .navigationTitle(bill.map { "\(snapshot.name($0.accountID)) · \(PayLaterFormat.month($0.month))" } ?? "Bill")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { if let bill, bill.remainingSen > 0 { BottomButton("Record payment") { paying = true } } }
@@ -683,7 +683,7 @@ struct PaymentsCard: View {
                         HoldRow { edit(payment) } label: {
                             TransactionRow(transaction: payment, accounts: accounts, categories: [],
                                            showDate: true, grouped: true, compact: true, smallText: true)
-                        } menu: { Button("Reverse payment", systemImage: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
+                        } menu: { Button("Reverse payment", glyph: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
                         .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
                     }
                     .transition(.opacity)
@@ -782,7 +782,7 @@ struct PayLaterPurchaseDetailView: View {
             }
         }
         .themedScroll()
-        .emptyPage(plan == nil, "Plan not found", systemImage: "bag")
+        .emptyPage(plan == nil, "Plan not found", glyph: "bag")
         .safeAreaInset(edge: .bottom) { if plan != nil, left > 0 { BottomButton("Record payment") { sheet = .pay } } }
         .debtPages($route, repository: repository)
         .confirmationDialog("Delete \(plan?.item ?? "plan")?", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -808,20 +808,20 @@ struct PayLaterPurchaseDetailView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         if !plan.isCharge {
-                            if !running || plan.schedule.count == 1 { Button(running ? "Edit bill" : "Edit plan", systemImage: "square.and.pencil") { sheet = .edit } }
+                            if !running || plan.schedule.count == 1 { Button(running ? "Edit bill" : "Edit plan", glyph: "square.and.pencil") { sheet = .edit } }
                             if left > 0 {
-                                Button("Settle in full", systemImage: "checkmark.seal") { sheet = .settle }
-                                Button("Cancel plan", systemImage: "xmark.circle") { sheet = .adjust(.cancellation) }
+                                Button("Settle in full", glyph: "checkmark.seal") { sheet = .settle }
+                                Button("Cancel plan", glyph: "xmark.circle") { sheet = .adjust(.cancellation) }
                             }
-                            Button("Refund", systemImage: "arrow.uturn.backward") { sheet = .adjust(.refund) }
-                            Button("Fee correction", systemImage: "plusminus") { sheet = .adjust(.feeCorrection) }
+                            Button("Refund", glyph: "arrow.uturn.backward") { sheet = .adjust(.refund) }
+                            Button("Fee correction", glyph: "plusminus") { sheet = .adjust(.feeCorrection) }
                         }
                         Section {
-                            Button("All plans with \(snapshot.name(plan.accountID))", systemImage: "list.bullet") { route = .provider(plan.accountID) }
-                            if profile != nil { Button("Provider settings", systemImage: "slider.horizontal.3") { sheet = .provider } }
+                            Button("All plans with \(snapshot.name(plan.accountID))", glyph: "list.bullet") { route = .provider(plan.accountID) }
+                            if profile != nil { Button("Provider settings", glyph: "slider.horizontal.3") { sheet = .provider } }
                         }
-                        Button("Delete plan", systemImage: "trash", role: .destructive) { confirmingDelete = true }
-                    } label: { Label("Manage plan", systemImage: "ellipsis") }
+                        Button("Delete plan", glyph: "trash", role: .destructive) { confirmingDelete = true }
+                    } label: { Label("Manage plan", glyph: "ellipsis") }
                 }
             }
         }

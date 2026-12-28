@@ -213,8 +213,8 @@ extension View {
     }
 
     /// A page with nothing to show says so in its middle, in one line: no explanation and no buttons.
-    func emptyPage(_ isEmpty: Bool, _ title: String, systemImage: String) -> some View {
-        overlay { if isEmpty { ContentUnavailableView(title, systemImage: systemImage) } }
+    func emptyPage(_ isEmpty: Bool, _ title: String, glyph: String) -> some View {
+        overlay { if isEmpty { ContentUnavailableView(title, glyph: glyph) } }
     }
 
     /// The same under a card: in the middle of the room an iPhone has left there.
@@ -278,7 +278,7 @@ struct FoldCard<Content: View>: View {
                     Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                     Spacer(minLength: 8)
                     if let note { RollingText(note, font: Theme.font(.subheadline), color: Theme.muted) }
-                    Image(systemName: "chevron.down").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
+                    TrekkGlyph("chevron.down").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .accessibilityHidden(true)
                 }
@@ -310,7 +310,7 @@ struct MoreLink: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)
-                Image(systemName: "chevron.right").font(Theme.font(.caption2, weight: .semibold)).accessibilityHidden(true)
+                TrekkGlyph("chevron.right").font(Theme.font(.caption2, weight: .semibold)).accessibilityHidden(true)
             }
             .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
             .padding(.vertical, 8).contentShape(Rectangle())
@@ -436,7 +436,7 @@ struct AddPill: View {
 
     var body: some View {
         Button(action: action) {
-            Label("Add", systemImage: "plus")
+            Label("Add", glyph: "plus")
                 .font(Theme.font(.caption, weight: .semibold))
                 .foregroundStyle(Theme.apricot)
                 .padding(.horizontal, 10)
@@ -456,7 +456,7 @@ struct IconBadge: View {
 
     var body: some View {
         Group {
-            if let logo { Image(logo).resizable().scaledToFit().frame(width: 20, height: 20) } else { Image(systemName: symbol) }
+            if let logo { Image(logo).resizable().scaledToFit().frame(width: 20, height: 20) } else { TrekkGlyph(symbol) }
         }
         .font(.system(size: 18, weight: .semibold))
         .foregroundStyle(color)
@@ -558,8 +558,8 @@ struct PaymentMethodPicker: View {
             Spacer(minLength: 8)
             Group {
                 Text(selection?.displayName ?? "None").lineLimit(1)
-                Image(systemName: selection?.symbol ?? "nosign").frame(width: 32)  // below the category's
-                Image(systemName: "chevron.up.chevron.down").font(Theme.font(.caption, weight: .semibold))
+                TrekkGlyph(selection?.symbol ?? "nosign").frame(width: 32)  // below the category's
+                TrekkGlyph("chevron.up.chevron.down").font(Theme.font(.caption, weight: .semibold))
             }
             .foregroundStyle(Theme.muted)
         }
@@ -568,8 +568,8 @@ struct PaymentMethodPicker: View {
         .overlay {
             Menu {
                 Picker(title, selection: $selection) {
-                    Label("None", systemImage: "nosign").tag(PaymentMethod?.none)
-                    ForEach(PaymentMethod.allCases, id: \.self) { Label($0.displayName, systemImage: $0.symbol).tag(PaymentMethod?.some($0)) }
+                    Label("None", glyph: "nosign").tag(PaymentMethod?.none)
+                    ForEach(PaymentMethod.allCases, id: \.self) { Label($0.displayName, glyph: $0.symbol).tag(PaymentMethod?.some($0)) }
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
@@ -673,7 +673,7 @@ struct ClearableTextField: View {
                 .accessibilityLabel(title)  // with a prompt, iOS reads only that
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+                    TrekkGlyph("xmark.circle.fill").foregroundStyle(Theme.muted)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel("Clear \(title)")
@@ -714,7 +714,7 @@ struct MoneyField: View {
                 .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted)
+                    TrekkGlyph("xmark.circle.fill").foregroundStyle(Theme.muted)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel("Clear amount")

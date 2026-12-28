@@ -104,7 +104,7 @@ struct SubscriptionLogo: View {
                 if let data, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    Image(systemName: empty)
+                    TrekkGlyph(empty)
                         .foregroundStyle(Theme.accentIcon)
                 }
             }
@@ -267,7 +267,7 @@ struct SubscriptionForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
-                        Label("Back", systemImage: "chevron.left").labelStyle(.iconOnly)
+                        Label("Back", glyph: "chevron.left").labelStyle(.iconOnly)
                     }
                 }
             }

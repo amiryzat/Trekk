@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 164); Android 0.18.2
+- **Version:** 1.0 (build 165); Android 0.18.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 165) and Android 0.18.3, shared icons
+
+- Both apps use the same rounded vector artwork for categories and subcategories, payment methods, app navigation, settings and actions.
+- Saved category and account icon choices keep their existing keys. Colours, logos and cover images are preserved.
+- Icon coverage and category selection passed on both platforms. The Android emulator also passed budget and update checks. Category picker screenshots were reviewed on both platforms.
 
 ### 1.0 (build 164) and Android 0.18.2, What's New in Trekk
 

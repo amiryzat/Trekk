@@ -22,15 +22,15 @@ struct BillSplitView: View {
         CardPage {
             VStack(spacing: 6) {
                 Button { scanning = true } label: {
-                    Label("Scan Receipt", systemImage: "doc.viewfinder")
+                    Label("Scan Receipt", glyph: "doc.viewfinder")
                         .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(Theme.onAction).background(Theme.actionFill, in: .capsule)
                 }
-                Button("New Split", systemImage: "plus.circle") { editing = .start() }
+                Button("New Split", glyph: "plus.circle") { editing = .start() }
                     .frame(maxWidth: .infinity, minHeight: 44)
                 Divider()
-                Button("Split Existing Transaction", systemImage: "list.bullet.rectangle") { picking = true }
+                Button("Split Existing Transaction", glyph: "list.bullet.rectangle") { picking = true }
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.press).foregroundStyle(Theme.apricot).padding(14).card(radius: 22).cardListRow()
@@ -61,7 +61,7 @@ struct BillSplitView: View {
         .navigationTitle("Bill Split")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Split a bill", systemImage: "plus") { editing = .start() } } }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Split a bill", glyph: "plus") { editing = .start() } } }
         .sheet(item: $editing) { SharedBillEditor(repository: repository, initial: $0) }
         .sheet(isPresented: $scanning, onDismiss: {
             if let scan { editing = .start(scan: scan); self.scan = nil }
@@ -144,9 +144,9 @@ private struct SplitDetailView: View {
             if let split {
                 ToolbarItem(placement: .primaryAction) { ShareLink(item: split.shareText) }
                 ToolbarItem(placement: .primaryAction) {
-                    Menu("Options", systemImage: "ellipsis") {
-                        Button("Edit", systemImage: "pencil") { editing = true }
-                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = true }
+                    Menu("Options", glyph: "ellipsis") {
+                        Button("Edit", glyph: "pencil") { editing = true }
+                        Button("Delete", glyph: "trash", role: .destructive) { deleting = true }
                     }
                 }
             }
@@ -183,7 +183,7 @@ private struct SplitDetailView: View {
 
     private func notice(_ text: String, action: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(text, systemImage: "exclamationmark.circle").font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
+            Label(text, glyph: "exclamationmark.circle").font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
             if let action {
                 Button(action) { editing = true }.buttonStyle(.press).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.amber)
             }
@@ -209,7 +209,7 @@ private struct SplitDetailView: View {
                     else { paying = part }
                 } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: isMe ? "person.fill" : paid ? "checkmark.circle.fill" : "circle")
+                        TrekkGlyph(isMe ? "person.fill" : paid ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 22)).foregroundStyle(isMe ? Theme.muted : paid ? Theme.income : Theme.accentIcon).frame(width: 26)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(part.label).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
@@ -351,7 +351,7 @@ private struct SplitForm: View {
                 people.remove(atOffsets: offsets)
                 for i in lines.indices { lines[i].people.subtract(gone) }
             }
-            Button("Add person", systemImage: "plus") { people.append(Person()) }
+            Button("Add person", glyph: "plus") { people.append(Person()) }
         }
         .listRowBackground(Theme.card)
     }
@@ -384,7 +384,7 @@ private struct SplitForm: View {
                 .padding(.vertical, 4)
             }
             .onDelete { lines.remove(atOffsets: $0) }
-            Button("Add item", systemImage: "plus") { lines.append(Item()) }
+            Button("Add item", glyph: "plus") { lines.append(Item()) }
         } header: { Text("Items").foregroundStyle(Theme.muted) } footer: { FormFooterNote(text: "Tap who had it. Nobody chosen means everybody.") }
         .listRowBackground(Theme.card)
         Section {
@@ -468,7 +468,7 @@ struct SpendingPicker: View {
             .sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
         List {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                TrekkGlyph("magnifyingglass").foregroundStyle(Theme.muted)
                 ClearableTextField(title: "Search", text: $search)
             }
             .padding(14)
@@ -491,7 +491,7 @@ struct SpendingPicker: View {
                 if row.id != rows.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 36) }
                 Button { onTap(row) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 20)).foregroundStyle(on ? Theme.controlAccent : Theme.muted)
+                        TrekkGlyph(on ? "checkmark.circle.fill" : "circle", size: 20).font(.system(size: 20)).foregroundStyle(on ? Theme.controlAccent : Theme.muted)
                         TransactionRow(transaction: row, accounts: accounts, categories: categories, showDate: true, grouped: true, compact: true, smallText: true)
                     }
                 }

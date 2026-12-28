@@ -163,7 +163,7 @@ struct FilterOptions: View, Equatable {
                     Text(title).lineLimit(1).foregroundStyle(Theme.text).layoutPriority(1)
                     Spacer(minLength: 8)
                     Text(value).lineLimit(1).foregroundStyle(isOn ? Theme.amber : Theme.muted)
-                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+                    TrekkGlyph("chevron.down", size: 12).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
                         .rotationEffect(.degrees(isOpen ? -180 : 0))
                 }
                 .padding(.horizontal, 14)
@@ -193,7 +193,7 @@ struct FilterOptions: View, Equatable {
                 Text(title).font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
                     .lineLimit(2).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if isOn { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.amber) }
+                if isOn { TrekkGlyph("checkmark", size: 13).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.amber) }
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -207,7 +207,7 @@ struct FilterOptions: View, Equatable {
     }
 
     private func icon(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 22, height: 22)
+        TrekkGlyph(symbol, size: 15).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 22, height: 22)
     }
 
     private var accountCells: some View {
@@ -305,7 +305,7 @@ struct FilterOptions: View, Equatable {
             .contentShape(.rect)
         }
         .buttonStyle(.press)
-        .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { attempt { try repository.deleteItem(item.id) } } }
+        .contextMenu { Button("Delete", glyph: "trash", role: .destructive) { attempt { try repository.deleteItem(item.id) } } }
     }
 
     /// "12." on the way to "12.50" is 12.

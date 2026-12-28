@@ -22,13 +22,13 @@ struct LearnedNamesView: View {
                 .swipeToDelete { change { try repository.forgetLearnedNames([learned.id]) } }
                 .cardListRow()
                 .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { change { try repository.forgetLearnedNames([learned.id]) } }
+                    Button("Delete", glyph: "trash", role: .destructive) { change { try repository.forgetLearnedNames([learned.id]) } }
                 }
             }
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(names.isEmpty, "No learned names", systemImage: "character.cursor.ibeam")
+        .emptyPage(names.isEmpty, "No learned names", glyph: "character.cursor.ibeam")
         .navigationTitle("Learned Names")
         .toolbar {
             if !names.isEmpty {

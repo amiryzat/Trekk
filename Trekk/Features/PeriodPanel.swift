@@ -466,7 +466,7 @@ struct PeriodPanel: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(dates.spanTitle()).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.identity)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    TrekkGlyph("chevron.down", size: 10).font(.system(size: 10, weight: .bold))
                 }
                 .foregroundStyle(Theme.apricot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -481,7 +481,7 @@ struct PeriodPanel: View {
 
     private func arrow(_ symbol: String, _ label: String, _ dates: TransactionFilter?) -> some View {
         Button { if let dates { choose(dates) } } label: {
-            Image(systemName: symbol).foregroundStyle(Theme.text).frame(width: 52, height: 44).contentShape(.rect)
+            TrekkGlyph(symbol).foregroundStyle(Theme.text).frame(width: 52, height: 44).contentShape(.rect)
         }
         .buttonStyle(.press)
         .disabled(dates == nil)
@@ -562,7 +562,7 @@ struct ActiveFilters: View {
                         Button { withAnimation(motion) { filter = filter.removing(part) } } label: {
                             HStack(spacing: 6) {
                                 Text(label).lineLimit(1)
-                                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
+                                TrekkGlyph("xmark", size: 10).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
                             }
                             .padding(.horizontal, 14)
                             .frame(minHeight: 36)
@@ -577,7 +577,7 @@ struct ActiveFilters: View {
             .scrollIndicators(.hidden)
 
             Button { withAnimation(motion) { filter = TransactionFilter().withDates(of: filter) } } label: {
-                Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
+                TrekkGlyph("xmark.circle.fill").font(.title3).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
             }
             .accessibilityLabel("Clear filters")
             .padding(.trailing, 20)

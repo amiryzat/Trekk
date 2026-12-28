@@ -17,7 +17,7 @@ struct PasswordField: View {
         HStack(spacing: 4) {
             PasswordInput(title: title, prompt: prompt ?? title, text: $text, isVisible: isVisible, isNew: isNew, returnKey: returnKey, onSubmit: onSubmit)
             Button { isVisible.toggle() } label: {
-                Image(systemName: isVisible ? "eye.slash" : "eye").foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(.rect)
+                TrekkGlyph(isVisible ? "eye.slash" : "eye").foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(.rect)
             }
             .buttonStyle(.press)
             .accessibilityLabel(isVisible ? "Hide password" : "Show password")

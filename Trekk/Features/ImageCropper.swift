@@ -115,9 +115,9 @@ struct PictureButton<Label: View>: View {
     var body: some View {
         if let picture {
             Menu {
-                Button("Choose Another", systemImage: "photo") { chooser.isPicking = true }
-                Button("Adjust", systemImage: "crop") { chooser.adjust(picture) }
-                Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+                Button("Choose Another", glyph: "photo") { chooser.isPicking = true }
+                Button("Adjust", glyph: "crop") { chooser.adjust(picture) }
+                Button("Remove", glyph: "trash", role: .destructive, action: remove)
             } label: { label }
                 .menuStyle(.button)
                 .buttonStyle(.press)
@@ -139,7 +139,7 @@ struct LogoButton: View {
                 .frame(width: 52, height: 52)
                 .clipShape(.rect(cornerRadius: 12))
                 .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: logo == nil ? "plus" : "pencil")
+                    TrekkGlyph(logo == nil ? "plus" : "pencil")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Theme.onAction)
                         .frame(width: 20, height: 20)

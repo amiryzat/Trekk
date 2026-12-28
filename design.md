@@ -9,7 +9,7 @@ Design an original iPhone dashboard that pairs minimalist digital banking aesthe
 
 Use both references as visual inspiration and create an original layout.
 
-The Android app uses the same colours, cards and layout (`Android/app/src/main/java/com/amiryzat/trekk/ui/Theme.kt`), with Roboto, Material icons and Android's own dialogs, pickers and back gesture.
+The Android app uses the same colours, cards and layout (`Android/app/src/main/java/com/amiryzat/trekk/ui/Theme.kt`), with Roboto, shared Trekk icons and Android's own dialogs, pickers and back gesture. Both apps use the same bundled Tabler vectors for app-owned icons, with stored category and account icon choices mapped through the [icon registry](icons/README.md).
 
 **Sign-in page and Profile (both apps).** The logo made of white dashes that gather and drift (black in Light), and a large centred title with nothing under it. Below: Email or username, Password, "Forgot password?" on the right, the orange Sign In button, a hairline with "or continue with", Google's own logo in a 60 pt square with 18 pt corners, and "Don't have an account? Sign up" with the last words in orange. While the keyboard is open the logo, the hairline and Google make room. A field has its name above it in small grey text, a filled box 56 pt high with 16 pt corners and an example inside, and no icon. The button has the same shape, stands right under the fields and is dimmed until they are filled in. Sign up is one thing per page (email, password, username), with the title on the left and a three-part bar, 4 pt high and orange, beside the back arrow; the code page belongs to the first part. A mistake stands on the left right under its field, in red, and the field gets a thin red border until something is typed.
 

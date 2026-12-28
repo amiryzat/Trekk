@@ -258,7 +258,7 @@ struct RepaymentScheduleView: View {
         }
         .solidTop()
         .themedScroll()
-        .emptyPage(open.isEmpty && paid.isEmpty, "No instalments", systemImage: "calendar")
+        .emptyPage(open.isEmpty && paid.isEmpty, "No instalments", glyph: "calendar")
         .navigationTitle("Schedule")
         .navigationBarTitleDisplayMode(.inline)
         .debtPages($route, repository: repository)

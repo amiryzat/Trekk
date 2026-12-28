@@ -121,7 +121,7 @@ struct ManageCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
-            Image(systemName: "plus")
+            TrekkGlyph("plus")
                 .font(.system(size: 20, weight: .medium)).foregroundStyle(ink)
                 .frame(width: 44, height: 44)
                 .background(ink.opacity(0.1), in: .circle)
@@ -184,7 +184,7 @@ struct HideBalancesButton: View {
     var body: some View {
         // On a card that moves with the finger, the end of a short drag counts as a tap.
         Button { if !isDragged { hidden.toggle() } } label: {
-            Image(systemName: hidden ? "eye.slash" : "eye")
+            TrekkGlyph(hidden ? "eye.slash" : "eye")
                 .font(Theme.font(.subheadline, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
                 .animation(.snappy, value: hidden)
@@ -211,7 +211,7 @@ struct AccountLogo: View {
                 Image(logo.imageName).resizable().scaledToFill()
             } else {
                 ink.opacity(0.08)
-                Image(systemName: style.icon.symbolName).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(ink)
+                TrekkGlyph(style.icon.symbolName, size: size * 0.42).dynamicTypeSize(.large).foregroundStyle(ink)
             }
         }
         .frame(width: size, height: size)

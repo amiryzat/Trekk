@@ -207,7 +207,7 @@ struct RootView: View {
                 .environment(\.tabRest, selection != .home ? rests : homeIsCovered ? -1 : nil)
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { tabBar = $0 }
             } label: {
-                Label("Home", systemImage: "house.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
+                Label("Home", image: "trekk_filled_home").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.statistics) {
                 StatisticsView(repository: repository)
@@ -216,13 +216,13 @@ struct RootView: View {
                     .modifier(PanelSwapping(swap: swap, tab: .statistics, isSelected: selection == .statistics))
                     .environment(\.tabRest, selection == .statistics ? nil : rests)
             } label: {
-                Label("Statistics", systemImage: "chart.bar.fill").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
+                Label("Statistics", image: "trekk_outline_chart_bar").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             // Centre "+" tab: selecting it opens the add form and returns to the previous tab.
             Tab(value: AppTab.add) {
                 Color.clear
             } label: {
-                Label("Add", systemImage: "plus").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
+                Label("Add", image: "trekk_outline_plus").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.goals) {
                 GoalsView(repository: repository)
@@ -230,7 +230,7 @@ struct RootView: View {
                     .modifier(PanelSwapping(swap: swap, tab: .goals, isSelected: selection == .goals))
                     .environment(\.tabRest, selection == .goals ? nil : rests)
             } label: {
-                Label("Goals", systemImage: "target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
+                Label("Goals", image: "trekk_outline_target").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
             Tab(value: AppTab.more) {
                 MoreView(repository: repository, appearance: $appearance)
@@ -238,7 +238,7 @@ struct RootView: View {
                     .modifier(PanelSwapping(swap: swap, tab: .more, isSelected: selection == .more))
                     .environment(\.tabRest, selection == .more ? nil : rests)
             } label: {
-                Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
+                Label("More", image: "trekk_outline_dots").labelStyle(.iconOnly)  // icon only; label kept for VoiceOver
             }
         }
     }

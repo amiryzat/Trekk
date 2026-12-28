@@ -381,7 +381,7 @@ private struct ChangeEmailView: View {
 
     private func code(_ index: Int, _ address: String) -> some View {
         Section("Code sent to \(address)") {
-            if isConfirmed[index] { Label("Confirmed", systemImage: "checkmark").foregroundStyle(Theme.income) } else {
+            if isConfirmed[index] { Label("Confirmed", glyph: "checkmark").foregroundStyle(Theme.income) } else {
                 TextField("6-digit code", text: $codes[index])
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)

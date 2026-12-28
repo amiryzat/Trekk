@@ -42,8 +42,8 @@ struct PeopleView: View {
         .navigationTitle("Who Owes Who")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
-        .emptyPage(people.isEmpty && lent + owed == 0, "No debts yet", systemImage: "person.2")
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add debt", systemImage: "plus") { adding = true } } }
+        .emptyPage(people.isEmpty && lent + owed == 0, "No debts yet", glyph: "person.2")
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add debt", glyph: "plus") { adding = true } } }
         .sheet(isPresented: $adding) { DebtForm(repository: repository, accounts: moneyAccounts(accountModels), debt: nil) }
     }
 
@@ -138,7 +138,7 @@ private struct PersonView: View {
         .navigationTitle(person?.name ?? "")
         .themedScroll()
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { Button("Add debt", systemImage: "plus") { sheet = .add(person?.name ?? "") } }
+            ToolbarItem(placement: .primaryAction) { Button("Add debt", glyph: "plus") { sheet = .add(person?.name ?? "") } }
         }
         // Deleted, or given another name.
         .onChange(of: person == nil) { _, gone in if gone { dismiss() } }
@@ -189,10 +189,10 @@ private struct PersonView: View {
                 }
                 Spacer(minLength: 8)
                 Menu {
-                    Button("Edit", systemImage: "pencil") { sheet = .edit(debt) }
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = debt }
+                    Button("Edit", glyph: "pencil") { sheet = .edit(debt) }
+                    Button("Delete", glyph: "trash", role: .destructive) { deleting = debt }
                 } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Theme.muted).frame(width: 44, height: 32).contentShape(Rectangle())
+                    TrekkGlyph("ellipsis").foregroundStyle(Theme.muted).frame(width: 44, height: 32).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Debt options")
             }
@@ -230,7 +230,7 @@ private struct PersonView: View {
                             amountColor: incoming ? Theme.income : Theme.text, caption: account ?? "No account",
                             drawsCard: false, compact: true, smallText: true)
                 if entry.isPayment {
-                    HoldRow(action: open) { row } menu: { Button("Delete payment", systemImage: "trash", role: .destructive) { remove(entry) } }
+                    HoldRow(action: open) { row } menu: { Button("Delete payment", glyph: "trash", role: .destructive) { remove(entry) } }
                         .swipeToDelete(inCard: true) { remove(entry) }
                 } else {
                     Button(action: open) { row }.buttonStyle(.press)

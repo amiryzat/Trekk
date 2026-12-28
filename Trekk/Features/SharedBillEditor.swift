@@ -189,10 +189,10 @@ struct SharedBillEditor: View {
                     HStack {
                         ClearableTextField(title: person.isMe ? "Me" : "Name", text: $person.name)
                         if !person.isMe {
-                            Button(person.favourite ? "Unfavourite" : "Favourite", systemImage: person.favourite ? "star.fill" : "star") {
+                            Button(person.favourite ? "Unfavourite" : "Favourite", glyph: person.favourite ? "star.fill" : "star") {
                                 person.favourite.toggle()
                             }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                            Button("Remove", systemImage: "minus.circle") { removing = person }
+                            Button("Remove", glyph: "minus.circle") { removing = person }
                                 .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                                 .disabled(bill.payments.contains { $0.from == person.id || $0.to == person.id })
                         }
@@ -201,11 +201,11 @@ struct SharedBillEditor: View {
                     if bill.method == .percentage { SplitAmount("Share", $person.basisPoints, rate: true) }
                 }
             }
-            Button("Add person", systemImage: "person.badge.plus") { bill.people.append(BillPerson()) }
+            Button("Add person", glyph: "person.badge.plus") { bill.people.append(BillPerson()) }
             if !recent.isEmpty {
-                Menu("Recent & favourites", systemImage: "person.2") {
+                Menu("Recent & favourites", glyph: "person.2") {
                     ForEach(recent) { person in
-                        Button(person.name, systemImage: person.favourite ? "star.fill" : "person") {
+                        Button(person.name, glyph: person.favourite ? "star.fill" : "person") {
                             bill.people.append(BillPerson(id: person.id, name: person.name, favourite: person.favourite))
                         }
                     }
@@ -227,7 +227,7 @@ struct SharedBillEditor: View {
                 assigned(bill.people.map(\.paidSen).reduce(0, +), of: bill.totalSen)
             }
             if bill.linked {
-                Label("Linked to the original expense", systemImage: "link")
+                Label("Linked to the original expense", glyph: "link")
             } else if (bill.me?.paidSen ?? 0) > 0 && match == nil {
                 AccountPicker(accounts: accounts, selection: $bill.accountID)
                 if accounts.isEmpty {
@@ -261,7 +261,7 @@ struct SharedBillEditor: View {
                     for i in bill.charges.indices { bill.charges[i].lines.removeAll { $0 == lineID } }
                 }
             }
-            Button("Add item", systemImage: "plus") {
+            Button("Add item", glyph: "plus") {
                 let line = BillLine()
                 expanded.insert(line.id)
                 bill.lines.append(line)
@@ -273,7 +273,7 @@ struct SharedBillEditor: View {
                     bill.charges.removeAll { $0.id == charge.id }
                 }
             }.onMove { bill.charges.move(fromOffsets: $0, toOffset: $1) }
-            Menu("Add adjustment", systemImage: "plus") {
+            Menu("Add adjustment", glyph: "plus") {
                 ForEach(["Discount", "Service charge", "SST", "Tax", "Delivery", "Packaging", "Tip", "Rounding", "Other"], id: \.self) { name in
                     Button(name) {
                         let charge = BillCharge(name: name)
