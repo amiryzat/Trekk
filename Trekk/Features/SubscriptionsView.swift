@@ -64,7 +64,7 @@ struct SubscriptionCards: View {
     private func subscriptionRow(_ subscription: Subscription) -> some View {
         HStack(spacing: 12) {
             SubscriptionLogo(data: subscription.logo)
-                .frame(width: 40, height: 40)
+                .frame(width: 46, height: 46)
                 .clipShape(.rect(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 3) {
                 Text(subscription.name)
@@ -98,13 +98,13 @@ struct SubscriptionLogo: View {
     var empty = "arrow.triangle.2.circlepath"
 
     var body: some View {
-        // Over the badge, so a picture that isn't square fills it without making it larger.
+        // Stored crops fill the square. Older rectangular logos stay fully visible.
         Theme.badgeFill
             .overlay {
                 if let data, let image = UIImage(data: data) {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable().scaledToFit()
                 } else {
-                    TrekkGlyph(empty)
+                    TrekkGlyph(empty, size: 23)
                         .foregroundStyle(Theme.accentIcon)
                 }
             }

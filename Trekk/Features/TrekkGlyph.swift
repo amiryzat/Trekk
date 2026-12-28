@@ -39,35 +39,35 @@ struct TrekkGlyph: View {
 }
 
 extension Label where Title == Text, Icon == TrekkGlyph {
-    init(_ title: LocalizedStringKey, glyph: String) {
-        self.init { Text(title) } icon: { TrekkGlyph(glyph) }
+    @MainActor init(_ title: LocalizedStringKey, glyph: String, size: CGFloat = 20) {
+        self.init { Text(title) } icon: { TrekkGlyph(glyph, size: size) }
     }
 
     @_disfavoredOverload
-    init(_ title: String, glyph: String) {
-        self.init { Text(title) } icon: { TrekkGlyph(glyph) }
+    @MainActor init(_ title: String, glyph: String, size: CGFloat = 20) {
+        self.init { Text(title) } icon: { TrekkGlyph(glyph, size: size) }
     }
 }
 
 extension Button where Label == SwiftUI.Label<Text, TrekkGlyph> {
-    init(_ title: LocalizedStringKey, glyph: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
-        self.init(role: role, action: action) { SwiftUI.Label(title, glyph: glyph) }
+    @MainActor init(_ title: LocalizedStringKey, glyph: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { SwiftUI.Label(title, glyph: glyph, size: 22) }
     }
 
     @_disfavoredOverload
-    init(_ title: String, glyph: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
-        self.init(role: role, action: action) { SwiftUI.Label(title, glyph: glyph) }
+    @MainActor init(_ title: String, glyph: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { SwiftUI.Label(title, glyph: glyph, size: 22) }
     }
 }
 
 extension Menu where Label == SwiftUI.Label<Text, TrekkGlyph> {
-    init(_ title: LocalizedStringKey, glyph: String, @ViewBuilder content: () -> Content) {
-        self.init(content: content) { SwiftUI.Label(title, glyph: glyph) }
+    @MainActor init(_ title: LocalizedStringKey, glyph: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content) { SwiftUI.Label(title, glyph: glyph, size: 22) }
     }
 }
 
 extension ContentUnavailableView where Label == SwiftUI.Label<Text, TrekkGlyph>, Description == EmptyView, Actions == EmptyView {
-    init(_ title: String, glyph: String) {
+    @MainActor init(_ title: String, glyph: String) {
         self.init {
             SwiftUI.Label { Text(title) } icon: { TrekkGlyph(glyph, size: 38) }
         }

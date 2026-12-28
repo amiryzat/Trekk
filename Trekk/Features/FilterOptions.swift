@@ -207,7 +207,7 @@ struct FilterOptions: View, Equatable {
     }
 
     private func icon(_ symbol: String) -> some View {
-        TrekkGlyph(symbol, size: 15).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 22, height: 22)
+        TrekkGlyph(symbol, size: 18).foregroundStyle(Theme.muted).frame(width: 22, height: 22)
     }
 
     private var accountCells: some View {

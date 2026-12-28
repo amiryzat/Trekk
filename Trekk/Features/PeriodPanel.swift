@@ -481,7 +481,7 @@ struct PeriodPanel: View {
 
     private func arrow(_ symbol: String, _ label: String, _ dates: TransactionFilter?) -> some View {
         Button { if let dates { choose(dates) } } label: {
-            TrekkGlyph(symbol).foregroundStyle(Theme.text).frame(width: 52, height: 44).contentShape(.rect)
+            TrekkGlyph(symbol, size: 22).foregroundStyle(Theme.text).frame(width: 52, height: 44).contentShape(.rect)
         }
         .buttonStyle(.press)
         .disabled(dates == nil)
