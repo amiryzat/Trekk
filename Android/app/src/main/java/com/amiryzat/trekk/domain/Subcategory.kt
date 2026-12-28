@@ -57,7 +57,7 @@ private val Category.stored: List<Subcategory>
  * All of them, the removed ones too, in the user's order. The ones a newer Trekk brings are added while reading and only
  * stored with the user's next change, so updating writes nothing and two phones can't add them twice.
  */
-val Category.subcategories: List<Subcategory>
+internal val Category.workedOut: List<Subcategory>
     get() {
         val all = stored
         if ((extra.starters ?: 0) >= 1 || all.none { it.isOffered }) return joined(all)

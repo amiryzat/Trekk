@@ -47,10 +47,10 @@ struct CategoryRing: View {
                     .font(Theme.font(isLarge ? .subheadline : .caption2)).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .contentTransition(.identity)
-                RollingText(Money.format(chosen?.amountSen ?? totalSen), font: Theme.font(isLarge ? .title3 : .caption, weight: .bold))
+                RollingText(Money.format(chosen?.amountSen ?? totalSen), font: Theme.font(isLarge ? .title3 : .caption, weight: .bold), side: .center)
                     .lineLimit(1).minimumScaleFactor(0.65)
                 if isLarge, let chosen, totalSen > 0 {
-                    RollingText("\(chosen.amountSen * 100 / totalSen)%", font: Theme.font(.caption, weight: .semibold), color: Theme.chartColor(of: chosen, in: categories))
+                    RollingText("\(chosen.amountSen * 100 / totalSen)%", font: Theme.font(.caption, weight: .semibold), color: Theme.chartColor(of: chosen, in: categories), side: .center)
                 }
             }
             .frame(width: side * 0.6)
@@ -130,6 +130,7 @@ struct CategoryRingCard: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ForEach(summary.slices) { item in
+                        let percent = "\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%", font = Theme.font(.caption, weight: .medium)
                         Button { if let show { show(item) } else { choice.name = choice.name == item.name ? nil : item.name } } label: {
                             HStack(spacing: 8) {
                                 RoundedRectangle(cornerRadius: 3)
@@ -139,9 +140,10 @@ struct CategoryRingCard: View {
                                     .font(Theme.font(.caption))
                                     .foregroundStyle(Theme.text)
                                     .lineLimit(1)
-                                Spacer(minLength: 4)
-                                RollingText("\(Int((Double(item.amountSen) / Double(total) * 100).rounded()))%", font: Theme.font(.caption, weight: .medium), color: Theme.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(percent).font(font.monospacedDigit()).hidden()  // the room it needs
                             }
+                            .overlay { RollingText(percent, font: font, color: Theme.muted, side: .trailing) }
                             .padding(.vertical, 5.5)
                             .contentShape(.rect)
                         }

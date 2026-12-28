@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -43,7 +44,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The row that shows its Delete. There is only ever one. */
-class Swiped(val close: () -> Unit) { var place = Rect.Zero }
+class Swiped(val close: () -> Unit) {
+    /** Asked only when a finger comes down: worked out for each row at every step, it slowed the lists down. */
+    var row: LayoutCoordinates? = null
+    val place get() = row?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
+}
 
 /** A touch anywhere but on the swiped row closes it, as on the iPhone. The touch still does what it was meant for. */
 fun Modifier.closesSwiped(ui: Ui) = pointerInput(ui) {
@@ -84,7 +89,7 @@ fun SwipeDelete(name: String, onDelete: () -> Unit, inside: Dp? = null, word: St
     DisposableEffect(Unit) { onDispose { if (ui.swiped === self) ui.swiped = null } }
     var pulled by remember { mutableFloatStateOf(0f) }
 
-    Box(Modifier.onGloballyPositioned { self.place = it.boundsInRoot() }
+    Box(Modifier.onGloballyPositioned { self.row = it }
         .semantics { customActions = listOf(CustomAccessibilityAction("$word $name") { onDelete(); true }) }
         .then(if (inside == null) Modifier else Modifier.drawWithContent {
             if (x.value == 0f) return@drawWithContent drawContent()

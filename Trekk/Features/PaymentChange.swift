@@ -75,16 +75,43 @@ extension EnvironmentValues {
     }
 }
 
+/// The payments as plain values, read from the database again only when one has changed. Reading a thousand of them took longer than
+/// everything else a page does, and it happened at every drawing: a tap on a filter waited for it, and its movement began with a jerk.
+@MainActor @Observable final class PaymentValues {
+    @ObservationIgnored private var models: [TransactionModel] = []
+    @ObservationIgnored private var values: [Transaction]?
+    /// Nothing but this tells a page that a payment has changed: the page doesn't read the models itself when the values are still good.
+    private var changes = 0
+
+    func of(_ models: [TransactionModel]) -> [Transaction] {
+        _ = changes
+        if let values, models.count == self.models.count, zip(models, self.models).allSatisfy({ $0 === $1 }) { return values }
+        let values = withObservationTracking { models.map(\.value) } onChange: { [weak self] in
+            // Called just before the change, so the values are read later, when a page asks.
+            if Thread.isMainThread { MainActor.assumeIsolated { self?.forget() } } else { Task { @MainActor in self?.forget() } }
+        }
+        self.models = models
+        self.values = values
+        return values
+    }
+
+    private func forget() {
+        values = nil
+        changes += 1
+    }
+}
+
 /// The payments, as the page may show them now. Every page takes them from here, never from a `@Query` of its own.
 @MainActor @propertyWrapper struct Payments: @MainActor DynamicProperty {
     @Query private var models: [TransactionModel]
     @Environment(\.tabRest) private var rest
     @State private var resting = Resting<[Transaction]>()
+    @State private var values = PaymentValues()
 
     init() {}
     init(_ query: Query<TransactionModel, [TransactionModel]>) { _models = query }
 
-    var wrappedValue: [Transaction] { resting.value(rest) { models.map(\.value) } }
+    var wrappedValue: [Transaction] { resting.value(rest) { values.of(models) } }
 }
 
 private struct PaymentChangeKey: TransactionKey { static let defaultValue = false }
@@ -98,7 +125,8 @@ extension SwiftUI.Transaction {
 
 extension View {
     /// A chart that glides when payments change, and is there at once for another filter or period.
-    func glidesWithPayments() -> some View { transaction { if !$0.isPaymentChange { $0.animation = nil } } }
+    /// The group keeps its place moving with the card around it, or the chart is ahead of its own mask and words and looks cut off.
+    func glidesWithPayments() -> some View { transaction { if !$0.isPaymentChange { $0.animation = nil } }.geometryGroup() }
 }
 
 /// The figures of a drawn chart, halfway between the old and the new ones. What is missing counts as nothing.

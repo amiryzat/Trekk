@@ -121,8 +121,8 @@ fun CategoryRing(parts: List<CategorySpend>, title: String, totalSen: Long, choi
         }
         Column(Modifier.fillMaxWidth(0.6f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Fit(chosen?.name ?: title, if (large) F.subhead else F.caption2, c.muted, least = 0.7f)
-            RollingText(Money.format(chosen?.amountSen ?: totalSen), if (large) F.title3 else F.caption.bold, c.text, least = 0.65f)
-            if (large && chosen != null && totalSen > 0) RollingText("${chosen.amountSen * 100 / totalSen}%", F.caption.semi, c.chart(chosen, book.categories), maxLines = 1)
+            RollingText(Money.format(chosen?.amountSen ?: totalSen), if (large) F.title3 else F.caption.bold, c.text, least = 0.65f, side = 0.5f)
+            if (large && chosen != null && totalSen > 0) RollingText("${chosen.amountSen * 100 / totalSen}%", F.caption.semi, c.chart(chosen, book.categories), maxLines = 1, side = 0.5f)
         }
     }
 }
@@ -134,7 +134,7 @@ fun CategoryRingCard(title: String, notes: List<String>, slices: List<CategorySp
         val book = LocalBook.current
         val choice = remember { RingChoice() }
         val total = slices.sumOf { it.amountSen }.coerceAtLeast(1)
-        Column { Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text); for (note in notes) RollingText(note, F.caption, c.muted) }
+        Column { Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text); for (note in notes) RollingText(note, F.caption, c.muted, side = 0f) }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             CategoryRing(slices, if (income) "Received" else "Spent", net, choice, Modifier.glides())
             Column(Modifier.weight(1f).glides()) {
@@ -145,7 +145,7 @@ fun CategoryRingCard(title: String, notes: List<String>, slices: List<CategorySp
                 }.padding(vertical = 5.5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.chart(slice, book.categories)))
                     Fit(slice.name, F.caption, c.text, Modifier.weight(1f))
-                    RollingText("${(100.0 * slice.amountSen / total).roundToInt()}%", F.caption.semi, c.muted)
+                    RollingText("${(100.0 * slice.amountSen / total).roundToInt()}%", F.caption.semi, c.muted, side = 1f)
                 } }
             }
         }
