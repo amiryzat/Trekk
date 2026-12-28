@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "175",
+    "iosVersion": "1.0",
+    "androidBuild": 99,
+    "androidVersion": "0.18.10",
+    "improvements": [
+      "Budget details show the limit and remaining amount more clearly. Delete a budget from its edit page."
+    ]
+  },
+  {
     "iosBuild": "174",
     "iosVersion": "1.0",
     "androidBuild": 98,

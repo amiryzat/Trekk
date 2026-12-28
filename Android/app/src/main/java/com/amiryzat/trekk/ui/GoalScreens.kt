@@ -466,28 +466,42 @@ internal fun BudgetPage(opened: Budget) {
     val name = book.category(budget.categoryId)?.name ?: "Overall budget"
     val status = remember(book, budget, today) { BudgetPlan.status(budget, today, book.confirmed) }
     val rows = remember(book, status) { BudgetPlan.payments(budget, status, book.confirmed).sortedByDescending { it.occurredAt } }
-    var asking by remember { mutableStateOf(false) }
-    if (asking) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { asking = false }) {
-        ui.write("Couldn't delete", { ui.close(screen) }) { remove(Kinds.budgets, budget.id) }
-    }
     Page(name) {
         item("budget") {
-            Column(Modifier.card(22.dp).fillMaxWidth()) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val width = maxWidth
-                    val px = with(LocalDensity.current) { width.toPx() }
-                    val edit = { ui.push(form = true) { BudgetForm(budget) { category = it } } }
-                    BudgetCard(Triple(budget, name, status), BudgetLook.WIDE, width, Modifier.fillMaxWidth().clickable(onClickLabel = "Edit budget", onClick = edit), edit, emptyList()) { px }
+            Column(Modifier.card(22.dp).fillMaxWidth().clickable(onClickLabel = "Edit budget") {
+                ui.push(form = true) { BudgetForm(budget, deleted = { ui.close(screen) }) { category = it } }
+            }.padding(16.dp), Arrangement.spacedBy(16.dp)) {
+                val color = if (status.health == BudgetStatus.Health.OVER) c.budgetOver else c.budgetWithin
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                    BudgetRing(book.category(budget.categoryId)?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_speed,
+                        color, status.spentSen.toFloat() / status.limitSen, 60.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(name, style = F.subhead, color = c.muted, maxLines = 1)
+                        Fit(Money.format(status.spentSen), F.title2.bold, c.text)
+                    }
+                    Text("${maxOf(0, status.spentSen * 100 / status.limitSen)}%", style = F.caption.semi,
+                        color = if (status.health == BudgetStatus.Health.FINE) c.muted else color, maxLines = 1)
                 }
-                BigButton("Delete Budget", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), fill = c.card, color = c.error) { asking = true }
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Budget", style = F.caption, color = c.muted)
+                        Fit(Money.format(status.limitSen), F.subhead.semi, c.text)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (status.isRestDay) "Today" else if (status.remainingSen < 0) "Over" else "Remaining", style = F.caption, color = c.muted)
+                        Fit(if (status.isRestDay) "No limit" else Money.format(kotlin.math.abs(status.remainingSen)), F.subhead.semi, color)
+                    }
+                }
             }
         }
+        if (rows.isNotEmpty()) item("transactions-heading") { Text("Transactions", Modifier.padding(top = 12.dp), style = F.headline.semi, color = c.text) }
         if (rows.isEmpty()) emptyBelow("No spending ${status.`when`}", R.drawable.ic_inbox) else byDay(rows)
     }
 }
 
 @Composable
-private fun BudgetForm(budget: Budget?, saved: (String?) -> Unit = {}) {
+private fun BudgetForm(budget: Budget?, deleted: () -> Unit = {}, saved: (String?) -> Unit = {}) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val book = LocalBook.current
@@ -498,6 +512,10 @@ private fun BudgetForm(budget: Budget?, saved: (String?) -> Unit = {}) {
     var days by draft.keep("days") { budget?.extra?.days ?: (1..7).toList() }
     val context = androidx.compose.ui.platform.LocalContext.current
     var alerts by remember { mutableStateOf(BudgetAlerts.isOn(context)) }
+    var asking by remember { mutableStateOf(false) }
+    if (asking && budget != null) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { asking = false }) {
+        ui.write("Couldn't delete", { ui.close(screen); deleted() }) { remove(Kinds.budgets, budget.id) }
+    }
     FormPage(if (budget == null) "New budget" else "Edit budget", onSave = {
         val sen = Money.parse(amount)
         if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
@@ -515,6 +533,7 @@ private fun BudgetForm(budget: Budget?, saved: (String?) -> Unit = {}) {
         Section(footer = "At 80%, at the limit and when you go over.") {
             SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
         }
+        if (budget != null) BigButton("Delete Budget", fill = c.card, color = c.error) { asking = true }
     }
 }
 

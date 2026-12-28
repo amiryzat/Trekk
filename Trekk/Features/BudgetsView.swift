@@ -474,9 +474,6 @@ struct BudgetPage: View {
     @Query private var categoryModels: [CategoryModel]
     @State private var editing: Transaction?
     @State private var form: Budget?
-    @State private var confirmingDelete = false
-    @State private var errorMessage: String?
-    @State private var width = 353.0
 
     var body: some View {
         let accounts = accountModels.map(\.value).inOrder
@@ -486,25 +483,43 @@ struct BudgetPage: View {
         CardPage {
             if let budget {
                 let rows = BudgetPlan.payments(of: budget, on: .now, transactions: payments)
-                VStack(spacing: 0) {
-                    Button { form = budget } label: {
-                        BudgetCard(row: BudgetRow(budget: budget, category: category, status: BudgetPlan.status(of: budget, on: .now, transactions: payments)), beside: 1, width: width, isPage: true)
-                            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                let status = BudgetPlan.status(of: budget, on: .now, transactions: payments)
+                Button { form = budget } label: {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(alignment: .top, spacing: 14) {
+                            BudgetRing(symbol: category?.displaySymbol ?? "gauge", ink: status.health == .over ? Theme.budgetOver : Theme.budgetWithin,
+                                       progress: Double(status.spentSen) / Double(status.limitSen), size: 60)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(category?.name ?? "Overall budget").font(Theme.font(.subheadline, weight: .medium)).foregroundStyle(Theme.muted)
+                                Text(Money.format(status.spentSen)).font(Theme.font(.title2, weight: .bold)).foregroundStyle(Theme.text)
+                                    .lineLimit(1).minimumScaleFactor(0.65)
+                            }
+                            Spacer(minLength: 4)
+                            Text("\(max(0, status.spentSen * 100 / status.limitSen))%")
+                                .font(Theme.font(.caption, weight: .semibold))
+                                .foregroundStyle(status.health == .fine ? Theme.muted : status.health == .over ? Theme.budgetOver : Theme.budgetWithin)
+                                .lineLimit(1).minimumScaleFactor(0.65)
+                        }
+                        Rectangle().fill(Theme.divider).frame(height: 0.5)
+                        HStack(alignment: .top, spacing: 12) {
+                            budgetFigure("Budget", Money.format(status.limitSen), Theme.text)
+                            Spacer(minLength: 0)
+                            budgetFigure(status.isRestDay ? "Today" : status.remainingSen < 0 ? "Over" : "Remaining",
+                                         status.isRestDay ? "No limit" : Money.format(abs(status.remainingSen)),
+                                         status.health == .over ? Theme.budgetOver : Theme.budgetWithin)
+                        }
                     }
-                    .accessibilityHint("Edit budget")
-                    Button { confirmingDelete = true } label: {
-                        Text("Delete Budget").font(Theme.font(.body, weight: .semibold)).foregroundStyle(Theme.error)
-                            .frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
-                    .confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                        Button("Delete Budget", role: .destructive, action: delete)
-                    } message: { Text("Your transactions stay.") }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.card, in: .rect(cornerRadius: 22))
+                    .contentShape(.rect)
                 }
-                .background(Theme.card, in: .rect(cornerRadius: 22))
                 .buttonStyle(.press)
+                .accessibilityHint("Edit budget")
                 .cardListRow()
+                if !rows.isEmpty {
+                    Text("Transactions").font(Theme.font(.headline, weight: .semibold))
+                        .foregroundStyle(Theme.text).padding(.top, 12).cardListRow()
+                }
                 if rows.isEmpty { ContentUnavailableView("No spending \(BudgetPlan.status(of: budget, on: .now, transactions: []).when)", glyph: "tray").belowCards() }
                 ForEach(Ledger.groupedByDay(rows)) { group in
                     ReportCard(title: ReportPeriod.text(group.day, "EEEE d MMMM")) {
@@ -518,21 +533,20 @@ struct BudgetPage: View {
         .themedScroll()
         .navigationTitle(category?.name ?? (budget == nil ? "" : "Overall budget"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $form) { BudgetFormView(repository: repository, categories: categories, budget: $0) { id = $0 } }
+        .sheet(item: $form) { BudgetFormView(repository: repository, categories: categories, budget: $0, saved: { id = $0 }, deleted: { dismiss() }) }
         .sheet(item: $editing) { TransactionFormView(repository: repository, accounts: accounts, categories: categories, editing: $0) }
-        .alert("Couldn't delete", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(errorMessage ?? "") }
+
     }
 
-    /// The page closes into its card first, and then the card goes: without one to close into, it would empty itself on the way.
-    private func delete() {
-        dismiss()
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            do { try repository.deleteBudget(id: id) } catch { errorMessage = userMessage(for: error) }
+    private func budgetFigure(_ title: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            Text(value).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.65)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+
 }
 
 private struct GoalProgressCard: View {
@@ -601,6 +615,7 @@ private struct BudgetFormView: View {
     let budget: Budget?
     /// The id it has now: a budget for another category is another budget.
     private let saved: (Budget.ID) -> Void
+    private let deleted: () -> Void
     private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var categoryID: UUID?
@@ -609,9 +624,10 @@ private struct BudgetFormView: View {
     @Kept private var days: Set<Int>
     @AppStorage(BudgetAlerts.enabledKey) private var alerts = true
     @State private var errorMessage: String?
+    @State private var confirmingDelete = false
 
-    init(repository: Repository, categories: [Category], budget: Budget?, saved: @escaping (Budget.ID) -> Void = { _ in }) {
-        self.repository = repository; self.categories = categories; self.budget = budget; self.saved = saved
+    init(repository: Repository, categories: [Category], budget: Budget?, saved: @escaping (Budget.ID) -> Void = { _ in }, deleted: @escaping () -> Void = {}) {
+        self.repository = repository; self.categories = categories; self.budget = budget; self.saved = saved; self.deleted = deleted
         let draft = FormDraft("budget", budget?.id.uuidString, of: budget, in: repository.defaults)
         self.draft = draft
         _categoryID = Kept(budget?.categoryID, "categoryID", draft)
@@ -638,8 +654,24 @@ private struct BudgetFormView: View {
                 } footer: {
                     Text("At 80%, at the limit and when you go over.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }.listRowBackground(Theme.card)
+                if budget != nil {
+                    Section {
+                        Button("Delete Budget", role: .destructive) { confirmingDelete = true }
+                            .frame(maxWidth: .infinity)
+                    }.listRowBackground(Theme.card)
+                }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
-            }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
+            }.confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("Delete Budget", role: .destructive) {
+                    guard let budget else { return }
+                    do {
+                        try repository.deleteBudget(id: budget.id)
+                        dismiss()
+                        Task { try? await Task.sleep(for: .milliseconds(500)); deleted() }
+                    } catch { errorMessage = userMessage(for: error) }
+                }
+            } message: { Text("Your transactions stay.") }
+            .themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
