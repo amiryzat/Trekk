@@ -153,3 +153,8 @@ data class Transaction(
         return filled(note, merchant).joinToString(" - ").ifEmpty { filled(categoryName).firstOrNull() ?: type?.label ?: "Transaction" }
     }
 }
+
+
+/** The saved card arrangement, with unplaced accounts following in name order. */
+val Iterable<Account>.inOrder: List<Account>
+    get() = sortedWith(compareBy({ it.extra.order ?: Int.MAX_VALUE }, { it.name.lowercase() }, { it.id }))

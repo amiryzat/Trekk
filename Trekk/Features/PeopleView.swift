@@ -63,7 +63,7 @@ struct PeopleView: View {
 }
 
 /// The accounts money can really move in. PayLater accounts only change through plans.
-func moneyAccounts(_ models: [AccountModel]) -> [Account] { models.map(\.value).filter { $0.provider != .paylater } }
+func moneyAccounts(_ models: [AccountModel]) -> [Account] { models.map(\.value).filter { $0.provider != .paylater }.inOrder }
 
 struct PeopleFigure: View {
     let title: String
