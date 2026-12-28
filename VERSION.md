@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 177); Android 0.18.11
+- **Version:** 1.0 (build 178); Android 0.18.12
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 178) and Android 0.18.12, debt summary
+
+- Debt details highlight the next unpaid instalment, its due status, repayment totals and configured payment account.
 
 ### 1.0 (build 177) and Android 0.18.11, account selectors
 

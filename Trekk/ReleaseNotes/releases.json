@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "178",
+    "iosVersion": "1.0",
+    "androidBuild": 101,
+    "androidVersion": "0.18.12",
+    "improvements": [
+      "Debt details highlight the next payment, repayment totals and payment account."
+    ]
+  },
+  {
     "iosBuild": "177",
     "iosVersion": "1.0",
     "androidBuild": 100,
