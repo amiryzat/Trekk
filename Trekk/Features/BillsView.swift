@@ -241,7 +241,7 @@ struct BillsView: View {
         return BillRow(name: subscription.name, status: status, amount: paid && bill.transaction != nil ? Money.format(bill.amountSen) : subscription.amountText,
                        isPaid: paid, warns: !paid && (missing || isOverdue(bill.date)), canTick: paid || missing || !automatic || !isAhead(bill.date),
                        tick: { toggle(bill) }, open: { form = .edit(subscription) }) {
-            SubscriptionLogo(data: subscription.logo).frame(width: 36, height: 36).clipShape(.rect(cornerRadius: 10))
+            SubscriptionLogo(data: subscription.logo).frame(width: 42, height: 42).clipShape(.rect(cornerRadius: 10))
         }
     }
 
@@ -259,7 +259,7 @@ struct BillsView: View {
         return BillRow(name: title, status: status, amount: Money.format(paid ? line.amountSen : line.remainingSen), isPaid: paid,
                        warns: !paid && (missing || isOverdue(line.dueDate)), canTick: paid || purchase.paymentMode != .automatic || !isAhead(line.dueDate),
                        tick: { togglePlan(purchase, line) }, open: { route = running ? .provider(purchase.accountID) : .purchase(purchase.id) }) {
-            ProviderBadge(provider: profile?.provider ?? .custom, logo: purchase.logo ?? profile?.logo, size: 36)
+            ProviderBadge(provider: profile?.provider ?? .custom, logo: purchase.logo ?? profile?.logo, size: 42)
         }
     }
 
@@ -344,8 +344,7 @@ private struct BillRow<Logo: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: tick) {
-                TrekkGlyph(isPaid ? "checkmark.circle.fill" : "circle")
-                    .font(Theme.font(.title2))
+                TrekkGlyph(isPaid ? "checkmark.circle.fill" : "circle", size: 24)
                     .foregroundStyle(isPaid ? Theme.income : canTick ? Theme.accentIcon : Theme.inactive)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())

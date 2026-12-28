@@ -83,7 +83,7 @@ struct TransactionCalendarView: View {
             let today = Ledger.calendar.startOfDay(for: .now)
             day = Ledger.startOfMonth(containing: today) == month ? today : nil
         } label: {
-            TrekkGlyph(symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.amber).frame(width: 44, height: 44)
+            TrekkGlyph(symbol, size: 22).foregroundStyle(Theme.amber).frame(width: 44, height: 44)
         }
         .buttonStyle(.press)
         .accessibilityLabel(label)

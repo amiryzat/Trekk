@@ -157,8 +157,7 @@ private struct HomePage: View, @MainActor Equatable {
             }
             Spacer()
             Button { showingReviewInbox = true } label: {
-                TrekkGlyph(needsReview ? "bell.badge.fill" : "bell")
-                    .font(.title3.weight(.medium))
+                TrekkGlyph(needsReview ? "bell.badge.fill" : "bell", size: 22)
                     .foregroundStyle(needsReview ? Theme.amber : Theme.text)
                     .frame(width: 46, height: 46)
                     .background(Theme.card, in: .circle)

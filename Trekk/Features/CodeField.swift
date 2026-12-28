@@ -14,8 +14,7 @@ struct CodePage: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            TrekkGlyph("envelope")
-                .font(.system(size: 28))
+            TrekkGlyph("envelope", size: 28)
                 .foregroundStyle(Theme.text)
                 .frame(width: 72, height: 72)
                 .card(radius: 20)

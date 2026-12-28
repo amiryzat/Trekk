@@ -36,13 +36,12 @@ struct CategoryPicker: View {
                 }
                 // As it looks on the page that chooses it. One size, so the words always end at the same place.
                 if let chosen {
-                    TrekkGlyph(chosen.symbol(of: selection))
-                        .font(.system(size: 14, weight: .semibold))
+                    TrekkGlyph(chosen.symbol(of: selection), size: 20)
                         .foregroundStyle(Theme.onCategorySwatch)
                         .frame(width: 32, height: 32)
                         .background(Color(hex: UInt32(chosen.displayColor)), in: .circle)
                 }
-                TrekkGlyph("chevron.right").font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
+                TrekkGlyph("chevron.right", size: 14).foregroundStyle(Theme.muted)
             }
             .contentShape(.rect)
         }

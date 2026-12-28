@@ -160,8 +160,7 @@ private struct AutomationSetupView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                TrekkGlyph(setup.symbol)
-                    .font(.system(size: 48))
+                TrekkGlyph(setup.symbol, size: 46)
                     .foregroundStyle(Theme.controlAccent)
                     .frame(height: 58)  // the pictures aren't equally tall
                     .id(setup.symbol).transition(.swap)

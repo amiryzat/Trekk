@@ -12,18 +12,18 @@ struct ProviderBadge: View {
     var body: some View {
         Group {
             if let logo, let image = UIImage(data: logo) {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().scaledToFit()
             } else if let name = provider.imageName {
-                Image(name).resizable().scaledToFill()
+                Image(name).resizable().scaledToFit()
             } else {
-                TrekkGlyph("building.columns.fill")
-                    .font(.system(size: size * 0.36, weight: .bold))
+                TrekkGlyph("building.columns.fill", size: size * 0.52)
                     .foregroundStyle(selected ? Theme.onSelected : Theme.accentIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(selected ? Color.black.opacity(0.12) : Theme.badgeFill)
             }
         }
         .frame(width: size, height: size)
+        .background(Theme.badgeFill)
         .clipShape(.rect(cornerRadius: size * 0.28))
         .accessibilityHidden(true)
     }
