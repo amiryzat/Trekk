@@ -244,7 +244,10 @@ struct AccountPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).foregroundStyle(Theme.text)
-            AccountChips(accounts: accounts, selection: $selection, none: none)
+            AccountChips(accounts: accounts, selection: $selection, none: none, horizontalInset: 12)
+                .padding(.vertical, 12)
+                .background(Theme.canvas, in: .rect(cornerRadius: 16))
+                .clipShape(.rect(cornerRadius: 16))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)

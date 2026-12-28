@@ -682,8 +682,8 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
         }
         if (editing) {
             Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
-                BigButton("Save changes", Modifier.weight(1f).fillMaxHeight(), enabled = !ui.busy && !chooser.isLoading, fill = c.amberWash, color = c.apricot, onClick = save)
                 BigButton("Delete $noun", Modifier.weight(1f).fillMaxHeight(), fill = c.card, color = c.error) { deleting = true }
+                BigButton("Save changes", Modifier.weight(1f).fillMaxHeight(), enabled = !ui.busy && !chooser.isLoading, fill = c.amberWash, color = c.apricot, onClick = save)
             }
         } else {
             BigButton("Add $noun", enabled = !ui.busy && !chooser.isLoading, onClick = save)

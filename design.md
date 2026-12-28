@@ -174,3 +174,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Deleting an in-use category opens a dark From/To sheet with category icons, one destination picker and a separate Move & Delete action.
 
 - Standalone active filter rows stay aligned with page margins, keep clear controls fixed, and fade only edges with more chips to scroll. Rounded form selectors keep their own full-width scrolling boundary.
+
+- Labeled account selectors use a rounded, clipped surface with scrollable content padding. In comparable edit forms, Delete is left of Save.

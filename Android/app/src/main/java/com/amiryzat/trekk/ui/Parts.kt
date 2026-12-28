@@ -607,7 +607,9 @@ fun AccountChips(accounts: List<Account>, selected: String?, none: String? = "No
 @Composable
 fun AccountPicker(title: String, accounts: List<Account>, selected: String?, none: String? = null, onSelect: (String?) -> Unit) = Column(Modifier.padding(top = 8.dp)) {
     Text(title, Modifier.padding(horizontal = 16.dp), style = F.body, color = c.text)
-    AccountChips(accounts, selected, none, onSelect)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(c.canvas)) {
+        AccountChips(accounts, selected, none, onSelect)
+    }
 }
 
 /** Where a transfer comes from and where it goes. They can't be the same: choosing the other one's account swaps them. */
