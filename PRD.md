@@ -67,7 +67,7 @@ The app is for personal use first. It also runs on Android and may later go publ
 
 ## 6. Data model
 
-**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, creditCard, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`.
+**Account:** `id: UUID`, `name`, `provider` (maybank, gxbank, ryt, tng, cash, creditCard, other), `startingBalanceSen` (integer, default 0), `createdAt`, `updatedAt`. The saved card order in `extra.order` is the default for account selectors. Eligibility is determined by the feature, and unplaced accounts follow in name order.
 
 **Category:** `id: UUID`, `name`, `symbolName`, `colorHex`, `createdAt`, `updatedAt`. Defaults, most with subcategories: Food, Groceries, Transport, Shopping, Bills, Home, Subscriptions, Life & Entertainment, Family, Finance, Income, Other. Existing data gets the newer ones once, and its Health, Personal Care, Entertainment, Travel, Education and Gifts & Donations become Life & Entertainment. Default subcategories that said nearly the same are one; entries with an old one show the one it became.
 

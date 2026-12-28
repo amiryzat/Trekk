@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 165); Android 0.18.3
+- **Version:** 1.0 (build 166); Android 0.18.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 166) and Android 0.18.4, account order and iPhone icon sizing
+
+- Account selectors use the order set in Accounts. New, unplaced accounts follow in name order, and special options keep their places.
+- The iPhone draws shared icons at sizes suited to the tab bar, actions, rows, pickers and budget rings. Subscription logos and debt images have more room and keep their proportions.
+- Account order and balance checks passed on the simulators. Category pickers were compared on both platforms, and the iPhone tabs and budget rings were reviewed in Dark and Light.
 
 ### 1.0 (build 165) and Android 0.18.3, shared icons
 

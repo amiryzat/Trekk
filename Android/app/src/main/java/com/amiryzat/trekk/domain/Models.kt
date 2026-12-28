@@ -154,7 +154,6 @@ data class Transaction(
     }
 }
 
-
 /** The saved card arrangement, with unplaced accounts following in name order. */
 val Iterable<Account>.inOrder: List<Account>
     get() = sortedWith(compareBy({ it.extra.order ?: Int.MAX_VALUE }, { it.name.lowercase() }, { it.id }))

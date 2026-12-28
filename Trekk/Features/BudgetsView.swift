@@ -80,7 +80,7 @@ struct GoalsView: View {
                     Menu {
                         Button("Add Budget", glyph: "gauge") { showingAddBudget = true }
                         Button("Add Savings Goal", glyph: "target") { showingAddGoal = true }
-                    } label: { Label("Add", glyph: "plus") }
+                    } label: { Label("Add", image: "trekk_outline_plus") }
                 }
             }
             .sheet(item: $subscription) {

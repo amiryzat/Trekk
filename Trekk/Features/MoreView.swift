@@ -5,6 +5,7 @@ struct MoreView: View {
     let repository: Repository
     @Binding var appearance: AppAppearance
     @Environment(PageOverTabs.self) private var page: PageOverTabs?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         NavigationStack {
@@ -22,10 +23,14 @@ struct MoreView: View {
                                 appearance = appearance == .dark ? .light : .dark
                             }
                         } label: {
-                            HStack(spacing: 0) {
+                            let large = textSize.isAccessibilitySize
+                            let layout = large ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                            layout {
                                 CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title, drawsCard: false)
                                     .contentTransition(.identity)
-                                AppearanceSwitch(isLight: appearance == .light).padding(.trailing, 14)
+                                AppearanceSwitch(isLight: appearance == .light)
+                                    .padding(.trailing, 14)
+                                    .padding(.bottom, large ? 14 : 0)
                             }
                         }
                         .buttonStyle(.press)

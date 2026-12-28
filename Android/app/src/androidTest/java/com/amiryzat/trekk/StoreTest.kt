@@ -206,7 +206,6 @@ class StoreTest {
         assertEquals(1 to 1, store.book().accounts.size to store.book().confirmed.size)
     }
 
-    /** "Ryt Bank" in a file once made a second account beside "RYT", and November's payments moved the total. */
     @Test fun accountOrderKeepsThePaymentAccountAndBalance() {
         val store = Store(context, null)
         try {
@@ -224,6 +223,7 @@ class StoreTest {
         } finally { store.close() }
     }
 
+    /** "Ryt Bank" in a file once made a second account beside "RYT", and November's payments moved the total. */
     @Test fun aBanksNameInAFileGoesToTheAccountAtThatBank() {
         val store = phone()
         val set = day(2026, 11, 1).startMs
