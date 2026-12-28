@@ -80,6 +80,11 @@ private fun Edit.payDueBills(start: Subscription) {
     var s = start
     val completed = (paidDates(s.id) + s.reminderDates).toMutableSet()
     for (date in start.billingDates(Ledger.today(now))) if (date !in completed && date !in start.reopenedDates) {
+        // An existing expense with the exact merchant needs a choice before a scheduled expense is created.
+        val name = SmartName.key(s.name)
+        if (name.isNotEmpty() && subscriptionCandidates(s, date, null).any { payment ->
+            listOfNotNull(payment.merchant, payment.extra.detected).any { SmartName.key(it) == name }
+        }) continue
         s = completeBill(s, date, automatically = true)
         completed += date
     }
@@ -94,7 +99,38 @@ fun Edit.tickBill(id: String, date: LocalDate, sen: Long? = null) {
     val s = book[Kinds.subscriptions][id] ?: throw Problem(gone)
     val completed = paidDates(id) + s.reminderDates
     if (!s.showsInBills || s.billingDates(date).lastOrNull() != date || date in completed) return
-    put(Kinds.subscriptions, completeBill(s, date, automatically = false, sen).advanced(completed + date))
+    val found = subscriptionCandidates(s, date, sen)
+    val answer = loggedPayment
+    val updated = when {
+        answer == null && found.isNotEmpty() -> throw LoggedPaymentFound(found.take(4))
+        answer != null && answer != ANOTHER_PAYMENT -> {
+            val row = found.firstOrNull { it.id == answer } ?: throw Problem("That expense is no longer available for this bill.")
+            put(Kinds.transactions, row.copy(subscription = SubscriptionLink(s.id, date, s.latestPaymentId),
+                extra = row.extra.copy(matchedSubscription = true), updatedAt = now))
+            s.copy(latestPaymentId = row.id, reopenedDates = s.reopenedDates - date)
+        }
+        else -> completeBill(s, date, automatically = false, sen)
+    }
+    put(Kinds.subscriptions, updated.advanced(completed + date))
+}
+
+private fun Edit.subscriptionCandidates(s: Subscription, date: LocalDate, sen: Long?): List<Transaction> {
+    if (s.payment == BillPayment.REMINDER) return emptyList()
+    val account = s.accountId ?: return emptyList()
+    val amount = (if (s.asksAmount) sen else s.amountSen)?.takeIf { it > 0 } ?: return emptyList()
+    val window = if (s.cycle == BillingCycle.WEEKLY) 3 else 7
+    return LoggedPaymentFound.candidates(amount, account, date.startMs, book.confirmed).filter {
+        kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(date, Ledger.today(it.occurredAt))) <= window &&
+            it.extra.splitId == null && it.linkedId == null && !book.isPlanRecord(it.id)
+    }
+}
+
+fun Edit.undoSubscriptionPayment(id: String) {
+    val t = book[Kinds.transactions][id] ?: return
+    val link = t.subscription ?: return
+    if (t.extra.matchedSubscription != true) return deleteTransaction(id)
+    reopenSubscription(link, id)
+    put(Kinds.transactions, t.copy(subscription = null, extra = t.extra.copy(matchedSubscription = null), updatedAt = now))
 }
 
 fun Edit.untickReminder(id: String, date: LocalDate) {

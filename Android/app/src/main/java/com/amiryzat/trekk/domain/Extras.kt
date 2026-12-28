@@ -31,6 +31,7 @@ data class TransactionExtra(
     /** The user named this row, or removed its name: it no longer follows [detected]. */
     val renamed: Boolean? = null,
     override val subcategoryId: String? = null,
+    val matchedSubscription: Boolean? = null,
 ) : Subcategorised
 
 /**
