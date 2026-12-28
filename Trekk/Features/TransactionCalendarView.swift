@@ -31,7 +31,7 @@ struct TransactionCalendarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if !summary.isEmpty {
-                    Label("Only \(summary)", systemImage: "line.3.horizontal.decrease")
+                    Label("Only \(summary)", glyph: "line.3.horizontal.decrease")
                         .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                 }
                 VStack(spacing: 10) {
@@ -83,7 +83,7 @@ struct TransactionCalendarView: View {
             let today = Ledger.calendar.startOfDay(for: .now)
             day = Ledger.startOfMonth(containing: today) == month ? today : nil
         } label: {
-            Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.amber).frame(width: 44, height: 44)
+            TrekkGlyph(symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.amber).frame(width: 44, height: 44)
         }
         .buttonStyle(.press)
         .accessibilityLabel(label)

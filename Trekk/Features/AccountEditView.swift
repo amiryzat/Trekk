@@ -138,7 +138,7 @@ struct AccountEditView: View {
             unfolding("Card design", .design) { Text(CardDesign.find(extra.design)?.name ?? "Automatic") }
             if unfolded == .design { designs(style) }
 
-            unfolding("Icon", .icon) { Image(systemName: style.icon.symbolName).accessibilityLabel(style.icon.name) }
+            unfolding("Icon", .icon) { TrekkGlyph(style.icon.symbolName).accessibilityLabel(style.icon.name) }
             if unfolded == .icon { icons(style) }
         }
         .listRowBackground(Theme.card)
@@ -153,7 +153,7 @@ struct AccountEditView: View {
                 Text(title).foregroundStyle(Theme.text)
                 Spacer(minLength: 8)
                 value().foregroundStyle(Theme.muted).lineLimit(1)
-                Image(systemName: "chevron.down")
+                TrekkGlyph("chevron.down")
                     .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.muted)
                     .rotationEffect(.degrees(unfolded == row ? 180 : 0))
                     .accessibilityHidden(true)
@@ -171,7 +171,7 @@ struct AccountEditView: View {
             choices(style.logo?.id) {
                 choice("None", isOn: style.logo == nil) { extra.logo = AccountExtra.noLogo } label: {
                     RoundedRectangle(cornerRadius: 12).fill(Theme.raised).frame(width: 52, height: 52)
-                        .overlay { Image(systemName: style.icon.symbolName).foregroundStyle(Theme.text) }
+                        .overlay { TrekkGlyph(style.icon.symbolName).foregroundStyle(Theme.text) }
                 }
                 .id("none")
                 ForEach(found) { logo in
@@ -214,7 +214,7 @@ struct AccountEditView: View {
             choices(style.icon.id) {
                 ForEach(CardIcon.all) { icon in
                     choice(icon.name, isOn: style.icon == icon) { extra.icon = icon.id } label: {
-                        Image(systemName: icon.symbolName).font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.accentIcon)
+                        TrekkGlyph(icon.symbolName, size: 19).font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.accentIcon)
                             .frame(width: 52, height: 52).background(Theme.badgeFill, in: .rect(cornerRadius: 12))
                     }
                     .id(icon.id)

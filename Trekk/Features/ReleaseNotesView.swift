@@ -84,7 +84,7 @@ struct ReleaseNotesView: View {
                         }
                         ForEach(release.sections, id: \.title) { section in
                             VStack(alignment: .leading, spacing: 10) {
-                                Label(section.title, systemImage: section.icon)
+                                Label(section.title, glyph: section.icon)
                                     .font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.apricot)
                                     .accessibilityAddTraits(.isHeader)
                                 ForEach(section.entries.indices, id: \.self) { index in

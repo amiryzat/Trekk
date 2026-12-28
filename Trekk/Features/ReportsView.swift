@@ -315,7 +315,7 @@ struct PeriodStepper: View {
 
     private func arrow(_ icon: String, _ label: String, _ action: (() -> Void)?) -> some View {
         Button { action?() } label: {
-            Image(systemName: icon)
+            TrekkGlyph(icon)
                 .foregroundStyle(action == nil ? Theme.muted.opacity(0.4) : Theme.apricot)
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
@@ -400,7 +400,7 @@ struct ReportRows: View {
                 HoldRow { open(row) } label: {
                     TransactionRow(transaction: row, accounts: accounts, categories: categories, showDate: showDate,
                                    grouped: true, compact: true, smallText: true)
-                } menu: { Button("Delete", systemImage: "trash", role: .destructive) { delete(row) } }
+                } menu: { Button("Delete", glyph: "trash", role: .destructive) { delete(row) } }
                 .swipeToDelete(inCard: true) { delete(row) }
             }
         }

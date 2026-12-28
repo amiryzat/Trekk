@@ -142,7 +142,7 @@ private struct LockCover: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 20) {
-                Image(systemName: "lock.fill")
+                TrekkGlyph("lock.fill")
                     .font(.system(size: 44, weight: .semibold))
                     .foregroundStyle(Theme.accentIcon)
                     .accessibilityHidden(true)

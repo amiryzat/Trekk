@@ -18,9 +18,10 @@ struct ProfileAvatar: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.badgeFill)
             } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .foregroundStyle(Theme.accentIcon, Theme.badgeFill)
+                TrekkGlyph("person.crop.circle.fill", size: size)
+                    .dynamicTypeSize(.large)
+                    .foregroundStyle(Theme.accentIcon)
+                    .background(Theme.badgeFill)
             }
         }
         .frame(width: size, height: size)

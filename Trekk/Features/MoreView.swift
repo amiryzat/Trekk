@@ -160,7 +160,7 @@ private struct AutomationSetupView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Image(systemName: setup.symbol)
+                TrekkGlyph(setup.symbol)
                     .font(.system(size: 48))
                     .foregroundStyle(Theme.controlAccent)
                     .frame(height: 58)  // the pictures aren't equally tall
@@ -183,7 +183,7 @@ private struct AutomationSetupView: View {
                 Button {
                     showShare = true
                 } label: {
-                    Label("Install Shortcut", systemImage: "square.and.arrow.down")
+                    Label("Install Shortcut", glyph: "square.and.arrow.down")
                         .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -207,7 +207,7 @@ private struct AutomationSetupView: View {
                         UIApplication.shared.open(url)
                     }
                 } label: {
-                    Label("Open Shortcuts", systemImage: "arrow.up.forward.app")
+                    Label("Open Shortcuts", glyph: "arrow.up.forward.app")
                         .font(Theme.font(.headline, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -278,7 +278,7 @@ private struct AppearanceSwitch: View {
     }
 
     private func icon(_ name: String, _ color: Color) -> some View {
-        Image(systemName: name).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 26, height: 26)
+        TrekkGlyph(name, size: 13).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 26, height: 26)
             // The picture changes at once and moves as one piece; otherwise the old one fades where it stood.
             .contentTransition(.identity)
             .animation(nil, value: isLight)

@@ -30,8 +30,8 @@ struct StatementImportView: View {
             Section {
                 Text("Trekk looks for a date, a description and an amount on each line. It doesn't know any bank's own layout, so check every row before you save. The file is read on this phone and isn't kept.")
                     .foregroundStyle(Theme.muted)
-                Button { choosesFile = true } label: { Label("Choose PDF", systemImage: "doc") }.disabled(isReading)
-                PhotosPicker(selection: $photos, matching: .images) { Label("Choose Photos or Screenshots", systemImage: "photo.on.rectangle") }
+                Button { choosesFile = true } label: { Label("Choose PDF", glyph: "doc") }.disabled(isReading)
+                PhotosPicker(selection: $photos, matching: .images) { Label("Choose Photos or Screenshots", glyph: "photo.on.rectangle") }
                     .disabled(isReading)
                 if isReading { ProgressView("Reading statement…") }
                 if accounts.isEmpty { Text("Add an account before importing a statement.").foregroundStyle(Theme.muted) }
@@ -120,7 +120,7 @@ struct StatementImportView: View {
         return HStack(spacing: 12) {
             Button { if isPicked { picked.remove(value.id) } else { picked.insert(value.id) } } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                    TrekkGlyph(isPicked ? "checkmark.circle.fill" : "circle")
                         .font(.title3).foregroundStyle(isPicked ? Theme.controlAccent : Theme.muted)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(value.text.isEmpty ? "No description" : value.text)
@@ -143,7 +143,7 @@ struct StatementImportView: View {
                 HStack(spacing: 4) {
                     Text((value.isIncoming ? "+" : "-") + Money.format(value.amountSen))
                         .font(Theme.font(.subheadline, weight: .semibold))
-                    Image(systemName: "arrow.up.arrow.down").font(.caption2)
+                    TrekkGlyph("arrow.up.arrow.down").font(.caption2)
                 }
                 .foregroundStyle(value.isIncoming ? Theme.income : Theme.text)
                 .frame(minHeight: 44)

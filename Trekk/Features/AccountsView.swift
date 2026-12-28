@@ -164,7 +164,7 @@ private struct AccountsPage: View {
                     }
 
                     if accounts.isEmpty {
-                        ContentUnavailableView("No accounts", systemImage: "building.columns")
+                        ContentUnavailableView("No accounts", glyph: "building.columns")
                             .fixedSize(horizontal: false, vertical: true)
                     } else if showsList {
                         list.transition(.swap)
@@ -215,7 +215,7 @@ private struct AccountsPage: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "arrow.up.arrow.down")
+                        TrekkGlyph("arrow.up.arrow.down")
                         if !textSize.isAccessibilitySize { Text("Sort") }
                     }
                         .font(Theme.font(.subheadline, weight: .medium)).foregroundStyle(Theme.amber)
@@ -260,9 +260,9 @@ private struct AccountsPage: View {
                 Button { act(.edit(account.id)) } label: { AccountRow(account: account, figures: figures[account.id] ?? AccountFigures(), hidden: hidden) }
                     .buttonStyle(.press)
                     .contextMenu {
-                        Button("Edit account", systemImage: "pencil") { act(.edit(account.id)) }
-                        Button("Transactions", systemImage: "list.bullet") { act(.transactions(account.id)) }
-                        Button("Delete account", systemImage: "trash", role: .destructive) { act(.delete(account.id)) }
+                        Button("Edit account", glyph: "pencil") { act(.edit(account.id)) }
+                        Button("Transactions", glyph: "list.bullet") { act(.transactions(account.id)) }
+                        Button("Delete account", glyph: "trash", role: .destructive) { act(.delete(account.id)) }
                     }
             }
         }
@@ -273,7 +273,7 @@ private struct AccountsPage: View {
 
     private func wideButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
+            Label(title, glyph: symbol)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, minHeight: 48)
@@ -387,7 +387,7 @@ private struct AccountDetails: View, Equatable {
                     if accounts.count > 1 { button("Transfer", "arrow.left.arrow.right") { act(.transfer(from: id)) } }
                     button("Transactions", "list.bullet") { act(.transactions(id)) }
                     Menu {
-                        Button("Delete account", systemImage: "trash", role: .destructive) { act(.delete(id)) }
+                        Button("Delete account", glyph: "trash", role: .destructive) { act(.delete(id)) }
                     } label: { label("More", "ellipsis") }
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -402,7 +402,7 @@ private struct AccountDetails: View, Equatable {
                         }
                         .buttonStyle(.press)
                         .swipeToDelete(inCard: true) { act(.remove(transaction)) }
-                        .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { act(.remove(transaction)) } }
+                        .contextMenu { Button("Delete", glyph: "trash", role: .destructive) { act(.remove(transaction)) } }
                     }
                 }
                 .padding(.horizontal, 18)
@@ -421,7 +421,7 @@ private struct AccountDetails: View, Equatable {
 
     private func label(_ title: String, _ symbol: String) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accentIcon).frame(height: 20)
+            TrekkGlyph(symbol, size: 17).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accentIcon).frame(height: 20)
             Text(title).font(Theme.font(.caption, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(.horizontal, 4)

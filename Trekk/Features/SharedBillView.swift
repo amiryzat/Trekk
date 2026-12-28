@@ -71,7 +71,7 @@ struct SharedBillCard: View {
                         Text(bill.heading).font(Theme.font(.headline, weight: .semibold))
                         Spacer()
                         Text(Money.format(bill.totalSen)).font(Theme.font(.headline, weight: .semibold)).monospacedDigit()
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(Theme.apricot)
+                        TrekkGlyph(expanded ? "chevron.up" : "chevron.down").foregroundStyle(Theme.apricot)
                     }
                     Text("\(PayLaterFormat.dayYear(bill.date)) · Paid by \(bill.paidBy) · \(bill.method.title)")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -88,7 +88,7 @@ struct SharedBillCard: View {
             .buttonStyle(.press)
             .accessibilityHint(expanded ? "Collapse split" : "Show shares and repayments")
             if !bill.hasLinks(rows) {
-                Label("A linked transaction is missing or changed. Sync before managing this split.", systemImage: "exclamationmark.triangle")
+                Label("A linked transaction is missing or changed. Sync before managing this split.", glyph: "exclamationmark.triangle")
                     .font(Theme.font(.subheadline)).foregroundStyle(Theme.warning)
             } else if expanded, let result {
                 if !bill.merchant.isEmpty && bill.merchant != bill.heading { Text(bill.merchant) }
@@ -115,7 +115,7 @@ struct SharedBillCard: View {
                                 Text(bill.direction(due.from, due.to))
                                 Spacer()
                                 Text(Money.format(due.amountSen))
-                                Image(systemName: "plus.circle.fill")
+                                TrekkGlyph("plus.circle.fill")
                             }.frame(minHeight: 44).contentShape(.rect)
                         }.buttonStyle(.press).foregroundStyle(Theme.apricot).accessibilityHint("Record repayment")
                     }
@@ -178,15 +178,15 @@ struct SharedBillCard: View {
 
     @ViewBuilder private var actions: some View {
         Group {
-            Button("Share", systemImage: "square.and.arrow.up") { sharing = true }
+            Button("Share", glyph: "square.and.arrow.up") { sharing = true }
             Spacer(minLength: 8)
-            Button("Edit", systemImage: "pencil") { editing = true }
+            Button("Edit", glyph: "pencil") { editing = true }
             Spacer(minLength: 8)
-            Menu("More", systemImage: "ellipsis.circle") {
+            Menu("More", glyph: "ellipsis.circle") {
                 if let a = bill.people.first, let b = bill.people.dropFirst().first {
                     Button("Other repayment") { paying = BillDue(from: a.id, to: b.id, amountSen: 0) }
                 }
-                Button("Delete split", systemImage: "trash", role: .destructive) { deleting = true }
+                Button("Delete split", glyph: "trash", role: .destructive) { deleting = true }
             }
         }
         .buttonStyle(.press).foregroundStyle(Theme.apricot).frame(minHeight: 44)
@@ -216,12 +216,12 @@ private struct BillShareView: View {
                     Text(message).textSelection(.enabled).monospacedDigit()
                 }.listRowBackground(Theme.card)
                 Section {
-                    ShareLink(item: message) { Label("Share", systemImage: "square.and.arrow.up") }
-                    Button(copied ? "Copied" : "Copy", systemImage: "doc.on.doc") {
+                    ShareLink(item: message) { Label("Share", glyph: "square.and.arrow.up") }
+                    Button(copied ? "Copied" : "Copy", glyph: "doc.on.doc") {
                         UIPasteboard.general.string = message
                         copied = true
                     }
-                    Button("WhatsApp", systemImage: "message") {
+                    Button("WhatsApp", glyph: "message") {
                         var link = URLComponents()
                         link.scheme = "whatsapp"
                         link.host = "send"
@@ -331,7 +331,7 @@ struct BillMatchPicker: View {
         ForEach(rows) { row in
             Button { selection = selection == row.id ? nil : row.id } label: {
                 HStack {
-                    Image(systemName: selection == row.id ? "checkmark.circle.fill" : "circle")
+                    TrekkGlyph(selection == row.id ? "checkmark.circle.fill" : "circle")
                     VStack(alignment: .leading) {
                         Text(row.rowTitle(categoryName: nil)).foregroundStyle(Theme.text)
                         let account = accounts.first { $0.id == row.accountID }?.name ?? ""

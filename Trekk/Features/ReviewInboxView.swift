@@ -42,17 +42,17 @@ struct ReviewInboxView: View {
         }
         .listStyle(.plain)
         .themedForm()
-        .emptyPage(reviewModels.isEmpty, "No items to review", systemImage: "checkmark.circle")
+        .emptyPage(reviewModels.isEmpty, "No items to review", glyph: "checkmark.circle")
         .navigationTitle("Review Inbox")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button { exportForAI() } label: {
-                        Label("Export for Claude", systemImage: "square.and.arrow.up")
+                        Label("Export for Claude", glyph: "square.and.arrow.up")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    TrekkGlyph("ellipsis.circle")
                 }
                 .tint(Theme.amber)
             }
@@ -237,7 +237,7 @@ private struct ReviewDetailView: View {
                         Button {
                             if let onKeep { onKeep() } else { onResolve() }
                         } label: {
-                            Label(onKeep == nil ? "Convert to Transaction" : "Bring Back to Review", systemImage: onKeep == nil ? "checkmark.circle" : "arrow.uturn.backward")
+                            Label(onKeep == nil ? "Convert to Transaction" : "Bring Back to Review", glyph: onKeep == nil ? "checkmark.circle" : "arrow.uturn.backward")
                                 .font(Theme.font(.headline, weight: .semibold))
                                 .frame(maxWidth: .infinity)
                                 .padding()
@@ -248,7 +248,7 @@ private struct ReviewDetailView: View {
                             Button {
                                 onDiscard()
                             } label: {
-                                Label("Dismiss as Noise", systemImage: "xmark.circle")
+                                Label("Dismiss as Noise", glyph: "xmark.circle")
                                     .font(Theme.font(.headline, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .padding()

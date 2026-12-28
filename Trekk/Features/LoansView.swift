@@ -118,12 +118,12 @@ struct PayLaterProviderView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if running {
-                        Button("Add this month's bill", systemImage: "plus") { addingStatement = true }
+                        Button("Add this month's bill", glyph: "plus") { addingStatement = true }
                     } else {
-                        Button("Add plan", systemImage: "bag") { addingPlan = true }
+                        Button("Add plan", glyph: "bag") { addingPlan = true }
                     }
-                    Button("Provider settings", systemImage: "slider.horizontal.3") { editingAccount = true }
-                } label: { Label("More", systemImage: "ellipsis") }
+                    Button("Provider settings", glyph: "slider.horizontal.3") { editingAccount = true }
+                } label: { Label("More", glyph: "ellipsis") }
             }
         }
         .safeAreaInset(edge: .bottom) {

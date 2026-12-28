@@ -61,7 +61,7 @@ private struct SwipeToDelete: ViewModifier {
             Task { try? await Task.sleep(for: .milliseconds(500)); close() }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                TrekkGlyph(symbol, size: 14).font(.system(size: 14, weight: .semibold))
                 Text(word).font(Theme.font(.caption, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(Theme.onDelete)

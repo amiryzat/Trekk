@@ -33,7 +33,7 @@ struct RecurringTransactionsView: View {
             }
         }
         .themedScroll().navigationTitle("Recurring").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button { form = newItem() } label: { Label("Add recurring transaction", systemImage: "plus") }.disabled(accounts.isEmpty) } }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button { form = newItem() } label: { Label("Add recurring transaction", glyph: "plus") }.disabled(accounts.isEmpty) } }
         .sheet(item: $subscription) {
             SubscriptionForm(repository: repository, accounts: accounts, categories: categories, presentation: $0)
         }

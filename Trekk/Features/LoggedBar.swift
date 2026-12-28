@@ -184,7 +184,7 @@ private struct LoggedPage: View {
                 }
             }
             .themedScroll()
-            .emptyPage(payments.isEmpty, "Nothing here any more", systemImage: "checkmark.circle")
+            .emptyPage(payments.isEmpty, "Nothing here any more", glyph: "checkmark.circle")
             .navigationTitle("New Transactions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }

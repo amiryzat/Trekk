@@ -65,11 +65,11 @@ struct SplitReceiptScan: View {
                     if let image { preview(image) }
                     else if let result { review(result) }
                     Section {
-                        Button { camera = true } label: { Label("Scan with Camera", systemImage: "doc.viewfinder") }
+                        Button { camera = true } label: { Label("Scan with Camera", glyph: "doc.viewfinder") }
                             .disabled(!VNDocumentCameraViewController.isSupported)
                         let pickTitle = image != nil ? "Replace Image" : pages.isEmpty ? "Import Receipt Image" : "Add Next Image"
                         PhotosPicker(selection: $photo, matching: .images) {
-                            Label(pickTitle, systemImage: "photo")
+                            Label(pickTitle, glyph: "photo")
                         }
                         if !pages.isEmpty { Button("Start Over", role: .destructive) { pages = []; self.result = nil; self.image = nil; raw = ""; message = "" } }
                     } footer: {
@@ -166,7 +166,7 @@ struct SplitReceiptScan: View {
                 LabeledContent(change.name + (change.included ? " · included" : ""), value: Money.format(change.amountSen))
             }
             LabeledContent("Total", value: read.totalSen.map(Money.format) ?? "Check")
-            if read.reconciled { Label("Items and total match", systemImage: "checkmark.circle") }
+            if read.reconciled { Label("Items and total match", glyph: "checkmark.circle") }
             ForEach(read.warnings.indices, id: \.self) { Text(read.warnings[$0]).foregroundStyle(Theme.warning) }
         } footer: { Text("Tap Use to edit items, charges and the amount before saving.").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)

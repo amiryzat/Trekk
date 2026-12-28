@@ -11,6 +11,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -77,7 +78,7 @@ private fun LazyListScope.releaseContents(notes: ReleaseNotes.Presentation?, sho
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(68.dp).card(18.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_trekk), null, Modifier.size(33.dp), tint = c.text)
+                Icon(painterResource(R.drawable.ic_trekk), null, Modifier.size(33.dp).scale(108f / 40f), tint = c.text)
             }
             if (showTitle) Text("What's New", Modifier.semantics { heading() }, style = F.largeTitle, color = c.text)
             if (notes != null) Text("Version ${notes.version} · Build ${notes.build}", style = F.subhead, color = c.muted, textAlign = TextAlign.Center)

@@ -46,11 +46,11 @@ struct CategoriesView: View {
             }
             .listStyle(.plain)
             .themedScroll()
-            .emptyPage(categories.isEmpty, "No categories", systemImage: "tag")
+            .emptyPage(categories.isEmpty, "No categories", glyph: "tag")
             .navigationTitle("Categories")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { form = .add } label: { Label("Add category", systemImage: "plus") }
+                    Button { form = .add } label: { Label("Add category", glyph: "plus") }
                 }
             }
             .sheet(item: $form) { target in
@@ -115,7 +115,7 @@ private struct CategoryTransferSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     fieldLabel("From")
                     categoryLabel(item.category, fallback: "")
-                    Image(systemName: "arrow.left.arrow.right")
+                    TrekkGlyph("arrow.left.arrow.right")
                         .font(Theme.font(.footnote, weight: .semibold))
                         .foregroundStyle(Theme.controlAccent)
                         .frame(width: 28, height: 28)
@@ -129,7 +129,7 @@ private struct CategoryTransferSheet: View {
                                 selection = .to(category.id)
                                 errorMessage = nil
                             } label: {
-                                Label(category.name, systemImage: category.displaySymbol)
+                                Label(category.name, glyph: category.displaySymbol)
                             }
                         }
                         if !hasBudget {
@@ -137,13 +137,13 @@ private struct CategoryTransferSheet: View {
                                 selection = .uncategorised
                                 errorMessage = nil
                             } label: {
-                                Label("Uncategorised", systemImage: "tag")
+                                Label("Uncategorised", glyph: "tag")
                             }
                         }
                     } label: {
                         HStack(spacing: 8) {
                             categoryLabel(target, fallback: selection == .uncategorised ? "Uncategorised" : "Choose category")
-                            Image(systemName: "chevron.down")
+                            TrekkGlyph("chevron.down")
                                 .font(Theme.font(.caption, weight: .semibold))
                                 .foregroundStyle(Theme.muted)
                         }
@@ -265,7 +265,7 @@ private struct CategoryFormView: View {
                 Section("Name") { ClearableTextField(title: "Category name", text: $name) }.listRowBackground(Theme.card)
                 Section("Icon") {
                     Button { symbol = "tag" } label: {
-                        Label("Automatic", systemImage: CategoryRules.suggestedSymbol(for: name))
+                        Label("Automatic", glyph: CategoryRules.suggestedSymbol(for: name))
                             .foregroundStyle(symbol == "tag" ? Theme.amber : Theme.text)
                     }
                     .buttonStyle(.press)
@@ -273,7 +273,7 @@ private struct CategoryFormView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                         ForEach(CategoryRules.symbols, id: \.self) { item in
                             Button { symbol = item } label: {
-                                Image(systemName: item).frame(width: 36, height: 36)
+                                TrekkGlyph(item).frame(width: 36, height: 36)
                                     .foregroundStyle(symbol == item ? Theme.onCategorySwatch : Theme.muted)
                                     .background(symbol == item ? Color(hex: UInt32(colorHex)) : Theme.raised, in: .circle)
                             }.buttonStyle(.press).accessibilityLabel(item.replacing(".", with: " ")).accessibilityAddTraits(symbol == item ? .isSelected : [])
@@ -285,7 +285,7 @@ private struct CategoryFormView: View {
                         ForEach(colors, id: \.self) { item in
                             Button { colorHex = item } label: {
                                 Circle().fill(Color(hex: UInt32(item))).frame(width: 28, height: 28)
-                                    .overlay { if colorHex == item { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Theme.onCategorySwatch) } }
+                                    .overlay { if colorHex == item { TrekkGlyph("checkmark").font(.caption.bold()).foregroundStyle(Theme.onCategorySwatch) } }
                             }.buttonStyle(.press).accessibilityLabel(names[item] ?? "Colour").accessibilityAddTraits(colorHex == item ? .isSelected : [])
                         }
                     }
@@ -294,12 +294,12 @@ private struct CategoryFormView: View {
                     ForEach($details) { $line in
                         HStack(spacing: 12) {
                             Button { details.removeAll { $0.id == line.id } } label: {
-                                Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
+                                TrekkGlyph("minus.circle.fill").foregroundStyle(Theme.error)
                             }
                             .buttonStyle(.press)
                             .accessibilityLabel("Remove \(line.name.isEmpty ? "subcategory" : line.name)")
                             Button { choosing = line } label: {
-                                Image(systemName: line.symbol ?? automatic(line)).foregroundStyle(Theme.categoryIcon(colorHex)).frame(width: 32, height: 32)
+                                TrekkGlyph(line.symbol ?? automatic(line)).foregroundStyle(Theme.categoryIcon(colorHex)).frame(width: 32, height: 32)
                                     .background(Theme.raised, in: .circle)
                             }
                             .buttonStyle(.press)
@@ -307,7 +307,7 @@ private struct CategoryFormView: View {
                             ClearableTextField(title: "Subcategory name", text: $line.name)
                         }
                     }
-                    Button { details.append(DetailLine()) } label: { Label("Add subcategory", systemImage: "plus") }
+                    Button { details.append(DetailLine()) } label: { Label("Add subcategory", glyph: "plus") }
                 } header: {
                     Text("Subcategories").foregroundStyle(Theme.muted)
                 } footer: {
@@ -366,7 +366,7 @@ private struct SubcategoryIcons: View {
                     ForEach(CategoryRules.detailSymbols, id: \.self) { item in
                         let isOn = item == (symbol ?? automatic)
                         Button { pick(item) } label: {
-                            Image(systemName: item).font(.system(size: 20, weight: .semibold)).frame(width: 52, height: 52)
+                            TrekkGlyph(item, size: 20).font(.system(size: 20, weight: .semibold)).frame(width: 52, height: 52)
                                 .foregroundStyle(isOn ? Theme.onCategorySwatch : Theme.muted)
                                 .background(isOn ? Color(hex: UInt32(color)) : Theme.raised, in: .circle)
                         }

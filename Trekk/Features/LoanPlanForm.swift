@@ -16,7 +16,7 @@ struct ProviderBadge: View {
             } else if let name = provider.imageName {
                 Image(name).resizable().scaledToFill()
             } else {
-                Image(systemName: "building.columns.fill")
+                TrekkGlyph("building.columns.fill")
                     .font(.system(size: size * 0.36, weight: .bold))
                     .foregroundStyle(selected ? Theme.onSelected : Theme.accentIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,7 +72,7 @@ private struct TenureTiles: View {
                     }
                 } label: {
                     tile(top: custom ? Text("\(tenure)").font(Theme.font(.title2, weight: .bold))
-                                     : Text(Image(systemName: "square.and.pencil")).font(Theme.font(.title3, weight: .semibold)),
+                                     : Text(Image(trekkSymbol: "square.and.pencil")).font(Theme.font(.title3, weight: .semibold)),
                          bottom: Text(custom ? "months" : "Custom").foregroundStyle(custom ? Theme.onSelected : Theme.muted),
                          selected: custom)
                 }

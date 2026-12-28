@@ -120,9 +120,9 @@ private struct StatisticsPage<Content: View>: View {
             if let share {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("CSV File", systemImage: "tablecells") { share("csv", figures) }
-                        Button("PDF Summary", systemImage: "doc.richtext") { share("pdf", figures) }
-                    } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button("CSV File", glyph: "tablecells") { share("csv", figures) }
+                        Button("PDF Summary", glyph: "doc.richtext") { share("pdf", figures) }
+                    } label: { Label("Share", glyph: "square.and.arrow.up") }
                     .disabled(figures.report.rows.isEmpty)
                 }
             }
@@ -358,7 +358,7 @@ private struct StatisticsDetail: View {
     }
 
     private func nothing(_ title: String) -> some View {
-        ContentUnavailableView(title, systemImage: "chart.bar.xaxis").belowCards()
+        ContentUnavailableView(title, glyph: "chart.bar.xaxis").belowCards()
     }
 
     private func category(_ line: ReportLine, _ figures: Statistics) -> (String, Color) {

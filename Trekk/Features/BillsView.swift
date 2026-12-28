@@ -116,7 +116,7 @@ struct BillsView: View {
         .debtPages($route, repository: repository)
         .sensoryFeedback(.success, trigger: paidCount)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { Button("Add", systemImage: "plus", action: addBill) }
+            ToolbarItem(placement: .primaryAction) { Button("Add", glyph: "plus", action: addBill) }
         }
         .alert("Pay \(paying?.subscription.name ?? "bill")", isPresented: Binding(
             get: { paying != nil }, set: { if !$0 { paying = nil } }
@@ -142,7 +142,7 @@ struct BillsView: View {
 
     private func monthPart(_ overview: BillsOverview, _ debts: PayLaterSnapshot, isEmpty: Bool) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            if isEmpty { ContentUnavailableView("No bills this month", systemImage: "calendar.badge.checkmark").belowCards() }
+            if isEmpty { ContentUnavailableView("No bills this month", glyph: "calendar.badge.checkmark").belowCards() }
             if !overview.toPay.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("To pay").font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
@@ -204,7 +204,7 @@ struct BillsView: View {
             way.sign = Double(offset)
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { month = date }
         } label: {
-            Image(systemName: icon)
+            TrekkGlyph(icon)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(Theme.muted)
                 .frame(width: 48, height: 48)
@@ -344,7 +344,7 @@ private struct BillRow<Logo: View>: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: tick) {
-                Image(systemName: isPaid ? "checkmark.circle.fill" : "circle")
+                TrekkGlyph(isPaid ? "checkmark.circle.fill" : "circle")
                     .font(Theme.font(.title2))
                     .foregroundStyle(isPaid ? Theme.income : canTick ? Theme.accentIcon : Theme.inactive)
                     .frame(width: 44, height: 44)
@@ -394,8 +394,8 @@ struct DueText: View {
     }
 
     var body: some View {
-        (warns ? Text("\(Image(systemName: "exclamationmark.circle.fill")) \(text)")
-            : paid.map { Text("\(Text("\(Image(systemName: "checkmark.circle.fill")) \($0)").foregroundStyle(Theme.income)) · \(text)") } ?? Text(text))
+        (warns ? Text("\(Image(trekkSymbol: "exclamationmark.circle.fill")) \(text)")
+            : paid.map { Text("\(Text("\(Image(trekkSymbol: "checkmark.circle.fill")) \($0)").foregroundStyle(Theme.income)) · \(text)") } ?? Text(text))
             .font(Theme.font(.caption)).foregroundStyle(warns ? Theme.warning : Theme.muted)
             .accessibilityLabel([paid, text].compactMap { $0 }.joined(separator: " · "))
     }

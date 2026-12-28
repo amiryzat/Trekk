@@ -93,37 +93,37 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
                 CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.weight(1f), grouped = true)
                 AppearanceSwitch(dark)
             }
-            CardRow(R.drawable.ic_verified, "App Lock", "Fingerprint or face when Trekk opens", grouped = true) { ui.push { AppLockPage() } }
+            CardRow(symbolIcon("lock"), "App Lock", "Fingerprint or face when Trekk opens", grouped = true) { ui.push { AppLockPage() } }
         }
         group("Money") {
             CardRow(R.drawable.ic_list_alt, "Transactions", "Everything you've logged", grouped = true) { ui.push { TransactionsPage() } }
             CardRow(R.drawable.ic_account_balance, "Accounts", "Manage your accounts", grouped = true) { ui.push { AccountsPage() } }
             CardRow(R.drawable.ic_sell, "Categories", "Manage icons and colours", grouped = true) { ui.push { CategoriesPage() } }
             CardRow(R.drawable.ic_calendar_clock, "Bills & Debt", "Monthly checklist, PayLater and instalments", grouped = true) { ui.push { BillsPage() } }
-            CardRow(R.drawable.ic_autorenew, "Recurring", "Salary, subscriptions and bills", grouped = true) { ui.push { RecurringPage() } }
+            CardRow(symbolIcon("calendar.badge.clock"), "Recurring", "Salary, subscriptions and bills", grouped = true) { ui.push { RecurringPage() } }
         }
         group("Logging") {
-            CardRow(R.drawable.ic_bolt, "Smart Automation", "Log payments from bank notifications", highlighted = true, grouped = true) { ui.push { AutomationPage() } }
+            CardRow(symbolIcon("bolt.fill"), "Smart Automation", "Log payments from bank notifications", highlighted = true, grouped = true) { ui.push { AutomationPage() } }
             CardRow(R.drawable.ic_warning, "Review Inbox", "Unrecognised notifications", highlighted = true, grouped = true) { ui.push { ReviewPage() } }
             CardRow(R.drawable.ic_document_scanner, "Scan Receipt", "Camera or receipt image", grouped = true) { ui.push { ReceiptPage() } }
-            CardRow(R.drawable.ic_edit, "Learned Names", "Shops and people you renamed", grouped = true) { ui.push { LearnedNamesPage() } }
-            CardRow(R.drawable.ic_list_alt, "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
+            CardRow(symbolIcon("character.cursor.ibeam"), "Learned Names", "Shops and people you renamed", grouped = true) { ui.push { LearnedNamesPage() } }
+            CardRow(symbolIcon("square.on.square"), "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
         }
         group("People") {
-            CardRow(R.drawable.ic_swap_horiz, "Who Owes Who", "Money lent and borrowed", grouped = true) { ui.push { PeoplePage() } }
-            CardRow(R.drawable.ic_restaurant, "Bill Splits", "Scan a receipt or share a payment", grouped = true) { ui.push { BillSplitPage() } }
+            CardRow(symbolIcon("person.2"), "Who Owes Who", "Money lent and borrowed", grouped = true) { ui.push { PeoplePage() } }
+            CardRow(symbolIcon("divide.circle"), "Bill Splits", "Scan a receipt or share a payment", grouped = true) { ui.push { BillSplitPage() } }
         }
         group("Insights") {
             CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score", grouped = true) { ui.push { MonthlyReportPage() } }
             CardRow(R.drawable.ic_balance, "Net Worth", "What you own minus what you owe", grouped = true) { ui.push { NetWorthPage() } }
         }
         group("About") {
-            CardRow(R.drawable.ic_description, "What's New", "Release notes", grouped = true) { ui.push { ReleaseNotesPage() } }
+            CardRow(symbolIcon("sparkles"), "What's New", "Release notes", grouped = true) { ui.push { ReleaseNotesPage() } }
         }
         group("Backup & Import") {
             CardRow(R.drawable.ic_cloud_sync, "Backup & Sync", if (cloud.email == null) "Off" else "On", grouped = true) { ui.push { CloudPage() } }
-            CardRow(R.drawable.ic_description, "Statement Import", "A bank's PDF or screenshot", grouped = true) { ui.push { StatementImportPage() } }
-            CardRow(R.drawable.ic_csv, "CSV Import & Export", "Wallet-compatible transactions", grouped = true) { ui.push { CsvPage() } }
+            CardRow(symbolIcon("doc.text.magnifyingglass"), "Statement Import", "A bank's PDF or screenshot", grouped = true) { ui.push { StatementImportPage() } }
+            CardRow(symbolIcon("arrow.up.arrow.down"), "CSV Import & Export", "Wallet-compatible transactions", grouped = true) { ui.push { CsvPage() } }
         }
     }
 }

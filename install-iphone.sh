@@ -38,6 +38,7 @@ if [ "${1:-}" = auto ]; then
 fi
 
 python3 validate-release-notes.py ios
+python3 icons/generate.py --check
 
 ready() { xcrun devicectl list devices 2>/dev/null | grep "$phone" | grep -qE "available \(|connected"; }
 

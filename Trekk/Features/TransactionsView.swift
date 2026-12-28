@@ -149,7 +149,7 @@ struct TransactionsView: View {
                 }
 
                 if filtered.isEmpty {
-                    ContentUnavailableView("No transactions found", systemImage: "magnifyingglass")
+                    ContentUnavailableView("No transactions found", glyph: "magnifyingglass")
                         .padding(.horizontal, 20)
                         .belowCards()
                 }
@@ -179,17 +179,17 @@ struct TransactionsView: View {
             .sharedBackgroundVisibility(.hidden)
 
             ToolbarItem(placement: .primaryAction) {
-                Button("Add transaction", systemImage: "plus") { form = TxFormTarget() }.disabled(accounts.isEmpty)
+                Button("Add transaction", glyph: "plus") { form = TxFormTarget() }.disabled(accounts.isEmpty)
             }
             ToolbarItem(placement: .secondaryAction) {
-                Button("Calendar", systemImage: "calendar") { showCalendar = true }
+                Button("Calendar", glyph: "calendar") { showCalendar = true }
             }
             ToolbarItem(placement: .secondaryAction) {
                 Menu {
                     Picker("Sort", selection: $filter.sort) {
                         ForEach(TransactionSort.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                } label: { Label("Sort transactions", systemImage: "arrow.up.arrow.down") }
+                } label: { Label("Sort transactions", glyph: "arrow.up.arrow.down") }
             }
         }
         .modifier(TransactionForms(repository: repository, accounts: accounts, categories: categories, form: $form, errorMessage: $errorMessage))
@@ -237,7 +237,7 @@ struct SearchField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+            TrekkGlyph("magnifyingglass").foregroundStyle(Theme.muted)
             ClearableTextField(title: "Search", text: $text)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -276,9 +276,9 @@ struct TransactionDayCard: View {
                 .swipeToDelete(inCard: true) { delete(transaction) }
                 .contextMenu {
                     if transaction.type?.isBalanceAdjustment != true {
-                        Button("Duplicate", systemImage: "plus.square.on.square") { form = TxFormTarget(copy: transaction.duplicate(at: .now)) }
+                        Button("Duplicate", glyph: "plus.square.on.square") { form = TxFormTarget(copy: transaction.duplicate(at: .now)) }
                     }
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(transaction) }
+                    Button("Delete", glyph: "trash", role: .destructive) { delete(transaction) }
                 }
             }
         }

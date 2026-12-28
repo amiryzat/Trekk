@@ -12,11 +12,13 @@ class ReleaseNotesTest : PretendScreen() {
         logIn("reader@example.com")
         val build = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
         val manager = context.getSystemService(NotificationManager::class.java)
+        val expected = ReleaseNotes.presentation(context)!!.releases.take(3).map { it.build }
+        assertEquals(3, expected.size)
         val keys = listOf("trekk.update.acknowledged", "trekk.update.build", "trekk.appearance")
         val saved = prefs.all.filterKeys { it in keys }
         try {
             for (appearance in listOf("dark", "light")) {
-                prefs.edit().putString("trekk.appearance", appearance).putLong(keys[0], 88).commit()
+                prefs.edit().putString("trekk.appearance", appearance).putLong(keys[0], expected.last() - 1).commit()
                 open()
                 sees("What's New")
                 sees("Continue")
@@ -25,7 +27,7 @@ class ReleaseNotesTest : PretendScreen() {
                     file.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 }
                 val notes = ReleaseNotes.presentation(context, prefs)!!
-                assertEquals(listOf(build, 90L, 89L), notes.releases.map { it.build })
+                assertEquals(expected, notes.releases.map { it.build })
                 tap("Continue")
                 open()
                 assertNull(find("Continue"))

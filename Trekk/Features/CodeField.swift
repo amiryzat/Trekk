@@ -14,7 +14,7 @@ struct CodePage: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "envelope")
+            TrekkGlyph("envelope")
                 .font(.system(size: 28))
                 .foregroundStyle(Theme.text)
                 .frame(width: 72, height: 72)
@@ -158,7 +158,7 @@ struct CodeField: View {
     private var pill: some View {
         HStack(spacing: 8) {
             ZStack {
-                if isGreen { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                if isGreen { TrekkGlyph("checkmark", size: 14).font(.system(size: 14, weight: .bold)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
                 else if form == .pill { Spinner().transition(.opacity) }
             }
             .frame(width: 16, height: 16)

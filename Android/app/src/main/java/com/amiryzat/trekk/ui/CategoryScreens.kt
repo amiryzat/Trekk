@@ -129,7 +129,7 @@ private fun Cell(name: String, icon: Int?, color: Int?, on: Boolean, modifier: M
         Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(62.dp).border(2.5.dp, if (on) c.controlAccent else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape)
             .background(if (color == null) c.raised else Color(0xFF000000 or color.toLong())), Alignment.Center) {
-            Icon(painterResource(icon ?: R.drawable.ic_close), null, Modifier.size(26.dp), if (color == null) c.muted else c.onSwatch)
+            Icon(painterResource(icon ?: symbolIcon("nosign")), null, Modifier.size(24.dp), if (color == null) c.muted else c.onSwatch)
         }
         Text(name, style = if (on) F.caption.semi else F.caption, color = if (on) c.apricot else c.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

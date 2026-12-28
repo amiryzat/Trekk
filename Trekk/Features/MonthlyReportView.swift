@@ -28,7 +28,7 @@ struct MonthlyReportView: View {
         }
         .listStyle(.plain)
         .themedScroll()
-        .emptyPage(months.isEmpty, "No finished month yet", systemImage: "calendar")
+        .emptyPage(months.isEmpty, "No finished month yet", glyph: "calendar")
         .navigationTitle("Monthly Report")
     }
 

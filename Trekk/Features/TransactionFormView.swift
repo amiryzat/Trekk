@@ -218,9 +218,9 @@ struct TransactionFormView: View {
                     ForEach(templates) { template in Button(template.name) { use(template) } }
                 } label: {
                     HStack {
-                        Label("Use a template", systemImage: "square.on.square")
+                        Label("Use a template", glyph: "square.on.square")
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        TrekkGlyph("chevron.up.chevron.down").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -284,7 +284,7 @@ struct TransactionFormView: View {
                     HStack {
                         Text("Split this transaction").foregroundStyle(Theme.text)
                         Spacer()
-                        Image(systemName: "chevron.right").font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.muted)
+                        TrekkGlyph("chevron.right").font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.muted)
                     }
                     .contentShape(.rect)
                 }
@@ -304,7 +304,7 @@ struct TransactionFormView: View {
                 VStack(spacing: 10) {
                     HStack(spacing: 12) {
                         Button { lines.removeAll { $0.id == line.id } } label: {
-                            Image(systemName: "minus.circle.fill").foregroundStyle(Theme.error)
+                            TrekkGlyph("minus.circle.fill").foregroundStyle(Theme.error)
                         }
                         .buttonStyle(.press)
                         .accessibilityLabel("Remove \(line.name.isEmpty ? "item" : line.name)")
@@ -317,7 +317,7 @@ struct TransactionFormView: View {
                     }
                 }
             }
-            Button { lines.append(ItemLine()) } label: { Label("Add item", systemImage: "plus") }
+            Button { lines.append(ItemLine()) } label: { Label("Add item", glyph: "plus") }
         } label: {
             LabeledContent("Items", value: lines.isEmpty ? "Optional" : "\(lines.count)")
         }
