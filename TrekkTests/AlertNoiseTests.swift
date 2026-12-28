@@ -60,11 +60,11 @@ struct AlertNoiseTests {
         #expect(try repo.transactions().count == 1)  // a notice without an amount isn't stored
         #expect(try row("Get RM3 OFF your next ride")?.reviewReason == AlertNoise.advert)
 
-        for text in ["You spent RM5.00 at KEDAI UJIAN", "Your plan renews on 3 May for RM5.00 a month", "Your plan renews on 1 April for RM5.00 a month"] {
+        for text in ["RM5.00 was debited at KEDAI UJIAN. Balance RM9.00", "Your plan renews on 3 May for RM5.00 a month", "Your plan renews on 1 April for RM5.00 a month"] {
             #expect(try post(text).hasPrefix("Logged for review"))
         }
         try repo.discardReviewItem(id: #require(try row("Your plan renews on 3 May for RM5.00 a month")).id)
-        #expect(try repo.reviewItems().map(\.rawNotificationText) == ["You spent RM5.00 at KEDAI UJIAN"])  // ones like it go too
+        #expect(try repo.reviewItems().map(\.rawNotificationText) == ["RM5.00 was debited at KEDAI UJIAN. Balance RM9.00"])  // ones like it go too
         #expect(try post("Your plan renews on 9 June for RM7.00 a month") == "Skipped: not a payment")
 
         let advert = try #require(try row("Get RM3 OFF your next ride"))

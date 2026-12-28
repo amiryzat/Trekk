@@ -439,24 +439,32 @@ fun Edit.filterReview() {
 }
 
 /**
- * Records alerts that waited in Review until an update taught Trekk their wording. Runs after [pairOwnTransfers], which takes
- * halves of a transfer first. One that may be recorded already, by hand for example, stays in Review.
+ * Reads alerts again that are waiting in Review or were put away as adverts, and records the payments in them. Runs for a new
+ * alert, when Trekk opens and right after an update, so each wording an update teaches also reaches the older alerts. Runs after
+ * [pairOwnTransfers], which takes halves of a transfer first. One that may be recorded already, by hand for example, stays
+ * where it is. Returns the ids of what was recorded.
  */
-fun Edit.readReview() {
+fun Edit.readReview(only: String? = null): List<String> {
+    val past = book.transactions
     val recorded = book.confirmed
-    for (t in book.review) {
-        if (!AlertNoise.isUnread(t.reviewReason)) continue
-        val provider = book.account(t.accountId)?.provider ?: continue
-        val read = NotificationParser.parse(provider, t.rawText ?: continue) as? ParseResult.Parsed ?: continue
+    return past.filter { only == null || it.id == only }.mapNotNull { t ->
+        val waits = t.status == Status.NEEDS_REVIEW && AlertNoise.isUnread(t.reviewReason)
+        if (!waits && !AlertNoise.isFiltered(t)) return@mapNotNull null
+        val provider = book.account(t.accountId)?.provider ?: return@mapNotNull null
+        val text = t.rawText ?: return@mapNotNull null
+        // What was put away counts only in a wording that is known for sure.
+        val read = NotificationParser.parse(provider, text) as? ParseResult.Parsed
+            ?: (if (waits && !AlertNoise.isRejected(text, past)) AlertReader.read(text) else null) ?: return@mapNotNull null
         val isKnown = recorded.any {
             it.amountSen == read.amountSen && abs(it.occurredAt - t.occurredAt) < 86_400_000 &&
                 (if (read.type == TransactionType.EXPENSE) it.accountId == t.accountId && it.type in setOf(TransactionType.EXPENSE, TransactionType.TRANSFER)
                 else it.destinationId == t.accountId || (it.accountId == t.accountId && it.type in setOf(TransactionType.INCOME, TransactionType.REFUND)))
         }
-        if (isKnown) continue
+        if (isKnown) return@mapNotNull null
         val pick = AlertPipeline.suggestCategory(read.merchant, book.transactions, book.categories, read.type)
         put(Kinds.transactions, book.named(t.copy(extra = t.extra.copy(detected = null, renamed = null)), read.merchant).copy(type = read.type, amountSen = read.amountSen,
             method = read.method, status = Status.CONFIRMED, reviewReason = null, autoCategory = pick?.let { true }, updatedAt = now).with(pick))
+        t.id
     }
 }
 

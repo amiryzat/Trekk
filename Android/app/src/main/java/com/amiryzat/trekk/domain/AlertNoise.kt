@@ -32,6 +32,12 @@ object AlertNoise {
         return null
     }
 
+    /** The user dismissed an alert like this, or deleted what was made of it, so one is never recorded again without asking. */
+    fun isRejected(text: String, past: Collection<Transaction>): Boolean {
+        val mine = words(text)
+        return past.any { t -> t.status == Status.DISCARDED && (t.reviewReason == null || isUnread(t.reviewReason)) && t.rawText?.let { isAlike(mine, words(it)) } == true }
+    }
+
     /** The same message with another amount, day or shop. */
     private fun isAlike(a: Set<String>, b: Set<String>) = minOf(a.size, b.size) >= 3 && a.intersect(b).size >= 0.6 * a.union(b).size
     private fun words(text: String) = text.lowercase().split(Regex("""[^\p{L}]+""")).filter { it.isNotEmpty() }.toSet()
@@ -42,7 +48,7 @@ object AlertNoise {
         """\b(?:successful|successfully|unsuccessful|completed|received|credited|debited|deducted|withdrawn|refunded|charged|declined|failed|paid (?:at|to|with)|spent (?:at|on))\b|\b(?:paid|sent|spent|transferred|reloaded|(?<!min )(?<!min\. )(?<!minimum )(?:payment|purchase|bayaran|pembayaran|pembelian)) (?:RM|MYR)|(?:RM|MYR)\s*[\d.,]+ (?:payment|paid|was|has been)\b|""" +
         """(?<!min )(?<!min\. )(?<!minimum )\b(?:payment|transfer|purchase|transaction|withdrawal|reload|refund|bayaran|pembayaran|pemindahan|pindahan|pembelian|transaksi|pengeluaran) (?:of|amounting to|sebanyak|berjumlah) (?:RM|MYR)|""" +
         """\b(?:berjaya|gagal|diterima|menerima|dikreditkan|didebitkan|dipindahkan|ditolak|dibayar|dikeluarkan|telah)\b""", i)
-    private val offer = Regex("""\b(?:off|vouchers?|cash ?back|promo|promotion|win|prizes?|claim|redeem|earn|gifts?|rewards?|discounts?|deals?|offers?|free|bonus|lucky draw|""" +
+    val offer = Regex("""\b(?:off|vouchers?|cash ?back|promo|promotion|win|prizes?|claim|redeem|earn|gifts?|rewards?|discounts?|deals?|offers?|free|bonus|lucky draw|""" +
         """up to|min(?:imum)? spend|spend min|tap to|tap here|learn more|find out more|apply now|limited time|p\.a|per annum|""" +
         """baucar|percuma|diskaun|hadiah|menang|tebus|ganjaran|tawaran|jimat|pulangan tunai|serendah|sehingga)(?!\w)|\b(?:get|just|only|from|save|dari) (?:RM|MYR)|\bcode:""", i)
 }

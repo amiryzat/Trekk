@@ -133,7 +133,7 @@ enum OwnTransfers {
     }
 
     static let mentionsMoney = regex(#"(?:RM|MYR)\s*[0-9]|[0-9]\s*MYR"#)
-    private static let notMoved = regex(#"\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|"#
+    static let notMoved = regex(#"\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|"#
         + #"gagal|tidak berjaya|ditolak|dibatalkan|belum|menunggu|perlu dibayar|tertunggak|peringatan|penyata)\b"#)
     private static let money = regex(#"(?:RM|MYR)\s*(\d[\d,]*(?:\.\d{1,2})?)"#)
     private static let purchase = regex(#"\b(purchase|purchased|spent|merchant|card|kad|cashback|reward|pembelian)\b|\bpaid at\b"#)

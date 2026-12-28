@@ -25,7 +25,11 @@ class Reminders : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Notices.updated(context)
         val pending = goAsync()
         worker.execute {
-            try { Store.get(context).book().let { book -> show(context, book); schedule(context, book) } } finally { pending.finish() }
+            try {
+                val store = Store.get(context)
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) lookBack(context, store)
+                store.book().let { book -> show(context, book); schedule(context, book) }
+            } finally { pending.finish() }
         }
     }
 
@@ -33,6 +37,13 @@ class Reminders : BroadcastReceiver() {
         private val system = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED)
         private val worker = Executors.newSingleThreadExecutor()
         private const val lastKey = "reminders.shownUpTo"
+
+        /** Right after an update, which may have taught Trekk new wordings: the alerts it couldn't read are read again. */
+        private fun lookBack(context: Context, store: Store) { try {
+            val read = store.write { pairOwnTransfers(); readReview().also { settleFuelHolds() } }
+            store.book().let { book -> read.mapNotNull { book[Kinds.transactions][it] }.forEach { Notices.logged(context, book, it) } }
+            if (read.isNotEmpty()) { BudgetAlerts.check(context, store); Sync.get(context).again() }
+        } catch (e: Exception) { android.util.Log.e("Trekk", "Alerts not read again: ${e.javaClass.simpleName}") } } // Trekk tries again when it opens
 
         private class Alert(val at: Long, val id: Int, val title: String, val text: String)
 

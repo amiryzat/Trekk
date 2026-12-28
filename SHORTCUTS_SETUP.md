@@ -28,7 +28,8 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 
 - OTP/TAC messages are discarded before any parsing.
 - Recognised notifications (Ryt sent/paid/card/received, GXBank received and outgoing transfer, Touch 'n Go received and outgoing transfer, Maybank received, Scan & Pay and FPX payments, AEON Bank received and payments) become confirmed transactions, and a local notification confirms each log.
-- Unrecognised notifications go to the Review Inbox with their raw text so you can convert or dismiss them.
+- Without internet the bank's notification doesn't reach the iPhone. Once it is back online, Apple usually delivers only the newest one for each app; Trekk files it at the time written in it. Add the others with More → Statement Import, from a screenshot of the bank's history.
+- An alert in a wording Trekk doesn't know is recorded when it plainly says that the payment went through and has one amount and one name. Others go to the Review Inbox with their raw text so you can convert or dismiss them. After each update Trekk reads them again.
 - A declined Apple Pay payment is removed when Wallet's "Declined" notification arrives.
 - Setel's final price replaces the amount on hold. If the bank's alert hasn't come yet, it waits in the Review Inbox.
 - Apple Wallet bare-amount notifications are skipped, because the bank's own notification has the details.

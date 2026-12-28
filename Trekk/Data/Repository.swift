@@ -1003,7 +1003,7 @@ final class Repository {
             guard let accountID = draft.accountID else { throw RepositoryError.missingReference }
             return try addReviewItem(
                 accountID: accountID, source: .notification,
-                reason: "Ambiguous internal transfer match", rawText: rawText)
+                reason: "Ambiguous internal transfer match", rawText: rawText, occurredAt: draft.occurredAt)
         case .matched(let existing):
             guard let model = try transactionModel(existing.id) else { throw RepositoryError.notFound }
             let outgoing = draft.type == .expense
@@ -1230,12 +1230,12 @@ final class Repository {
     @discardableResult
     func addReviewItem(accountID: UUID, source: TransactionSource, reason: String, rawText: String? = nil,
                        type: TransactionType? = nil, amountSen: Int? = nil, merchant: String? = nil,
-                       status: TransactionStatus = .needsReview) throws -> Transaction {
+                       status: TransactionStatus = .needsReview, occurredAt: Date? = nil) throws -> Transaction {
         guard try accountModel(accountID) != nil else { throw RepositoryError.missingReference }
         let t = now()
         let (merchant, extra) = try named(merchant)
         let tx = Transaction(
-            id: UUID(), type: type, amountSen: amountSen, occurredAt: t,
+            id: UUID(), type: type, amountSen: amountSen, occurredAt: occurredAt ?? t,
             accountID: accountID, destinationAccountID: nil, categoryID: nil,
             merchant: merchant, note: nil, source: source, status: status, paymentMethod: nil,
             rawNotificationText: rawText,
@@ -1275,35 +1275,49 @@ final class Repository {
         try commit()
     }
 
-    /// Records alerts that waited in Review until an update taught Trekk their wording. Runs after `pairOwnTransfers`, which
-    /// takes halves of a transfer first. One that may be recorded already, by hand for example, stays in Review.
-    func readReview() throws {
+    /// Reads alerts again that are waiting in Review or were put away as adverts, and records the payments in them. Runs for a
+    /// new alert, when Trekk opens and right after an update, so each wording an update teaches also reaches the older alerts.
+    /// Runs after `pairOwnTransfers`, which takes halves of a transfer first. One that may be recorded already, by hand for
+    /// example, stays where it is. Returns what was recorded.
+    @discardableResult
+    func readReview(only id: UUID? = nil) throws -> [Transaction] {
         let models = try allTransactionModels()
-        let recorded = models.map(\.value).filter { $0.status == .confirmed }
-        for model in models where model.statusRaw == TransactionStatus.needsReview.rawValue && AlertNoise.isUnread(model.reviewReason) {
-            guard let text = model.rawNotificationText, let id = model.accountID, let at = model.occurredAt,
-                  let provider = try accountModel(id)?.value.provider,
-                  case .parsed(let read) = NotificationParser.parse(provider: provider, text: text) else { continue }
+        let past = models.map(\.value)
+        let recorded = past.filter { $0.status == .confirmed }
+        var read = [TransactionModel]()
+        for model in models where id == nil || model.id == id {
+            let waits = model.statusRaw == TransactionStatus.needsReview.rawValue && AlertNoise.isUnread(model.reviewReason)
+            let isFiltered = model.statusRaw == TransactionStatus.discarded.rawValue && model.reviewReason?.hasPrefix(AlertNoise.prefix) == true
+            guard waits || isFiltered, let text = model.rawNotificationText, let account = model.accountID, let at = model.occurredAt,
+                  let provider = try accountModel(account)?.value.provider else { continue }
+            var found: ParsedNotification?
+            if case .parsed(let known) = NotificationParser.parse(provider: provider, text: text) { found = known }
+            // What was put away counts only in a wording that is known for sure.
+            else if waits, !AlertNoise.isRejected(text, past: past) { found = AlertReader.read(text) }
+            guard let found else { continue }
             let isKnown = recorded.contains {
-                guard $0.amountSen == read.amountSen, let then = $0.occurredAt, abs(then.timeIntervalSince(at)) < 86_400 else { return false }
-                return read.type == .expense ? $0.accountID == id && ($0.type == .expense || $0.type == .transfer)
-                    : $0.destinationAccountID == id || ($0.accountID == id && ($0.type == .income || $0.type == .refund))
+                guard $0.amountSen == found.amountSen, let then = $0.occurredAt, abs(then.timeIntervalSince(at)) < 86_400 else { return false }
+                return found.type == .expense ? $0.accountID == account && ($0.type == .expense || $0.type == .transfer)
+                    : $0.destinationAccountID == account || ($0.accountID == account && ($0.type == .income || $0.type == .refund))
             }
             if isKnown { continue }
-            let pick = try suggestedCategory(for: read.merchant, type: read.type)
+            let pick = try suggestedCategory(for: found.merchant, type: found.type)
             var row = model.value
-            (row.merchant, row.extra.detected, row.extra.renamed) = (read.merchant, read.merchant, nil)
+            (row.merchant, row.extra.detected, row.extra.renamed) = (found.merchant, found.merchant, nil)
             try takeName(of: row, for: model)
-            model.typeRaw = read.type.rawValue
-            model.amountSen = read.amountSen
-            model.paymentMethodRaw = read.paymentMethod?.rawValue
+            model.typeRaw = found.type.rawValue
+            model.amountSen = found.amountSen
+            model.paymentMethodRaw = found.paymentMethod?.rawValue
             model.take(pick)
             model.categoryIsAutomatic = pick.map { _ in true }
             model.statusRaw = TransactionStatus.confirmed.rawValue
             model.reviewReason = nil
-            model.updatedAt = now()
+            // One that has only just come counts as unedited, so the on-device model may still find its category.
+            model.updatedAt = id == nil ? now() : model.createdAt
+            read.append(model)
         }
         try commit()
+        return read.map(\.value)
     }
 
     func reviewItems() throws -> [Transaction] {

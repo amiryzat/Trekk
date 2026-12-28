@@ -22,11 +22,16 @@ enum CardPaymentDuplicate {
             $0.accountID == accountID &&
             $0.amountSen == amount &&
             $0.source != draft.source &&
-            isCardChannel(source: $0.source, method: $0.paymentMethod) &&
+            (isCardChannel(source: $0.source, method: $0.paymentMethod) || isUnsaid($0)) &&
             $0.occurredAt.map { abs($0.timeIntervalSince(occurredAt)) <= window } == true
         }
         // One tap the bank hasn't confirmed yet, so two equal purchases use up two taps. See `DeclinedPayment`.
         return logged.first { $0.source == .wallet && $0.paymentMethod != .card } ?? logged.first
+    }
+
+    /// A payment `AlertReader` read, whose alert doesn't say how it was paid. Only those keep their text.
+    private static func isUnsaid(_ t: Transaction) -> Bool {
+        t.source == .notification && t.paymentMethod == nil && t.rawNotificationText != nil
     }
 
     /// Wallet logs, or a bank notification that says "card payment".

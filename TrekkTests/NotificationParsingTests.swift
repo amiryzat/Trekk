@@ -286,7 +286,7 @@ struct LogTransactionHandlerTests {
         let acct = try repo.createAccount(name: "TNG", provider: .tng)
         let msg = try LogTransactionHandler.handle(
             appName: "Touch 'n Go eWallet",
-            notificationText: "Paid RM9.90 at Merchant Test",
+            notificationText: "RM9.90 at Merchant Test",
             repository: repo
         )
         #expect(msg == "Logged for review (Touch 'n Go)")
