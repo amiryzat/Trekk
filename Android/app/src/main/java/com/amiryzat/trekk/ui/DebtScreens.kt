@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -283,7 +287,18 @@ fun PlanPage(id: String) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val book = LocalBook.current
-    val today = Ledger.today()
+    var today by remember { mutableStateOf(Ledger.today()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) today = Ledger.today() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(today) {
+        val nextDay = today.plusDays(1).startMs
+        delay(maxOf(1L, nextDay - System.currentTimeMillis()))
+        today = Ledger.today()
+    }
     var deleting by remember { mutableStateOf(false) }
     val found = book[Kinds.purchases][id]
     LaunchedEffect(found == null) { if (found == null) ui.close(screen) }
@@ -317,16 +332,51 @@ fun PlanPage(id: String) {
             }
         }
         item("facts") {
-            Column(Modifier.card(20.dp).padding(18.dp), Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.card(20.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(14.dp)) {
                 if (next != null) {
                     val late = next.status(today) == LineStatus.OVERDUE
-                    FigureRow("Next payment", Money.format(next.remainingSen))
-                    FigureRow(if (late) "Overdue since" else "Due", next.due.show("d MMM yyyy"), color = if (late) c.warning else c.text)
-                    if (lines.size > 1) ledger.lastDue(id)?.let { FigureRow("Last payment", it.show("MMM yyyy")) }
+                    val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.due)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Next payment", Modifier.weight(1f), style = F.subhead, color = c.muted)
+                        Text(if (days > 7) "Upcoming" else next.due.dueText(today), style = F.caption.semi, color = if (late) c.warning else c.muted, textAlign = TextAlign.End)
+                    }
+                    Fit(Money.format(next.remainingSen), F.title2.bold, c.text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(next.due.show("d MMM yyyy"), Modifier.weight(1f), style = F.caption, color = c.muted)
+                        if (next.count > 1) Text("Instalment ${next.number} of ${next.count}", style = F.caption, color = c.muted, textAlign = TextAlign.End)
+                    }
+                } else {
+                    Text(if (left > 0) "No upcoming payment" else p.endTitle, style = F.subhead.semi, color = c.muted)
                 }
-                FigureRow("Paid so far", Money.format(ledger.paidSen(id)))
-                FigureRow("Total", Money.format(p.totalRepaymentSen))
-                book.account(p.paidFromAccountId)?.let { FigureRow("Paid from", it.name) }
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                BoxWithConstraints {
+                    val stacked = maxWidth / LocalDensity.current.fontScale < 280.dp
+                    @Composable fun metric(label: String, value: String, modifier: Modifier = Modifier) {
+                        Column(modifier, Arrangement.spacedBy(4.dp)) {
+                            Text(label, style = F.caption, color = c.muted)
+                            Fit(value, F.subhead.semi, c.text)
+                        }
+                    }
+                    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        metric("Paid so far", Money.format(ledger.paidSen(id)))
+                        metric("Total repayment", Money.format(p.totalRepaymentSen))
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        metric("Paid so far", Money.format(ledger.paidSen(id)), Modifier.weight(1f))
+                        metric("Total repayment", Money.format(p.totalRepaymentSen), Modifier.weight(1f))
+                    }
+                }
+                if (lines.size > 1) ledger.lastDue(id)?.let { FigureRow("Final unpaid", it.show("MMM yyyy")) }
+                run {
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val payer = book.account(p.paidFromAccountId)
+                        payer?.let { CardLogo(it.style, 28.dp, c.badge, c.text) }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Paid from", style = F.caption, color = c.muted)
+                            Text(payer?.name ?: if (p.paidFromAccountId == null) "None" else "Unknown account", style = F.subhead.semi, color = c.text)
+                        }
+                    }
+                }
             }
         }
         if (dues.size > 1) item("schedule") {

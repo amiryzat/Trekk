@@ -734,6 +734,9 @@ struct PayLaterPurchaseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Debts private var debts
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var today = Date.now
     @State private var sheet: PlanSheet?
     @State private var route: PayLaterRoute?
     @State private var confirmingDelete = false
@@ -779,6 +782,14 @@ struct PayLaterPurchaseDetailView: View {
                     if let profile, !running, !plan.isCharge { FoldCard(title: "About \(profile.provider == .custom ? "this lender" : profile.provider.title)") { about(profile.provider) } }
                 }
                 .cardListRow()
+            }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                today = .now
+                let nextDay = Ledger.calendar.date(byAdding: .day, value: 1, to: Ledger.calendar.startOfDay(for: today)) ?? today.addingTimeInterval(86400)
+                try? await Task.sleep(for: .seconds(max(1, nextDay.timeIntervalSinceNow)))
             }
         }
         .themedScroll()
@@ -875,21 +886,63 @@ struct PayLaterPurchaseDetailView: View {
 
     /// Only what applies to this plan.
     private func facts(_ plan: PayLaterPurchase, lines: [PayLaterLine], _ snapshot: PayLaterSnapshot) -> some View {
-        let next = lines.first { $0.remainingSen > 0 }
+        let next = snapshot.ledger.nextLine(for: plan.id)
         let payer = plan.paidFromAccountID.flatMap { id in snapshot.accounts.first { $0.id == id } }
-        return VStack(spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             if let next {
-                FigureRow(label: "Next payment", value: Money.format(next.remainingSen), color: Theme.text)
-                FigureRow(label: next.status(today: .now) == .overdue ? "Overdue since" : "Due", value: PayLaterFormat.dayYear(next.dueDate),
-                          color: next.status(today: .now) == .overdue ? Theme.warning : Theme.text)
-                if lines.count > 1, let last = snapshot.ledger.lastDue(for: plan.id) { FigureRow(label: "Last payment", value: PayLaterFormat.month(last)) }
+                let late = next.status(today: today) == .overdue
+                let days = Ledger.calendar.dateComponents([.day], from: Ledger.calendar.startOfDay(for: today), to: Ledger.calendar.startOfDay(for: next.dueDate)).day ?? 0
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Next payment").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 4)
+                    Text(days > 7 ? "Upcoming" : PayLaterFormat.due(next.dueDate, today: today)).font(Theme.font(.caption, weight: .semibold))
+                        .foregroundStyle(late ? Theme.warning : Theme.muted).multilineTextAlignment(.trailing)
+                }
+                Text(Money.format(next.remainingSen)).font(Theme.font(.title2, weight: .bold))
+                    .foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.65)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(PayLaterFormat.dayYear(next.dueDate))
+                    Spacer(minLength: 4)
+                    if next.count > 1 { Text("Instalment \(next.number) of \(next.count)").multilineTextAlignment(.trailing) }
+                }
+                .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            } else {
+                Text(snapshot.ledger.remainingSen(for: plan.id) > 0 ? "No upcoming payment" : plan.endTitle)
+                    .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted)
             }
-            FigureRow(label: "Paid so far", value: Money.format(snapshot.ledger.paidSen(for: plan.id)))
-            FigureRow(label: "Total", value: Money.format(plan.totalRepaymentSen))
-            if let payer { FigureRow(label: "Paid from", value: payer.name) }
+            Rectangle().fill(Theme.divider).frame(height: 0.5)
+            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            layout {
+                factValue("Paid so far", Money.format(snapshot.ledger.paidSen(for: plan.id)))
+                factValue("Total repayment", Money.format(plan.totalRepaymentSen))
+            }
+            if lines.count > 1, let last = snapshot.ledger.lastDue(for: plan.id) {
+                FigureRow(label: "Final unpaid", value: PayLaterFormat.month(last))
+            }
+            Group {
+                Rectangle().fill(Theme.divider).frame(height: 0.5)
+                HStack(spacing: 10) {
+                    if let payer { AccountLogo(style: payer.style, ink: Theme.text, size: 28) }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Paid from").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        Text(payer?.name ?? (plan.paidFromAccountID == nil ? "None" : "Unknown account")).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .card(radius: 20)
+    }
+
+    private func factValue(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            Text(value).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.65)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func schedule(_ plan: PayLaterPurchase, lines: [PayLaterLine]) -> some View {
