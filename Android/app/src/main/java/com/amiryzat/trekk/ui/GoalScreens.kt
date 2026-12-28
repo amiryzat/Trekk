@@ -736,8 +736,8 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                             s.asksAmount -> paying = bill
                             else -> ui.write(failed, felt) { tickBill(s.id, bill.date) }
                         }
-                    }, { Logo(s.logo, 36.dp, symbolIcon(book.category(s.categoryId)?.symbol(s.extra) ?: "arrow.triangle.2.circlepath")) }, if (bill.isPaid) (if (payment?.subscription?.automatic == true) "Paid automatically" else "Paid")
-                        else listOfNotNull(bill.date.dueText(today), if (missing) "Choose account" else if (automatic) "Automatic" else null).joinToString(" · "),
+                    }, { Logo(s.logo, 36.dp, symbolIcon(book.category(s.categoryId)?.symbol(s.extra) ?: "arrow.triangle.2.circlepath")) }, if (bill.isPaid) "Paid"
+                        else listOfNotNull(bill.date.dueText(today), if (missing) "Choose account" else null).joinToString(" · "),
                         warns || missing, if (payment != null) Money.format(bill.amountSen) else s.amountText, edit)
                 }
                 is BillItem.Instalment -> {
@@ -752,7 +752,7 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                         ui.write(failed, { it: Unit -> if (!done) felt(it) }) { if (done) untickInstalment(plan.id, line.number) else tickInstalment(plan.id, line.number) }
                     }, { ProviderBadge(profile?.provider, plan.logo ?: profile?.logo, 36.dp) }, listOfNotNull(if (running) plan.item else "${line.number} of ${line.count}".takeIf { line.count > 1 },
                         "${Money.format(line.paidSen)} paid".takeIf { !done && line.paidSen > 0 }, if (done) "Paid" else line.due.dueText(today),
-                        if (missing) "Choose account" else if (!done && plan.paymentMode == BillPayment.AUTOMATIC) "Automatic" else null).joinToString(" · "),
+                        if (missing) "Choose account" else null).joinToString(" · "),
                         warns || missing, Money.format(if (done) line.amountSen else line.remainingSen)) { ui.push { if (running) ProviderPage(plan.accountId) else PlanPage(plan.id) } }
                 }
             }
