@@ -479,7 +479,7 @@ internal fun BudgetPage(opened: Budget) {
                     val edit = { ui.push(form = true) { BudgetForm(budget) { category = it } } }
                     BudgetCard(Triple(budget, name, status), BudgetLook.WIDE, width, Modifier.fillMaxWidth().clickable(onClickLabel = "Edit budget", onClick = edit), edit, emptyList()) { px }
                 }
-                BigButton("Delete Budget", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), fill = c.raised, color = c.error) { asking = true }
+                BigButton("Delete Budget", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), fill = c.card, color = c.error) { asking = true }
             }
         }
         if (rows.isEmpty()) emptyBelow("No spending ${status.`when`}", R.drawable.ic_inbox) else byDay(rows)
@@ -657,12 +657,17 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
                 PaymentMethodPicker(s.method, "Paid with") { s = s.copy(method = it) }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton(if (editing) "Save changes" else "Add $noun", enabled = !ui.busy && !chooser.isLoading) {
-                val sen = if (varies && amount.isEmpty()) 0 else Money.parse(amount)
-                if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
+        val save = {
+            val sen = if (varies && amount.isEmpty()) 0 else Money.parse(amount)
+            if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
+        }
+        if (editing) {
+            Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
+                BigButton("Save changes", Modifier.weight(1f).fillMaxHeight(), enabled = !ui.busy && !chooser.isLoading, fill = c.amberWash, color = c.apricot, onClick = save)
+                BigButton("Delete $noun", Modifier.weight(1f).fillMaxHeight(), fill = c.card, color = c.error) { deleting = true }
             }
-            if (editing) BigButton("Delete $noun", fill = c.card, color = c.error) { deleting = true }
+        } else {
+            BigButton("Add $noun", enabled = !ui.busy && !chooser.isLoading, onClick = save)
         }
     }
     if (deleting) Ask("Delete $noun?", "Previously recorded expenses stay in Transactions.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { remove(Kinds.subscriptions, start.id) } }

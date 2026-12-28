@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 170); Android 0.18.7
+- **Version:** 1.0 (build 171); Android 0.18.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 171) and Android 0.18.8, budget and subscription actions
+
+- Delete Budget is a plain action inside the card. Save and delete sit side by side when editing bills and subscriptions.
 
 ### 1.0 (build 170) and Android 0.18.7, budget details
 
