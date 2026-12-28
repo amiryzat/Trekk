@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 169); Android 0.18.6
+- **Version:** 1.0 (build 170); Android 0.18.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 170) and Android 0.18.7, budget details
+
+- Tap the budget card on its detail page to edit it. Delete is inside the card.
 
 ### 1.0 (build 169), account sliders
 

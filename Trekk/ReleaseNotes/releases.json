@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "170",
+    "iosVersion": "1.0",
+    "androidBuild": 96,
+    "androidVersion": "0.18.7",
+    "improvements": [
+      "Tap a budget on its detail page to edit it. Delete is now inside the card."
+    ]
+  },
+  {
     "iosBuild": "169",
     "iosVersion": "1.0",
     "fixes": [

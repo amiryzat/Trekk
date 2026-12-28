@@ -472,16 +472,14 @@ internal fun BudgetPage(opened: Budget) {
     }
     Page(name) {
         item("budget") {
-            BoxWithConstraints(Modifier.card(22.dp).fillMaxWidth()) {
-                val width = maxWidth
-                val px = with(LocalDensity.current) { width.toPx() }
-                BudgetCard(Triple(budget, name, status), BudgetLook.WIDE, width, Modifier.fillMaxWidth(), null, emptyList()) { px }
-            }
-        }
-        item("buttons") {
-            Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
-                BigButton("Edit Budget", Modifier.weight(1f).fillMaxHeight(), fill = c.amberWash, color = c.apricot) { ui.push(form = true) { BudgetForm(budget) { category = it } } }
-                BigButton("Delete Budget", Modifier.weight(1f).fillMaxHeight(), fill = c.card, color = c.error) { asking = true }
+            Column(Modifier.card(22.dp).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val width = maxWidth
+                    val px = with(LocalDensity.current) { width.toPx() }
+                    val edit = { ui.push(form = true) { BudgetForm(budget) { category = it } } }
+                    BudgetCard(Triple(budget, name, status), BudgetLook.WIDE, width, Modifier.fillMaxWidth().clickable(onClickLabel = "Edit budget", onClick = edit), edit, emptyList()) { px }
+                }
+                BigButton("Delete Budget", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), fill = c.raised, color = c.error) { asking = true }
             }
         }
         if (rows.isEmpty()) emptyBelow("No spending ${status.`when`}", R.drawable.ic_inbox) else byDay(rows)
