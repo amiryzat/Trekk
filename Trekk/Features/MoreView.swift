@@ -60,6 +60,9 @@ struct MoreView: View {
                         row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }
                         row("Net Worth", "What you own minus what you owe", "scalemass") { NetWorthView(repository: repository) }
                     }
+                    SettingsGroup("About") {
+                        row("What's New", "Release notes", "sparkles") { ReleaseNotesView() }
+                    }
                     SettingsGroup("Backup & Import") {
                         row("Backup & Sync", SyncEngine.shared.isLoggedIn ? "On" : "Off", "arrow.triangle.2.circlepath.icloud") { CloudSyncView(repository: repository) }
                         row("Statement Import", "A bank's PDF or screenshot", "doc.text.magnifyingglass") { StatementImportView(repository: repository) }

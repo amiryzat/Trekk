@@ -1,0 +1,28 @@
+[
+  {
+    "iosBuild": "163",
+    "iosVersion": "1.0",
+    "androidBuild": 90,
+    "androidVersion": "0.18.1",
+    "improvements": [
+      "Budget alerts show what is left or how far over you are. Tap to open the budget.",
+      "Update alerts summarize changes. Tap to see the full notes in What’s New."
+    ],
+    "fixes": [
+      "Link a subscription to an expense you already recorded instead of logging it twice."
+    ]
+  },
+  {
+    "iosBuild": "162",
+    "iosVersion": "1.0",
+    "androidBuild": 89,
+    "androidVersion": "0.18.0",
+    "improvements": [
+      "Trekk rereads waiting bank alerts after an update.",
+      "Clearly successful payments can be logged even when the bank changes its wording."
+    ],
+    "fixes": [
+      "Late alerts with a payment time are filed on the day the payment happened."
+    ]
+  }
+]

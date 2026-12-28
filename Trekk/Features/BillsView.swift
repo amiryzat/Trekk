@@ -292,7 +292,7 @@ struct BillsView: View {
     private func toggle(_ bill: BillOccurrence) {
         do {
             if let transaction = bill.transaction {
-                try repository.deleteTransaction(id: transaction.id)
+                try repository.undoSubscriptionPayment(id: transaction.id)
             } else if bill.reminderCompleted {
                 try repository.untickSubscriptionReminder(id: bill.subscription.id, billingDate: bill.date)
             } else if bill.subscription.payment != .reminder && bill.accountID == nil {
@@ -301,8 +301,7 @@ struct BillsView: View {
                 paidText = bill.amountSen > 0 ? Money.plain(bill.amountSen) : ""
                 paying = bill
             } else {
-                try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date)
-                paidCount += 1
+                record(bill)
             }
         } catch {
             errorMessage = userMessage(for: error)
@@ -313,11 +312,18 @@ struct BillsView: View {
         switch Money.parse(paidText) {
         case .failure(let error): errorMessage = message(for: error)
         case .success(let sen):
-            do {
-                try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date, amountSen: sen)
-                paidCount += 1
-            }
-            catch { errorMessage = userMessage(for: error) }
+            record(bill, amount: sen)
+        }
+    }
+
+    private func record(_ bill: BillOccurrence, amount: Int? = nil, logged: LoggedPaymentFound.Answer = .ask) {
+        do {
+            try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date, amountSen: amount, logged: logged)
+            paidCount += 1
+        } catch let found as LoggedPaymentFound {
+            question = LoggedPaymentQuestion(payments: found.payments) { record(bill, amount: amount, logged: $0) }
+        } catch {
+            errorMessage = userMessage(for: error)
         }
     }
 }

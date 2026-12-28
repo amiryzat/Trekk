@@ -463,7 +463,7 @@ private struct PlansCard: View {
 }
 
 /// A budget opened: how it stands, two buttons, and what was spent on it in its period.
-private struct BudgetPage: View {
+struct BudgetPage: View {
     let repository: Repository
     @State var id: Budget.ID
 
@@ -629,7 +629,7 @@ private struct BudgetFormView: View {
                 Section {
                     Toggle("Budget alerts", isOn: $alerts).tint(Theme.controlAccent)
                 } footer: {
-                    Text("At 80%, 95% and 100%, for all your budgets on this phone.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    Text("At 80%, at the limit and when you go over.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")

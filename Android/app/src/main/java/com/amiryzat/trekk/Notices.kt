@@ -23,7 +23,7 @@ object Notices {
 
     private fun build(context: Context, title: String, text: String, open: String? = null, channel: String = "payments") = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_notify)
         .setContentTitle(title).setContentText(text).setAutoCancel(true)
-        .setContentIntent(PendingIntent.getActivity(context, open.hashCode(), Intent(context, MainActivity::class.java).putExtra("open", open), PendingIntent.FLAG_IMMUTABLE))
+        .setContentIntent(PendingIntent.getActivity(context, open.hashCode(), Intent(context, MainActivity::class.java).putExtra("open", open), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
 
     fun text(book: Book, t: Transaction): Pair<String, String> {
         fun name(id: String?) = book.account(id)?.name.orEmpty()
@@ -49,14 +49,28 @@ object Notices {
     /** The same id for each budget, so a higher level replaces the lower one. */
     fun budget(context: Context, id: String, text: Pair<String, String>) = manager(context).run {
         createNotificationChannel(NotificationChannel("budgets", "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT))
-        notify("budget $id".hashCode(), build(context, text.first, text.second, channel = "budgets").build())
+        val notice = build(context, text.first, text.second, "budget:$id", "budgets")
+            .setStyle(Notification.BigTextStyle().bigText(text.second))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+        cancel("budget $id".hashCode()) // A prior release used an untagged notification.
+        notify("budget:$id", 0, notice.build())
     }
 
     /** Android tells Trekk when a new version has replaced it, also while Trekk is closed. */
-    fun updated(context: Context) = manager(context).run {
-        createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        notify("updated".hashCode(), build(context, "Trekk updated", "Version $version is ready to use.", channel = "updates").build())
+    @Synchronized fun updated(context: Context) {
+        val notes = ReleaseNotes.current(context) ?: return
+        val prefs = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
+        if (prefs.getLong("trekk.update.build", -1) == notes.build) return
+        prefs.edit().putLong("trekk.update.build", notes.build).apply()
+        manager(context).run {
+            createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+            val expanded = notes.sections.joinToString("\n\n") { (heading, entries) ->
+                heading + "\n" + entries.joinToString("\n") { "• $it" }
+            }
+            val notice = build(context, "Trekk updated", notes.summary, "updated", "updates")
+                .setStyle(Notification.BigTextStyle().bigText(expanded.take(500)).setSummaryText(notes.summary))
+            notify("updated".hashCode(), notice.build())
+        }
     }
 
     /** After a sync: a notification still showing one half of what another phone's alert turned into a transfer says so now. */

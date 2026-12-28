@@ -845,16 +845,69 @@ final class Repository {
 
     /// `amountSen`: what was paid, for a bill whose amount changes.
     @discardableResult
-    func tickSubscriptionBill(id: UUID, billingDate: Date, amountSen: Int? = nil) throws -> Transaction? {
+    func tickSubscriptionBill(id: UUID, billingDate: Date, amountSen: Int? = nil, logged: LoggedPaymentFound.Answer = .ask) throws -> Transaction? {
         guard let model = try subscriptionModels().first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         let subscription = model.value
         guard subscription.showsInBills, subscription.billingDates(through: billingDate).last == billingDate else { return nil }
         var completed = try completedBillDates()[id, default: []].union(subscription.reminderDates)
         guard completed.insert(billingDate).inserted else { return nil }
-        let transaction = try completeBill(model, on: billingDate, automatically: false, amountSen: amountSen)
+        let found = try subscriptionCandidates(subscription, on: billingDate, amountSen: amountSen)
+        let transaction: Transaction?
+        switch logged {
+        case .ask where !found.isEmpty: throw LoggedPaymentFound(payments: Array(found.prefix(4)))
+        case .this(let id):
+            guard found.contains(where: { $0.id == id }), let row = try transactionModel(id) else {
+                throw PeopleProblem("That expense is no longer available for this bill.")
+            }
+            row.subscriptionID = subscription.id
+            row.subscriptionBillingDate = billingDate
+            row.previousSubscriptionPaymentID = model.latestPaymentID
+            row.automaticSubscriptionPayment = false
+            var extra = row.details
+            extra.matchedSubscription = true
+            row.extraData = extra.stored
+            row.updatedAt = now()
+            model.latestPaymentID = row.id
+            model.reopenedDates = subscription.reopenedDates.filter { $0 != billingDate }
+            transaction = row.value
+        default:
+            transaction = try completeBill(model, on: billingDate, automatically: false, amountSen: amountSen)
+        }
         advanceBillSchedule(model, past: completed)
         try commit()
         return transaction
+    }
+
+    private func subscriptionCandidates(_ subscription: Subscription, on date: Date, amountSen: Int?) throws -> [Transaction] {
+        guard subscription.payment != .reminder, let account = subscription.accountID,
+              let amount = subscription.asksAmount ? amountSen : subscription.amountSen, amount > 0 else { return [] }
+        let candidates = try LoggedPaymentFound.candidates(amount, from: account, on: date, in: transactions())
+        let window = subscription.cycle == .weekly ? 3 : 7
+        return try candidates.filter { payment in
+            guard let occurred = payment.occurredAt,
+                  let gap = Ledger.calendar.dateComponents([.day], from: date, to: Ledger.calendar.startOfDay(for: occurred)).day,
+                  abs(gap) <= window, payment.extra.splitID == nil, payment.linkedTransactionID == nil else { return false }
+            return try !isPayLaterRecord(payment.id)
+        }
+    }
+
+    func undoSubscriptionPayment(id: UUID) throws {
+        guard let row = try transactionModel(id), let payment = row.subscriptionPayment else { return }
+        guard row.details.matchedSubscription == true else { return try deleteTransaction(id: id) }
+        try unlinkSubscriptionPayment(row, payment)
+        row.updatedAt = now()
+        try commit()
+    }
+
+    private func unlinkSubscriptionPayment(_ row: TransactionModel, _ payment: SubscriptionPaymentLink) throws {
+        try reopenSubscription(payment, removing: row.id, transactions: allTransactionModels())
+        row.subscriptionID = nil
+        row.subscriptionBillingDate = nil
+        row.previousSubscriptionPaymentID = nil
+        row.automaticSubscriptionPayment = nil
+        var extra = row.details
+        extra.matchedSubscription = nil
+        row.extraData = extra.stored
     }
 
     func untickSubscriptionReminder(id: UUID, billingDate: Date) throws {
@@ -888,6 +941,12 @@ final class Repository {
         let reopened = Set(subscription.reopenedDates)
         for billingDate in subscription.billingDates(through: date)
         where !completed.contains(billingDate) && !reopened.contains(billingDate) {
+            // An existing expense with the exact merchant needs a choice before a scheduled expense is created.
+            let name = SmartName.key(subscription.name)
+            let found = try subscriptionCandidates(subscription, on: billingDate, amountSen: nil)
+            guard name.isEmpty || !found.contains(where: {
+                [$0.merchant, $0.extra.detected].compactMap { $0 }.contains { SmartName.key($0) == name }
+            }) else { continue }
             try completeBill(model, on: billingDate, automatically: true)
             completed.insert(billingDate)
         }
@@ -1115,6 +1174,10 @@ final class Repository {
         if let link = draft.linkedTransactionID, link == model.linkedTransactionID, try transactionModel(link) == nil { draft.linkedTransactionID = nil }
         try checkDraft(draft, editing: id)
         try checkPeople(model, draft)
+        if let payment = model.subscriptionPayment, model.details.matchedSubscription == true,
+           draft.type != .expense || draft.amountSen != model.amountSen || draft.accountID != model.accountID || draft.occurredAt != model.occurredAt {
+            try unlinkSubscriptionPayment(model, payment)
+        }
         model.typeRaw = draft.type?.rawValue
         model.amountSen = draft.amountSen
         model.occurredAt = draft.occurredAt
@@ -1125,6 +1188,7 @@ final class Repository {
         if var extra = draft.extra {
             if draft.categoryID == nil { extra.take(nil) }
             (extra.detected, extra.renamed) = (model.details.detected, model.details.renamed)
+            extra.matchedSubscription = model.details.matchedSubscription
             model.extraData = extra.stored
         }
         let hasLearned = try rename(model, to: draft.merchant)
@@ -1152,16 +1216,7 @@ final class Repository {
         if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Bill Split.") }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         try releasePeople(model)
-        if let payment = model.subscriptionPayment,
-           let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }) {
-            subscription.reopenedDates = (subscription.reopenedDates ?? []) + [payment.billingDate]
-            if subscription.latestPaymentID == id {
-                subscription.latestPaymentID = transactions.first {
-                    $0.id == payment.previousPaymentID && $0.subscriptionID == subscription.id
-                        && $0.statusRaw == TransactionStatus.confirmed.rawValue
-                }?.id
-            }
-        }
+        if let payment = model.subscriptionPayment { try reopenSubscription(payment, removing: id, transactions: transactions) }
         // Notification text is kept as parser and training data, so these rows are hidden, never erased.
         if model.rawNotificationText != nil {
             model.statusRaw = TransactionStatus.discarded.rawValue
@@ -1171,6 +1226,19 @@ final class Repository {
             context.delete(model)
         }
         try commit()
+    }
+
+    private func reopenSubscription(_ payment: SubscriptionPaymentLink, removing id: UUID, transactions: [TransactionModel]) throws {
+        guard let subscription = try subscriptionModels().first(where: { $0.id == payment.subscriptionID }) else { return }
+        if !(subscription.reopenedDates ?? []).contains(payment.billingDate) {
+            subscription.reopenedDates = (subscription.reopenedDates ?? []) + [payment.billingDate]
+        }
+        if subscription.latestPaymentID == id {
+            subscription.latestPaymentID = transactions.first {
+                $0.id == payment.previousPaymentID && $0.subscriptionID == subscription.id
+                    && $0.statusRaw == TransactionStatus.confirmed.rawValue
+            }?.id
+        }
     }
 
     // MARK: Items

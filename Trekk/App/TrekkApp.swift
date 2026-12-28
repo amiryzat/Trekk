@@ -4,13 +4,13 @@ import UserNotifications
 
 @main struct TrekkApp: App {
     init() {
+        UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
         let repository = Spaces.shared.current
         // Someone new is asked when the sign-in page closes.
         if repository.linkedUserID != nil {
             TrekkNotification.requestPermission()
             if TrekkNotification.saysUpdated(on: repository.device) { Task { LogTransactionHandler.lookBack(repository) } }
         }
-        UNUserNotificationCenter.current().delegate = BudgetAlertPresenter.shared
         Repository.willSave = { PaymentChange.shared.willSave($0) }
         RenewReminder.plan()
         PlannedAlerts.set([], for: "trekk.reminder.")  // Reminders was removed in build 152; what it had planned must not come

@@ -33,6 +33,30 @@ import Testing
         }
     }
 
+    @Test func existingExpenseIsLinkedAndUnlinkedWithoutChangingTheBalance() throws {
+        let phone = try Phone(FakeServer(), clock: clock)
+        let repo = phone.repo
+        try withExtendedLifetime(phone) {
+            let bank = try repo.createAccount(name: "Synthetic", provider: .ryt)
+            let due = day(1, 15)
+            let expense = try repo.addTransaction(TransactionDraft(type: .expense, amountSen: 5_000, occurredAt: due,
+                                                                   accountID: bank.id, merchant: "Synthetic power", note: "Receipt kept"))
+            let bill = Subscription(name: "Synthetic power", amountSen: 5_000, nextBillingDate: due,
+                                    showsInBills: true, payment: .automatic, accountID: bank.id)
+            try repo.saveSubscription(bill)
+            try repo.generateDueSubscriptionPayments()
+            #expect(try phone.confirmed().map(\.id) == [expense.id])
+            #expect(throws: LoggedPaymentFound.self) { try repo.tickSubscriptionBill(id: bill.id, billingDate: due) }
+            let linked = try repo.tickSubscriptionBill(id: bill.id, billingDate: due, logged: .this(expense.id))
+            #expect(linked?.subscriptionPayment?.billingDate == due)
+            #expect(try repo.balanceSen(for: bank.id) == -5_000)
+            try repo.undoSubscriptionPayment(id: expense.id)
+            let source = try #require(try phone.confirmed().first)
+            #expect(source.note == "Receipt kept" && source.subscriptionPayment == nil)
+            #expect(try repo.balanceSen(for: bank.id) == -5_000)
+        }
+    }
+
     @Test func nothingFallsDueAfterTheEndDate() throws {
         let phone = try Phone(FakeServer(), clock: clock); let repo = phone.repo
         try withExtendedLifetime(phone) {
