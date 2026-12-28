@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 176); Android 0.18.10
+- **Version:** 1.0 (build 177); Android 0.18.11
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 177) and Android 0.18.11, account selectors
+
+- Account selectors use rounded scrolling containers. Bill and subscription editing places Delete before Save.
 
 ### 1.0 (build 176), payment status alignment
 

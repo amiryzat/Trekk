@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "177",
+    "iosVersion": "1.0",
+    "androidBuild": 100,
+    "androidVersion": "0.18.11",
+    "improvements": [
+      "Account choices have a consistent scrollable container, and bill and subscription actions are easier to find."
+    ]
+  },
+  {
     "iosBuild": "176",
     "iosVersion": "1.0",
     "fixes": [

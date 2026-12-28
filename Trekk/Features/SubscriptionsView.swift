@@ -232,11 +232,11 @@ struct SubscriptionForm: View {
                 Section {
                     if editing {
                         HStack(spacing: 12) {
-                            Button(action: save) { Text("Save changes").besideButton(Theme.apricot, fill: Theme.amberWash) }
-                                .disabled(chooser.isLoading)
                             Button(role: .destructive) { confirmingDelete = true } label: {
                                 Text("Delete \(noun)").besideButton(Theme.error)
                             }
+                            Button(action: save) { Text("Save changes").besideButton(Theme.apricot, fill: Theme.amberWash) }
+                                .disabled(chooser.isLoading)
                         }
                         .buttonStyle(.press)
                     } else {
