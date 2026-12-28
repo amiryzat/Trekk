@@ -59,8 +59,8 @@ class DomainTest {
         assertEquals(parsed(TransactionType.INCOME, 100, null, method), mae("You\u2019ve just received RM 1.00 in your account ending ***0000. REF: 20260101TESTMYKL010ORM00000000"))
         assertEquals(parsed(TransactionType.EXPENSE, 125050, "AHMADAMIRULTESTINGBINUJIAN", PaymentMethod.QR), mae("Successful payment of RM 1,250.50 to AHMADAMIRULTESTINGBINUJIAN. REF: QR00000000."))
         assertEquals(parsed(TransactionType.EXPENSE, 100, "KEDAI UJIAN SDN. BHD", PaymentMethod.QR), mae("Maybank2u: Scan & Pay\nSuccessful payment of RM 1.00 to KEDAI UJIAN SDN. BHD. REF: QR00000000."))
-        val fpx = "Successful payment of RM1,013.50 to KEDAI UJIAN on 28 Dec 2026 10:02:55. Did not perform this transaction? Please call 03-00000000. FPX ID: 0000000000000000"
-        for (text in listOf(fpx, "Maybank2u: FPX Payments\n$fpx")) assertEquals(parsed(TransactionType.EXPENSE, 101350, "KEDAI UJIAN", PaymentMethod.WEB_PAYMENT), mae(text))
+        val fpx = "Successful payment of RM1,011.10 to KEDAI UJIAN on 01 Jan 2026 12:00:00. Did not perform this transaction? Please call 03-00000000. FPX ID: 0000000000000000"
+        for (text in listOf(fpx, "Maybank2u: FPX Payments\n$fpx")) assertEquals(parsed(TransactionType.EXPENSE, 101110, "KEDAI UJIAN", PaymentMethod.WEB_PAYMENT), mae(text))
         for (text in listOf("The more you transact, the more you can earn.", "Successful payment of RM 1.00 to KEDAI UJIAN.", "RM 1.00 payment failed. REF: QR00000000",
             "Un" + fpx.replaceFirstChar(Char::lowercase), "Unsuccessful payment of RM 1.00 to KEDAI UJIAN. REF: QR00000000.")) assertEquals(text, ParseResult.Unrecognised, mae(text))
         assertEquals(parsed(TransactionType.INCOME, 100, null, PaymentMethod.QR), NotificationParser.parse(Provider.TNG, "RM1.00 received for AHMAD AMIRUL TESTING BIN UJIAN."))
