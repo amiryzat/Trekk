@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "169",
+    "iosVersion": "1.0",
+    "fixes": [
+      "Account choices stay inside their slider when scrolling."
+    ]
+  },
+  {
     "iosBuild": "168",
     "iosVersion": "1.0",
     "androidBuild": 95,
