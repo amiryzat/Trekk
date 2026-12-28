@@ -37,7 +37,8 @@ private struct ChoiceStrip<Choice: Hashable, Content: View>: View {
 
     var body: some View {
         ScrollViewReader { strip in
-            ScrollView(.horizontal, showsIndicators: false) { content }
+            ScrollView(.horizontal, showsIndicators: false) { content.padding(.horizontal, 20) }
+                .scrollClipDisabled()
                 .onAppear { strip.scrollTo(selection, anchor: .center) }
                 .onChange(of: selection) { withAnimation(reduceMotion ? nil : .snappy) { strip.scrollTo(selection, anchor: .center) } }
         }
@@ -511,7 +512,7 @@ struct PayLaterPurchaseForm: View {
     }
 
     private var providerSection: some View {
-        Section("Provider") { ProviderChips(provider: $provider) }.listRowBackground(Theme.card)
+        Section("Provider") { ProviderChips(provider: $provider).listRowInsets(EdgeInsets()) }.listRowBackground(Theme.card)
     }
 
     private var nameRow: some View {
@@ -544,7 +545,7 @@ struct PayLaterPurchaseForm: View {
 
     private var paidFromSection: some View {
         Section {
-            AccountChips(accounts: cashAccounts, selection: $paidFromID)
+            AccountChips(accounts: cashAccounts, selection: $paidFromID, horizontalInset: 20).listRowInsets(EdgeInsets())
         } header: { Text("Paid from").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
@@ -553,7 +554,7 @@ struct PayLaterPurchaseForm: View {
         let options = provider.tenures.filter { $0 <= 24 || provider.tenures.count <= 6 }
         let free = rule?.freeTenures ?? []
         return Section {
-            TenureTiles(options: options, free: free, tenure: $tenure)
+            TenureTiles(options: options, free: free, tenure: $tenure).listRowInsets(EdgeInsets())
         } header: { Text("Tenure").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }

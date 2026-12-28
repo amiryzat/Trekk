@@ -180,6 +180,7 @@ struct ChoiceChips<Item: Hashable>: View {
     var detail: (Item) -> String? = { _ in nil }
     /// An account's, for its logo.
     var style: (Item) -> CardStyle? = { _ in nil }
+    var horizontalInset: CGFloat = 0
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -209,6 +210,7 @@ struct ChoiceChips<Item: Hashable>: View {
                 }
             }
             .padding(.vertical, 2)
+            .padding(.horizontal, horizontalInset)
         }
         // What was chosen elsewhere may lie past the edge.
         .onAppear { scroll.scrollTo(selection) }
@@ -222,11 +224,13 @@ struct AccountChips: View {
     let accounts: [Account]
     @Binding var selection: UUID?
     var none: String? = "None"
+    var horizontalInset: CGFloat = 0
 
     var body: some View {
         ChoiceChips(items: (none == nil ? [] : [nil]) + accounts.inOrder.map { Optional($0.id) }, selection: $selection,
                     title: { id in accounts.first { $0.id == id }?.name ?? none ?? "" },
-                    style: { id in accounts.first { $0.id == id }?.style })
+                    style: { id in accounts.first { $0.id == id }?.style }, horizontalInset: horizontalInset)
+            .scrollClipDisabled()
     }
 }
 
