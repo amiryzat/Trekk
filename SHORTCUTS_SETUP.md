@@ -44,7 +44,7 @@ More tab → Apple Pay setup installs the Wallet-trigger shortcut that logs card
 
 ## Subscription payments
 
-If a bank notification or Apple Pay automation already logs a subscription charge, select **Reminder only** in its settings. Tick it in **Home → Bills** to track the payment. **When I tick it** records an expense when you check the bill. **Automatically** records an expense on or after the due date when Trekk is active. To reopen a paid cycle, tap its checkmark in Bills or delete its linked expense in Transactions.
+If Trekk has already logged the charge, **When I tick it** offers eligible expenses to link before recording a new one. **Automatically** records an expense when Trekk is active on or after the due date, unless a nearby expense matches the amount, payer and merchant. A bank alert that arrives after Trekk records an expense can still cause a second entry. Use **Reminder only** if the bank logs a payment that may arrive late. To reopen a cycle, tap its checkmark in Bills. This keeps expenses you linked from Transactions.
 
 After changing a subscription's payment mode, scroll below **Category** and tap **Save changes**.
 

@@ -730,7 +730,7 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                     val edit = { ui.push(form = true) { SubscriptionForm(s, true) } }
                     TickRow(bill.isPaid, s.name, bill.isPaid || missing || !automatic || bill.date <= today, {
                         when {
-                            payment != null -> ui.write(failed) { deleteTransaction(payment.id) }
+                            payment != null -> ui.write(failed) { undoSubscriptionPayment(payment.id) }
                             bill.reminderDone -> ui.write(failed) { untickReminder(s.id, bill.date) }
                             missing -> edit()
                             s.asksAmount -> paying = bill

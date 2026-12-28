@@ -394,13 +394,20 @@ fun Edit.saveTransaction(t: Transaction) {
     if (old != null && old.method != t.method && csv != null) csv = JSONObject(csv).put("payment_type", "").put("payment_type_local", "").toString()
     val base = if (old == null) t.copy(merchant = t.merchant.clean()) else t.copy(merchant = old.merchant, extra = t.extra.copy(detected = old.extra.detected, renamed = old.extra.renamed))
     val (named, hasLearned) = if (old == null) base to false else renamed(base, t.merchant)
-    val saved = named.copy(note = t.note.clean(), destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
+    val cleared = old?.subscription?.takeIf {
+        old.extra.matchedSubscription == true &&
+            (t.type != TransactionType.EXPENSE || t.amountSen != old.amountSen || t.accountId != old.accountId || t.occurredAt != old.occurredAt)
+    }
+    val saved = named.copy(subscription = if (old != null && cleared == null) old.subscription else null,
+        note = t.note.clean(), destinationId = t.destinationId.takeIf { transfer }, categoryId = t.categoryId.takeIf { !transfer },
         // The expense a refund was for can have been deleted on another phone.
         linkedId = t.linkedId.takeIf { t.type == TransactionType.REFUND && (it != old?.linkedId || it in book[Kinds.transactions]) }, autoCategory = false.takeIf { !transfer && t.categoryId != null },
-        extra = named.extra.with(CategoryPick.of(t.categoryId.takeIf { !transfer }, t.extra)),
+        extra = named.extra.with(CategoryPick.of(t.categoryId.takeIf { !transfer }, t.extra))
+            .copy(matchedSubscription = old?.extra?.matchedSubscription.takeIf { cleared == null }),
         csvMetadata = csv, status = Status.CONFIRMED, reviewReason = null, updatedAt = now, createdAt = old?.createdAt ?: now)
     check(saved)
     if (old != null) checkPeople(old, saved)
+    if (cleared != null) reopenSubscription(cleared, t.id)
     put(Kinds.transactions, saved)
     if (hasLearned) tidyNames()
 }
@@ -413,11 +420,15 @@ fun Edit.deleteTransaction(id: String) {
     if (book.isPlanRecord(id)) throw Problem(PayLaterProblem.LINKED)
     releasePeople(t)
     // The bill it paid opens again.
-    t.subscription?.let { link -> book[Kinds.subscriptions][link.subscriptionId]?.let { s ->
-        val previous = book[Kinds.transactions][link.previousPaymentId]?.takeIf { it.subscription?.subscriptionId == s.id && it.status == Status.CONFIRMED }?.id
-        put(Kinds.subscriptions, s.copy(reopenedDates = s.reopenedDates + link.date, latestPaymentId = if (s.latestPaymentId == id) previous else s.latestPaymentId))
-    } }
+    t.subscription?.let { reopenSubscription(it, id) }
     if (t.rawText != null) put(Kinds.transactions, t.copy(status = Status.DISCARDED, linkedId = null, updatedAt = now)) else remove(Kinds.transactions, id)
+}
+
+internal fun Edit.reopenSubscription(link: SubscriptionLink, id: String) {
+    val s = book[Kinds.subscriptions][link.subscriptionId] ?: return
+    val previous = book[Kinds.transactions][link.previousPaymentId]?.takeIf { it.subscription?.subscriptionId == s.id && it.status == Status.CONFIRMED }?.id
+    put(Kinds.subscriptions, s.copy(reopenedDates = (s.reopenedDates + link.date).distinct(),
+        latestPaymentId = if (s.latestPaymentId == id) previous else s.latestPaymentId))
 }
 
 fun Edit.dismissReview(id: String) {

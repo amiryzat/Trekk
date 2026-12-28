@@ -31,6 +31,27 @@ class BillsAndRecurringTest {
         assertTrue(store.book().confirmed.isEmpty())
     }
 
+    @Test fun existingExpenseIsLinkedAndUnlinkedWithoutChangingTheBalance() {
+        val store = phone()
+        val bank = store.account("Synthetic")
+        val due = day(1, 15)
+        val expense = Transaction(newId(), TransactionType.EXPENSE, 5_000, due.startMs, bank.id, merchant = "Synthetic power",
+            note = "Receipt kept", createdAt = now, updatedAt = now)
+        val bill = Subscription(newId(), "Synthetic power", 5_000, scheduled = due,
+            showsInBills = true, payment = BillPayment.AUTOMATIC, accountId = bank.id)
+        store.write(now) { saveTransaction(expense); saveSubscription(bill, due, null); payDueSubscriptions() }
+        assertEquals(expense.id, store.book().confirmed.single().id)
+        assertThrows(LoggedPaymentFound::class.java) { store.write(now) { tickBill(bill.id, due) } }
+        store.write(now) { loggedPayment = expense.id; tickBill(bill.id, due) }
+        assertEquals(due, store.book().confirmed.single().subscription?.date)
+        assertEquals(95_000L, Ledger.balanceSen(bank, store.book().confirmed))
+        store.write(now) { undoSubscriptionPayment(expense.id) }
+        val source = store.book().confirmed.single()
+        assertEquals("Receipt kept", source.note)
+        assertNull(source.subscription)
+        assertEquals(95_000L, Ledger.balanceSen(bank, store.book().confirmed))
+    }
+
     @Test fun nothingFallsDueAfterTheEndDate() {
         val store = phone(); val bank = store.account("Synthetic")
         val rent = Subscription(newId(), "Synthetic rent", 5_000, scheduled = day(11, 5, 2026), showsInBills = true, payment = BillPayment.AUTOMATIC, accountId = bank.id, extra = SubscriptionExtra(endsOn = day(12, 31, 2026)))
