@@ -69,6 +69,8 @@ data class Category(override val id: String, val name: String, val createdAt: Lo
     val symbol get() = if (symbolName == "tag") CategoryRules.suggestedSymbol(name) else symbolName
     /** [defaultColor] is stored when nobody chose one, so it follows the name too. */
     val color get() = if (colorHex == defaultColor) CategoryRules.suggestedColor(name) else colorHex
+    /** Every row of a list asks for them, so they are worked out once. See `workedOut` in Subcategory.kt. */
+    val subcategories by lazy { workedOut }
     companion object { const val defaultColor = 0xE8742E }
 }
 

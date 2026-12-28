@@ -7,6 +7,9 @@ struct RollingText: View {
     let text: String
     let font: Font
     var color = Theme.text
+    /// Set where the text stands at one side or in the middle of a fixed place, which it then fills: only the text itself is laid out for
+    /// each frame, and it stays on its line. Without it the text's edge glides with the card and rolls at the same time, and starts with a jump.
+    var side: Alignment?
 
     @Environment(\.fontResolutionContext) private var fontContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -14,10 +17,11 @@ struct RollingText: View {
     /// More than one line, which can't roll.
     @State private var wraps = false
 
-    init(_ text: String, font: Font, color: Color = Theme.text) {
+    init(_ text: String, font: Font, color: Color = Theme.text, side: Alignment? = nil) {
         self.text = text
         self.font = font.monospacedDigit()  // or the digits push each other around while they turn
         self.color = color
+        self.side = side
     }
 
     @MainActor private struct Turn {
@@ -51,7 +55,7 @@ struct RollingText: View {
     var body: some View {
         let glyphs = Glyphs.of(font.resolve(in: fontContext))
         let lines = glyphs.size * 1.9
-        TimelineView(.animation(paused: turn == nil)) { time in
+        placed(TimelineView(.animation(paused: turn == nil)) { time in
             let at = turn?.at(time.date) ?? 1
             let look = wraps ? nil : turn?.roll.look(at: at)
             Room(width: look?.width, natural: turn?.roll.goal.width ?? 0, bleed: glyphs.bleed) {
@@ -66,7 +70,7 @@ struct RollingText: View {
                     .allowsHitTesting(false)
                 }
             }
-        }
+        })
         // The clock gives every step. Without this, the change of a filter fades the old and the new number through each other.
         .transaction { $0.animation = nil }
         .geometryGroup()  // still moves with its card
@@ -82,6 +86,11 @@ struct RollingText: View {
             guard turn != nil, (try? await Task.sleep(for: .seconds(NumberRoll.time + 0.4))) != nil else { return }
             turn = nil
         }
+    }
+
+    /// A frame only where it is needed: even an empty one offers the text its own width of this moment again, and a growing one wraps.
+    @ViewBuilder private func placed(_ text: some View) -> some View {
+        if let side { text.frame(maxWidth: .infinity, alignment: side) } else { text }
     }
 
     private func draw(_ look: NumberRoll.Look, _ turn: Turn, color: Color, in context: GraphicsContext, _ size: CGSize) {
@@ -109,6 +118,12 @@ struct RollingText: View {
                 guard y < row * 0.99 else { continue }
                 var place = place
                 place.translateBy(x: 0, y: y)
+                if em < 16, abs(y) >= 0.01 {
+                    // Small ones fade as a whole: it looks the same, and a gradient for each digit in each frame is slow.
+                    place.opacity *= min(max((0.9 - abs(y) / row) / 0.7, 0), 1)
+                    place.fill(glyphs.digits[(Int(digit) % 10 + 10) % 10], with: .color(color))
+                    continue
+                }
                 place.fill(glyphs.digits[(Int(digit) % 10 + 10) % 10], with: abs(y) < 0.01 ? .color(color)
                            : .linearGradient(fade, startPoint: CGPoint(x: 0, y: top - y), endPoint: CGPoint(x: 0, y: bottom - y)))
             }

@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 159); Android 0.17.5
+- **Version:** 1.0 (build 160); Android 0.17.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 160) and Android 0.17.6, smooth filtering
+
+- Transactions: tapping a category, clearing a filter or changing the period moves without stutter. It looks the same as before, with much less work for each frame.
+- iPhone: pages with many payments answer sooner, because the payments are read again only when one has changed.
+- iPhone: the ring moves together with its card. It used to jump ahead and looked cut off for a moment, and its amount and percent started a little beside their place.
+- iPhone: "Life & Entertainment" is no longer cut off beside the ring.
 
 ### 1.0 (build 159) and Android 0.17.5, search finds every detail
 

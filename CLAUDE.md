@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Filtering in Transactions moves without stutter on both phones; the iPhone's ring moves with its card | Build 160, Android 0.17.6. Measured and recorded on simulators, not yet confirmed by the user. |
 | UI | iPhone: the spending chart changes point by point too; Android: cards below a folding card follow its edge; Bills: months slide in from their side | Build 156, Android 0.17.2. Unit, store and UI tests, recorded on simulators, not yet confirmed by the user. |
 | Debt | Schedule folded by month or provider, with a choice only from two plans on | Build 155, Android 0.17.1. UI tests and looked at on simulators, not yet confirmed by the user. |
 | UI | Android: the spending chart changes between W, M and Y point by point | Android 0.17.1. Unit test, recorded on the emulator, not yet confirmed by the user. |
@@ -133,7 +134,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.17.5 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.17.6 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -308,6 +309,12 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 - **Rolling numbers (build 124, Android 0.12.4).** After a recording the user sent: a number that follows a filter, a search or a period uses `RollingText` (both apps), never a plain text, or iOS fades the old and the new number through each other. Each digit is a wheel, up when the number grows and down when it shrinks; words change at once and slide. Below zero the size without the sign decides, or −220 turns almost all the way round to −300 (build 151). `NumberRoll` (Domain, ported to Kotlin) has the rules and starts from what is on screen, so typing quickly doesn't jump. In a `CardRow` it is `rolls`, off by default, so transaction rows stay plain. Home's account cards don't use it. A text on several lines, or one without a number, just changes; so does everything with Reduce Motion. On Android the drawing must stay before `layout` in the modifier, or a number that gets shorter is drawn too small.
 - **When payments change (build 151, Android 0.15.4).** The user filmed the chart and the list jumping to their new state, on the iPhone already finished behind the closing form. Every save calls `Repository.willSave`, and `PaymentChange` holds what the pages show until the form is off the screen (about 0.25 s), then lets it go in one `.snappy` animation. A page takes payments from `@Payments`, never from a `@Query` of its own, or it jumps ahead. Only the pictures wait: saved data and what forms check are always current. `glidesWithPayments` lets a chart move for payments and not for a filter or period; a drawn chart is an `Animatable` with `Figures`. A page behind another tab or page rests (`tabRest`) and changes when it is seen, or it takes the frames of the one in front. On Android `Layer` (Ui.kt) shows the page below with the old `Book` until the form is nearly gone, and `gliding` (Moving.kt) moves the figures of a chart. Reduce Motion: all of it changes at once.
 - **Pages with payments aren't a `List` on iPhone (build 151).** A `List` gives a row its new height at once, and the whole page jumped up to 30 pt when a payment went. Home is a `ScrollView`; a person, a split, a loan plan, a bill and the entries of a report are a `CardPage` (Theme.swift), where `cardListRow` and `cardAlignedHeader` place things as a list does.
+- **Smooth filtering (build 160, Android 0.17.6).** The user likes this movement and found it laggy, but only while nothing recorded the screen (probably because a recording keeps the processor fast; not proven). So don't judge smoothness by a recording, measure how long each frame takes. Causes that were measured with 1,086 made-up payments, and what must stay:
+  - iPhone: every drawing read all payments from SwiftData again, more than everything else together. `PaymentValues` keeps the values and reads them again only when a payment has changed. It relies on all writes going through the main context.
+  - Android: a rolling number changed its width in every frame, so the whole page was laid out again. `RollingText(side:)` (Kotlin `side`) is for a number in a fixed place, such as the ring's amount and the legend's percent. On iPhone it also keeps the number on its line: before, it started about 8 pt beside it. Only such a number may have a frame around it there: even an empty frame made a growing text wrap and shrink for a moment.
+  - Android: a card and its rows are on layers of their own while they move (`movingCard`, `MovingRows`), and the closed panel's hidden filters follow only when the movement is over (`FilterPanel`), or at once when it is pulled up.
+  - A gradient for each digit in each frame was slow, so digits below 16 fade as a whole. `Category.subcategories` is worked out once (Kotlin).
+  - iPhone: `glidesWithPayments` ends in a `.geometryGroup()`. Without it the ring was in its new place at once while its mask, its amount and the card still glided, and it looked cut off.
 - **Category ring (build 125, Android 0.12.5).** The user asked for charts in the categories' colours and to touch them. `CategoryRing` (both apps) is the only ring; `RingMath` (Domain, ported to Kotlin) says which part is under a finger and how dark a colour must be on white. `RingChoice` holds the picked name and only the ring and `ReportBars` (Kotlin `BarsCard`) read it, so the page isn't rebuilt. A tap picks, tapping again lets go. On iPhone a finger has to rest 0.18 s before it goes from part to part, on Android it moves sideways, so that swiping up still scrolls. The legend on Transactions still filters. The bars are drawn in a `Canvas` over invisible marks, which keep the scale, the touch and VoiceOver. A part that stands for several categories is grey. `Theme.categoryIcon` (Kotlin `category`) is the one colour for icons and charts: never `chartColors` for a category.
 - **Big figures (build 115, Android 0.11.3).** The top card of a Statistics page has the label, the big amount under it and then the note, all on the left (`FigureRow(large:)`). Smaller rows keep the label left and the amount right. The user found big amounts on the right confusing.
 - **Android page header (build 115, 0.11.3).** A page has a round back button and a centred title, as on the iPhone (`Bar` in Parts.kt). Forms keep theirs.
@@ -607,7 +614,7 @@ TrekkTests/
   RingMathTests.swift             — which part a finger is on, and colours on white
   SubcategoryTests.swift          — subcategories: totals once, renaming, removing, older entries, new defaults, and Life & Entertainment on two phones
   SmartNameTests.swift            — made-up names, learning, older rows, and two phones
-  PaymentChangeTests.swift        — when pages hold their figures, and how a chart gets to the new ones
+  PaymentChangeTests.swift        — when pages hold their figures, how a chart gets to the new ones, and that kept payments are never old
   NumberRollTests.swift           — a number ends on its new value, also when interrupted, and turns the right way
   ChartDrawingTests.swift         — a chart starts empty, ends whole and never goes back
   PeriodBarTests.swift            — the panel's dates and steps, and the balance over time
@@ -653,6 +660,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
+- Build 160, Android 0.17.6: waiting for the user: whether filtering is smooth now on both phones with nothing recording (the simulators draw 60 frames a second, the phones 120). VoiceOver, TalkBack and Reduce Motion weren't tried.
 - Build 159, Android 0.17.5: waiting for the user: Filtered alerts on the iPhone, the Loans & BNPL card in Goals and the search on both phones.
 - Build 158, Android 0.17.4: waiting for the user: the tidied Recurring page on both phones.
 - Build 157, Android 0.17.3: waiting for the user: Maintenance in Transport on both phones. Only built, at the user's request.

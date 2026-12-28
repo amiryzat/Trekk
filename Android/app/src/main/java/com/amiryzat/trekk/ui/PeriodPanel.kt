@@ -250,7 +250,14 @@ fun FilterPanel(filter: TransactionFilter, count: Int, sorts: Boolean = false, r
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = (motion.open.value * 4).coerceIn(0f, 1f) }.then(if (open) Modifier else Modifier.clearAndSetSemantics {})) {
-                if (built) FilterOptions(filter, count, sorts, onChange, scroll, unfolded, inset) { set(false) }
+                // Closed, it waits until the page has come to rest: nobody sees it, and building it took part of the frame in which the list starts to move.
+                val seen by remember { derivedStateOf { motion.open.value > 0f } }
+                var options by remember { mutableStateOf(filter to count) }
+                val isClosed = !open && !seen
+                if (isClosed) LaunchedEffect(filter, count) { delay(1100); options = filter to count }
+                else if (options != filter to count) options = filter to count
+                val (filter, count) = options
+                if (built) FilterOptions(filter, count, isClosed, sorts, onChange, scroll, unfolded, inset) { set(false) }
             }
         }
     }
@@ -382,7 +389,7 @@ private fun Fold(title: String, choice: String, on: Boolean, unfolded: MutableSt
 
 /** Every filter but the dates, and the ones saved with a name. Every choice shows on the page behind at once. */
 @Composable
-private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean, onChange: (TransactionFilter) -> Unit, scroll: ScrollState, unfolded: MutableState<String?>, inset: Dp, close: () -> Unit) {
+private fun FilterOptions(filter: TransactionFilter, count: Int, isClosed: Boolean, sorts: Boolean, onChange: (TransactionFilter) -> Unit, scroll: ScrollState, unfolded: MutableState<String?>, inset: Dp, close: () -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var name by remember { mutableStateOf("") }
@@ -400,7 +407,8 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, sorts: Boolean,
     val narrowed = filter.removing(FilterPart.Dates).isOn || filter.sort != TransactionSort.NEWEST
     Column(Modifier.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp + inset), Arrangement.spacedBy(22.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { RollingText(TransactionFilter.count(count), F.subhead, c.muted, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            // A new one when the panel opens, or it would roll there from the count before.
+            Box(Modifier.weight(1f)) { key(isClosed) { RollingText(TransactionFilter.count(count), F.subhead, c.muted, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } }
             TextButton({ onChange(TransactionFilter().withDates(filter)) }, enabled = narrowed) { Text("Clear", style = F.subhead, color = if (narrowed) c.amber else c.muted) }
         }
         val large = LocalDensity.current.fontScale >= 1.5f

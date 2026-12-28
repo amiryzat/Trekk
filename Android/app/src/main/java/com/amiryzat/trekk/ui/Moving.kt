@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,7 +85,8 @@ fun Modifier.movingCard(radius: Dp): Modifier {
     val edge = remember { Glide(scope) }
     val fill = c.card
     val line = c.hairline
-    return onSizeChanged { if (folding.intValue > 0) edge.set(it.height.toFloat()) else edge.to(it.height.toFloat()) }.drawWithContent {
+    // Two layers: while the edge glides, neither what is in the card nor what is around it is drawn again.
+    return graphicsLayer().onSizeChanged { if (folding.intValue > 0) edge.set(it.height.toFloat()) else edge.to(it.height.toFloat()) }.drawWithContent {
         val tall = edge.value ?: size.height
         val round = CornerRadius(radius.toPx())
         drawRoundRect(fill, size = Size(size.width, tall), cornerRadius = round)
@@ -92,7 +94,7 @@ fun Modifier.movingCard(radius: Dp): Modifier {
         if (tall == size.height) drawContent() else clipRect(bottom = tall) { this@drawWithContent.drawContent() }
         val thin = 0.5.dp.toPx()
         drawRoundRect(line, Offset(thin / 2, thin / 2), Size(size.width - thin, tall - thin), CornerRadius(round.x - thin / 2), Stroke(thin))
-    }
+    }.graphicsLayer()
 }
 
 /** Glides when something beside or above it in the same card changes its height. */
@@ -209,9 +211,9 @@ fun <T> MovingRows(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifie
         rows.forEachIndexed { i, one -> if (!one.leaves) { one.y = y.toFloat(); y += placed[i].height } else one.y = one.from ?: 0f }
         layout(limits.maxWidth, y) {
             rows.forEachIndexed { i, one ->
-                val still = clock == null || !one.leaves && one.alphaFrom == 1f && (one.from ?: one.y) == one.y
-                if (still) placed[i].place(0, one.y.toInt())
-                else placed[i].placeWithLayer(0, 0) { val at = clock!!.value; translationY = one.y(at); alpha = state.alpha(one, at); compositingStrategy = CompositingStrategy.ModulateAlpha }
+                // Each on a layer of its own while anything moves, or the ones that stand still are drawn again for every frame.
+                if (clock == null) placed[i].place(0, one.y.toInt())
+                else placed[i].placeWithLayer(0, 0) { val at = clock.value; translationY = one.y(at); alpha = state.alpha(one, at); compositingStrategy = CompositingStrategy.ModulateAlpha }
             }
         }
     }
