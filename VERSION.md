@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 162); Android 0.18.0
+- **Version:** 1.0 (build 163); Android 0.18.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 163) and Android 0.18.1, clearer alerts and subscription payments
+
+- Budget alerts show the budget and amount in the body. They warn at 80%, at the limit and when spending goes over. Tap to open the budget.
+- Each newly installed build shows a release summary once. More → What's New has the full notes. PayLater reminders open Bills & Debt.
+- When checking off a subscription, choose an existing expense if Trekk finds one. Undoing the link keeps the expense. Scheduled subscriptions wait when a nearby expense also matches the payer, amount and merchant. A later bank alert can still create a second expense.
+- Tests passed for budget and bill rules on the iPhone simulator, and for Kotlin rules and budget and bill storage on the Android emulator. Notification appearance and taps on phones are pending.
 
 ### 1.0 (build 162) and Android 0.18.0, alerts are read again
 

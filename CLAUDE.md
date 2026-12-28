@@ -10,6 +10,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Budget and update notifications, with budget links and What's New | Build 163, Android 0.18.1. |
+| Bills | Link an existing expense when checking off a subscription | Build 163, Android 0.18.1. A late alert after an expense is created can still duplicate it. |
 | 2 | Alerts are read again after every update; payments in a new wording are recorded when they are plain; a late alert keeps its own time | Build 162, Android 0.18.0. Unit and store tests in both apps, not yet confirmed by the user. |
 | 2 | Maybank FPX payments are read, and alerts waiting in Review are recorded once an update knows their wording | Build 161, Android 0.17.7. Unit and store tests in both apps, not yet confirmed by the user. |
 | UI | Filtering in Transactions moves without stutter on both phones; the iPhone's ring moves with its card | Build 160, Android 0.17.6. Measured and recorded on simulators, not yet confirmed by the user. |
@@ -136,7 +138,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.18.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.18.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -669,6 +671,8 @@ At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 on
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 163, Android 0.18.1: check notification previews and taps for budgets, updates and PayLater. Late alerts after a subscription expense still need reconciliation.
 
 - Build 162, Android 0.18.0: waiting for the user: a real late alert after the iPhone was offline, and whether payments in a new wording are recorded rightly. What Shortcuts does when several alerts arrive at once was never tried.
 - Build 161, Android 0.17.7: the TGV payment that waited was recorded on the Xiaomi (28 December 2026). Waiting for the user: the next real FPX payment on the Xiaomi. Reloading an e-wallet by FPX is logged as an expense, because no real alert of the wallet's side is known.
