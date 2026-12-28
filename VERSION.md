@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 166); Android 0.18.4
+- **Version:** 1.0 (build 167); Android 0.18.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 167) and Android 0.18.5, bill category icons
+
+- Bills and subscriptions without a picture show their selected category or subcategory icon.
 
 ### 1.0 (build 166) and Android 0.18.4, account order and iPhone icon sizing
 

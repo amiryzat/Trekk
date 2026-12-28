@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "167",
+    "iosVersion": "1.0",
+    "androidBuild": 94,
+    "androidVersion": "0.18.5",
+    "improvements": [
+      "Bills and subscriptions without a picture show their chosen category icon."
+    ]
+  },
+  {
     "iosBuild": "166",
     "iosVersion": "1.0",
     "improvements": [

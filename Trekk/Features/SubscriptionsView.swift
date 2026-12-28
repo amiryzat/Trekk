@@ -63,7 +63,7 @@ struct SubscriptionCards: View {
 
     private func subscriptionRow(_ subscription: Subscription) -> some View {
         HStack(spacing: 12) {
-            SubscriptionLogo(data: subscription.logo)
+            SubscriptionLogo(data: subscription.logo, empty: categories.first { $0.id == subscription.categoryID }?.symbol(of: subscription.extra) ?? "arrow.triangle.2.circlepath")
                 .frame(width: 46, height: 46)
                 .clipShape(.rect(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 3) {

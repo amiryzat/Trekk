@@ -331,3 +331,5 @@ TestFlight requires the paid Apple Developer Program.
 - TikTok PayLater's buyer fee is read as 1.5% per month of tenure plus 8% SST on the fee; the source table was unreadable. Check against a real checkout.
 - Atome, Grab PayLater, Lazada PayLater and Boost PayFlex: find published rates before adding defaults.
 - Instalment payments logged by a bank notification and by a Bills tick would count twice; should Trekk match them automatically?
+
+Bills and subscriptions without a picture display their selected category or subcategory icon.
