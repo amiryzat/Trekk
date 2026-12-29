@@ -567,7 +567,7 @@ private struct SpendingRankRow: View {
         layout {
             HStack(spacing: 10) {
                 Text(initials.isEmpty ? "?" : initials).font(Theme.font(.caption, weight: .semibold))
-                    .foregroundStyle(Theme.controlAccent).frame(width: 40, height: 40)
+                    .foregroundStyle(Theme.amber).frame(width: 40, height: 40)
                     .background(Theme.amberWash, in: .rect(cornerRadius: 12)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(line.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)

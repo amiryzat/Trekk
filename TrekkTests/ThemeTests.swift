@@ -67,7 +67,7 @@ struct ThemeTests {
         var pairs = Self.pages.flatMap { place, surface in
             [("accentIcon on \(place)", Theme.accentIcon, surface), ("controlAccent on \(place)", Theme.controlAccent, surface),
              ("the dot of another page on \(place)", Theme.inactive, surface),
-             ("expenseIcon on \(place)", Theme.expenseIcon, surface), ("a selected chip on \(place)", Theme.selected, surface)]
+             ("expenseIcon on \(place)", Theme.expenseIcon, surface), ("selection indicator on \(place)", look.style == .dark ? Theme.selected : Theme.selectionEdge, surface)]
         }
         pairs += Theme.chartColors.enumerated().map { ("chart colour \($0)", $1, [Theme.card]) }
         pairs += [("no category in a chart", Theme.categoryIcon(nil), [Theme.card])]
@@ -88,5 +88,39 @@ struct ThemeTests {
         #expect(look.ratio(Theme.card, on: [Theme.canvas]) >= 1.08)
         #expect(look.ratio(Theme.raised, on: [Theme.card]) >= 1.15)
         #expect(look.ratio(Theme.hairline, on: [Theme.card]) >= 1.3)
+    }
+
+    @Test func accentRange() {
+        for raw in ["", "hue:-1", "hue:360", "hue:nan", "obsolete"] {
+            #expect(Accent(raw).choice == "Trekk Orange")
+        }
+        let dark = Look(style: .dark, contrast: .normal)
+        let original = Accent("")
+        let blue = Accent("Ocean Blue")
+        let day = Look(style: .light, contrast: .normal)
+        let ink = day.rgb([blue.ink])
+        #expect([ink.r, ink.g, ink.b].map { Int(($0 * 255).rounded()) } == [7, 90, 155])
+        for (color, value) in [(original.ink, 0xF2935F), (original.soft, 0xF5B185), (original.action, 0xF4B28A),
+                               (blue.ink, 0x86C0FC), (blue.action, 0x9CCCFF), (original.selected, 0xF0E2D9), (Theme.categoryIcon(0xFF7938), 0xF2935F)] {
+            let rgb = dark.rgb([color])
+            let bytes = [rgb.r, rgb.g, rgb.b].map { Int(($0 * 255).rounded()) }
+            #expect(bytes == [value >> 16, value >> 8 & 255, value & 255])
+        }
+        for hue in 0..<360 {
+            let a = Accent("hue:\(hue)")
+            #expect(a.hue == hue)
+            for look in Look.all {
+                for (_, surface) in Self.pages {
+                    #expect(look.ratio(a.ink, on: surface) >= 4.5)
+                    #expect(look.ratio(a.mark, on: surface) >= 3)
+                }
+                #expect(look.ratio(a.soft, on: [Theme.card, Theme.tint(a.soft)]) >= 4.5)
+                #expect(look.ratio(a.ink, on: [Theme.canvas, a.wash]) >= 4.5)
+                #expect(look.ratio(a.mark, on: [Theme.canvas, a.wash]) >= 3)
+                #expect(look.ratio(a.icon, on: [Theme.badgeFill]) >= 3)
+                #expect(look.ratio(a.onSelected, on: [a.selected, .black.opacity(0.12)]) >= 4.5)
+                #expect(look.ratio(Theme.onAction, on: [a.action]) >= 4.5)
+            }
+        }
     }
 }

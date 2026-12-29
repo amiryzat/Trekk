@@ -155,7 +155,7 @@ private struct RecurringFormView: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(on ? Theme.onSelected : Theme.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(on ? Theme.selected : Theme.raised, in: .rect(cornerRadius: 10))
+                        .choiceBackground(on, in: .rect(cornerRadius: 10), idle: Theme.raised)
                 }
                 .buttonStyle(.press)
                 .accessibilityAddTraits(on ? .isSelected : [])

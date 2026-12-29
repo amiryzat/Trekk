@@ -710,7 +710,7 @@ struct WeekdayRow: View {
                         .font(Theme.font(.subheadline, weight: .semibold))
                         .foregroundStyle(isOn ? Theme.onSelected : Theme.text)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(isOn ? Theme.selected : Theme.raised, in: .capsule)
+                        .choiceBackground(isOn, in: .capsule, idle: Theme.raised)
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel(Self.names[day - 1])

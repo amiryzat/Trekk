@@ -62,7 +62,7 @@ struct TemplatesView: View {
         let parts = template.type == .transfer ? ["Transfer", transfer]
             : [category?.name ?? template.type.rawValue.capitalized, category?.subcategory(of: template)?.name ?? "", name(template.accountID) ?? ""]
         return CardRow(symbol: template.type == .transfer ? "arrow.left.arrow.right" : category?.symbol(of: template) ?? "square.on.square",
-                       iconColor: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon, title: template.name,
+                       iconColor: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.financialHighlight, title: template.name,
                        subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "), amount: template.amountSen.map(Money.format))
     }
 

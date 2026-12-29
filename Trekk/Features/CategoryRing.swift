@@ -9,6 +9,7 @@ import SwiftUI
 /// Categories as parts of a ring, in their own colours. A tap picks a part, a held finger goes from one to the next,
 /// and the middle says what it is. The same part again, or the middle, lets go of it.
 struct CategoryRing: View {
+    @Environment(\.colorScheme) private var scheme
     let parts: [CategorySpend]
     let categories: [Category]
     /// What the whole ring is: "Spent".
@@ -50,7 +51,7 @@ struct CategoryRing: View {
                 RollingText(Money.format(chosen?.amountSen ?? totalSen), font: Theme.font(isLarge ? .title3 : .caption, weight: .bold), side: .center)
                     .lineLimit(1).minimumScaleFactor(0.65)
                 if isLarge, let chosen, totalSen > 0 {
-                    RollingText("\(chosen.amountSen * 100 / totalSen)%", font: Theme.font(.caption, weight: .semibold), color: Theme.chartColor(of: chosen, in: categories), side: .center)
+                    RollingText("\(chosen.amountSen * 100 / totalSen)%", font: Theme.font(.caption, weight: .semibold), color: scheme == .light ? Theme.text : Theme.chartColor(of: chosen, in: categories), side: .center)
                 }
             }
             .frame(width: side * 0.6)

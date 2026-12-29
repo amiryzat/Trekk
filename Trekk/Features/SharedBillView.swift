@@ -80,7 +80,7 @@ struct SharedBillCard: View {
                         Text(outstanding == 0 ? "Everyone settled" :
                              net == 0 ? "Your share settled · \(Money.format(outstanding)) outstanding" :
                              net > 0 ? "You’re owed \(Money.format(net))" : "You owe \(Money.format(-net))")
-                            .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(net >= 0 ? Theme.income : Theme.apricot)
+                            .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(net >= 0 ? Theme.income : Theme.financialHighlight)
                     }
                 }
                 .contentShape(Rectangle())

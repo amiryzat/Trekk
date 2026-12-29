@@ -325,7 +325,7 @@ private fun MultiChoice(ids: List<String>, selectedIds: List<String>, label: (St
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
         for (id in ids) {
             val on = id in selectedIds
-            Text(label(id), Modifier.clip(CircleShape).background(if (on) c.selected else c.raised)
+            Text(label(id), Modifier.choiceBackground(on, CircleShape, c.raised)
                 .clickable(role = Role.Checkbox) { tapped(id) }.semantics { selected = on }.padding(14.dp, 13.dp),
                 style = F.subhead.semi, color = if (on) c.onSelected else c.text)
         }

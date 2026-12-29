@@ -14,15 +14,6 @@ enum Theme {
         .system(style, weight: weight)
     }
 
-    /// The brand colour, in the shades each appearance needs. A new brand colour only changes these; `ThemeTests` measures
-    /// every pair of colours the app uses. Android has the same values in `ui/Theme.kt`; change both.
-    private enum Brand {
-        static let dark: UInt32 = 0xF2935F, darkSoft: UInt32 = 0xF5B185, darkDeep: UInt32 = 0xE87A48
-        static let light: UInt32 = 0xC55E30, lightText: UInt32 = 0xA84A20, lightStrong: UInt32 = 0x8F330B
-        /// A main button, lighter than the rest, and what stands on it.
-        static let darkFill: UInt32 = 0xF4B28A, lightFill: UInt32 = 0xF2A87E, onFill: UInt32 = 0x171717
-    }
-
     // MARK: Surfaces, from the page up
 
     static let canvas = adaptive(light: 0xF5F5F5, dark: 0x181818)
@@ -45,23 +36,25 @@ enum Theme {
 
     // MARK: Accent
 
-    static let amber = adaptive(light: Brand.lightText, dark: Brand.dark, strong: (Brand.lightStrong, Brand.darkSoft))
-    static let apricot = adaptive(light: Brand.lightText, dark: Brand.darkSoft, strong: (Brand.lightStrong, Brand.darkSoft))
-    static let burntOrange = adaptive(light: Brand.lightText, dark: Brand.darkDeep, strong: (Brand.lightStrong, Brand.darkSoft))
-    static let accentIcon = adaptive(light: Brand.light, dark: Brand.darkSoft)
-    static let expenseIcon = adaptive(light: Brand.light, dark: Brand.darkDeep)
-    /// Switches, rings, progress and chart lines.
-    static let controlAccent = adaptive(light: Brand.light, dark: Brand.dark)
-    /// Main buttons, with `onAction` on it.
-    static let actionFill = adaptive(light: Brand.lightFill, dark: Brand.darkFill)
-    static let onAction = Color(hex: Brand.onFill)
-    /// What is chosen, with `onSelected` on it. Not orange: beside a bank's logo that was too much, and it is left for the main button.
-    static let selected = adaptive(light: 0x3A2F29, dark: 0xF0E2D9)
-    static let onSelected = adaptive(light: 0xFFFFFF, dark: 0x171717)
-    static let amberWash = adaptive(light: Brand.light, dark: Brand.dark, lightAlpha: 0.06, darkAlpha: 0.14)
-    static let badgeFill = adaptive(light: 0xFFF3EC, dark: 0x303030)
-    /// On `accountSurface`.
-    static let accountAccent = Color(hex: Brand.darkSoft)
+    private static var accent: Accent { AccentPreference.shared.current }
+    static var amber: Color { accent.ink }
+    static var apricot: Color { accent.soft }
+    static var accentIcon: Color { accent.icon }
+    static var controlAccent: Color { accent.mark }
+    static var actionFill: Color { accent.action }
+    static let onAction = Color(hex: 0x171717)
+    static var selected: Color { accent.selected }
+    static var onSelected: Color { accent.onSelected }
+    static var selectionEdge: Color { accent.ink }
+    static var amberWash: Color { accent.wash }
+    static let badgeFill = adaptive(light: 0xF3F3F3, dark: 0x303030)
+    static let accountAccent = Color(hex: 0xF5B185)
+
+    // Financial oranges remain fixed even when the interface is green.
+    static let expenseIcon = adaptive(light: 0xCF5828, dark: 0xE87A48)
+    static let burntOrange = adaptive(light: 0xAA401B, dark: 0xE87A48, strong: (0x852E13, 0xF5B185))
+    static let financialHighlight = adaptive(light: 0xAA401B, dark: 0xF5B185, strong: (0x852E13, 0xF5B185))
+    static let outgoing = adaptive(light: 0xCF5828, dark: 0xF2935F)
 
     // MARK: Status. Never by colour alone: a sign, a word or an icon says the same.
 
@@ -70,11 +63,11 @@ enum Theme {
     /// The button behind a swiped row: a calm red that doesn't shout next to the amounts, with its words.
     static let delete = adaptive(light: 0xFBE3E0, dark: 0x4A2826)
     static let onDelete = adaptive(light: 0xA82B20, dark: 0xFFB0A8)
-    static let warning = adaptive(light: 0xB42318, dark: Brand.darkSoft)
+    static let warning = adaptive(light: 0xB42318, dark: 0xF5B185)
     /// Nearly used up. Apart from `warning`, which is as red as `error` in Light.
     static let caution = adaptive(light: 0x854D0E, dark: 0xFACC15)
-    static let budgetWithin = adaptive(light: 0x3B614C, dark: 0xA4C6AE)
-    static let budgetOver = adaptive(light: 0x954541, dark: 0xF2A39D)
+    static let budgetWithin = adaptive(light: 0x176945, dark: 0xA4C6AE)
+    static let budgetOver = adaptive(light: 0xAD353D, dark: 0xF2A39D)
     /// A finished step, with white on it.
     static let success = Color(hex: 0x15803D)
 
@@ -91,11 +84,11 @@ enum Theme {
 
     // MARK: Charts
 
-    static let lightTrendStroke = Color(hex: 0xD9713C)
-    static let lightTrendFill = Color(hex: 0xE88A55)
+    static var lightTrendStroke: Color { controlAccent }
+    static var lightTrendFill: Color { accent.trendFill }
     static let chartColors = [
-        adaptive(light: 0xD9713C, dark: Brand.darkSoft),
-        adaptive(light: 0xCC5337, dark: Brand.dark, darkAlpha: 0.82),
+        adaptive(light: 0xCF5828, dark: 0xF5B185),
+        adaptive(light: 0xCC5337, dark: 0xF2935F, darkAlpha: 0.82),
         adaptive(light: 0xCC7814, dark: 0xE95D20, darkAlpha: 0.82),
         adaptive(light: 0xBC5D76, dark: 0xC58E76),
         adaptive(light: 0x80688B, dark: 0x9A7B71),
@@ -109,7 +102,7 @@ enum Theme {
         guard let hex else { return Color(hex: 0x7C7C7C) }
         let rgb = hex & 0xFFFFFF
         // The default colour is stored with the category.
-        return rgb == 0xE8742E || rgb == 0xFF7938 ? controlAccent : adaptive(light: UInt32(RingMath.onWhite(rgb)), dark: UInt32(rgb))
+        return rgb == 0xE8742E || rgb == 0xFF7938 ? adaptive(light: 0xDC5F2B, dark: 0xF2935F) : adaptive(light: UInt32(RingMath.onWhite(rgb)), dark: UInt32(rgb))
     }
 
     /// By name, as reports have it.
@@ -117,16 +110,16 @@ enum Theme {
         categoryIcon(categories.first { $0.name == name }?.displayColor)
     }
 
-    /// Several categories in one part are grey: "Other" would look like Finance.
+    /// Separate aggregated Other from grey Uncategorised and the user’s own Other category.
     static func chartColor(of part: CategorySpend, in categories: [Category]) -> Color {
-        part.categoryIDs.count > 1 ? categoryIcon(nil) : chartColor(of: part.name, in: categories)
+        part.categoryIDs.count > 1 ? adaptive(light: 0x495970, dark: 0xABBAD0) : chartColor(of: part.name, in: categories)
     }
 
     /// On a circle filled with one of them.
     static let onCategorySwatch = Color(hex: 0x171717)
 
     /// `strong`: with the phone's Increase Contrast on.
-    private static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1,
+    static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1,
                                  strong: (light: UInt32, dark: UInt32)? = nil) -> Color {
         Color(uiColor: UIColor { traits in
             let isDark = traits.userInterfaceStyle == .dark
@@ -137,6 +130,15 @@ enum Theme {
                            blue: CGFloat(rgb & 255) / 255,
                            alpha: isDark ? darkAlpha : lightAlpha)
         })
+    }
+}
+
+// The cream selection already stands out on charcoal. A pastel on white needs an edge.
+private struct SelectionOutline<S: InsettableShape>: View {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        if scheme == .light { shape.strokeBorder(Theme.selectionEdge, lineWidth: 1).allowsHitTesting(false) }
     }
 }
 
@@ -163,6 +165,11 @@ private struct MutedValue: LabeledContentStyle {
 }
 
 extension View {
+    func choiceBackground<S: InsettableShape>(_ on: Bool, in shape: S, idle: Color) -> some View {
+        background(on ? Theme.selected : idle, in: shape)
+            .overlay { if on { SelectionOutline(shape: shape) } }
+    }
+
     func card(radius: CGFloat = 16, visible: Bool = true, account: Bool = false) -> some View {
         background {
             if visible {
@@ -638,11 +645,11 @@ struct TransactionRow: View {
 
         return CardRow(
             symbol: symbol(type: transaction.type, category: categoryRecord?.symbol(of: transaction.extra)),
-            iconColor: categoryRecord.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon,
+            iconColor: categoryRecord.map { Theme.categoryIcon($0.displayColor) } ?? Theme.financialHighlight,
             title: title,
             subtitle: subtitle,
             amount: amountText(transaction),
-            amountColor: incoming ? (compact ? Theme.income : Theme.apricot) : transaction.type == .transfer ? Theme.muted : Theme.text,
+            amountColor: incoming ? (compact ? Theme.income : Theme.financialHighlight) : transaction.type == .transfer ? Theme.muted : Theme.text,
             caption: transaction.type == .transfer ? "Transfer" : account,
             drawsCard: !grouped,
             compact: compact,
@@ -820,11 +827,13 @@ struct SlidingChoice<Words: View>: View {
     /// The same words in the same places.
     @ViewBuilder let words: Words
 
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         if let index {
             let shape = Place(at: Double(index), count: count, stacked: stacked, radius: radius)
             ZStack {
                 shape.fill(Theme.selected)
+                if scheme == .light { shape.stroke(Theme.selectionEdge, lineWidth: 1) }
                 words.foregroundStyle(Theme.onSelected).mask { shape }
             }
             .allowsHitTesting(false)

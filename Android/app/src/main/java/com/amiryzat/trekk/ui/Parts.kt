@@ -358,7 +358,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             else -> R.drawable.ic_sell
         }, title, listOfNotNull(detail.takeIf { !it.isNullOrBlank() && it != title }, "Auto".takeIf { t.autoCategory == true && category != null },
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
-            iconColor = category?.let { c.category(it.color) } ?: c.accentIcon,
+            iconColor = category?.let { c.category(it.color) } ?: c.financialHighlight,
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
     } }
@@ -393,7 +393,7 @@ fun Track(progress: Float, color: Color, modifier: Modifier = Modifier, track: C
 enum class AmountKind(val label: String) { ESTIMATE("Estimate"), POSSIBLE("Possible fee"), CONFIRMED("Confirmed") }
 @Composable
 fun KindTag(kind: AmountKind) {
-    val ink = when (kind) { AmountKind.ESTIMATE -> c.apricot; AmountKind.POSSIBLE -> c.warning; AmountKind.CONFIRMED -> c.income }
+    val ink = when (kind) { AmountKind.ESTIMATE -> c.financialHighlight; AmountKind.POSSIBLE -> c.warning; AmountKind.CONFIRMED -> c.income }
     Text(kind.label, Modifier.drawBehind {
         drawRoundRect(ink, cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx(), pathEffect = if (kind == AmountKind.CONFIRMED) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
     }.padding(7.dp, 3.dp), style = F.caption2.semi, color = ink, maxLines = 1)
@@ -423,7 +423,7 @@ fun Avatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
     Box(shape, Alignment.Center) {
         val name = profile?.username
         if (name.isNullOrEmpty()) Icon(painterResource(R.drawable.ic_account_circle_fill), null, Modifier.size(size), c.accentIcon)
-        else Text(name.substring(0, name.offsetByCodePoints(0, 1)).uppercase(), Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = c.accentIcon)
+        else Text(name.substring(0, name.offsetByCodePoints(0, 1)).uppercase(), Modifier.clearAndSetSemantics {}, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = c.apricot)
     }
 }
 
@@ -557,13 +557,18 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
     }
 }
 
-/** One of a few things side by side, the only such control in the app. The chosen one is orange and slides to its place. [inCard]: on a card instead of directly on the page.
+@Composable
+internal fun Modifier.choiceBackground(on: Boolean, shape: androidx.compose.ui.graphics.Shape, idle: Color): Modifier =
+    clip(shape).background(if (on) c.selected else idle).then(if (on && !c.dark) Modifier.border(1.dp, c.amber, shape) else Modifier)
+
+/** One of a few things side by side, the only such control in the app. The chosen one slides to its place. [inCard]: on a card instead of directly on the page.
  *  [at]: where it is, kept by a page that is made anew when the choice changes. */
 @Composable
 fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, inCard: Boolean = false, at: State<Float> = chosenPlace(options.indexOf(selected)), onSelect: (T) -> Unit) {
     val stacked = LocalDensity.current.fontScale >= 1.5f && options.size > 2
     // One size for all of them: long or many words take the smaller one.
     val font = if (options.size * options.maxOf { title(it).length } > 36) F.footnote.semi else F.subhead.semi
+    val edge = if (!c.dark && selected in options) c.amber else null
     val fill = if (selected in options) c.selected else Color.Transparent
     val shape = RoundedCornerShape(9.dp)
     val option = @Composable { item: T, place: Modifier ->
@@ -575,7 +580,9 @@ fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: 
     }
     val bar = modifier.fillMaxWidth().then(if (inCard) Modifier.clip(RoundedCornerShape(13.dp)).background(c.raised) else Modifier.card(13.dp)).padding(4.dp).drawBehind {
         val part = if (stacked) Size(size.width, size.height / options.size) else Size(size.width / options.size, size.height)
-        drawRoundRect(fill, if (stacked) Offset(0f, at.value * part.height) else Offset(at.value * part.width, 0f), part, CornerRadius(9.dp.toPx()))
+        val start = if (stacked) Offset(0f, at.value * part.height) else Offset(at.value * part.width, 0f)
+        drawRoundRect(fill, start, part, CornerRadius(9.dp.toPx()))
+        if (edge != null) drawRoundRect(edge, start, part, CornerRadius(9.dp.toPx()), style = Stroke(1.dp.toPx()))
     }.semantics { selectableGroup() }
     if (stacked) Column(bar) { for (item in options) option(item, Modifier.fillMaxWidth()) } else Row(bar) { for (item in options) option(item, Modifier.weight(1f)) }
 }
@@ -604,7 +611,7 @@ fun <T> Chips(items: List<T>, selected: T, title: (T) -> String, modifier: Modif
         for (item in items) {
             val on = item == selected
             Row((if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); place = x - it.size.height / 2..x + it.size.width + it.size.height } else Modifier)
-                .clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
+                .choiceBackground(on, CircleShape, c.raised).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = on }
                 .heightIn(min = 42.dp).padding(start = if (style(item) == null) 14.dp else 9.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 style(item)?.let { CardLogo(it, 24.dp, if (on) Color.Black.copy(alpha = 0.12f) else c.badge, if (on) c.onSelected else c.text) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -651,7 +658,7 @@ fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, 
     })
     DatePickerDialog({ open = false }, { TextButton({ open = false; state.selectedDateMillis?.let { onChange(LocalDate.ofEpochDay(Math.floorDiv(it, day))) } }) { Text("OK", color = c.amber) } },
         dismissButton = { TextButton({ open = false }) { Text("Cancel", color = c.muted) } }, colors = DatePickerDefaults.colors(containerColor = c.card)) {
-        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.selected, selectedDayContentColor = c.onSelected, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
+        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = if (c.dark) c.selected else c.amber, selectedDayContentColor = if (c.dark) c.onSelected else Color.White, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
     }
 }
 @Composable
@@ -682,7 +689,7 @@ fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, b
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onTick, enabled = enabled) {
             Icon(painterResource(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked), if (done) "Undo payment for $name" else "Mark $name paid", Modifier.size(26.dp),
-                if (done) c.income else if (enabled) c.accentIcon else c.muted.copy(alpha = 0.4f))
+                if (done) c.income else if (enabled) c.financialHighlight else c.muted.copy(alpha = 0.4f))
         }
         DueRow(badge, name, status, warn, amount, Modifier.weight(1f).clickable(onClick = onClick), done)
     }

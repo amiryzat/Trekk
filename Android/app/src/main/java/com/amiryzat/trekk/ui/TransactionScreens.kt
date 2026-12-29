@@ -149,7 +149,7 @@ private fun TransactionCalendarPage(filter: TransactionFilter) {
                         else {
                             val sen = spent[date] ?: 0L
                             val on = date == day
-                            Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.selected else c.card)
+                            Column(Modifier.weight(1f).heightIn(min = 48.dp).choiceBackground(on, RoundedCornerShape(10.dp), c.card)
                                 .clickable(role = Role.Button) { day = date }
                                 .clearAndSetSemantics { contentDescription = "${date.show("d MMMM")}, ${if (sen == 0L) "nothing spent" else "spent ${Money.format(sen)}"}"; selected = on; role = Role.Button; onClick { day = date; true } },
                                 Arrangement.Center, Alignment.CenterHorizontally) {

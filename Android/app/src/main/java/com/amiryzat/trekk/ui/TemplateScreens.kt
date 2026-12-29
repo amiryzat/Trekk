@@ -28,7 +28,7 @@ fun TemplatesPage() {
             SwipeDelete(t.name, { ui.write("Couldn't delete") { deleteItem(t.id) } }) {
                 HoldRow(MenuItem("Edit", R.drawable.ic_edit_square) { ui.push(form = true) { TemplateForm(t, isNew = false) } }, { ui.push(form = true) { TransactionForm(start = t) } }) {
                     CardRow(if (transfer) R.drawable.ic_swap_horiz else category?.let { symbolIcon(it.symbol(t)) } ?: R.drawable.ic_list_alt, t.name, parts.filter { !it.isNullOrEmpty() }.joinToString(" · "),
-                        iconColor = category?.let { c.category(it.color) } ?: c.accentIcon, amount = t.amountSen?.let(Money::format))
+                        iconColor = category?.let { c.category(it.color) } ?: c.financialHighlight, amount = t.amountSen?.let(Money::format))
                 }
             }
         }

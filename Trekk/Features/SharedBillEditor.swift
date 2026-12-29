@@ -307,7 +307,7 @@ struct SharedBillEditor: View {
                 }
             }
             if let validation { Text(validation).foregroundStyle(Theme.warning) }
-            else { Text(bill.duesText).foregroundStyle(Theme.apricot) }
+            else { Text(bill.duesText).foregroundStyle(Theme.financialHighlight) }
         }.listRowBackground(Theme.card)
     }
 
@@ -396,7 +396,7 @@ private struct SplitLineEditor: View {
                                     Text(bill.name(p.id)).font(Theme.font(.subheadline, weight: .semibold))
                                         .foregroundStyle(on ? Theme.onSelected : Theme.text)
                                         .padding(.horizontal, 14).frame(minHeight: 44)
-                                        .background(on ? Theme.selected : Theme.raised, in: .capsule)
+                                        .choiceBackground(on, in: .capsule, idle: Theme.raised)
                                 }.buttonStyle(.press).accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }

@@ -130,7 +130,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             if (!d.running && plan.problem == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
-                    Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.apricot)
+                    Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.financialHighlight)
                 }
                 if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
             }
@@ -139,7 +139,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
                 for (p in PayLaterProvider.entries) {
                     val on = p == d.provider
-                    Row(Modifier.inSight(on).clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton) { if (!on) d = d.withProvider(p, editing).dated() }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    Row(Modifier.inSight(on).choiceBackground(on, CircleShape, c.raised).clickable(role = Role.RadioButton) { if (!on) d = d.withProvider(p, editing).dated() }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                         Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         ProviderBadge(p, size = 28.dp, selected = on)
                         Text(p.title, style = F.subhead.semi, color = if (on) c.onSelected else c.text)
@@ -246,7 +246,7 @@ private fun Tenures(d: LoanDraft, onSelect: (Int) -> Unit) {
     val free = d.rule?.freeTenures.orEmpty()
     var choosing by remember { mutableStateOf(false) }
     @Composable fun Tile(on: Boolean, label: String, below: String, isFree: Boolean, onClick: () -> Unit, top: @Composable () -> Unit) =
-        Column(Modifier.inSight(on).size(74.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.selected else c.raised).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on; role = Role.RadioButton; onClick { onClick(); true } },
+        Column(Modifier.inSight(on).size(74.dp).choiceBackground(on, RoundedCornerShape(18.dp), c.raised).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = label; selected = on; role = Role.RadioButton; onClick { onClick(); true } },
             Arrangement.Center, Alignment.CenterHorizontally) {
             top()
             Text(below, style = F.caption.semi, color = if (on) c.onSelected else if (isFree) c.income else c.muted, maxLines = 1)

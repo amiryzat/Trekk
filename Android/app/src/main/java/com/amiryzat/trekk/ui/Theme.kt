@@ -18,16 +18,8 @@ import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.RingMath
 
-/** The brand colour, in the shades each appearance needs. A new brand colour only changes these, here and in Theme.swift. */
-private object Brand {
-    const val DARK = 0xF2935FL; const val DARK_SOFT = 0xF5B185L; const val DARK_DEEP = 0xE87A48L
-    const val LIGHT = 0xC55E30L; const val LIGHT_TEXT = 0xA84A20L; const val LIGHT_STRONG = 0x8F330BL
-    /** A main button, lighter than the rest, and what stands on it. */
-    const val DARK_FILL = 0xF4B28AL; const val LIGHT_FILL = 0xF2A87EL; const val ON_FILL = 0x171717L
-}
-
 /** The colours of Theme.swift, light and dark. [strong]: with the phone's contrast turned up. `PaletteTest` measures every pair the app uses. */
-class Palette(val dark: Boolean, private val strong: Boolean = false) {
+class Palette(val dark: Boolean, val strong: Boolean = false, val accent: Accent = Accent("")) {
     private fun of(light: Long, night: Long, lightAlpha: Float = 1f, nightAlpha: Float = 1f) =
         Color(0xFF000000 or if (dark) night else light).copy(alpha = if (dark) nightAlpha else lightAlpha)
     private fun of(light: Long, night: Long, strongLight: Long, strongNight: Long) = if (strong) of(strongLight, strongNight) else of(light, night)
@@ -50,21 +42,27 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val inactive = muted.copy(alpha = 0.75f)
 
     // Accent.
-    val amber = of(Brand.LIGHT_TEXT, Brand.DARK, Brand.LIGHT_STRONG, Brand.DARK_SOFT)
-    val apricot = of(Brand.LIGHT_TEXT, Brand.DARK_SOFT, Brand.LIGHT_STRONG, Brand.DARK_SOFT)
-    val burntOrange = of(Brand.LIGHT_TEXT, Brand.DARK_DEEP, Brand.LIGHT_STRONG, Brand.DARK_SOFT)
-    val accentIcon = of(Brand.LIGHT, Brand.DARK_SOFT)
-    val expenseIcon = of(Brand.LIGHT, Brand.DARK_DEEP)
-    /** Switches, rings, progress and chart lines. */
-    val controlAccent = of(Brand.LIGHT, Brand.DARK)
-    /** Main buttons, with [onAction] on it. */
-    val actionFill = of(Brand.LIGHT_FILL, Brand.DARK_FILL)
-    val onAction = of(Brand.ON_FILL, Brand.ON_FILL)
-    /** What is chosen, with [onSelected] on it. Not orange: beside a bank's logo that was too much, and it is left for the main button. */
-    val selected = of(0x3A2F29, 0xF0E2D9)
-    val onSelected = of(0xFFFFFF, 0x171717)
-    val amberWash = of(Brand.LIGHT, Brand.DARK, 0.06f, 0.14f)
-    val badge = of(0xFFF3EC, 0x303030)
+    private val night = accent.tone(0.79, 0.14, 0xF2935F)
+    private val bright = accent.tone(0.85, 0.11, 0xF5B185)
+    private val day = accent.tone(0.46, 0.16, 0xAA401B)
+    private val deep = accent.tone(0.37, 0.135, 0x852E13)
+    private val mark = accent.tone(0.588, 0.17, 0xCF5828)
+    val amber = of(day, night, deep, bright)
+    val apricot = of(day, bright, deep, bright)
+    val accentIcon = of(mark, bright)
+    val controlAccent = if (strong && accent.hue >= 0) amber else of(mark, night)
+    val actionFill = of(accent.tone(0.815, 0.115, 0xF4AB80), accent.tone(0.83, 0.105, 0xF4B28A))
+    val onAction = Color(0xFF171717)
+    val selected = of(accent.tone(0.915, 0.055, 0xFBE2D3), accent.tone(0.92, 0.035, 0xF0E2D9))
+    val onSelected = of(deep, 0x171717)
+    val amberWash = of(mark, night, 0.06f, 0.14f)
+    val badge = of(0xF3F3F3, 0x303030)
+
+    val expenseIcon = of(0xCF5828, 0xE87A48)
+    val burntOrange = of(0xAA401B, 0xE87A48, 0x852E13L, 0xF5B185L)
+    val financialHighlight = of(0xAA401B, 0xF5B185, 0x852E13L, 0xF5B185L)
+    val outgoing = of(0xCF5828, 0xF2935F)
+    val aggregate = of(0x495970, 0xABBAD0)
 
     // Status. Never by colour alone: a sign, a word or an icon says the same.
     val income = of(0x146638, 0x4ADE80)
@@ -72,18 +70,18 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     /** The button behind a swiped row: a calm red that doesn't shout next to the amounts, with its words. */
     val delete = of(0xFBE3E0, 0x4A2826)
     val onDelete = of(0xA82B20, 0xFFB0A8)
-    val warning = of(0xB42318, Brand.DARK_SOFT)
+    val warning = of(0xB42318, 0xF5B185)
     /** Nearly used up. Apart from [warning], which is as red as [error] in Light. */
     val caution = of(0x854D0E, 0xFACC15)
-    val budgetWithin = of(0x3B614C, 0xA4C6AE)
-    val budgetOver = of(0x954541, 0xF2A39D)
+    val budgetWithin = of(0x176945, 0xA4C6AE)
+    val budgetOver = of(0xAD353D, 0xF2A39D)
     /** A finished step, with white on it. */
     val success = Color(0xFF15803D)
 
     /** Behind a word or an icon in the same colour. */
     fun tint(color: Color) = color.copy(alpha = 0.12f)
     /** The link on [notice]. */
-    val noticeLink = Color(0xFF000000 or Brand.DARK)
+    val noticeLink = Color(0xFF000000 or night)
 
     // Lines.
     val hairline = of(0xDADADA, 0x3A3A3A, 0x767676L, 0x8A8A8AL)
@@ -94,36 +92,40 @@ class Palette(val dark: Boolean, private val strong: Boolean = false) {
     val notice = of(0x242424, 0x3A3A3A)
 
     // Charts.
-    val trendStroke = if (dark) listOf(amber, apricot) else List(2) { Color(0xFFD9713C) }
-    val trendFill = if (dark) listOf(amber.copy(alpha = 0.34f), amber.copy(alpha = 0.02f)) else listOf(Color(0xFFE88A55).copy(alpha = 0.14f), Color(0x00E88A55))
-    val chart = listOf(of(0xD9713C, Brand.DARK_SOFT), of(0xCC5337, Brand.DARK, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.82f), of(0xBC5D76, 0xC58E76),
+    val trendStroke = if (dark) listOf(amber, apricot) else List(2) { controlAccent }
+    val trendFill = if (dark) listOf(amber.copy(alpha = 0.34f), amber.copy(alpha = 0.02f)) else of(accent.tone(0.74, 0.13, 0xEF8450), night).let { listOf(it.copy(alpha = 0.14f), it.copy(alpha = 0f)) }
+    val chart = listOf(of(0xCF5828, 0xF5B185), of(0xCC5337, 0xF2935F, 1f, 0.82f), of(0xCC7814, 0xE95D20, 1f, 0.82f), of(0xBC5D76, 0xC58E76),
         of(0x80688B, 0x9A7B71), of(0x606A77, 0x877E7A))
 
     /** A category in the user's own colour, for its icon and in charts, so that both show the same. Null is no category. */
     fun category(hex: Int?): Color {
         val rgb = (hex ?: return Color(0xFF7C7C7C)) and 0xFFFFFF
         // The default colour is stored with the category.
-        return if (rgb == 0xE8742E || rgb == 0xFF7938) controlAccent else of(RingMath.onWhite(rgb).toLong(), rgb.toLong())
+        return if (rgb == 0xE8742E || rgb == 0xFF7938) of(0xDC5F2B, 0xF2935F) else of(RingMath.onWhite(rgb).toLong(), rgb.toLong())
     }
     /** On a circle filled with one of them. */
     val onSwatch = Color(0xFF171717)
 
-    val scheme: ColorScheme get() = (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = controlAccent, onPrimary = onSelected,
+    val scheme: ColorScheme get() = (if (dark) darkColorScheme() else lightColorScheme()).copy(primary = if (dark) controlAccent else amber, onPrimary = if (dark) onAction else Color.White,
+        secondary = apricot, onSecondary = if (dark) onAction else Color.White, tertiary = amber, onTertiary = if (dark) onAction else Color.White,
         primaryContainer = actionFill, onPrimaryContainer = onAction, secondaryContainer = amberWash, onSecondaryContainer = apricot, tertiaryContainer = amberWash,
         onTertiaryContainer = apricot, background = background, onBackground = text, surface = background, onSurface = text, surfaceVariant = raised, onSurfaceVariant = muted,
         surfaceContainerLowest = canvas, surfaceContainerLow = card, surfaceContainer = card, surfaceContainerHigh = card, surfaceContainerHighest = raised,
         surfaceTint = Color.Transparent, outline = muted, outlineVariant = divider, error = error)
 }
 
-private val LocalPalette = staticCompositionLocalOf { Palette(true) }
+internal val LocalAccent = staticCompositionLocalOf<MutableState<Accent>> { error("Outside TrekkTheme") }
+private val LocalPalette = compositionLocalOf { Palette(true) }
 val c: Palette @Composable @ReadOnlyComposable get() = LocalPalette.current
 
 @Composable
 fun TrekkTheme(dark: Boolean, content: @Composable () -> Unit) {
     // The contrast slider of Android 14 and newer: 0 is normal, 0.5 and 1 are more.
     val strong = Build.VERSION.SDK_INT >= 34 && LocalContext.current.getSystemService(UiModeManager::class.java).contrast >= 0.5f
-    val palette = remember(dark, strong) { Palette(dark, strong) }
-    CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.text) { MaterialTheme(palette.scheme, content = content) }
+    val context = LocalContext.current
+    val choice = remember { mutableStateOf(Accent.read(context)) }
+    val palette = remember(dark, strong, choice.value) { Palette(dark, strong, choice.value) }
+    CompositionLocalProvider(LocalAccent provides choice, LocalPalette provides palette, LocalContentColor provides palette.text) { MaterialTheme(palette.scheme, content = content) }
 }
 
 /** The iPhone app's text styles in the phone's own font. sp, so they follow the phone's text size. */

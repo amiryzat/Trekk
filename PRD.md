@@ -294,6 +294,13 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 **Accept when:** every figure matches Transactions for the same dates.
 
+### FR17: Appearance and accent colour
+- More → Preferences offers Appearance and Accent colour separately. Each device remembers its own choices. The default remains Dark and Trekk Orange.
+- Offer seven presets, a custom hue slider, a preview of either appearance and Reset to default. Preserve navigation and form contents when changing colours.
+- An accent changes controls and single-series highlights. Financial statuses, paired cash flow, category identity, account artwork and neutral surfaces stay independent.
+
+**Accept when:** the chosen accent follows both appearances after relaunch, reset restores the original Dark accent, and the preview leaves the saved appearance untouched.
+
 ## 9. Privacy and security
 
 - Financial data may go only to Trekk's own Supabase project, and only after the user logs in. This includes the text of alerts kept in Review. It is not end-to-end encrypted: whoever manages the project can read it. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.

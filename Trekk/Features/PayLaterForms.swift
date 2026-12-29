@@ -203,7 +203,7 @@ struct ChoiceChips<Item: Hashable>: View {
                         .padding(.leading, style(item) == nil ? 14 : 8)
                         .padding(.trailing, 14)
                         .frame(minHeight: 40)
-                        .background(selected ? Theme.selected : Theme.raised, in: .capsule)
+                        .choiceBackground(selected, in: .capsule, idle: Theme.raised)
                     }
                     .buttonStyle(.press)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -315,7 +315,7 @@ struct PayLaterPaymentForm: View {
                     }
                     LabeledContent("Remaining", value: Money.format(owed))
                     if case .success(let sen) = Money.parse(amountText), sen > owed {
-                        Text("\(Money.format(sen - owed)) more than is left").font(Theme.font(.caption)).foregroundStyle(Theme.apricot)
+                        Text("\(Money.format(sen - owed)) more than is left").font(Theme.font(.caption)).foregroundStyle(Theme.financialHighlight)
                     }
                 }
                 .listRowBackground(Theme.card)

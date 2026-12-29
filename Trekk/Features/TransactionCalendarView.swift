@@ -112,7 +112,7 @@ struct TransactionCalendarView: View {
                     }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(isSelected ? Theme.selected : .clear, in: .rect(cornerRadius: 10))
+                    .choiceBackground(isSelected, in: .rect(cornerRadius: 10), idle: .clear)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.press)

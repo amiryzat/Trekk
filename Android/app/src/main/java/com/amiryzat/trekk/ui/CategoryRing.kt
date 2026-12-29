@@ -36,8 +36,8 @@ class RingChoice { var name by mutableStateOf<String?>(null) }
 
 /** By name, as reports have it. */
 fun Palette.chart(name: String, categories: List<Category>): Color = category(categories.firstOrNull { it.name == name }?.color)
-/** Several categories in one part are grey: "Other" would look like Finance. */
-fun Palette.chart(part: CategorySpend, categories: List<Category>): Color = if (part.categoryIds.size > 1) category(null) else chart(part.name, categories)
+/** Separate aggregated Other from grey Uncategorised and the user’s own Other category. */
+fun Palette.chart(part: CategorySpend, categories: List<Category>): Color = if (part.categoryIds.size > 1) aggregate else chart(part.name, categories)
 
 private fun DrawScope.part(color: Color, thick: Float, inset: Float, from: Float, sweep: Float) =
     drawArc(color, from, sweep, false, Offset(inset + thick / 2, inset + thick / 2), Size(size.width - 2 * inset - thick, size.height - 2 * inset - thick), style = Stroke(thick))
@@ -122,7 +122,7 @@ fun CategoryRing(parts: List<CategorySpend>, title: String, totalSen: Long, choi
         Column(Modifier.fillMaxWidth(0.6f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Fit(chosen?.name ?: title, if (large) F.subhead else F.caption2, c.muted, least = 0.7f)
             RollingText(Money.format(chosen?.amountSen ?: totalSen), if (large) F.title3 else F.caption.bold, c.text, least = 0.65f, side = 0.5f)
-            if (large && chosen != null && totalSen > 0) RollingText("${chosen.amountSen * 100 / totalSen}%", F.caption.semi, c.chart(chosen, book.categories), maxLines = 1, side = 0.5f)
+            if (large && chosen != null && totalSen > 0) RollingText("${chosen.amountSen * 100 / totalSen}%", F.caption.semi, if (c.dark) c.chart(chosen, book.categories) else c.text, maxLines = 1, side = 0.5f)
         }
     }
 }

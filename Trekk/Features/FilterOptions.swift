@@ -146,7 +146,7 @@ struct FilterOptions: View, Equatable {
                         .foregroundStyle(isOn ? Theme.onSelected : Theme.text)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(isOn ? Theme.selected : Theme.raised, in: .capsule)
+                        .choiceBackground(isOn, in: .capsule, idle: Theme.raised)
                 }
                 .buttonStyle(.press)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
