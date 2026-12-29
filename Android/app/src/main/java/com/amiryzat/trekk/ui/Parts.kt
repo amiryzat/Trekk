@@ -207,11 +207,11 @@ fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, ena
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Modifier.formKeyboard(): Modifier {
     val focus = LocalFocusManager.current
-    return imeNestedScroll().pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
+    // A form drag only scrolls content. The IME opens through text input.
+    return pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
 }
 
 /** For what scrolls and has fields in it: a drag, or a tap on nothing in particular, closes the keyboard. */

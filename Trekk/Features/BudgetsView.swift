@@ -656,7 +656,7 @@ private struct BudgetFormView: View {
                 }.listRowBackground(Theme.card)
                 if budget != nil {
                     Section {
-                        Button("Delete Budget", role: .destructive) { confirmingDelete = true }
+                        Button("Delete", role: .destructive) { confirmingDelete = true }
                             .frame(maxWidth: .infinity)
                     }.listRowBackground(Theme.card)
                 }

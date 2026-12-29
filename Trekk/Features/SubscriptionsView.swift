@@ -140,6 +140,7 @@ struct SubscriptionForm: View {
 
     private let draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @Kept private var subscription: Subscription
     @Kept private var amountText: String
     @State private var chooser = PictureChooser(.logo)
@@ -231,9 +232,12 @@ struct SubscriptionForm: View {
 
                 Section {
                     if editing {
-                        HStack(spacing: 12) {
+                        let layout = textSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(spacing: 12))
+                            : AnyLayout(HStackLayout(spacing: 12))
+                        layout {
                             Button(role: .destructive) { confirmingDelete = true } label: {
-                                Text("Delete \(noun)").besideButton(Theme.error)
+                                Text("Delete").besideButton(Theme.error)
                             }
                             Button(action: save) { Text("Save changes").besideButton(Theme.apricot, fill: Theme.amberWash) }
                                 .disabled(chooser.isLoading)

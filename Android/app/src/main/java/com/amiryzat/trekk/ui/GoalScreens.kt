@@ -533,7 +533,7 @@ private fun BudgetForm(budget: Budget?, deleted: () -> Unit = {}, saved: (String
         Section(footer = "At 80%, at the limit and when you go over.") {
             SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
         }
-        if (budget != null) BigButton("Delete Budget", fill = c.card, color = c.error) { asking = true }
+        if (budget != null) BigButton("Delete", fill = c.card, color = c.error) { asking = true }
     }
 }
 
@@ -681,9 +681,20 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
         }
         if (editing) {
-            Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
-                BigButton("Delete $noun", Modifier.weight(1f).fillMaxHeight(), fill = c.card, color = c.error) { deleting = true }
-                BigButton("Save changes", Modifier.weight(1f).fillMaxHeight(), enabled = !ui.busy && !chooser.isLoading, fill = c.amberWash, color = c.apricot, onClick = save)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val labelWidth = rememberTextMeasurer().measure("Save changes", F.headline, maxLines = 1).size.width
+                val buttonWidth = with(LocalDensity.current) { labelWidth.toDp() } + 32.dp
+                val actions: @Composable (Modifier) -> Unit = { button ->
+                    BigButton("Delete", button, fill = c.card, color = c.error) { deleting = true }
+                    BigButton("Save changes", button, enabled = !ui.busy && !chooser.isLoading, fill = c.amberWash, color = c.apricot, onClick = save)
+                }
+                if (maxWidth < buttonWidth * 2 + 12.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { actions(Modifier) }
+                } else {
+                    Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
+                        actions(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
             }
         } else {
             BigButton("Add $noun", enabled = !ui.busy && !chooser.isLoading, onClick = save)

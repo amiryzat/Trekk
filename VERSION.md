@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 189); Android 0.18.22
+- **Version:** 1.0 (build 190); Android 0.18.23
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 190) and Android 0.18.23, edit actions and scrolling
+
+- Edit actions use shorter labels. On Android, scrolling a form no longer opens the keyboard.
 
 ### 1.0 (build 189), transaction keyboard taps
 
