@@ -98,7 +98,7 @@ struct ProfileView: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .scrollDismissesKeyboard(.immediately)
+        .scrollDismissesKeyboard(.never)
         .font(Theme.font(.body))
         .themedScroll()
         .navigationTitle("Profile")

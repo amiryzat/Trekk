@@ -349,55 +349,22 @@ struct BottomButton: View {
 }
 
 /// Every form in Trekk, instead of SwiftUI's own: the rows of a card are held together by its space, without lines.
-/// The keyboard closes when the form is dragged or something else is tapped. Not `.interactively`: another maker's
-/// keyboard, such as Google's, doesn't follow the finger.
+/// Native form scrolling keeps the focused editor in the keyboard-adjusted viewport.
 struct Form<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         SwiftUI.Form { Group { content }.listRowSeparator(.hidden) }
             .listSectionSpacing(22)
-            .scrollDismissesKeyboard(.immediately)
-            .background { KeyboardCloser() }
-    }
-}
-
-/// Closes the keyboard at a tap, unless that was in the line being typed in (its clear button too) or went to another field.
-/// It only watches the window. Any SwiftUI tap gesture on a form takes the taps away from the buttons in its rows.
-private struct KeyboardCloser: UIViewRepresentable {
-    func makeUIView(context: Context) -> Watcher { Watcher() }
-    func updateUIView(_ view: Watcher, context: Context) {}
-
-    final class Watcher: UIView, UIGestureRecognizerDelegate {
-        private lazy var tap: UITapGestureRecognizer = {
-            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-            tap.cancelsTouchesInView = false
-            tap.delegate = self
-            return tap
-        }()
-
-        override func willMove(toWindow new: UIWindow?) {
-            super.willMove(toWindow: new)
-            window?.removeGestureRecognizer(tap)
-            new?.addGestureRecognizer(tap)
-        }
-
-        func gestureRecognizer(_ tap: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-
-        @objc private func tapped() {
-            guard let window, let field = Self.typing(in: window) else { return }
-            let line = field.convert(field.bounds, to: window).insetBy(dx: 0, dy: -12), y = tap.location(in: window).y
-            guard y < line.minY || y > line.maxY else { return }
-            // Not at once: the page moves when it closes, and the button under the finger has to answer first.
-            Task {
-                try? await Task.sleep(for: .milliseconds(100))
-                if field.isFirstResponder { field.resignFirstResponder() }
+            .scrollDismissesKeyboard(.never)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
             }
-        }
-
-        private static func typing(in view: UIView) -> UIView? {
-            view.isFirstResponder ? view : view.subviews.lazy.compactMap(typing).first
-        }
     }
 }
 

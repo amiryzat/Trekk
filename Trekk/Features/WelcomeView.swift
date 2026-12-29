@@ -162,7 +162,7 @@ struct WelcomeView: View {
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
-                    .scrollDismissesKeyboard(.interactively)
+                    .scrollDismissesKeyboard(.never)
                     .onChange(of: [focus.hashValue, keyboard.hashValue, problem.hashValue]) {
                         if let focus, isTyping { withAnimation(movement) { reader.scrollTo(focus) } }
                     }

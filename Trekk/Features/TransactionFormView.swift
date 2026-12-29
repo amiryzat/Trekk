@@ -122,9 +122,15 @@ struct TransactionFormView: View {
                 Section("Details") {
                     // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
                     if type != .transfer {
-                        ClearableTextField(title: type.merchantTitle, text: $merchant).focused($typing, equals: .merchant)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ClearableTextField(title: type.merchantTitle, text: $merchant).focused($typing, equals: .merchant)
+                            if typing == .merchant { suggestions(for: $merchant, from: pastMerchants) }
+                        }
                     }
-                    ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
+                        if typing == .note { suggestions(for: $note, from: pastNotes) }
+                    }
                     if type != .transfer {
                         PaymentMethodPicker(selection: $paymentMethod)
                     }
@@ -170,7 +176,6 @@ struct TransactionFormView: View {
             }
             .tint(Theme.amber)
             .themedForm()
-            .safeAreaInset(edge: .bottom, spacing: 0) { suggestions }
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -189,23 +194,12 @@ struct TransactionFormView: View {
 
     // MARK: Merchants and notes used before
 
-    /// Just above the keyboard, so it can't hide them. Picking one fills in that field and nothing else.
-    @ViewBuilder private var suggestions: some View {
-        switch typing {
-        case .merchant: suggestions(for: $merchant, from: pastMerchants)
-        case .note: suggestions(for: $note, from: pastNotes)
-        case nil: EmptyView()
-        }
-    }
-
     @ViewBuilder private func suggestions(for text: Binding<String>, from past: [String]) -> some View {
         let matches = PastDetails.matches(text.wrappedValue, in: past)
         if !matches.isEmpty {
-            ChoiceChips(items: matches, selection: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0; typing = nil }), title: { $0 })
+            ChoiceChips(items: matches, selection: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0 }), title: { $0 })
                 .lineLimit(1)
-                .contentMargins(.horizontal, 20, for: .scrollContent)
-                .padding(.vertical, 8)
-                .background(Theme.background)
+                .padding(.vertical, 4)
         }
     }
 
