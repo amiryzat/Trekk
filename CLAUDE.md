@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Simpler category overview and Android account selector label spacing | Build 182, Android 0.18.16. Awaiting phone check. |
 | UI | Upcoming payment spacing and individual pictures in grouped bills | Build 181, Android 0.18.15. Awaiting phone check. |
 | UI | Cost and About Provider removed from debt details; saved costs remain in Edit Plan | Build 180, Android 0.18.14. Awaiting phone check. |
 | UI | Debt payment details use aligned columns | Build 179, Android 0.18.13. Awaiting phone check. |

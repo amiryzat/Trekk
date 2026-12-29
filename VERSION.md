@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 181); Android 0.18.15
+- **Version:** 1.0 (build 182); Android 0.18.16
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 182) and Android 0.18.16, categories and account selectors
+
+- Category overview cards show the category name and icon. Android account selector labels have clearer spacing.
 
 ### 1.0 (build 181) and Android 0.18.15, upcoming payments
 

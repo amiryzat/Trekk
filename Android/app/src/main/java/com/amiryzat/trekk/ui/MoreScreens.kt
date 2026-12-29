@@ -410,7 +410,7 @@ private fun CategoriesPage() {
         items(categories, { it.id }) { item ->
             val linked = book.uses(item) > 0 || book.budgets.any { it.categoryId == item.id }
             SwipeDelete(item.name, { if (linked) ui.push(form = true) { MoveCategory(item) } else ui.write("Couldn't delete") { deleteCategory(item.id) } }) {
-                CardRow(symbolIcon(item.symbol), item.name, item.choices.joinToString { it.name }.ifEmpty { null }, iconColor = c.category(item.color)) { ui.push(form = true) { CategoryForm(item) } }
+                CardRow(symbolIcon(item.symbol), item.name, iconColor = c.category(item.color), titleLines = Int.MAX_VALUE) { ui.push(form = true) { CategoryForm(item) } }
             }
         }
         if (book.categories.isNotEmpty()) item { Note("Swipe left to delete.", Modifier.padding(start = 4.dp)) }

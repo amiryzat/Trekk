@@ -176,3 +176,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Standalone active filter rows stay aligned with page margins, keep clear controls fixed, and fade only edges with more chips to scroll. Rounded form selectors keep their own full-width scrolling boundary.
 
 - Labeled account selectors use a rounded, clipped surface with scrollable content padding. In comparable edit forms, Delete is left of Save.
+
+- Category management overview cards show the category icon and name; subcategories remain in the category editor and pickers. Labelled account selectors keep a separate 8-point gap above the rounded scrolling container.

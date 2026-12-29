@@ -476,6 +476,7 @@ struct CardRow: View {
     let title: String
     var subtitle: String?
     var subtitleLines = 1
+    var titleLines: Int? = 1
     var amount: String?
     var amountColor = Theme.text
     var caption: String?
@@ -515,7 +516,7 @@ struct CardRow: View {
                 }
                 if stacked { amounts(.leading, column: nil) }
             }
-            .lineLimit(stacked ? 2 : 1)
+            .lineLimit(stacked ? titleLines.map { max(2, $0) } : titleLines)
             Spacer(minLength: 8)
             if !stacked {
                 amounts(.trailing, column: smallText ? amountColumn : nil)
