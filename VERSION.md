@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 186); Android 0.18.20
+- **Version:** 1.0 (build 187); Android 0.18.21
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 187) and Android 0.18.21, form keyboard
+
+- Scrolling editable forms keeps the keyboard open. Transaction suggestions stay under their field.
 
 ### 1.0 (build 186) and Android 0.18.20, grouped dividers
 

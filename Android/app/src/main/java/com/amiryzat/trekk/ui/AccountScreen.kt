@@ -248,7 +248,7 @@ private fun VerifyEmailPage(address: String) {
         busy = true; problem = null
         scope.launch { problem = sync.sendVerifyCode(); sentAt = sync.verifyCodeSentAt; busy = false }
     }
-    Page("Verify Email", moves = false) {
+    Page("Verify Email", moves = false, keepsKeyboard = true) {
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CodePage(address, boxes, problem) { problem = null; check() }

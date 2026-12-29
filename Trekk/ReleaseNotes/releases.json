@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "187",
+    "iosVersion": "1.0",
+    "androidBuild": 110,
+    "androidVersion": "0.18.21",
+    "fixes": [
+      "Keep typing while scrolling a form. Transaction suggestions sit below the field you are editing."
+    ]
+  },
+  {
     "iosBuild": "186",
     "iosVersion": "1.0",
     "androidBuild": 109,

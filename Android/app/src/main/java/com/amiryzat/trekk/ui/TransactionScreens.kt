@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.domain.*
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -184,17 +181,12 @@ private fun List<ItemLine>.receipt(): List<ReceiptLine>? = filter { it.name.isNo
 /** A text row that offers what was written there before while it is being filled in. */
 @Composable
 private fun PastInputRow(value: String, hint: String, past: List<String>, onChange: (String) -> Unit) {
-    val focus = LocalFocusManager.current
-    val view = remember { BringIntoViewRequester() }
-    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
     var editing by remember { mutableStateOf(false) }
-    // Keeps the suggestions above the keyboard, also when typing adds a line higher up ("Auto") that pushes them down.
-    LaunchedEffect(editing, value, keyboard) { if (editing) { delay(100); view.bringIntoView() } }
-    Column(Modifier.bringIntoViewRequester(view).onFocusChanged { editing = it.hasFocus }) {
+    Column(Modifier.onFocusChanged { editing = it.hasFocus }) {
         InputRow(value, hint, onChange = onChange)
         val matches = if (editing) PastDetails.matches(value, past) else emptyList()
         if (matches.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
-            for (text in matches) Box(Modifier.clip(CircleShape).background(c.raised).clickable(role = Role.Button) { onChange(text); focus.clearFocus() }
+            for (text in matches) Box(Modifier.clip(CircleShape).background(c.raised).clickable(role = Role.Button) { onChange(text) }
                 .heightIn(min = 42.dp).widthIn(max = 240.dp).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
                 Text(text, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

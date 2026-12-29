@@ -183,11 +183,12 @@ private fun BackButton(back: () -> Unit) =
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** A selector: the first thing in the list, so it scrolls away with it. It keeps still while the rest changes. */ top: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** A selector: the first thing in the list, so it scrolls away with it. It keeps still while the rest changes. */ top: (@Composable () -> Unit)? = null, keepsKeyboard: Boolean = false, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().closesKeyboard(state.interactionSource), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val keyboardDismissal = if (keepsKeyboard) Modifier else Modifier.closesKeyboard(state.interactionSource)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().then(keyboardDismissal), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (top != null) item("top") { top() }
             if (moves) moving(content) else content()
         }
@@ -200,7 +201,7 @@ fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, ena
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(c.background).displaySides().imePadding()) {
         Bar(title, true, null, close) { if (save != null) TextButton(onSave, enabled = enabled && !ui.busy) { Text(save, style = F.headline, color = if (enabled && !ui.busy) c.amber else c.muted) } }
-        Column(Modifier.weight(1f).closesKeyboard(scroll.interactionSource).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
             Arrangement.spacedBy(22.dp), content = content)
     }
 }
