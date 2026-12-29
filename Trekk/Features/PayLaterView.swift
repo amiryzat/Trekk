@@ -376,10 +376,11 @@ struct PayLaterView: View {
         let single = lines.count == 1 && profile?.isRunningBalance != true ? lines.first : nil
         let title = single?.item ?? snapshot.name(bill.accountID)
         let logo = single.flatMap { line in snapshot.purchases.first { $0.id == line.purchaseID }?.logo } ?? profile?.logo
-        let status = [PayLaterFormat.due(bill.dueDate), lines.count > 1 ? "\(lines.count) instalments" : nil,
+        let status = [PayLaterFormat.due(bill.dueDate), lines.count > 1 ? "\(lines.count)\u{00A0}instalments" : nil,
                       bill.paidSen > 0 && lines.count == 1 ? "\(Money.format(bill.paidSen)) paid" : nil, bill.hasEstimate ? "Estimate" : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        return HStack(spacing: 10) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             Button { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) } label: {
                 DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: status,
                         warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen))
@@ -636,7 +637,9 @@ struct PayLaterBillDetailView: View {
                 VStack(spacing: 0) {
                     ForEach(bill.lines) { line in
                         if line.id != bill.lines.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5) }
-                        ScheduleRow(title: line.item, line: line)
+                        let purchase = snapshot.purchases.first { $0.id == line.purchaseID }
+                        let profile = snapshot.profile(line.accountID)
+                        ScheduleRow(provider: profile?.provider ?? .custom, logo: purchase?.logo ?? profile?.logo, title: line.item, line: line)
                     }
                 }
                 .padding(.horizontal, 14)

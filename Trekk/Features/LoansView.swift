@@ -86,7 +86,10 @@ struct PayLaterProviderView: View {
                 VStack(spacing: 0) {
                     ForEach(bill.lines) { line in
                         if line.id != bill.lines.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5) }
-                        Button { route = .purchase(line.purchaseID) } label: { ScheduleRow(title: line.item, line: line) }.buttonStyle(.press)
+                        let purchase = snapshot.purchases.first { $0.id == line.purchaseID }
+                        Button { route = .purchase(line.purchaseID) } label: {
+                            ScheduleRow(provider: profile?.provider ?? .custom, logo: purchase?.logo ?? profile?.logo, title: line.item, line: line)
+                        }.buttonStyle(.press)
                     }
                 }
                 .padding(.horizontal, 14)

@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "181",
+    "iosVersion": "1.0",
+    "androidBuild": 104,
+    "androidVersion": "0.18.15",
+    "improvements": [
+      "Upcoming payments have clearer spacing, and grouped bills show each debt's picture."
+    ]
+  },
+  {
     "iosBuild": "180",
     "iosVersion": "1.0",
     "androidBuild": 103,
