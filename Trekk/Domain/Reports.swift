@@ -150,9 +150,9 @@ struct Report: Sendable {
             let id = t.accountID.flatMap { accountNames[$0] == nil ? nil : $0 }
             return (.account(id), id.flatMap { accountNames[$0] } ?? "Unknown account")
         }
-        shops = Array(Self.lines(rows.filter { $0.spendingSen != 0 }) { t in
+        shops = Self.lines(rows.filter { $0.spendingSen != 0 }) { t in
             t.shop.map { (.shop($0.key), $0.name) }
-        }.filter { $0.spendingSen > 0 }.prefix(Self.shopCount))
+        }.filter { $0.spendingSen > 0 }
         biggest = Array(rows.filter { $0.spendingSen > 0 }
             .sorted { $0.spendingSen == $1.spendingSen ? $0.occurredAt! > $1.occurredAt! : $0.spendingSen > $1.spendingSen }.prefix(Self.biggestCount))
 

@@ -3,9 +3,11 @@ package com.amiryzat.trekk.ui
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.domain.Account
@@ -187,7 +190,14 @@ private fun SpendingPage(chosen: MutableState<TransactionFilter>) {
         if (report.bars.size > 1) item("bars") { BarsCard(report, choice = choice) }
         lines("By Category", report.categories, report, figures.filter, choice)
         lines("Accounts", report.accounts.filter { it.spendingSen != 0L }, report, figures.filter)
-        lines("Top Shops", report.shops, report, figures.filter)
+        if (report.shops.isNotEmpty()) item("whereYouSpend") {
+            val ui = LocalUi.current
+            val duplicates = remember(report.shops) { duplicateSpendingNames(report.shops) }
+            ReportCard("Where you spend", gap = 4) {
+                report.shops.take(3).forEach { line -> SpendingRankRow(line, report.totals.spendingSen, identity = spendingIdentity(line, duplicates)) { ui.push { ReportRowsPage(line, figures.filter) } } }
+                Text("View all", Modifier.clip(RoundedCornerShape(8.dp)).clickable { ui.push { SpendingRankingPage(chosen) } }.padding(vertical = 10.dp), style = F.subhead.semi, color = c.controlAccent)
+            }
+        }
         if (report.biggest.isNotEmpty()) item("payments") { ReportCard("Biggest Payments", gap = 4) { MovingRows(report.biggest, { it.id }) { TransactionRow(it, true) } } }
     }
 }
@@ -247,3 +257,67 @@ private fun BalancePage(chosen: MutableState<TransactionFilter>) = DetailPage("B
         }
     }
 }
+
+private enum class SpendingOrder(val label: String) { SPENDING("Spending"), COUNT("Count"), NAME("Name") }
+
+@Composable
+private fun SpendingRankRow(line: ReportLine, total: Long, detailed: Boolean = false, identity: String? = null, open: () -> Unit) {
+    val initials = line.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase().ifEmpty { "?" }
+    val percent = if (total > 0) "${(line.spendingSen.toDouble() / total * 100).toLong()}%" else "—"
+    val stacked = LocalDensity.current.fontScale >= 1.5f || Money.format(line.spendingSen).length > 14
+    @Composable fun info() {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.amberWash), Alignment.Center) {
+                Text(initials, style = F.caption.semi, color = c.controlAccent)
+            }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                Text(line.name, style = F.subhead.semi, color = c.text)
+                if (identity != null) Text(identity, style = F.caption2, color = c.muted)
+                Text(if (detailed) "$percent · ${plural(line.count, "entry", "entries")}" else percent, style = F.caption, color = c.muted)
+            }
+        }
+    }
+    @Composable fun amount() {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(Money.format(line.spendingSen), style = F.subhead.semi, color = c.text)
+            Text("›", style = F.subhead, color = c.muted, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+    val modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = open).padding(vertical = 8.dp)
+    if (stacked) Column(modifier, Arrangement.spacedBy(6.dp)) { info(); amount() }
+    else Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { info() }; amount() }
+}
+
+@Composable
+private fun SpendingRankingPage(chosen: MutableState<TransactionFilter>) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var order by rememberSaveable { mutableStateOf(SpendingOrder.SPENDING) }
+    val ui = LocalUi.current
+    Filtered(chosen) { figures ->
+        val typed = SearchText(search)
+        val duplicates = remember(figures.report.shops) { duplicateSpendingNames(figures.report.shops) }
+        val matches = figures.report.shops.filter { search.isBlank() || typed.finds(it.name) }
+        val sorted = when (order) {
+            SpendingOrder.SPENDING -> matches.sortedWith(compareByDescending<ReportLine> { it.spendingSen }.thenBy { it.name })
+            SpendingOrder.COUNT -> matches.sortedWith(compareByDescending<ReportLine> { it.count }.thenBy { it.name })
+            SpendingOrder.NAME -> matches.sortedBy { it.name.lowercase() }
+        }
+        Page("Where you spend", room = panelHeight) {
+            chips(figures, chosen)
+            item("search") { ReportCard { Input(search, "Search", Modifier.fillMaxWidth(), label = "Search spending") { search = it } } }
+            item("sort") { ReportCard { Picker("Sort by", SpendingOrder.entries, order, { it.label }) { order = it } } }
+            if (sorted.isEmpty()) item("empty") { Text("No matching spending", Modifier.padding(16.dp), color = c.muted) }
+            items(sorted, key = { "shop:${(it.key as ReportKey.OfShop).key}" }) { line ->
+                Box(Modifier.card(16.dp).padding(horizontal = 16.dp)) {
+                    SpendingRankRow(line, figures.report.totals.spendingSen, detailed = true, identity = spendingIdentity(line, duplicates)) { ui.push { ReportRowsPage(line, figures.filter) } }
+                }
+            }
+        }
+    }
+}
+
+private fun duplicateSpendingNames(lines: List<ReportLine>): Set<String> =
+    lines.groupingBy { it.name.lowercase() }.eachCount().filterValues { it > 1 }.keys
+
+private fun spendingIdentity(line: ReportLine, duplicates: Set<String>): String? =
+    (line.key as? ReportKey.OfShop)?.key?.takeIf { line.name.lowercase() in duplicates }

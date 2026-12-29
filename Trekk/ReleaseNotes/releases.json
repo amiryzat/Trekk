@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "184",
+    "iosVersion": "1.0",
+    "androidBuild": 107,
+    "androidVersion": "0.18.18",
+    "improvements": [
+      "See your top spending at a glance, then search and sort the full breakdown."
+    ]
+  },
+  {
     "iosBuild": "183",
     "iosVersion": "1.0",
     "androidBuild": 106,

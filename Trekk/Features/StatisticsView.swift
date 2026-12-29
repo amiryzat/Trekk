@@ -321,7 +321,18 @@ private struct StatisticsDetail: View {
                     if report.bars.count > 1 { ReportBars(report: report, categories: figures.categories, choice: choice).id(report.period) }
                     byCategory(report.categories, report.totals.spendingSen, "Spent", figures) { $0.spendingSen }
                     lines("Accounts", report.accounts.filter { $0.spendingSen != 0 }, figures)
-                    lines("Top Shops", report.shops, figures)
+                    if !report.shops.isEmpty {
+                        let duplicates = duplicateSpendingNames(report.shops)
+                        ReportCard(title: "Where you spend") {
+                            ForEach(Array(report.shops.prefix(3))) { line in
+                                NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: {
+                                    SpendingRankRow(line: line, total: report.totals.spendingSen, identity: spendingIdentity(line, duplicates: duplicates))
+                                }.buttonStyle(.press)
+                            }
+                            NavigationLink("View all") { SpendingRankingPage(repository: repository, filter: $filter) }
+                                .foregroundStyle(Theme.controlAccent).font(Theme.font(.subheadline, weight: .semibold))
+                        }
+                    }
                     payments("Biggest Payments", report.biggest, figures, edit)
                 }
             case .income:
@@ -540,4 +551,81 @@ private struct FlowBars: View {
             .font(Theme.font(.caption2)).foregroundStyle(Theme.muted).accessibilityHidden(true)
         }
     }
+}
+
+private struct SpendingRankRow: View {
+    let line: ReportLine
+    let total: Int
+    var detailed = false
+    var identity: String? = nil
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let initials = line.name.split(whereSeparator: { $0.isWhitespace }).prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        let percentage = total > 0 ? "\((Double(line.spendingSen) / Double(total) * 100).rounded(.down).formatted(.number.precision(.fractionLength(0))))%" : "—"
+        let layout = textSize.isAccessibilitySize || Money.format(line.spendingSen).count > 14 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 10) {
+                Text(initials.isEmpty ? "?" : initials).font(Theme.font(.caption, weight: .semibold))
+                    .foregroundStyle(Theme.controlAccent).frame(width: 40, height: 40)
+                    .background(Theme.amberWash, in: .rect(cornerRadius: 12)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(line.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                    if let identity { Text(identity).font(Theme.font(.caption2)).foregroundStyle(Theme.muted) }
+                    Text(detailed ? "\(percentage) · \(line.count) entr\(line.count == 1 ? "y" : "ies")" : percentage)
+                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                Text(Money.format(line.spendingSen)).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text).fixedSize()
+                TrekkGlyph("chevron.right").font(Theme.font(.caption)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 6).contentShape(.rect)
+    }
+}
+
+private struct SpendingRankingPage: View {
+    let repository: Repository
+    @Binding var filter: TransactionFilter
+    @State private var search = ""
+    @State private var sort = RankingSort.spending
+    private enum RankingSort: String, CaseIterable { case spending = "Spending", count = "Count", name = "Name" }
+
+    var body: some View {
+        StatisticsPage(repository: repository, title: "Where you spend", filter: $filter) { figures, _ in
+            SearchField(text: $search)
+            Picker("Sort", selection: $sort) { ForEach(RankingSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.segmented)
+            let typed = SearchText(search)
+            let duplicates = duplicateSpendingNames(figures.report.shops)
+            let matching = figures.report.shops.filter { search.isEmpty || typed.finds($0.name) }
+            let ordered = matching.sorted { a, b in
+                switch sort {
+                case .spending: return a.spendingSen == b.spendingSen ? a.name < b.name : a.spendingSen > b.spendingSen
+                case .count: return a.count == b.count ? a.name < b.name : a.count > b.count
+                case .name: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+                }
+            }
+            LazyVStack(spacing: 0) {
+                ForEach(ordered) { line in
+                    NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: {
+                        SpendingRankRow(line: line, total: figures.report.totals.spendingSen, detailed: true, identity: spendingIdentity(line, duplicates: duplicates)).padding(.horizontal, 18)
+                    }.buttonStyle(.press)
+                    if line.id != ordered.last?.id { ReportDivider().padding(.horizontal, 18) }
+                }
+            }.padding(.vertical, 8).card(radius: 22)
+            if ordered.isEmpty { ContentUnavailableView("No matching spending", glyph: "magnifyingglass") }
+        }
+        .themedScroll()
+    }
+}
+
+private func duplicateSpendingNames(_ lines: [ReportLine]) -> Set<String> {
+    Set(Dictionary(grouping: lines, by: { $0.name.lowercased() }).filter { $0.value.count > 1 }.keys)
+}
+
+private func spendingIdentity(_ line: ReportLine, duplicates: Set<String>) -> String? {
+    guard duplicates.contains(line.name.lowercased()), case .shop(let key) = line.id else { return nil }
+    return key
 }

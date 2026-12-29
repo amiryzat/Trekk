@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 183); Android 0.18.17
+- **Version:** 1.0 (build 184); Android 0.18.18
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 184) and Android 0.18.18, spending breakdown
+
+- Spending shows a compact preview with a searchable, sortable breakdown and transaction drill-down.
 
 ### 1.0 (build 183) and Android 0.18.17, PayLater logos
 
