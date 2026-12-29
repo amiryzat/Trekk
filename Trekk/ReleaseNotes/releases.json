@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "189",
+    "iosVersion": "1.0",
+    "fixes": [
+      "Tap outside an input to dismiss the keyboard. Scrolling keeps the transaction form open."
+    ]
+  },
+  {
     "iosBuild": "188",
     "iosVersion": "1.0",
     "androidBuild": 111,
