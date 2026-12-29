@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 187); Android 0.18.21
+- **Version:** 1.0 (build 188); Android 0.18.22
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 188) and Android 0.18.22, native keyboard interaction
+
+- Transaction suggestions sit above the keyboard, and forms use native keyboard dismissal.
 
 ### 1.0 (build 187) and Android 0.18.21, form keyboard
 

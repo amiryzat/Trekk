@@ -187,7 +187,7 @@ fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Comp
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        val keyboardDismissal = if (keepsKeyboard) Modifier else Modifier.closesKeyboard(state.interactionSource)
+        val keyboardDismissal = if (keepsKeyboard) Modifier.formKeyboard() else Modifier.closesKeyboard(state.interactionSource)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().then(keyboardDismissal), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (top != null) item("top") { top() }
             if (moves) moving(content) else content()
@@ -196,14 +196,22 @@ fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Comp
     }
 
 @Composable
-fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, enabled: Boolean = true, close: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, enabled: Boolean = true, close: (() -> Unit)? = null, keyboardAccessory: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val ui = LocalUi.current
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(c.background).displaySides().imePadding()) {
         Bar(title, true, null, close) { if (save != null) TextButton(onSave, enabled = enabled && !ui.busy) { Text(save, style = F.headline, color = if (enabled && !ui.busy) c.amber else c.muted) } }
-        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
+        Column(Modifier.weight(1f).formKeyboard().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
             Arrangement.spacedBy(22.dp), content = content)
+        keyboardAccessory()
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Modifier.formKeyboard(): Modifier {
+    val focus = LocalFocusManager.current
+    return imeNestedScroll().pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
 }
 
 /** For what scrolls and has fields in it: a drag, or a tap on nothing in particular, closes the keyboard. */
