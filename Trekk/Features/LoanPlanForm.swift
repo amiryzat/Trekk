@@ -435,6 +435,17 @@ struct PayLaterPurchaseForm: View {
                     tenureSection
                     chargesSection
                     scheduleSection
+                    if let editing {
+                        Section("Saved cost") {
+                            LabeledContent("Price", value: Money.format(editing.originalPriceSen))
+                            if editing.discountSen > 0 { LabeledContent("Discount", value: Money.format(-editing.discountSen)) }
+                            if editing.downPaymentSen > 0 { LabeledContent("Deposit", value: Money.format(-editing.downPaymentSen)) }
+                            if editing.financedSen != editing.originalPriceSen { LabeledContent("Financed", value: Money.format(editing.financedSen)) }
+                            if editing.extraCostSen != 0 { LabeledContent(editing.isEstimate ? "Estimated fees" : "Fees", value: Money.format(editing.extraCostSen)) }
+                            LabeledContent("Total to repay", value: Money.format(editing.totalRepaymentSen))
+                            Text(payLaterMethodNote(editing)).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        }.listRowBackground(Theme.card)
+                    }
                 } else {
                     nameSection
                     Section {

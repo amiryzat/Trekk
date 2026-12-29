@@ -274,7 +274,7 @@ private fun PlanTitle(provider: PayLaterProvider?, logo: String?, title: String,
 }
 
 /** Where the total comes from, so an estimate is never taken for the lender's figure. */
-private fun methodNote(p: Purchase) = when (p.method) {
+internal fun methodNote(p: Purchase) = when (p.method) {
     AmountMethod.EXACT_SCHEDULE -> "Instalments you entered"
     AmountMethod.CONFIRMED_TOTAL -> "Total you entered, split equally"
     AmountMethod.ESTIMATE -> if (p.chargeMode == ChargeMode.NONE) "No charges" else "Estimate at " + (p.monthlyRateBasisPoints?.let { "${Money.plain(it.toLong())}% a ${if (p.chargeMode == ChargeMode.PER_MONTH) "month" else "year"}" } ?: "your own rate") +
@@ -405,28 +405,7 @@ fun PlanPage(id: String) {
                 }
             }
         }
-        if (!running) item("cost") {
-            FoldCard("Cost") {
-                Column(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(14.dp)) {
-                    FigureRow("Bought", Ledger.day(p.purchasedAt).show("d MMM yyyy"))
-                    FigureRow("Price", Money.format(p.originalPriceSen))
-                    if (p.discountSen > 0) FigureRow("Discount", Money.format(-p.discountSen))
-                    if (p.downPaymentSen > 0) FigureRow("Deposit", Money.format(-p.downPaymentSen), p.downPaymentAccountId?.let { book.nameOf(it) })
-                    if (p.financedSen != p.originalPriceSen) FigureRow("Financed", Money.format(p.financedSen))
-                    if (p.extraCostSen != 0L) FigureRow(if (p.isEstimate) "Estimated fees" else "Fees", Money.format(p.extraCostSen))
-                    FigureRow("Total to repay", Money.format(p.totalRepaymentSen), methodNote(p))
-                }
-            }
-        }
-        val provider = profile?.provider
-        if (provider != null && !running && !p.isCharge) item("about") {
-            FoldCard("About ${if (provider == PayLaterProvider.CUSTOM) "this lender" else provider.title}") {
-                Column(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-                    for (text in listOfNotNull(provider.summary, provider.lateCharge) + provider.rule?.notes.orEmpty()) Text(text, style = F.subhead, color = c.text)
-                    provider.rule?.let { Note("Source: ${it.sourceDate}") }
-                }
-            }
-        }
+
     }
     if (deleting) Ask("Delete ${p.item}?", "Its payments stay in Transactions.", "Delete", close = { deleting = false }) { ui.write("Couldn't update") { deletePurchase(id) } }
 }

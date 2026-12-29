@@ -779,8 +779,6 @@ struct PayLaterPurchaseDetailView: View {
                         $0.status == .confirmed && $0.payLaterPurchaseID == plan.id
                     }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }, accounts: snapshot.accounts) { sheet = .payment($0) }
                     if !plan.adjustments.isEmpty { FoldCard(title: "Changes", note: "\(plan.adjustments.count)") { adjustments(plan) } }
-                    if !running { FoldCard(title: "Cost") { cost(plan, snapshot) } }
-                    if let profile, !running, !plan.isCharge { FoldCard(title: "About \(profile.provider == .custom ? "this lender" : profile.provider.title)") { about(profile.provider) } }
                 }
                 .cardListRow()
             }
@@ -971,45 +969,17 @@ struct PayLaterPurchaseDetailView: View {
         }
     }
 
-    private func cost(_ plan: PayLaterPurchase, _ snapshot: PayLaterSnapshot) -> some View {
-        VStack(spacing: 14) {
-            FigureRow(label: "Bought", value: PayLaterFormat.dayYear(plan.purchaseDate))
-            FigureRow(label: "Price", value: Money.format(plan.originalPriceSen))
-            if plan.discountSen > 0 { FigureRow(label: "Discount", value: Money.format(-plan.discountSen)) }
-            if plan.downPaymentSen > 0 {
-                FigureRow(label: "Deposit", value: Money.format(-plan.downPaymentSen), note: plan.downPaymentAccountID.map { snapshot.name($0) })
-            }
-            if plan.financedSen != plan.originalPriceSen { FigureRow(label: "Financed", value: Money.format(plan.financedSen)) }
-            if plan.extraCostSen != 0 { FigureRow(label: plan.isEstimate ? "Estimated fees" : "Fees", value: Money.format(plan.extraCostSen)) }
-            FigureRow(label: "Total to repay", value: Money.format(plan.totalRepaymentSen), note: methodNote(plan))
-        }
-        .padding(.vertical, 6)
-    }
+}
 
-    private func about(_ provider: PayLaterProvider) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(provider.summary)
-            if let late = provider.lateCharge { Text(late) }
-            if let rule = PayLaterRule.latest(for: provider) {
-                ForEach(rule.notes, id: \.self) { Text($0) }
-                Text("Source: \(rule.sourceDate)").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            }
-        }
-        .font(Theme.font(.subheadline)).foregroundStyle(Theme.text)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
-    }
-
-    /// Where the total comes from, so an estimate is never taken for the lender's figure.
-    private func methodNote(_ plan: PayLaterPurchase) -> String {
-        switch plan.method {
-        case .exactSchedule: return "Instalments you entered"
-        case .confirmedTotal: return "Total you entered, split equally"
-        case .estimate:
-            if plan.chargeMode == .none { return "No charges" }
-            let rate = plan.monthlyRateBasisPoints.map { "\(Money.plain($0))% a \(plan.chargeMode == .perMonth ? "month" : "year")" } ?? "your own rate"
-            return "Estimate at \(rate)\(plan.taxBasisPoints.map { $0 > 0 ? " plus \(Money.plain($0))% tax on the fee" : "" } ?? "")"
-        }
+/// Where the total comes from, so an estimate is never taken for the lender's figure.
+func payLaterMethodNote(_ plan: PayLaterPurchase) -> String {
+    switch plan.method {
+    case .exactSchedule: return "Instalments you entered"
+    case .confirmedTotal: return "Total you entered, split equally"
+    case .estimate:
+        if plan.chargeMode == .none { return "No charges" }
+        let rate = plan.monthlyRateBasisPoints.map { "\(Money.plain($0))% a \(plan.chargeMode == .perMonth ? "month" : "year")" } ?? "your own rate"
+        return "Estimate at \(rate)\(plan.taxBasisPoints.map { $0 > 0 ? " plus \(Money.plain($0))% tax on the fee" : "" } ?? "")"
     }
 }
 
