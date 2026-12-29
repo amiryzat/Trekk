@@ -182,3 +182,12 @@ The brief above is the original direction. What shipped differs in these ways; `
 - PayLater account logos follow the provider in the linked account profile, using PayLaterProvider image assets; explicit account icon choices win and unknown providers retain the generic icon. Individual debt pictures stay independent.
 
 - Spending previews three recipient groups and opens a searchable, sortable full ranking. Groups use report merchant keys and net spending, with the complete filtered spending total as the percentage denominator. Identical display names retain separate keys; generic initials do not imply a verified brand.
+
+### Reusable interface patterns
+
+- Before adding a control, search both apps for an equivalent component and its consumers. Keep equivalent screens consistent across platforms while preserving platform-specific interaction and accessibility.
+- Fixed page-level choices use `SegmentedSelector` with `onPage: true` on iOS and `Segments` on Android, as on Bills & Debt. In-card choices use their existing in-card variants.
+- Page search uses `SearchField` on each platform: the leading search icon, clear action, keyboard behaviour and rounded surface stay together.
+- A summary-card action sits in the card's header beside its heading, using `MoreLink`; keep its touch area and accent styling.
+- Related list rows share a rounded surface and inset hairline separators. Use lazy rows for long lists, keep each row's padding independent of the outer surface and allow text to expand. Individual cards remain appropriate for independent items.
+- Follow the surrounding card's spacing and semantic theme colours; do not add a second surface around an existing control. Use the shared icon registry and existing asset aspect ratios: ordinary account and category badges are 40 pt/dp, with smaller sizes only where the context calls for them.

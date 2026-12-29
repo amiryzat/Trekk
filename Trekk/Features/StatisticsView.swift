@@ -309,6 +309,7 @@ private struct StatisticsDetail: View {
     @State private var isOpening = true
     /// Picked in the ring, and shown in the bars too.
     @State private var choice = RingChoice()
+    @State private var showSpendingRanking = false
 
     var body: some View {
         StatisticsPage(repository: repository, title: kind.rawValue, filter: $filter) { figures, edit in
@@ -323,14 +324,12 @@ private struct StatisticsDetail: View {
                     lines("Accounts", report.accounts.filter { $0.spendingSen != 0 }, figures)
                     if !report.shops.isEmpty {
                         let duplicates = duplicateSpendingNames(report.shops)
-                        ReportCard(title: "Where you spend") {
+                        ReportCard(title: "Where you spend", actionTitle: "View all", action: { showSpendingRanking = true }) {
                             ForEach(Array(report.shops.prefix(3))) { line in
                                 NavigationLink { ReportRowsView(repository: repository, key: line.id, title: line.name, filter: filter) } label: {
                                     SpendingRankRow(line: line, total: report.totals.spendingSen, identity: spendingIdentity(line, duplicates: duplicates))
                                 }.buttonStyle(.press)
                             }
-                            NavigationLink("View all") { SpendingRankingPage(repository: repository, filter: $filter) }
-                                .foregroundStyle(Theme.controlAccent).font(Theme.font(.subheadline, weight: .semibold))
                         }
                     }
                     payments("Biggest Payments", report.biggest, figures, edit)
@@ -361,6 +360,7 @@ private struct StatisticsDetail: View {
             isOpening = false
         }
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showSpendingRanking) { SpendingRankingPage(repository: repository, filter: $filter) }
         .themedScroll()
     }
 
@@ -595,8 +595,7 @@ private struct SpendingRankingPage: View {
     var body: some View {
         StatisticsPage(repository: repository, title: "Where you spend", filter: $filter) { figures, _ in
             SearchField(text: $search)
-            Picker("Sort", selection: $sort) { ForEach(RankingSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
+            SegmentedSelector("Sort", selection: $sort, options: RankingSort.allCases, onPage: true) { $0.rawValue }
             let typed = SearchText(search)
             let duplicates = duplicateSpendingNames(figures.report.shops)
             let matching = figures.report.shops.filter { search.isEmpty || typed.finds($0.name) }

@@ -74,10 +74,7 @@ fun TransactionsPage() {
             if (book.accounts.isNotEmpty()) IconButton({ ui.push(form = true) { TransactionForm() } }) { Icon(painterResource(R.drawable.ic_add), "Add transaction", tint = c.amber) }
         }, state = state, room = panelHeight) {
             item("search") {
-                Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
-                    Input(all.query.orEmpty(), "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { all = all.copy(query = it.ifEmpty { null }) }
-                }
+                SearchField(all.query.orEmpty()) { all = all.copy(query = it.ifEmpty { null }) }
             }
             if (parts.isNotEmpty()) item("chips") { FilterChips(filter, parts) { all = it } }
             val result = if (narrowed && found.isNotEmpty()) filter.result(found) else null

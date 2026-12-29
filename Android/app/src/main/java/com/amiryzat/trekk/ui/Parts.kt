@@ -480,6 +480,15 @@ fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: 
 }
 @Composable fun InputRow(value: String, hint: String, lines: Int = 1, onChange: (String) -> Unit) = Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), lines = lines, onChange = onChange)
 
+/** The page-level search field used by transactions and other searchable lists. */
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
+        Input(value, "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None, onChange = onChange)
+    }
+}
+
 /** "RM", at most two decimals, a clear button, and ± where a balance may be negative (number pads have no minus). */
 @Composable
 fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, onChange: (String) -> Unit) {

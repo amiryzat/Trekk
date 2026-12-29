@@ -329,13 +329,18 @@ struct PeriodStepper: View {
 struct ReportCard<Content: View>: View {
     let title: String
     var note: String?
+    var actionTitle: String = ""
+    var action: (() -> Void)? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-                if let note { Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                    if let note { Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+                }
+                if let action { Spacer(minLength: 4); MoreLink(actionTitle, action: action) }
             }
             content
         }
