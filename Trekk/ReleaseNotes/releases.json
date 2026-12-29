@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "185",
+    "iosVersion": "1.0",
+    "androidBuild": 108,
+    "androidVersion": "0.18.19",
+    "improvements": [
+      "The spending breakdown is easier to browse, with consistent search and sorting controls."
+    ]
+  },
+  {
     "iosBuild": "184",
     "iosVersion": "1.0",
     "androidBuild": 107,

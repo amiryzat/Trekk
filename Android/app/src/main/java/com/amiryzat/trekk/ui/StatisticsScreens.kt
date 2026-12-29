@@ -1,13 +1,14 @@
 package com.amiryzat.trekk.ui
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -193,9 +194,8 @@ private fun SpendingPage(chosen: MutableState<TransactionFilter>) {
         if (report.shops.isNotEmpty()) item("whereYouSpend") {
             val ui = LocalUi.current
             val duplicates = remember(report.shops) { duplicateSpendingNames(report.shops) }
-            ReportCard("Where you spend", gap = 4) {
+            ReportCard("Where you spend", gap = 4, trailing = { MoreLink("View all") { ui.push { SpendingRankingPage(chosen) } } }) {
                 report.shops.take(3).forEach { line -> SpendingRankRow(line, report.totals.spendingSen, identity = spendingIdentity(line, duplicates)) { ui.push { ReportRowsPage(line, figures.filter) } } }
-                Text("View all", Modifier.clip(RoundedCornerShape(8.dp)).clickable { ui.push { SpendingRankingPage(chosen) } }.padding(vertical = 10.dp), style = F.subhead.semi, color = c.controlAccent)
             }
         }
         if (report.biggest.isNotEmpty()) item("payments") { ReportCard("Biggest Payments", gap = 4) { MovingRows(report.biggest, { it.id }) { TransactionRow(it, true) } } }
@@ -302,17 +302,37 @@ private fun SpendingRankingPage(chosen: MutableState<TransactionFilter>) {
             SpendingOrder.COUNT -> matches.sortedWith(compareByDescending<ReportLine> { it.count }.thenBy { it.name })
             SpendingOrder.NAME -> matches.sortedBy { it.name.lowercase() }
         }
-        Page("Where you spend", room = panelHeight) {
+        Page("Where you spend", room = panelHeight, gap = 0.dp) {
             chips(figures, chosen)
-            item("search") { ReportCard { Input(search, "Search", Modifier.fillMaxWidth(), label = "Search spending") { search = it } } }
-            item("sort") { ReportCard { Picker("Sort by", SpendingOrder.entries, order, { it.label }) { order = it } } }
+            if (figures.filter.removing(FilterPart.Dates).isOn) item("chipSpace") { Spacer(Modifier.height(10.dp)) }
+            item("search") { Box(Modifier.padding(bottom = 10.dp)) { SearchField(search) { search = it } } }
+            item("sort") { Segments(SpendingOrder.entries, order, { it.label }, Modifier.padding(bottom = 10.dp)) { order = it } }
             if (sorted.isEmpty()) item("empty") { Text("No matching spending", Modifier.padding(16.dp), color = c.muted) }
-            items(sorted, key = { "shop:${(it.key as ReportKey.OfShop).key}" }) { line ->
-                Box(Modifier.card(16.dp).padding(horizontal = 16.dp)) {
+            itemsIndexed(sorted, key = { _, line -> "shop:${(line.key as ReportKey.OfShop).key}" }) { index, line ->
+                Box(Modifier.spendingGroupRow(index == 0, index == sorted.lastIndex).padding(horizontal = 18.dp)
+                    .padding(top = if (index == 0) 8.dp else 0.dp, bottom = if (index == sorted.lastIndex) 8.dp else 0.dp)) {
                     SpendingRankRow(line, figures.report.totals.spendingSen, detailed = true, identity = spendingIdentity(line, duplicates)) { ui.push { ReportRowsPage(line, figures.filter) } }
                 }
             }
         }
+    }
+}
+
+/** One clipped slice of a single card; keeping each row lazy avoids composing the entire ranking. */
+@Composable
+private fun Modifier.spendingGroupRow(first: Boolean, last: Boolean): Modifier {
+    val radius = 22.dp
+    val shape = RoundedCornerShape(topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
+        bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp)
+    val fill = c.card
+    val edge = c.hairline
+    val divider = c.divider
+    return clip(shape).background(fill).drawBehind {
+        val r = radius.toPx()
+        val above = if (first) 0f else r
+        val below = if (last) 0f else r
+        drawRoundRect(edge, Offset(0f, -above), Size(size.width, size.height + above + below), CornerRadius(r), style = Stroke(0.5.dp.toPx()))
+        if (!first) drawLine(divider, Offset(68.dp.toPx(), 0f), Offset(size.width - 18.dp.toPx(), 0f), 0.5.dp.toPx())
     }
 }
 

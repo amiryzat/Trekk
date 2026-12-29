@@ -35,10 +35,7 @@ fun SpendingPicker(title: String, rows: List<Transaction>, isOn: (Transaction) -
     }
     Page(title) {
         item("search") {
-            Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.card).padding(start = 14.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), c.muted)
-                Input(search, "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None) { search = it }
-            }
+            SearchField(search) { search = it }
         }
         if (found.isNotEmpty()) item { Rows(Modifier.card(24.dp).padding(horizontal = 14.dp, vertical = 6.dp), inset = 36.dp) { for (t in found.take(limit)) key(t.id) { line(t) } } }
         if (found.isEmpty()) item { FormText("No payments found") }

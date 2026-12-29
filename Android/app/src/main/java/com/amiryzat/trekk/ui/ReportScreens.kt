@@ -72,11 +72,14 @@ fun PeriodStepper(title: String, back: (() -> Unit)?, forward: (() -> Unit)?) = 
 }
 
 @Composable
-fun ReportCard(title: String? = null, note: String? = null, gap: Int = 14, content: @Composable ColumnScope.() -> Unit) =
+fun ReportCard(title: String? = null, note: String? = null, gap: Int = 14, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.movingCard(22.dp).fillMaxWidth().padding(18.dp), Arrangement.spacedBy(gap.dp)) {
-        if (title != null) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text)
-            if (note != null) Note(note)
+        if (title != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, Modifier.semantics { heading() }, style = F.headline, color = c.text)
+                if (note != null) Note(note)
+            }
+            trailing?.invoke()
         }
         content()
     }

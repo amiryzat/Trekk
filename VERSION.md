@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 184); Android 0.18.18
+- **Version:** 1.0 (build 185); Android 0.18.19
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 185) and Android 0.18.19, spending design
+
+- The spending preview and breakdown use Trekk’s grouped lists, search and segmented sorting controls.
 
 ### 1.0 (build 184) and Android 0.18.18, spending breakdown
 
