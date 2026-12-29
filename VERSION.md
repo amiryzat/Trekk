@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 185); Android 0.18.19
+- **Version:** 1.0 (build 186); Android 0.18.20
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 186) and Android 0.18.20, grouped dividers
+
+- Grouped settings and category search dividers end at their content margins; Android account and filter groups follow the same convention.
 
 ### 1.0 (build 185) and Android 0.18.19, spending design
 

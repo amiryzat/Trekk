@@ -94,11 +94,11 @@ fun Modifier.card(radius: Dp = 16.dp, fill: Color = c.card, edge: Color = c.hair
 
 /** Children on top of each other with a hairline between them. */
 @Composable
-fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable () -> Unit) {
+fun Rows(modifier: Modifier = Modifier, inset: Dp = 16.dp, endInset: Dp = 0.dp, content: @Composable () -> Unit) {
     val line = c.divider
     val edges = remember { mutableStateOf(emptyList<Int>()) }
     // Drawn last: rows that can be swiped away have a background of their own.
-    Layout(content, modifier.drawWithContent { drawContent(); for (y in edges.value) drawLine(line, Offset(inset.toPx(), y.toFloat()), Offset(size.width, y.toFloat()), 1f) }) { children, limits ->
+    Layout(content, modifier.drawWithContent { drawContent(); for (y in edges.value) drawLine(line, Offset(inset.toPx(), y.toFloat()), Offset(maxOf(inset.toPx(), size.width - endInset.toPx()), y.toFloat()), 1f) }) { children, limits ->
         val placed = children.map { it.measure(limits.copy(minWidth = limits.maxWidth, minHeight = 0)) }.filter { it.height > 0 }
         val tops = placed.runningFold(0) { y, p -> y + p.height }
         edges.value = tops.drop(1).dropLast(1)

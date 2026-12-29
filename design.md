@@ -191,3 +191,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - A summary-card action sits in the card's header beside its heading, using `MoreLink`; keep its touch area and accent styling.
 - Related list rows share a rounded surface and inset hairline separators. Use lazy rows for long lists, keep each row's padding independent of the outer surface and allow text to expand. Individual cards remain appropriate for independent items.
 - Follow the surrounding card's spacing and semantic theme colours; do not add a second surface around an existing control. Use the shared icon registry and existing asset aspect ratios: ordinary account and category badges are 40 pt/dp, with smaller sizes only where the context calls for them.
+
+- In grouped cards, dividers run between rows only: start at the text for icon rows, and end at the existing content margin (14 pt/dp for standard `CardRow`, 16 for account and filter rows). Android `Rows` takes `endInset` when its container has no horizontal content padding; keep it zero inside already-inset parents. Do not alter full-width structural separators or row padding.

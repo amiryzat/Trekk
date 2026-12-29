@@ -131,7 +131,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
 /** Related settings in one card, with a line between them that starts at the text. */
 fun androidx.compose.foundation.lazy.LazyListScope.group(title: String, rows: @Composable () -> Unit) = item {
     Text(title, Modifier.padding(start = 14.dp, bottom = 8.dp).semantics { heading() }, style = F.subhead.semi, color = c.muted)
-    Rows(Modifier.fillMaxWidth().card(22.dp), inset = 66.dp, content = rows)
+    Rows(Modifier.fillMaxWidth().card(22.dp), inset = 66.dp, endInset = 14.dp, content = rows)
 }
 
 // MARK: Backup & Sync
