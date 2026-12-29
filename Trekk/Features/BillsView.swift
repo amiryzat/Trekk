@@ -345,7 +345,7 @@ private struct BillRow<Logo: View>: View {
         HStack(spacing: 6) {
             Button(action: tick) {
                 TrekkGlyph(isPaid ? "checkmark.circle.fill" : "circle", size: 24)
-                    .foregroundStyle(isPaid ? Theme.income : canTick ? Theme.accentIcon : Theme.inactive)
+                    .foregroundStyle(isPaid ? Theme.income : canTick ? Theme.financialHighlight : Theme.inactive)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

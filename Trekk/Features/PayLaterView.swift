@@ -123,11 +123,11 @@ struct AmountKindTag: View {
     var body: some View {
         Text(kind == .estimate ? "Estimate" : kind == .possible ? "Possible fee" : "Confirmed")
             .font(Theme.font(.caption2, weight: .semibold))
-            .foregroundStyle(kind == .possible ? Theme.warning : kind == .estimate ? Theme.apricot : Theme.income)
+            .foregroundStyle(kind == .possible ? Theme.warning : kind == .estimate ? Theme.financialHighlight : Theme.income)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .overlay {
-                Capsule().strokeBorder(kind == .possible ? Theme.warning : kind == .estimate ? Theme.apricot : Theme.income,
+                Capsule().strokeBorder(kind == .possible ? Theme.warning : kind == .estimate ? Theme.financialHighlight : Theme.income,
                                        style: StrokeStyle(lineWidth: 1, dash: kind == .confirmed ? [] : [3, 2]))
             }
     }

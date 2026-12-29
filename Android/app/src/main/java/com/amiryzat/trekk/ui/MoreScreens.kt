@@ -93,6 +93,12 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
                 CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.weight(1f), grouped = true)
                 AppearanceSwitch(dark)
             }
+            Row(Modifier.clickable(role = Role.Button) { ui.push { AccentPage() } }.padding(end = 14.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                CardRow(R.drawable.ic_palette, "Accent colour", c.accent.hueName, Modifier.weight(1f), grouped = true, titleLines = 2)
+                Box(Modifier.size(22.dp).background(c.controlAccent, CircleShape))
+                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), c.muted)
+            }
             CardRow(symbolIcon("lock"), "App Lock", "Fingerprint or face when Trekk opens", grouped = true) { ui.push { AppLockPage() } }
         }
         group("Money") {
@@ -450,7 +456,7 @@ private fun MoveCategory(item: Category) {
 
 @Composable
 private fun CategoryLine(item: Category?, name: String, faint: Boolean = false) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconBadge(item?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_sell, color = item?.let { c.category(it.color) } ?: c.accentIcon)
+    IconBadge(item?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_sell, color = item?.let { c.category(it.color) } ?: c.financialHighlight)
     Text(item?.name ?: name, style = F.subhead.semi, color = if (faint) c.muted else c.text)
 }
 
@@ -622,4 +628,64 @@ private fun Step(number: Int, title: String, text: String, done: Boolean = false
         if (done) Icon(painterResource(R.drawable.ic_check), "Done", Modifier.size(18.dp), c.income) else Text("$number", style = F.headline, color = c.amber)
     }
     Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { Text(title, style = F.headline, color = c.text); Text(text, style = F.subhead, color = c.muted); content() }
+}
+
+private val Accent.hueName get() = if (choice.startsWith("hue:")) "Custom colour" else choice
+
+@Composable
+private fun AccentPage() {
+    val context = LocalContext.current
+    var saved by LocalAccent.current
+    var alternate by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<Float?>(null) }
+    val hue = draft ?: (if (saved.hue < 0) 48f else saved.hue.toFloat())
+    val sample = remember(saved, draft) { draft?.let { Accent("hue:${it.toInt()}") } ?: saved }
+    val dark = c.dark != alternate
+    val strong = c.strong
+    val appAppearance = c.dark
+    val current = remember(appAppearance, strong, sample) { Palette(appAppearance, strong, sample) }
+    val preview = remember(dark, strong, sample) { Palette(dark, strong, sample) }
+    val options = remember(appAppearance) { Accent.presets.keys.map { Palette(dark = appAppearance, accent = Accent(it)) } }
+    fun applyAccent(value: Accent) {
+        draft = null
+        if (value.choice == saved.choice) return
+        saved = value
+        context.getSharedPreferences("trekk", Context.MODE_PRIVATE).edit().putString(Accent.key, value.choice).apply()
+        SpendingWidget.update(context)
+    }
+    Page("Accent colour", gap = 16.dp) {
+        item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(preview.card).padding(16.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                TextButton({ alternate = !alternate }) {
+                    Icon(painterResource(if (dark) R.drawable.ic_sun else R.drawable.ic_moon), null, Modifier.size(18.dp), preview.amber)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (dark) "Preview light mode" else "Preview dark mode", color = preview.amber, style = F.subhead.semi)
+                }
+                LinearProgressIndicator(progress = { 0.65f }, modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                    color = preview.controlAccent, trackColor = preview.raised)
+                BigButton("Reset to default", fill = preview.actionFill, color = preview.onAction) { applyAccent(options.first().accent) }
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().card(22.dp).padding(14.dp)) {
+                for (option in options) {
+                    val chosen = sample.choice == option.accent.choice
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.RadioButton) { applyAccent(option.accent) }
+                        .semantics { selected = chosen }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp).background(option.controlAccent, CircleShape))
+                        Text(option.accent.choice, Modifier.weight(1f), style = F.body, color = c.text)
+                        if (chosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), option.amber)
+                    }
+                }
+                Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).background(current.controlAccent, CircleShape))
+                    Text("Custom colour", Modifier.weight(1f), style = F.body, color = c.text)
+                    if (sample.choice.startsWith("hue:")) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), c.amber)
+                }
+                Slider(hue, { draft = it }, Modifier.semantics { contentDescription = "Custom colour"; stateDescription = "${hue.toInt()} degrees" },
+                    valueRange = 0f..359f, colors = SliderDefaults.colors(thumbColor = current.amber, activeTrackColor = current.controlAccent), onValueChangeFinished = { draft?.let { applyAccent(Accent("hue:${it.toInt()}")) } })
+            }
+        }
+    }
 }

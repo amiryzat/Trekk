@@ -480,14 +480,15 @@ fun ProviderPage(id: String) {
 /** The next twelve months as small bars. */
 @Composable
 private fun MonthBars(sen: List<Long>) {
-    val ink = c.controlAccent
+    val current = if (c.dark) c.controlAccent else c.amber
+    val future = if (c.dark && !c.strong) c.controlAccent.copy(alpha = 0.5f) else c.controlAccent
     val none = c.muted.copy(alpha = 0.3f)
     Spacer(Modifier.fillMaxWidth().height(44.dp).drawBehind {
         val top = maxOf(sen.max(), 1)
         val step = size.width / sen.size
         sen.forEachIndexed { i, amount ->
             val height = maxOf(3.dp.toPx(), size.height * maxOf(amount, 0) / top)
-            drawRoundRect(if (amount == 0L) none else ink.copy(alpha = if (i == 0) 1f else 0.5f), Offset(step * (i + 0.2f), size.height - height), Size(step * 0.6f, height), CornerRadius(3.dp.toPx()))
+            drawRoundRect(if (amount == 0L) none else if (i == 0) current else future, Offset(step * (i + 0.2f), size.height - height), Size(step * 0.6f, height), CornerRadius(3.dp.toPx()))
         }
     })
 }
@@ -692,7 +693,7 @@ private fun PaymentForm(accountId: String, suggested: Long?, /** Only this plan 
             MoneyRow(amount, large = true) { amount = it }
             if (plan != null) ValueRow("Plan", plan.item) else AccountPicker("PayLater account", book.payLater, account) { if (it != null) account = it }
             ValueRow("Remaining", Money.format(owed))
-            if (sen != null && sen > owed) FormText("${Money.format(sen - owed)} more than is left", c.apricot, F.caption)
+            if (sen != null && sen > owed) FormText("${Money.format(sen - owed)} more than is left", c.financialHighlight, F.caption)
         }
         Section(footer = "Records an expense in Trekk. No money is moved.") {
             AccountPicker("Paid from", book.payable, payer) { payer = it }

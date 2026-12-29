@@ -7,14 +7,18 @@ import SwiftUI
 /// The next twelve months as small bars, on the card that opens `RepaymentsView`.
 struct MonthBars: View {
     let sen: [Int]
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let current = scheme == .dark ? Theme.controlAccent : Theme.amber
+        let future = Theme.controlAccent.opacity(scheme == .dark && contrast == .standard ? 0.5 : 1)
         Canvas { context, size in
             let top = CGFloat(max(sen.max() ?? 0, 1)), step = size.width / CGFloat(max(sen.count, 1)), width = step * 0.6
             for (i, amount) in sen.enumerated() {
                 let height = max(3, size.height * CGFloat(max(amount, 0)) / top)
                 let bar = CGRect(x: step * (CGFloat(i) + 0.5) - width / 2, y: size.height - height, width: width, height: height)
-                context.fill(Path(roundedRect: bar, cornerRadius: 3), with: .color(amount == 0 ? Theme.muted.opacity(0.3) : Theme.controlAccent.opacity(i == 0 ? 1 : 0.5)))
+                context.fill(Path(roundedRect: bar, cornerRadius: 3), with: .color(amount == 0 ? Theme.muted.opacity(0.3) : i == 0 ? current : future))
             }
         }
     }

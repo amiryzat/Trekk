@@ -268,7 +268,7 @@ private fun SpendingRankRow(line: ReportLine, total: Long, detailed: Boolean = f
     @Composable fun info() {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.amberWash), Alignment.Center) {
-                Text(initials, style = F.caption.semi, color = c.controlAccent)
+                Text(initials, style = F.caption.semi, color = c.amber)
             }
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Text(line.name, style = F.subhead.semi, color = c.text)

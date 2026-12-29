@@ -14,7 +14,7 @@ struct ProfileAvatar: View {
             } else if let letter = profiles.first?.username?.first {
                 Text(String(letter).uppercased())
                     .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(Theme.accentIcon)
+                    .foregroundStyle(Theme.apricot)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.badgeFill)
             } else {

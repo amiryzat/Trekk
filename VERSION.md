@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 190); Android 0.18.23
+- **Version:** 1.0 (build 191); Android 0.18.24
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 191) and Android 0.18.24, adaptive accent colours
+
+- More → Accent colour offers seven presets, a custom hue, a Light or Dark preview and reset. Each device remembers its choice separately.
+- Light mode uses softer selections with an outline, neutral icon backgrounds, clearer category marks and revised budget colours. The default Dark palette is retained. The grouped Other slice now differs from Uncategorised.
 
 ### 1.0 (build 190) and Android 0.18.23, edit actions and scrolling
 

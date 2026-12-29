@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.amiryzat.trekk.ui.Palette
+import com.amiryzat.trekk.ui.Accent
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,7 +45,7 @@ class PaletteTest {
 
     @Test fun iconsControlsAndChartsStandOut() = looks.forEach { with(it) {
         for ((place, surface) in c.pages) for ((name, ink) in mapOf("accentIcon" to c.accentIcon, "controlAccent" to c.controlAccent, "expenseIcon" to c.expenseIcon,
-            "a selected chip" to c.selected, "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
+            "selection indicator" to (if (dark) c.selected else c.amber), "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
         c.chart.forEachIndexed { i, color -> check(3.0, "chart colour $i", color, c.card) }
         for (place in listOf(c.card, c.badge)) check(3.0, "no category in a chart", c.category(null), place)
         check(3.0, "an icon on its badge", c.accentIcon, c.badge)
@@ -70,4 +72,33 @@ class PaletteTest {
             check(3.0, "budget progress arc on its track", ink, c.raised, ink.copy(alpha = 0.22f))
         }
     } }
+
+    @Test fun accentRange() {
+        for (raw in listOf("", "hue:-1", "hue:360", "hue:nan", "obsolete")) assertEquals("Trekk Orange", Accent(raw).choice)
+        val blue = Accent("Ocean Blue")
+        assertEquals(Color(0xFF075A9B), Palette(false, accent = blue).amber)
+        assertEquals(Color(0xFF86C0FC), Palette(true, accent = blue).amber)
+        assertEquals(Color(0xFF9CCCFF), Palette(true, accent = blue).actionFill)
+        val baseline = Palette(true)
+        assertEquals(Color(0xFFF2935F), baseline.amber)
+        assertEquals(Color(0xFFF5B185), baseline.apricot)
+        assertEquals(Color(0xFFF4B28A), baseline.actionFill)
+        assertEquals(Color(0xFFF0E2D9), baseline.selected)
+        for (hue in 0..359) for (look in looks) with(look) {
+            val p = Palette(dark, strong, Accent("hue:$hue"))
+            assertEquals(hue, p.accent.hue)
+            for ((place, surface) in p.pages) {
+                check(4.5, "$hue text on $place", p.amber, surface)
+                check(3.0, "$hue mark on $place", p.controlAccent, surface)
+            }
+            check(4.5, "$hue tag", p.apricot, p.card, p.tint(p.apricot))
+            check(4.5, "$hue wash", p.amber, p.canvas, p.amberWash)
+            check(3.0, "$hue navigation", p.controlAccent, p.canvas, p.amberWash)
+            check(3.0, "$hue icon", p.accentIcon, p.badge)
+            check(4.5, "$hue initials", p.onSelected, p.selected, Color.Black.copy(alpha = 0.12f))
+            check(4.5, "$hue button", p.onAction, p.actionFill)
+            assertEquals(listOf(c.pages, c.category(0xFF7938), c.warning, c.income, c.error, c.expenseIcon, c.budgetOver, c.chart),
+                listOf(p.pages, p.category(0xFF7938), p.warning, p.income, p.error, p.expenseIcon, p.budgetOver, p.chart))
+        }
+    }
 }

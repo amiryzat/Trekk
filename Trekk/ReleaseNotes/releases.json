@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "191",
+    "iosVersion": "1.0",
+    "androidBuild": 113,
+    "androidVersion": "0.18.24",
+    "features": [
+      "Choose an accent colour in More and preview it in Light and Dark."
+    ],
+    "improvements": [
+      "Light mode has softer selections, neutral icon tiles and clearer category colours."
+    ]
+  },
+  {
     "iosBuild": "190",
     "iosVersion": "1.0",
     "improvements": [

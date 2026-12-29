@@ -1,5 +1,8 @@
 package com.amiryzat.trekk
 
+import androidx.compose.ui.graphics.toArgb
+import com.amiryzat.trekk.ui.Accent
+import com.amiryzat.trekk.ui.Palette
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -67,6 +70,10 @@ class SpendingWidget : AppWidgetProvider() {
                 setTextViewText(R.id.amount, amount); setTextColor(R.id.amount, ink)
                 setTextViewText(R.id.note, note); setTextColor(R.id.note, muted)
                 setViewVisibility(R.id.note, if (note.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val palette = Palette(dark, accent = Accent.read(context))
+                    setColorStateList(R.id.add, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(palette.actionFill.toArgb()))
+                }
                 setInt(R.id.add, "setColorFilter", 0xFF171717.toInt())
                 setContentDescription(R.id.add, "Add transaction")
                 setOnClickPendingIntent(android.R.id.background, open(10, null))

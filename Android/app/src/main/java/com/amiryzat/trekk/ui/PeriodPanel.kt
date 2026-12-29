@@ -277,9 +277,12 @@ private fun LimitedText(most: Float, content: @Composable () -> Unit) =
 private fun RollingPeriods(chosen: DatePeriod?, onChoose: (DatePeriod) -> Unit) {
     val at = animateFloatAsState(DatePeriod.rolling.indexOf(chosen).coerceAtLeast(0).toFloat(), snappy(), label = "period")
     val fill = c.selected
+    val edge = if (c.dark) null else c.amber
     Row(Modifier.fillMaxSize().padding(4.dp).drawBehind {
         val width = size.width / DatePeriod.rolling.size
-        drawRoundRect(fill, Offset(at.value * width, 0f), Size(width, size.height), CornerRadius(size.height / 2))
+        val start = Offset(at.value * width, 0f)
+        drawRoundRect(fill, start, Size(width, size.height), CornerRadius(size.height / 2))
+        if (edge != null) drawRoundRect(edge, start, Size(width, size.height), CornerRadius(size.height / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
     }.semantics { selectableGroup() }) {
         for (period in DatePeriod.rolling) {
             val on = period == chosen
@@ -430,7 +433,7 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, isClosed: Boole
         val large = LocalDensity.current.fontScale >= 1.5f
         Columns(TransactionFilter.types, if (large) 2 else 4, 8.dp) { type, place ->
             val on = type in filter.types
-            Box(place.heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.Checkbox) { onChange(filter.copy(types = filter.types.toggled(type))) }
+            Box(place.heightIn(min = 42.dp).choiceBackground(on, CircleShape, c.raised).clickable(role = Role.Checkbox) { onChange(filter.copy(types = filter.types.toggled(type))) }
                 .semantics { selected = on }.padding(8.dp, 6.dp), Alignment.Center) { Fit(type.label, F.subhead.semi, if (on) c.onSelected else c.text) }
         }
         Rows(Modifier.fillMaxWidth().card(fill = c.background), endInset = 16.dp) {

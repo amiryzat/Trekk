@@ -90,7 +90,7 @@ private struct TenureTiles: View {
             bottom.font(Theme.font(.caption, weight: .semibold))
         }
         .frame(width: 72, height: 72)
-        .background(selected ? Theme.selected : Theme.raised, in: .rect(cornerRadius: 18))
+        .choiceBackground(selected, in: .rect(cornerRadius: 18), idle: Theme.raised)
     }
 }
 
@@ -110,7 +110,7 @@ private struct ProviderChips: View {
                         }
                         .foregroundStyle(selected ? Theme.onSelected : Theme.text)
                         .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
-                        .background(selected ? Theme.selected : Theme.raised, in: .capsule)
+                        .choiceBackground(selected, in: .capsule, idle: Theme.raised)
                     }
                     .buttonStyle(.press)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -509,9 +509,9 @@ struct PayLaterPurchaseForm: View {
                             .lineLimit(1).minimumScaleFactor(0.75)
                         Text(charges == 0 ? "No charges" : "\(Money.format(charges)) charges")
                             .font(Theme.font(.caption, weight: .semibold))
-                            .foregroundStyle(charges == 0 ? Theme.income : Theme.apricot)
+                            .foregroundStyle(charges == 0 ? Theme.income : Theme.financialHighlight)
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Theme.tint(charges == 0 ? Theme.income : Theme.apricot), in: .capsule)
+                            .background(Theme.tint(charges == 0 ? Theme.income : Theme.financialHighlight), in: .capsule)
                     }
                     if plan.method.isEstimate && charges > 0 { AmountKindTag(kind: .estimate) }
                 }

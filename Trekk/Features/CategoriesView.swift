@@ -203,7 +203,7 @@ private struct CategoryTransferSheet: View {
     private func categoryLabel(_ category: Category?, fallback: String) -> some View {
         HStack(spacing: 10) {
             IconBadge(symbol: category?.displaySymbol ?? "tag",
-                      color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.accentIcon)
+                      color: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.financialHighlight)
             Text(category?.name ?? fallback)
                 .font(Theme.font(.subheadline, weight: .semibold))
                 .foregroundStyle(category == nil && selection == nil ? Theme.muted : Theme.text)

@@ -197,7 +197,7 @@ private struct PersonView: View {
                 .accessibilityLabel("Debt options")
             }
             ProgressView(value: Double(min(total - left, total)), total: Double(max(total, 1)))
-                .tint(debt.direction == .lent ? Theme.income : Theme.controlAccent)
+                .tint(debt.direction == .lent ? Theme.income : Theme.outgoing)
                 .accessibilityHidden(true)
             HStack {
                 Text(left > 0 ? "\(Money.format(left)) left" : extra > 0 ? "Paid back, and \(Money.format(extra)) extra" : "Paid back")

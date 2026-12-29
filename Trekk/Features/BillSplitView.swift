@@ -108,7 +108,7 @@ private struct SplitDetailView: View {
                 HStack(alignment: .top, spacing: 12) {
                     PeopleFigure(title: "Total", sen: split.totalSen)
                     PeopleFigure(title: "Your part", sen: split.parts.first { $0.isMe == true }?.amountSen ?? 0)
-                    PeopleFigure(title: "To come back", sen: state.waitingSen, color: state.waitingSen > 0 ? Theme.apricot : Theme.income)
+                    PeopleFigure(title: "To come back", sen: state.waitingSen, color: state.waitingSen > 0 ? Theme.financialHighlight : Theme.income)
                 }
                 .padding(18)
                 .card(radius: 22)
@@ -210,7 +210,7 @@ private struct SplitDetailView: View {
                 } label: {
                     HStack(spacing: 14) {
                         TrekkGlyph(isMe ? "person.fill" : paid ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 22)).foregroundStyle(isMe ? Theme.muted : paid ? Theme.income : Theme.accentIcon).frame(width: 26)
+                            .font(.system(size: 22)).foregroundStyle(isMe ? Theme.muted : paid ? Theme.income : Theme.financialHighlight).frame(width: 26)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(part.label).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
                             Text(status).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -372,7 +372,7 @@ private struct SplitForm: View {
                                     Text(person.isMe ? "You" : person.name.isEmpty ? "Unnamed" : person.name).font(Theme.font(.caption, weight: .semibold))
                                         .foregroundStyle(on ? Theme.onSelected : Theme.text)
                                         .padding(.horizontal, 12).padding(.vertical, 7)
-                                        .background(on ? Theme.selected : Theme.raised, in: .capsule)
+                                        .choiceBackground(on, in: .capsule, idle: Theme.raised)
                                 }
                                 .buttonStyle(.press)
                                 .accessibilityAddTraits(on ? .isSelected : [])

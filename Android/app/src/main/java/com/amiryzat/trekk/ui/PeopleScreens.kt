@@ -138,7 +138,7 @@ private fun DebtCard(debt: Debt, ledger: DebtLedger, onDelete: () -> Unit) = Col
         MenuButton(R.drawable.ic_more_horiz, "Debt options", listOf(MenuItem("Edit", R.drawable.ic_edit_square) { ui.push(form = true) { DebtForm(debt, start = start) } },
             MenuItem("Delete", R.drawable.ic_delete, color = c.error, action = onDelete)))
     }
-    Track(if (total > 0) (total - left).toFloat() / total else 1f, if (debt.direction == Direction.LENT) c.income else c.controlAccent)
+    Track(if (total > 0) (total - left).toFloat() / total else 1f, if (debt.direction == Direction.LENT) c.income else c.outgoing)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(if (left > 0) "${Money.format(left)} left" else if (extra > 0) "Paid back, and ${Money.format(extra)} extra" else "Paid back", Modifier.weight(1f), style = F.subhead.semi, color = if (left > 0) c.text else c.income)
         if (left > 0) Text("Record payment", Modifier.clip(CircleShape).background(c.raised).clickable(role = Role.Button) { ui.push(form = true) { DebtPaymentForm(debt, left) } }.padding(12.dp, 8.dp), style = F.caption.semi, color = c.apricot)
@@ -261,7 +261,7 @@ private fun SplitPage(id: String) {
         item {
             Row(Modifier.card(22.dp).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                 Figure("Total", split.totalSen); Figure("Your part", split.parts.find { it.isMe }?.amountSen ?: 0)
-                Figure("To come back", state.waitingSen, if (state.waitingSen > 0) c.apricot else c.income)
+                Figure("To come back", state.waitingSen, if (state.waitingSen > 0) c.financialHighlight else c.income)
             }
         }
         if (state.changedSen != null) item { Notice("The expense is now ${Money.format(state.changedSen)}, but this split adds up to ${Money.format(split.totalSen)}.", "Split it again", edit) }
@@ -276,7 +276,7 @@ private fun SplitPage(id: String) {
                         if (paid) ui.write { unmarkPaid(id, part.id) } else if (state.expense == null) ui.write { markPaid(id, part.id, null) } else paying = part
                     }.padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                         Icon(painterResource(if (part.isMe) R.drawable.ic_account_circle_fill else if (paid) R.drawable.ic_check_circle_fill else R.drawable.ic_radio_button_unchecked), null, Modifier.size(26.dp),
-                            if (part.isMe) c.muted else if (paid) c.income else c.accentIcon)
+                            if (part.isMe) c.muted else if (paid) c.income else c.financialHighlight)
                         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                             Text(part.label, style = F.subhead.semi, color = c.text)
                             Note(when {
@@ -392,7 +392,7 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
                             for (person in people) {
                                 val on = person.id in line.people
-                                Text(person.label, Modifier.clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.Checkbox) { change(line.copy(people = if (on) line.people - person.id else line.people + person.id)) }
+                                Text(person.label, Modifier.choiceBackground(on, CircleShape, c.raised).clickable(role = Role.Checkbox) { change(line.copy(people = if (on) line.people - person.id else line.people + person.id)) }
                                     .semantics { selected = on }.padding(12.dp, 8.dp), style = F.caption.semi, color = if (on) c.onSelected else c.text)
                             }
                         }

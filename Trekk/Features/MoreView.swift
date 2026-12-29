@@ -38,6 +38,14 @@ struct MoreView: View {
                         .accessibilityLabel("Appearance")
                         .accessibilityValue(appearance.title)
                         .accessibilityHint(appearance == .dark ? "Switch to Light" : "Switch to Dark")
+                        NavigationLink { AccentPage() } label: {
+                            HStack(spacing: 8) {
+                                let accent = AccentPreference.shared.current
+                                CardRow(symbol: "paintpalette", title: "Accent colour", subtitle: accent.hueName, titleLines: nil, drawsCard: false)
+                                Circle().fill(accent.mark).frame(width: 22, height: 22)
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Theme.muted)
+                            }.padding(.trailing, 14)
+                        }.buttonStyle(.press)
                         row("App Lock", "Face ID when Trekk opens", "lock") { AppLockView(repository: repository) }
                     }
                     SettingsGroup("Money") {

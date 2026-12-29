@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Dialog
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.res.ColorStateList
+import com.amiryzat.trekk.ui.Accent
+import com.amiryzat.trekk.ui.Palette
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -129,7 +132,8 @@ class LockScreen(private val activity: ComponentActivity) : DefaultLifecycleObse
 
     // Plain views: Compose doesn't draw while an activity is stopping.
     private fun build(): Dialog {
-        val colors = com.amiryzat.trekk.ui.Palette(activity.getSharedPreferences("trekk", Context.MODE_PRIVATE).getString("trekk.appearance", "dark") != "light")
+        val dark = activity.getSharedPreferences("trekk", Context.MODE_PRIVATE).getString("trekk.appearance", "dark") != "light"
+        val colors = Palette(dark, accent = Accent.read(activity))
         val dp = activity.resources.displayMetrics.density
         val label = TextView(activity).apply {
             text = "Trekk is locked"; textSize = 20f; gravity = Gravity.CENTER; setPadding(0, (20 * dp).toInt(), 0, (20 * dp).toInt())
@@ -137,8 +141,10 @@ class LockScreen(private val activity: ComponentActivity) : DefaultLifecycleObse
         }
         val button = Button(activity).apply {
             text = "Unlock"; textSize = 17f; isAllCaps = false
-            setTextColor(0xFF171717.toInt())
-            setBackgroundResource(R.drawable.widget_add); setPadding((36 * dp).toInt(), (12 * dp).toInt(), (36 * dp).toInt(), (12 * dp).toInt())
+            setTextColor(colors.onAction.toArgb())
+            setBackgroundResource(R.drawable.widget_add)
+            backgroundTintList = ColorStateList.valueOf(colors.actionFill.toArgb())
+            setPadding((36 * dp).toInt(), (12 * dp).toInt(), (36 * dp).toInt(), (12 * dp).toInt())
             setOnClickListener { if (!AppLock.asking) ask() }
         }
         lockedViews = listOf(label, button)
