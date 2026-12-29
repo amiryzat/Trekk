@@ -146,6 +146,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - The dashboard shows the accounts as cards in the order the user chooses, spending this week, month or year with its change against the period before, and remaining overall budget when configured.
 - Accounts cover banks, cash, e-wallets and credit cards.
 - Categories can be created with a user-selected icon and colour. Until one is chosen, both follow the name.
+- The Categories overview shows each category's icon and name; its subcategories remain editable inside the category.
 - A category is chosen from a grid of coloured icons, with a search that also finds subcategories. A payment sits in a main category or in one of its subcategories, and always counts once in the main category's totals and budgets. Subcategories can be added, renamed, given an icon and removed; entries keep a removed one.
 - Payment methods have the same icon everywhere.
 - Every list of payments can be swiped to the left to delete one.

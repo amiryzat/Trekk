@@ -285,7 +285,7 @@ fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIc
  *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. [rolls]: its numbers follow a filter, so they roll to their new values. [share]: a bar under the subtitle, as long as this part of the longest one in the list. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, share: Float? = null, shareColor: Color = c.controlAccent, onClick: (() -> Unit)? = null) =
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, share: Float? = null, shareColor: Color = c.controlAccent, titleLines: Int = 1, onClick: (() -> Unit)? = null) =
     Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
@@ -303,7 +303,7 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
         else IconBadge(icon, highlighted, iconColor)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             val style = if (small) F.subhead.semi else F.headline
-            if (shrink && !stacked) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (shrink && !stacked) Fit(title, style, c.text, least = 0.8f) else Text(title, style = style, color = c.text, maxLines = if (stacked) maxOf(2, titleLines) else titleLines, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrEmpty()) {
                 val below = if (small) F.caption2 else F.caption
                 val lines = if (stacked) 3 else if (aligned) 1 else 2
@@ -605,7 +605,7 @@ fun AccountChips(accounts: List<Account>, selected: String?, none: String? = "No
 
 /** The only way a form asks for an account. */
 @Composable
-fun AccountPicker(title: String, accounts: List<Account>, selected: String?, none: String? = null, onSelect: (String?) -> Unit) = Column(Modifier.padding(top = 8.dp)) {
+fun AccountPicker(title: String, accounts: List<Account>, selected: String?, none: String? = null, onSelect: (String?) -> Unit) = Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(title, Modifier.padding(horizontal = 16.dp), style = F.body, color = c.text)
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(c.canvas)) {
         AccountChips(accounts, selected, none, onSelect)

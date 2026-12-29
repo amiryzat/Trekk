@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "182",
+    "iosVersion": "1.0",
+    "androidBuild": 105,
+    "androidVersion": "0.18.16",
+    "improvements": [
+      "Categories are easier to scan, and account choices have clearer spacing."
+    ]
+  },
+  {
     "iosBuild": "181",
     "iosVersion": "1.0",
     "androidBuild": 104,

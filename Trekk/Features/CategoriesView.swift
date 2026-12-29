@@ -37,7 +37,7 @@ struct CategoriesView: View {
                     Button { form = .edit(category) } label: {
                         CardRow(symbol: category.displaySymbol,
                                 iconColor: Theme.categoryIcon(category.displayColor), title: category.name,
-                                subtitle: category.choices.isEmpty ? nil : category.choices.map(\.name).joined(separator: ", "))
+                                titleLines: nil)
                     }
                     .buttonStyle(.press)
                     .swipeToDelete { delete(category) }
