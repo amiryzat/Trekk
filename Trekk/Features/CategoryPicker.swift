@@ -165,7 +165,7 @@ private struct CategoryChoice: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(matches) { match in
-                    if match.id != matches.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 66) }
+                    if match.id != matches.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 66).padding(.trailing, 14) }
                     Button { pick(CategoryPick(match.category, match.detail)) } label: {
                         CardRow(symbol: match.detail?.symbol(in: match.category) ?? match.category.displaySymbol, iconColor: Theme.categoryIcon(match.category.displayColor),
                                 title: match.detail?.name ?? match.category.name, subtitle: match.detail == nil ? nil : match.category.name, drawsCard: false)

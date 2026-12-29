@@ -433,7 +433,7 @@ private fun FilterOptions(filter: TransactionFilter, count: Int, isClosed: Boole
             Box(place.heightIn(min = 42.dp).clip(CircleShape).background(if (on) c.selected else c.raised).clickable(role = Role.Checkbox) { onChange(filter.copy(types = filter.types.toggled(type))) }
                 .semantics { selected = on }.padding(8.dp, 6.dp), Alignment.Center) { Fit(type.label, F.subhead.semi, if (on) c.onSelected else c.text) }
         }
-        Rows(Modifier.fillMaxWidth().card(fill = c.background)) {
+        Rows(Modifier.fillMaxWidth().card(fill = c.background), endInset = 16.dp) {
             // One column before a long word such as Entertainment would be cut in two.
             val columns = if (LocalDensity.current.fontScale > 1.1f) 1 else 2
             // Its icons and checks stand under the names and arrows of the rows.

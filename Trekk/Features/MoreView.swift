@@ -113,7 +113,7 @@ struct SettingsGroup<Rows: View>: View {
                     ForEach(rows) { row in
                         row
                         if row.id != rows.last?.id {
-                            Theme.divider.frame(height: 1).padding(.leading, 66)  // where the titles start
+                            Theme.divider.frame(height: 1).padding(.leading, 66).padding(.trailing, 14)  // row text to card content edge
                         }
                     }
                 }

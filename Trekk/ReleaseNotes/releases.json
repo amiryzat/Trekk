@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "186",
+    "iosVersion": "1.0",
+    "androidBuild": 109,
+    "androidVersion": "0.18.20",
+    "improvements": [
+      "Grouped cards have neater, consistently inset dividers."
+    ]
+  },
+  {
     "iosBuild": "185",
     "iosVersion": "1.0",
     "androidBuild": 108,

@@ -362,7 +362,7 @@ private fun AccountList(cards: List<CardData>, actions: (String) -> List<CustomA
     val ui = LocalUi.current
     val hidden = ui.balancesHidden
     AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn() + slideInVertically { it / 12 }) {
-        Rows(Modifier.card(24.dp), inset = 68.dp) {
+        Rows(Modifier.card(24.dp), inset = 68.dp, endInset = 16.dp) {
             for (card in cards) key(card.id) {
                 SwipeDelete(card.name, { onDelete(card.id) }, 0.dp) {
                     Row(Modifier.fillMaxWidth().background(c.card).clickable(onClickLabel = "Edit") { ui.push(form = true) { AccountForm(card.id) } }.semantics { customActions = actions(card.id) }.padding(16.dp, 12.dp),

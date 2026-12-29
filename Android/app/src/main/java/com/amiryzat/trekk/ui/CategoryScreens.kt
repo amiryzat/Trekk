@@ -84,7 +84,7 @@ private fun CategoryChoice(title: String, selected: CategoryPick, none: String, 
                 (if (typed.finds(item.name)) listOf(item to null) else emptyList()) + (if (onlyMain) emptyList() else item.choices).filter { typed.finds(it.name) }.map { item to it }
             }
             if (found.isEmpty()) Text("No categories found", Modifier.fillMaxWidth().padding(top = 40.dp), style = F.subhead, color = c.muted, textAlign = TextAlign.Center)
-            else Rows(Modifier.fillMaxWidth().card(18.dp), inset = 66.dp) {
+            else Rows(Modifier.fillMaxWidth().card(18.dp), inset = 66.dp, endInset = 14.dp) {
                 for ((item, detail) in found) CardRow(symbolIcon(detail?.symbol(item) ?: item.symbol), detail?.name ?: item.name, if (detail == null) null else item.name, iconColor = c.category(item.color), grouped = true) { choose(CategoryPick(item, detail)) }
             }
         }
