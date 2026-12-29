@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "180",
+    "iosVersion": "1.0",
+    "androidBuild": 103,
+    "androidVersion": "0.18.14",
+    "improvements": [
+      "Debt details are simpler, with saved cost information available when editing a plan."
+    ]
+  },
+  {
     "iosBuild": "179",
     "iosVersion": "1.0",
     "androidBuild": 102,

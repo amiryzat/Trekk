@@ -164,6 +164,15 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 Tenures(d) { n -> d = (d.firstDue == d.suggested()).let { follows -> d.withTenure(n, editing).let { if (follows) it.dated() else it } } }
             }
             Charges(d, worked, d.taxBasisPoints(editing)) { d = it }
+            if (editing != null) Section("Saved cost") {
+                ValueRow("Price", Money.format(editing.originalPriceSen))
+                if (editing.discountSen > 0) ValueRow("Discount", Money.format(-editing.discountSen))
+                if (editing.downPaymentSen > 0) ValueRow("Deposit", Money.format(-editing.downPaymentSen))
+                if (editing.financedSen != editing.originalPriceSen) ValueRow("Financed", Money.format(editing.financedSen))
+                if (editing.extraCostSen != 0L) ValueRow(if (editing.isEstimate) "Estimated fees" else "Fees", Money.format(editing.extraCostSen))
+                ValueRow("Total to repay", Money.format(editing.totalRepaymentSen))
+                Note(methodNote(editing), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
             Section("Schedule") {
                 if (d.eachMonth) d.rows.forEachIndexed { i, (day, text) ->
                     fun set(row: Pair<LocalDate, String>) { d = d.copy(rows = d.rows.toMutableList().also { it[i] = row }) }

@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 179); Android 0.18.13
+- **Version:** 1.0 (build 180); Android 0.18.14
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 180) and Android 0.18.14, simpler debt details
+
+- Removed Cost and About Provider from plan details. Edit Plan retains the saved cost breakdown.
 
 ### 1.0 (build 179) and Android 0.18.13, debt details
 
