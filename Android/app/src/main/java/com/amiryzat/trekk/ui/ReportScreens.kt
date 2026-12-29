@@ -168,7 +168,7 @@ fun LazyListScope.byDay(rows: List<Transaction>) {
 
 /** The entries behind one line of a report, with the subcategories of a category. */
 @Composable
-private fun ReportRowsPage(line: ReportLine, filter: TransactionFilter) {
+fun ReportRowsPage(line: ReportLine, filter: TransactionFilter) {
     val book = LocalBook.current
     val (rows, period) = remember(book) { reportOf(filter, book, Ledger.today()).let { it.rows(line.key, book.accounts, book.categories) to it.period } }
     val totals = Report.totals(rows)

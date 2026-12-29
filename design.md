@@ -180,3 +180,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Category management overview cards show the category icon and name; subcategories remain in the category editor and pickers. Labelled account selectors keep a separate 8-point gap above the rounded scrolling container.
 
 - PayLater account logos follow the provider in the linked account profile, using PayLaterProvider image assets; explicit account icon choices win and unknown providers retain the generic icon. Individual debt pictures stay independent.
+
+- Spending previews three recipient groups and opens a searchable, sortable full ranking. Groups use report merchant keys and net spending, with the complete filtered spending total as the percentage denominator. Identical display names retain separate keys; generic initials do not imply a verified brand.

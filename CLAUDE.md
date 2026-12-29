@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Compact spending ranking and searchable breakdown | Build 184, Android 0.18.18. Awaiting phone check. |
 | UI | PayLater accounts use their linked provider logo | Build 183, Android 0.18.17. Awaiting phone check. |
 | UI | Simpler category overview and Android account selector label spacing | Build 182, Android 0.18.16. Awaiting phone check. |
 | UI | Upcoming payment spacing and individual pictures in grouped bills | Build 181, Android 0.18.15. Awaiting phone check. |
