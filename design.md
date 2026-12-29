@@ -193,3 +193,5 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Follow the surrounding card's spacing and semantic theme colours; do not add a second surface around an existing control. Use the shared icon registry and existing asset aspect ratios: ordinary account and category badges are 40 pt/dp, with smaller sizes only where the context calls for them.
 
 - In grouped cards, dividers run between rows only: start at the text for icon rows, and end at the existing content margin (14 pt/dp for standard `CardRow`, 16 for account and filter rows). Android `Rows` takes `endInset` when its container has no horizontal content padding; keep it zero inside already-inset parents. Do not alter full-width structural separators or row padding.
+
+- In an identified edit form, use Delete and Save changes for paired actions. Keep the destructive action first, and stack the buttons when the labels need more room. Confirmation dialogs retain the item context. Android forms keep IME padding but do not attach IME nested scroll.

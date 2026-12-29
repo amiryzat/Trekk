@@ -656,7 +656,7 @@ private fun ProviderForm(id: String?) {
             if (remind) Picker("Remind me", (listOf(0, 1, 2, 3, 5, 7) + days).distinct().sorted(), days, { if (it == 0) "On the due date" else "${plural(it, "day")} before" }) { days = it }
         }
         if (remind) NotifyHint()
-        if (id != null) Section { ActionRow("Delete account", c.error, center = true) { deleting = true } }
+        if (id != null) Section { ActionRow("Delete", c.error, center = true) { deleting = true } }
     }
     if (deleting && id != null) Ask("Delete $name?", "Purchases and payments must be deleted first.", "Delete", close = { deleting = false }) { ui.save("Couldn't delete") { deleteAccount(id) } }
 }

@@ -111,7 +111,7 @@ struct PayLaterAccountForm: View {
 
                 if account != nil {
                     Section {
-                        Button("Delete account", role: .destructive) { confirmingDelete = true }
+                        Button("Delete", role: .destructive) { confirmingDelete = true }
                             .frame(maxWidth: .infinity)
                     }
                     .listRowBackground(Theme.card)

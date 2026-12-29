@@ -1,5 +1,22 @@
 [
   {
+    "iosBuild": "190",
+    "iosVersion": "1.0",
+    "improvements": [
+      "Edit forms use shorter Delete buttons."
+    ]
+  },
+  {
+    "androidBuild": 112,
+    "androidVersion": "0.18.23",
+    "fixes": [
+      "Scrolling a form no longer opens the keyboard."
+    ],
+    "improvements": [
+      "Edit forms use shorter Delete buttons."
+    ]
+  },
+  {
     "iosBuild": "189",
     "iosVersion": "1.0",
     "fixes": [
