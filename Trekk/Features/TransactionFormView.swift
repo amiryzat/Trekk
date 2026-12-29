@@ -31,6 +31,7 @@ struct TransactionFormView: View {
     @Kept private var note: String
     private enum PastField { case merchant, note }
     @FocusState private var typing: PastField?
+    @State private var keyboardVisible = false
     @State private var pastMerchants: [String] = []
     @State private var pastNotes: [String] = []
     @Kept private var leftOut: Bool
@@ -82,100 +83,113 @@ struct TransactionFormView: View {
 
     private var form: some View {
         NavigationStack {
-            Form {
-                if editing == nil && captureDraft == nil { templatePicker }
-                // A copy of a saved transaction is a draft too, but nothing was scanned.
-                if let captureDraft, captureDraft.source != .manual {
+            ScrollViewReader { scroll in
+                Form {
+                    if editing == nil && captureDraft == nil { templatePicker }
+                    // A copy of a saved transaction is a draft too, but nothing was scanned.
+                    if let captureDraft, captureDraft.source != .manual {
+                        Section {
+                            Text("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save.")
+                            if captureDraft.occurredAt == nil { Text("No receipt date was recognised. The date below defaults to today; change it if needed.") }
+                        }
+                            .listRowBackground(Theme.card)
+                    }
+                    KindSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
+                    Section("Amount") {
+                        MoneyField(text: $amountText, large: true)
+                        // Hide the hint while the user is mid-entry ("12." is still being typed).
+                        if !amountText.isEmpty, !amountText.hasSuffix("."),
+                           case .failure(let e) = Money.parse(amountText) {
+                            Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(Theme.error)
+                        }
+                    }
+                    .listRowBackground(Theme.card)
                     Section {
-                        Text("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save.")
-                        if captureDraft.occurredAt == nil { Text("No receipt date was recognised. The date below defaults to today; change it if needed.") }
+                        DatePicker("Date", selection: $date)
+                            .environment(\.calendar, Ledger.calendar)
+                            .environment(\.timeZone, Ledger.timeZone)
+                        if type == .transfer {
+                            TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID)
+                        } else {
+                            AccountPicker(title: accountLabel, accounts: accounts, selection: $accountID)
+                            CategoryPicker(categories: categories, selection: categorySelection, income: type == .income)
+                            if showsAutomaticCategory {
+                                Text("Auto · Save to confirm")
+                                    .font(Theme.font(.caption))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
                     }
-                        .listRowBackground(Theme.card)
-                }
-                KindSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
-                Section("Amount") {
-                    MoneyField(text: $amountText, large: true)
-                    // Hide the hint while the user is mid-entry ("12." is still being typed).
-                    if !amountText.isEmpty, !amountText.hasSuffix("."),
-                       case .failure(let e) = Money.parse(amountText) {
-                        Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(Theme.error)
+                    .listRowBackground(Theme.card)
+                    Section("Details") {
+                        // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
+                        if type != .transfer {
+                            ClearableTextField(title: type.merchantTitle, text: $merchant).focused($typing, equals: .merchant).id(PastField.merchant)
+                        }
+                        ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note).id(PastField.note)
+                        if type != .transfer {
+                            PaymentMethodPicker(selection: $paymentMethod)
+                        }
+                        if let metadata = editing?.csvMetadata?.data(using: .utf8),
+                           let fields = try? JSONDecoder().decode([String: String].self, from: metadata),
+                           let labels = fields["labels"], !labels.isEmpty {
+                            LabeledContent("Imported labels", value: labels)
+                        }
                     }
+                    .listRowBackground(Theme.card)
+                    if type != .transfer { extras }
+                    if let errorMessage {
+                        Section { Text(errorMessage).foregroundStyle(Theme.error) }
+                            .listRowBackground(Theme.card)
+                    }
+                    Section { buttons }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                 }
-                .listRowBackground(Theme.card)
-                Section {
-                    DatePicker("Date", selection: $date)
-                        .environment(\.calendar, Ledger.calendar)
-                        .environment(\.timeZone, Ledger.timeZone)
-                    if type == .transfer {
-                        TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID)
+                .onChange(of: merchant, initial: true) { suggestCategory() }
+                .onChange(of: type) { _, new in
+                    if new == .transfer {
+                        pick = CategoryPick()
+                        showsAutomaticCategory = false
                     } else {
-                        AccountPicker(title: accountLabel, accounts: accounts, selection: $accountID)
-                        CategoryPicker(categories: categories, selection: categorySelection, income: type == .income)
-                        if showsAutomaticCategory {
-                            Text("Auto · Save to confirm")
-                                .font(Theme.font(.caption))
-                                .foregroundStyle(Theme.muted)
-                        }
+                        destinationID = nil
+                        suggestCategory()
                     }
                 }
-                .listRowBackground(Theme.card)
-                Section("Details") {
-                    // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
-                    if type != .transfer {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ClearableTextField(title: type.merchantTitle, text: $merchant).focused($typing, equals: .merchant)
-                            if typing == .merchant { suggestions(for: $merchant, from: pastMerchants) }
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        ClearableTextField(title: "Note (optional)", text: $note).focused($typing, equals: .note)
-                        if typing == .note { suggestions(for: $note, from: pastNotes) }
-                    }
-                    if type != .transfer {
-                        PaymentMethodPicker(selection: $paymentMethod)
-                    }
-                    if let metadata = editing?.csvMetadata?.data(using: .utf8),
-                       let fields = try? JSONDecoder().decode([String: String].self, from: metadata),
-                       let labels = fields["labels"], !labels.isEmpty {
-                        LabeledContent("Imported labels", value: labels)
-                    }
+                .onChange(of: type, initial: true) {
+                    let rows = (try? repository.transactions()) ?? []
+                    pastMerchants = PastDetails.list(rows, for: type, \.merchant)
+                    pastNotes = PastDetails.list(rows, for: type, \.note)
                 }
-                .listRowBackground(Theme.card)
-                if type != .transfer { extras }
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
-                        .listRowBackground(Theme.card)
+                .onAppear {
+                    if let start = template { template = nil; use(start) }
                 }
-                Section { buttons }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-            }
-            .onChange(of: merchant, initial: true) { suggestCategory() }
-            .onChange(of: type) { _, new in
-                if new == .transfer {
-                    pick = CategoryPick()
-                    showsAutomaticCategory = false
-                } else {
-                    destinationID = nil
-                    suggestCategory()
+                .sheet(isPresented: $splitting) {
+                    if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() } }
+                }
+                .sheet(item: $newTemplate) {
+                    TemplateFormView(repository: repository, accounts: accounts, categories: categories, template: $0, isNew: true)
+                }
+                .tint(Theme.amber)
+                .themedForm()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if keyboardVisible { suggestions }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    keyboardVisible = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                    keyboardVisible = false
+                }
+                .task(id: keyboardVisible ? typing.map { field in
+                    let matches = field == .merchant ? PastDetails.matches(merchant, in: pastMerchants) : PastDetails.matches(note, in: pastNotes)
+                    return "\(field)-\(!matches.isEmpty)"
+                } : nil) {
+                    guard keyboardVisible, let typing else { return }
+                    await Task.yield()
+                    if !Task.isCancelled { scroll.scrollTo(typing) }
                 }
             }
-            .onChange(of: type, initial: true) {
-                let rows = (try? repository.transactions()) ?? []
-                pastMerchants = PastDetails.list(rows, for: type, \.merchant)
-                pastNotes = PastDetails.list(rows, for: type, \.note)
-            }
-            .onAppear {
-                if let start = template { template = nil; use(start) }
-            }
-            .sheet(isPresented: $splitting) {
-                if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() } }
-            }
-            .sheet(item: $newTemplate) {
-                TemplateFormView(repository: repository, accounts: accounts, categories: categories, template: $0, isNew: true)
-            }
-            .tint(Theme.amber)
-            .themedForm()
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -194,12 +208,23 @@ struct TransactionFormView: View {
 
     // MARK: Merchants and notes used before
 
+    /// Just above the keyboard, so it can't hide them. Picking one fills in that field and nothing else.
+    @ViewBuilder private var suggestions: some View {
+        switch typing {
+        case .merchant: suggestions(for: $merchant, from: pastMerchants)
+        case .note: suggestions(for: $note, from: pastNotes)
+        case nil: EmptyView()
+        }
+    }
+
     @ViewBuilder private func suggestions(for text: Binding<String>, from past: [String]) -> some View {
         let matches = PastDetails.matches(text.wrappedValue, in: past)
         if !matches.isEmpty {
-            ChoiceChips(items: matches, selection: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0 }), title: { $0 })
+            ChoiceChips(items: matches, selection: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = $0; typing = nil }), title: { $0 })
                 .lineLimit(1)
-                .padding(.vertical, 4)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .padding(.vertical, 8)
+                .background(Theme.background)
         }
     }
 

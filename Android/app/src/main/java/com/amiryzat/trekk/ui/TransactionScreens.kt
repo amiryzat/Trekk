@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -178,21 +180,18 @@ private fun List<ItemLine>.receipt(): List<ReceiptLine>? = filter { it.name.isNo
     ReceiptLine(it.name.trim().ifEmpty { "Item" }, if (it.amount.isBlank()) 0 else Money.parseBalance(it.amount) ?: return null, it.quantity.takeIf { n -> n != 1 })
 }
 
-/** A text row that offers what was written there before while it is being filled in. */
 @Composable
-private fun PastInputRow(value: String, hint: String, past: List<String>, onChange: (String) -> Unit) {
-    var editing by remember { mutableStateOf(false) }
-    Column(Modifier.onFocusChanged { editing = it.hasFocus }) {
-        InputRow(value, hint, onChange = onChange)
-        val matches = if (editing) PastDetails.matches(value, past) else emptyList()
-        if (matches.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
-            for (text in matches) Box(Modifier.clip(CircleShape).background(c.raised).clickable(role = Role.Button) { onChange(text) }
-                .heightIn(min = 42.dp).widthIn(max = 240.dp).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
-                Text(text, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+private fun PastSuggestions(matches: List<String>, onPick: (String) -> Unit) {
+    if (matches.isEmpty()) return
+    Row(Modifier.fillMaxWidth().background(c.background).horizontalScroll(rememberScrollState()).padding(16.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
+        for (text in matches) Box(Modifier.clip(CircleShape).background(c.raised).clickable(role = Role.Button) { onPick(text) }
+            .heightIn(min = 42.dp).widthIn(max = 240.dp).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
+            Text(text, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
+
+private enum class PastField { MERCHANT, NOTE }
 
 /** Adds a transaction, edits one, or turns a review item into one. [scan] is what a receipt photo suggested, [start] fills in the form. */
 @Composable
@@ -247,6 +246,27 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         automatic = pick.categoryId != null
     }
 
+    var typing by remember { mutableStateOf<PastField?>(null) }
+    val focus = LocalFocusManager.current
+    val pastMerchants = remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }
+    val pastNotes = remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val matches = if (!keyboardVisible) emptyList() else when (typing) {
+        PastField.MERCHANT -> PastDetails.matches(merchant, pastMerchants)
+        PastField.NOTE -> PastDetails.matches(note, pastNotes)
+        null -> emptyList()
+    }
+    val fieldView = remember(typing) { BringIntoViewRequester() }
+    LaunchedEffect(typing, keyboardVisible, matches.isNotEmpty()) {
+        if (keyboardVisible && typing != null) {
+            withFrameNanos { }
+            fieldView.bringIntoView()
+        }
+    }
+    fun fieldModifier(field: PastField): Modifier =
+        Modifier.then(if (typing == field) Modifier.bringIntoViewRequester(fieldView) else Modifier)
+            .onFocusChanged { if (it.hasFocus) typing = field else if (typing == field) typing = null }
+
     FormPage(if (editing == null) "New transaction" else "Edit transaction", onSave = {
         val sen = Money.parse(amount)
         val items = lines.receipt()
@@ -260,6 +280,15 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             val extra = (if (transfer) row.extra else row.extra.copy(leftOut = true.takeIf { leftOut }, items = items.ifEmpty { null })).with(pick.takeIf { !transfer })
             saveTransaction(row.copy(type = type, amountSen = sen, occurredAt = at, accountId = account.orEmpty(), destinationId = destination, categoryId = category,
                 merchant = merchant, note = note, method = method, extra = extra))
+        }
+    }, keyboardAccessory = {
+        PastSuggestions(matches) { text ->
+            when (typing) {
+                PastField.MERCHANT -> merchant = text
+                PastField.NOTE -> note = text
+                null -> return@PastSuggestions
+            }
+            focus.clearFocus()
         }
     }) {
         val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
@@ -281,8 +310,8 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         }
         Section("Details") {
             // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.
-            if (!transfer) PastInputRow(merchant, type.merchantTitle, remember(book, type) { PastDetails.list(book.transactions, type) { it.merchant } }) { merchant = it }
-            PastInputRow(note, "Note (optional)", remember(book, type) { PastDetails.list(book.transactions, type) { it.note } }) { note = it }
+            if (!transfer) Input(merchant, type.merchantTitle, fieldModifier(PastField.MERCHANT).fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp)) { merchant = it }
+            Input(note, "Note (optional)", fieldModifier(PastField.NOTE).fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp)) { note = it }
             if (!transfer) PaymentMethodPicker(method) { method = it }
             editing?.csvMetadata?.let { csvFields(it)["labels"] }?.takeIf { it.isNotEmpty() }?.let { ValueRow("Imported labels", it) }
         }

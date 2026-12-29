@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "188",
+    "iosVersion": "1.0",
+    "androidBuild": 111,
+    "androidVersion": "0.18.22",
+    "fixes": [
+      "Transaction suggestions sit above the keyboard, and forms use native keyboard dismissal."
+    ]
+  },
+  {
     "iosBuild": "187",
     "iosVersion": "1.0",
     "androidBuild": 110,

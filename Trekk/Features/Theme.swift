@@ -356,15 +356,36 @@ struct Form<Content: View>: View {
     var body: some View {
         SwiftUI.Form { Group { content }.listRowSeparator(.hidden) }
             .listSectionSpacing(22)
-            .scrollDismissesKeyboard(.never)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                }
-            }
+            .scrollDismissesKeyboard(.interactively)
+            .background { FormBackgroundTap() }
+    }
+}
+
+/// Observe only bare scroll surfaces. Rows and their controls retain their normal touch handling.
+private struct FormBackgroundTap: UIViewRepresentable {
+    func makeUIView(context: Context) -> Watcher { Watcher() }
+    func updateUIView(_ view: Watcher, context: Context) {}
+
+    final class Watcher: UIView, UIGestureRecognizerDelegate {
+        private lazy var tap: UITapGestureRecognizer = {
+            let recognizer = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+            recognizer.cancelsTouchesInView = false
+            recognizer.delegate = self
+            return recognizer
+        }()
+
+        override func willMove(toWindow next: UIWindow?) {
+            super.willMove(toWindow: next)
+            window?.removeGestureRecognizer(tap)
+            next?.addGestureRecognizer(tap)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let scroll = touch.view as? UIScrollView, let window else { return false }
+            return scroll.convert(scroll.bounds, to: window).intersects(convert(bounds, to: window))
+        }
+
+        @objc private func dismissKeyboard() { window?.endEditing(false) }
     }
 }
 
