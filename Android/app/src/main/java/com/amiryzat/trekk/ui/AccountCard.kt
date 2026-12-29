@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.amiryzat.trekk.Book
+import com.amiryzat.trekk.Kinds
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
 import java.time.YearMonth
@@ -71,13 +72,18 @@ val CardIcon.drawable get() = when (id) {
 
 /** The bank's logo, or the icon on a plain tile. A new one pops in. */
 @Composable
-fun CardLogo(style: CardStyle, size: Dp = 40.dp, tile: Color, ink: Color) =
-    AnimatedContent(style.logo to style.icon, Modifier.size(size), { (scaleIn(spring(0.55f, 500f), 0.5f) + fadeIn()) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) },
-        contentKey = { (logo, icon) -> logo?.id ?: icon.name }, label = "logo") { (logo, icon) ->
+fun CardLogo(style: CardStyle, size: Dp = 40.dp, tile: Color, ink: Color) {
+    val context = LocalContext.current
+    val provider = style.payLaterAccountId?.let { LocalBook.current[Kinds.payLaterAccounts][it]?.provider }
+    val providerImage = provider?.imageName?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
+    AnimatedContent(Triple(style.logo, style.icon, providerImage), Modifier.size(size), { (scaleIn(spring(0.55f, 500f), 0.5f) + fadeIn()) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) },
+        contentKey = { (logo, icon, image) -> logo?.id ?: if (image != 0) image.toString() else icon.name }, label = "logo") { (logo, icon, image) ->
         val shape = Modifier.size(size).clip(RoundedCornerShape(size / 4))
         if (logo != null) Image(painterResource(picture(logo)), null, shape)
+        else if (image != 0) Image(painterResource(image), null, shape)
         else Box(shape.background(tile), Alignment.Center) { Icon(painterResource(icon.drawable), null, Modifier.size(size * 0.55f), ink) }
     }
+}
 
 /** By name, because the ids are stored data. CardStyleTest checks that every logo has its picture. */
 @SuppressLint("DiscouragedApi")

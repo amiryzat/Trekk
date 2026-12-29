@@ -24,6 +24,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -422,7 +423,7 @@ fun AccountForm(id: String? = null) {
     var balance by draft.keep("balance") { "" }
     var split by draft.keep("split") { false }
     var source by draft.keep("source") { book.payable.firstOrNull()?.id }
-    val style = CardStyle.of(provider, extra)
+    val style = CardStyle.of(provider, extra, id)
     val opening = if (balance.isBlank()) 0 else Money.parseBalance(balance)
     val splits = id == null && (opening ?: 0) > 0 && book.payable.isNotEmpty()
     val month = YearMonth.from(Ledger.today())
@@ -482,6 +483,9 @@ fun AccountForm(id: String? = null) {
 @Composable
 private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onChange: (AccountExtra) -> Unit) {
     var unfolded by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val automatic = style.payLaterAccountId?.let { LocalBook.current[Kinds.payLaterAccounts][it]?.provider }
+        ?.takeIf { it.imageName?.let { name -> context.resources.getIdentifier(name, "drawable", context.packageName) != 0 } == true }
     val focus = LocalFocusManager.current
     val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
     @Composable fun row(title: String, value: String, choices: @Composable () -> Unit) {
@@ -500,7 +504,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
         }
     }
     Section {
-        row("Logo", style.logo?.name ?: "None") {
+        row("Logo", style.logo?.name ?: automatic?.title ?: "None") {
             var search by remember { mutableStateOf("") }
             val found = remember(search) { SearchText(search).let { typed -> BankLogo.all.filter { typed.finds(it.name) } } }
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(c.raised).heightIn(min = 44.dp).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -508,7 +512,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
                 Input(search, "Search", Modifier.weight(1f), caps = KeyboardCapitalization.None, style = F.subhead, label = "Search banks and e-wallets") { search = it }
             }
             LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), rememberLazyListState((found.indexOf(style.logo) + 1).coerceAtLeast(1) - 1), PaddingValues(horizontal = 12.dp)) {
-                if (search.isBlank()) item { Choice("None", style.logo == null, { onChange(extra.copy(logo = CardStyle.NO_LOGO)) }) { CardLogo(style.copy(logo = null), 52.dp, c.badge, c.accentIcon) } }
+                if (search.isBlank()) item { Choice("None", style.logo == null && automatic == null, { onChange(extra.copy(logo = CardStyle.NO_LOGO)) }) { CardLogo(style.copy(logo = null, payLaterAccountId = null), 52.dp, c.badge, c.accentIcon) } }
                 items(found, { it.id }) { logo -> Choice(logo.name, style.logo == logo, { focus.clearFocus(); onChange(extra.copy(logo = logo.id)) }) { CardLogo(style.copy(logo = logo), 52.dp, c.badge, c.accentIcon) } }
             }
             if (found.isEmpty()) Note("Nothing called \"${search.trim()}\" here.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
@@ -524,7 +528,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
         }
         row("Icon", style.icon.name) {
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                items(CardIcon.all) { icon -> Choice(icon.name, style.icon == icon, { onChange(extra.copy(icon = icon.id)) }) { CardLogo(style.copy(logo = null, icon = icon), 52.dp, c.badge, c.accentIcon) } }
+                items(CardIcon.all) { icon -> Choice(icon.name, style.icon == icon, { onChange(extra.copy(icon = icon.id)) }) { CardLogo(style.copy(logo = null, icon = icon, payLaterAccountId = null), 52.dp, c.badge, c.accentIcon) } }
             }
             if (style.logo != null) Note("Shows while Logo is None.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }

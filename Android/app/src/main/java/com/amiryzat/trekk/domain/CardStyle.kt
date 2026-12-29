@@ -108,12 +108,12 @@ val Provider.iconId get() = when (this) {
 }
 
 /** What a card shows, from the user's choices or else from the provider. [kind] stands under the account's name. */
-data class CardStyle(val logo: BankLogo?, val icon: CardIcon, val design: CardDesign, val kind: String) {
+data class CardStyle(val logo: BankLogo?, val icon: CardIcon, val design: CardDesign, val kind: String, val payLaterAccountId: String? = null) {
     companion object {
         /** Stored in `logo` when the user wants the plain icon although the provider has a logo. */
         const val NO_LOGO = "none"
 
-        fun of(provider: Provider, extra: AccountExtra): CardStyle {
+        fun of(provider: Provider, extra: AccountExtra, accountId: String? = null): CardStyle {
             // A logo from a newer version than this one falls back to the provider's.
             val logo = if (extra.logo == NO_LOGO) null else BankLogo.find(extra.logo) ?: BankLogo.find(provider.logoId)
             return CardStyle(logo, CardIcon.find(extra.icon) ?: CardIcon.find(provider.iconId)!!,
@@ -121,9 +121,9 @@ data class CardStyle(val logo: BankLogo?, val icon: CardIcon, val design: CardDe
                 when (provider) {
                     Provider.CASH, Provider.CREDIT_CARD, Provider.PAYLATER -> provider.label
                     else -> (logo ?: BankLogo.find(provider.logoId))?.kind?.label ?: "Account"
-                })
+                }, accountId.takeIf { provider == Provider.PAYLATER && extra.logo == null && extra.icon == null })
         }
     }
 }
 
-val Account.style get() = CardStyle.of(provider, extra)
+val Account.style get() = CardStyle.of(provider, extra, id)

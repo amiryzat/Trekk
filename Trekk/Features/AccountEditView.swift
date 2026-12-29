@@ -54,6 +54,11 @@ struct AccountEditView: View {
     /// Where a split can come from.
     private var sources: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater }.inOrder }
     private var latestAccount: Account? { account.map { account in accountModels.first { $0.id == account.id }?.value ?? account } }
+    private func automaticLogo(_ style: CardStyle) -> PayLaterProvider? {
+        guard let id = style.payLaterAccountID, let raw = profiles.first(where: { $0.id == id })?.providerRaw,
+              let provider = PayLaterProvider(rawValue: raw), let image = provider.imageName, UIImage(named: image) != nil else { return nil }
+        return provider
+    }
 
     private var currentBalanceSen: Int {
         latestAccount.map { Ledger.balanceSen(for: $0, transactions: transactionModels.map(\.value)) } ?? 0
@@ -63,7 +68,7 @@ struct AccountEditView: View {
     private var openingSen: Int { (try? Money.parseBalance(balanceText).get()) ?? 0 }
 
     var body: some View {
-        let style = CardStyle(provider: provider, extra: extra)
+        let style = CardStyle(provider: provider, extra: extra, accountID: account?.id)
         NavigationStack {
             Form {
                 Section {
@@ -132,7 +137,7 @@ struct AccountEditView: View {
                 ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }.tint(Theme.muted)
 
-            unfolding("Logo", .logo) { Text(style.logo?.name ?? "None") }
+            unfolding("Logo", .logo) { Text(style.logo?.name ?? automaticLogo(style)?.title ?? "None") }
             if unfolded == .logo { logos(style) }
 
             unfolding("Card design", .design) { Text(CardDesign.find(extra.design)?.name ?? "Automatic") }
@@ -169,7 +174,7 @@ struct AccountEditView: View {
         return VStack(alignment: .leading, spacing: 10) {
             SearchField(text: $logoSearch).padding(.horizontal, 6)
             choices(style.logo?.id) {
-                choice("None", isOn: style.logo == nil) { extra.logo = AccountExtra.noLogo } label: {
+                choice("None", isOn: style.logo == nil && automaticLogo(style) == nil) { extra.logo = AccountExtra.noLogo } label: {
                     RoundedRectangle(cornerRadius: 12).fill(Theme.raised).frame(width: 52, height: 52)
                         .overlay { TrekkGlyph(style.icon.symbolName).foregroundStyle(Theme.text) }
                 }

@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 182); Android 0.18.16
+- **Version:** 1.0 (build 183); Android 0.18.17
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 183) and Android 0.18.17, PayLater logos
+
+- Recognised PayLater accounts show the provider logo while retaining custom account icon choices.
 
 ### 1.0 (build 182) and Android 0.18.16, categories and account selectors
 

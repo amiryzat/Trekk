@@ -156,11 +156,14 @@ struct CardStyle: Equatable, Sendable {
     let design: CardDesign
     /// Under the account's name.
     let kind: String
+    /// A linked PayLater profile can supply its provider image without changing stored card choices.
+    let payLaterAccountID: UUID?
 
-    init(provider: Provider, extra: AccountExtra) {
+    init(provider: Provider, extra: AccountExtra, accountID: UUID? = nil) {
         // A logo from a newer version than this one falls back to the provider's.
         let logo = extra.logo == AccountExtra.noLogo ? nil : BankLogo.find(extra.logo) ?? BankLogo.find(provider.logoID)
         self.logo = logo
+        payLaterAccountID = provider == .paylater && extra.logo == nil && extra.icon == nil ? accountID : nil
         icon = CardIcon.find(extra.icon) ?? CardIcon.find(provider.iconID)!
         design = CardDesign.find(extra.design) ?? logo.map { CardDesign(id: "", name: "Automatic", glow: $0.glow) } ?? CardDesign.all[0]
         kind = switch provider {
@@ -171,5 +174,5 @@ struct CardStyle: Equatable, Sendable {
 }
 
 extension Account {
-    var style: CardStyle { CardStyle(provider: provider, extra: extra) }
+    var style: CardStyle { CardStyle(provider: provider, extra: extra, accountID: id) }
 }
