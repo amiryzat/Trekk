@@ -214,7 +214,9 @@ struct FilterOptions: View, Equatable {
         cells {
             ForEach(accounts.inOrder) { account in
                 cell(account.name, isOn: filter.accountIDs.contains(account.id)) {
-                    if let logo = account.style.logo {
+                    if account.style.payLaterAccountID != nil {
+                        AccountLogo(style: account.style, ink: Theme.muted, size: 22)
+                    } else if let logo = account.style.logo {
                         Image(logo.imageName).resizable().scaledToFill().frame(width: 22, height: 22).clipShape(.rect(cornerRadius: 6))
                     } else {
                         icon(account.style.icon.symbolName)

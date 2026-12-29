@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// The amounts on an account's card.
@@ -202,13 +203,20 @@ struct AccountLogo: View {
     var ink = Theme.text
     var size: CGFloat = 40
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query private var profiles: [PayLaterAccountModel]
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size / 4)
-        let shown = style.logo?.id ?? style.icon.id
+        let providerName = style.payLaterAccountID.flatMap { id in
+            profiles.first { $0.id == id }.flatMap { PayLaterProvider(rawValue: $0.providerRaw)?.imageName }
+        }
+        let providerImage = providerName.flatMap { UIImage(named: $0) }
+        let shown = style.logo?.id ?? (providerImage == nil ? style.icon.id : providerName ?? style.icon.id)
         ZStack {
             if let logo = style.logo {
                 Image(logo.imageName).resizable().scaledToFill()
+            } else if let providerImage {
+                Image(uiImage: providerImage).resizable().scaledToFill()
             } else {
                 ink.opacity(0.08)
                 TrekkGlyph(style.icon.symbolName, size: size * 0.42).dynamicTypeSize(.large).foregroundStyle(ink)

@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "183",
+    "iosVersion": "1.0",
+    "androidBuild": 106,
+    "androidVersion": "0.18.17",
+    "improvements": [
+      "PayLater accounts now show their provider logos across Trekk."
+    ]
+  },
+  {
     "iosBuild": "182",
     "iosVersion": "1.0",
     "androidBuild": 105,
