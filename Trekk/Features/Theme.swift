@@ -351,17 +351,18 @@ struct BottomButton: View {
 /// Every form in Trekk, instead of SwiftUI's own: the rows of a card are held together by its space, without lines.
 /// Native form scrolling keeps the focused editor in the keyboard-adjusted viewport.
 struct Form<Content: View>: View {
+    var keyboardDismissal: ScrollDismissesKeyboardMode = .interactively
     @ViewBuilder let content: Content
 
     var body: some View {
         SwiftUI.Form { Group { content }.listRowSeparator(.hidden) }
             .listSectionSpacing(22)
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(keyboardDismissal)
             .background { FormBackgroundTap() }
     }
 }
 
-/// Observe only bare scroll surfaces. Rows and their controls retain their normal touch handling.
+/// Observe taps across the form, including hosted SwiftUI rows, without taking touches from controls.
 private struct FormBackgroundTap: UIViewRepresentable {
     func makeUIView(context: Context) -> Watcher { Watcher() }
     func updateUIView(_ view: Watcher, context: Context) {}
@@ -380,12 +381,40 @@ private struct FormBackgroundTap: UIViewRepresentable {
             next?.addGestureRecognizer(tap)
         }
 
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let scroll = touch.view as? UIScrollView, let window else { return false }
-            return scroll.convert(scroll.bounds, to: window).intersects(convert(bounds, to: window))
+        private weak var editorAtTouch: UIView?
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            editorAtTouch = nil
+            guard let window, bounds.contains(touch.location(in: self)),
+                  let editor = Self.focusedEditor(in: window) else { return false }
+            let point = touch.location(in: window)
+            guard !editor.convert(editor.bounds, to: window).contains(point) else { return false }
+            var view = touch.view
+            while let candidate = view {
+                if candidate is UITextInput { return false }
+                view = candidate.superview
+            }
+            editorAtTouch = editor
+            return true
         }
 
-        @objc private func dismissKeyboard() { window?.endEditing(false) }
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        @objc private func dismissKeyboard() {
+            guard let editor = editorAtTouch else { return }
+            editorAtTouch = nil
+            // Give the tapped control its action and any focus transfer first.
+            DispatchQueue.main.async { [weak editor] in
+                if let editor, editor.isFirstResponder { editor.resignFirstResponder() }
+            }
+        }
+
+        private static func focusedEditor(in view: UIView) -> UIView? {
+            if view.isFirstResponder, view is UITextInput { return view }
+            return view.subviews.lazy.compactMap { focusedEditor(in: $0) }.first
+        }
     }
 }
 

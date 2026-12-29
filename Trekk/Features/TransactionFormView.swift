@@ -84,7 +84,8 @@ struct TransactionFormView: View {
     private var form: some View {
         NavigationStack {
             ScrollViewReader { scroll in
-                Form {
+                // Scrolling the draft and dismissing its keyboard are separate actions.
+                Form(keyboardDismissal: .never) {
                     if editing == nil && captureDraft == nil { templatePicker }
                     // A copy of a saved transaction is a draft too, but nothing was scanned.
                     if let captureDraft, captureDraft.source != .manual {
@@ -181,6 +182,9 @@ struct TransactionFormView: View {
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
                     keyboardVisible = false
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    if let typing { scroll.scrollTo(typing) }
+                }
                 .task(id: keyboardVisible ? typing.map { field in
                     let matches = field == .merchant ? PastDetails.matches(merchant, in: pastMerchants) : PastDetails.matches(note, in: pastNotes)
                     return "\(field)-\(!matches.isEmpty)"
@@ -203,6 +207,7 @@ struct TransactionFormView: View {
                 Text("This transaction will be permanently removed.")
             }
         }
+        .interactiveDismissDisabled()
         .ends(draft)
     }
 
