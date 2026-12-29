@@ -135,15 +135,17 @@ fun DebtHalf(switch: @Composable () -> Unit) {
                     val single = lines.singleOrNull()?.takeIf { profile?.isRunningBalance != true }
                     val title = single?.item ?: book.nameOf(bill.id.accountId)
                     val pay = { ui.push(form = true) { PaymentForm(bill.id.accountId, bill.remainingSen) } }
-                    val stacked = LocalDensity.current.fontScale >= 1.5f
                     val row = @Composable { modifier: Modifier ->
                         DueRow({ ProviderBadge(profile?.provider, single?.let { book[Kinds.purchases][it.purchaseId]?.logo } ?: profile?.logo) }, title,
-                            listOfNotNull(bill.due.dueText(today), "${lines.size} instalments".takeIf { lines.size > 1 }, "${Money.format(bill.paidSen)} paid".takeIf { bill.paidSen > 0 && lines.size == 1 },
+                            listOfNotNull(bill.due.dueText(today), "${lines.size}\u00a0instalments".takeIf { lines.size > 1 }, "${Money.format(bill.paidSen)} paid".takeIf { bill.paidSen > 0 && lines.size == 1 },
                                 "Estimate".takeIf { bill.hasEstimate }).joinToString(" · "), bill.status(today) == BillStatus.OVERDUE, Money.format(bill.remainingSen),
                             modifier.clickable { ui.push { if (single != null && bill.lines.size == 1 && !single.isCharge) PlanPage(single.purchaseId) else BillPage(bill.id) } })
                     }
-                    if (stacked) Column { row(Modifier); Pill("Record", "Record payment for $title", onClick = pay) }
-                    else Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { row(Modifier.weight(1f)); Pill("Record", "Record payment for $title", onClick = pay) }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val stacked = maxWidth / LocalDensity.current.fontScale < 300.dp
+                        if (stacked) Column { row(Modifier); Pill("Record", "Record payment for $title", onClick = pay) }
+                        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { row(Modifier.weight(1f)); Pill("Record", "Record payment for $title", onClick = pay) }
+                    }
                 }
             }
         }
@@ -260,7 +262,11 @@ fun BillPage(id: BillId) {
             }
         }
         item { Heading("In this bill") }
-        item { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) { for (line in bill.lines) key(line.key) { ScheduleRow(line.item, line) } } }
+        item { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) { for (line in bill.lines) key(line.key) { ScheduleRow(line.item, line, badge = {
+            val purchase = book[Kinds.purchases][line.purchaseId]
+            val profile = book.profile(line.accountId)
+            ProviderBadge(profile?.provider, purchase?.logo ?: profile?.logo)
+        }) } } }
         item { PaymentsCard("Payments to ${book.nameOf(id.accountId)}", book.payments(id.accountId)) }
     }
 }
@@ -448,7 +454,11 @@ fun ProviderPage(id: String) {
         }
         if (bill != null) {
             item { Heading(if (bill.month > now) "Next bill" else "This bill") }
-            item { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) { for (line in bill.lines) key(line.key) { ScheduleRow(line.item, line) { ui.push { PlanPage(line.purchaseId) } } } } }
+            item { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) { for (line in bill.lines) key(line.key) { ScheduleRow(line.item, line, badge = {
+                val purchase = book[Kinds.purchases][line.purchaseId]
+                val profile = book.profile(line.accountId)
+                ProviderBadge(profile?.provider, purchase?.logo ?: profile?.logo)
+            }) { ui.push { PlanPage(line.purchaseId) } } } } }
         }
         for ((title, some) in listOf("Other plans" to others.filter { ledger.remainingSen(it.id) > 0 }, "Completed" to others.filter { ledger.remainingSen(it.id) <= 0 })) if (some.isNotEmpty()) {
             item(title) { Heading(title) }
