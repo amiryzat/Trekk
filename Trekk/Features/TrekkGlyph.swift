@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Image {
     init(trekkSymbol: String) {
@@ -49,18 +50,30 @@ extension Label where Title == Text, Icon == TrekkGlyph {
     }
 }
 
+// Native menus extract the image from the label, so destructive ink travels with the image.
+private func menuGlyph(_ glyph: String, role: ButtonRole?) -> Image {
+    guard role == .destructive,
+          let image = SharedIcon.names[glyph].flatMap(UIImage.init(named:)) ?? UIImage(systemName: glyph) else {
+        return Image(trekkSymbol: glyph)
+    }
+    let appearance = UserDefaults.standard.string(forKey: "trekk.appearance").flatMap(AppAppearance.init(rawValue:)) ?? .dark
+    let traits = UITraitCollection(userInterfaceStyle: appearance == .dark ? .dark : .light)
+    let ink = UIColor(Theme.error).resolvedColor(with: traits)
+    return Image(uiImage: image.withTintColor(ink, renderingMode: .alwaysOriginal)).renderingMode(.original)
+}
+
 // Native menus extract the action title and image from this label.
 extension Button where Label == SwiftUI.Label<Text, Image> {
     init(_ title: LocalizedStringKey, glyph: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.init(role: role, action: action) {
-            SwiftUI.Label { Text(title) } icon: { Image(trekkSymbol: glyph) }
+            SwiftUI.Label { Text(title) } icon: { menuGlyph(glyph, role: role) }
         }
     }
 
     @_disfavoredOverload
     init(_ title: String, glyph: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.init(role: role, action: action) {
-            SwiftUI.Label { Text(title) } icon: { Image(trekkSymbol: glyph) }
+            SwiftUI.Label { Text(title) } icon: { menuGlyph(glyph, role: role) }
         }
     }
 }

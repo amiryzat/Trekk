@@ -262,7 +262,7 @@ class MenuItem(val title: String, val icon: Int, val enabled: Boolean = true, va
 @Composable
 fun Menu(open: Boolean, close: () -> Unit, items: List<MenuItem>) = DropdownMenu(open, close, containerColor = c.card, shape = RoundedCornerShape(16.dp)) {
     for (item in items) DropdownMenuItem({ Text(item.title, style = F.subhead, color = if (item.enabled) item.color ?: c.text else c.muted) }, { close(); item.action() },
-        leadingIcon = { Icon(painterResource(item.icon), null, Modifier.size(20.dp), item.color ?: c.accentIcon) }, enabled = item.enabled)
+        leadingIcon = { Icon(painterResource(item.icon), null, Modifier.size(20.dp), if (item.enabled) item.color ?: c.accentIcon else c.muted) }, enabled = item.enabled)
 }
 
 @Composable

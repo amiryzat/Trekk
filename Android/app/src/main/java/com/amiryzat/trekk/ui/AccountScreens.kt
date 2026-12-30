@@ -312,17 +312,12 @@ fun AccountsPage(initialAccount: String? = null) {
                 if (!list) {
                     val shown = stack.front
                     if (showsCard && shown != null) CardDetails(shown, Modifier.offset { IntOffset(0, scroll.value + (height + gap).roundToPx()) }.fillMaxWidth().height((room - height - gap - pile).coerceAtLeast(0.dp))
-                        .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() })
+                        .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() }) { deleting = book.account(shown) }
                     Box(Modifier.matchParentSize().padding(horizontal = 20.dp)) {
                         for (card in stack.ids.mapNotNull { id -> cards.find { it.id == id } }) key(card.id) {
                             val id = card.id
                             val whole = if (stack.opened == null) id == stack.ids.last() else id == stack.opened
-                            StackCard(stack, card, whole, haptic = { haptic.performHapticFeedback(it) }, flick = flick, actions = actions(id), onDrop = { mine = null; save(stack.ids) }) { ink ->
-                                if (id == shown && showsCard) Box(Modifier.offset(x = 12.dp).graphicsLayer { alpha = stack.open.value }) {
-                                    MenuButton(R.drawable.ic_more_vert, "More for ${card.name}", listOf(MenuItem("Edit card", R.drawable.ic_edit_square) { ui.push(form = true) { AccountForm(id) } },
-                                        MenuItem("Delete account", R.drawable.ic_delete, color = c.error) { deleting = book.account(id) }), ink)
-                                }
-                            }
+                            StackCard(stack, card, whole, haptic = { haptic.performHapticFeedback(it) }, flick = flick, actions = actions(id), onDrop = { mine = null; save(stack.ids) })
                         }
                     }
                 }
@@ -334,7 +329,7 @@ fun AccountsPage(initialAccount: String? = null) {
 
 /** One card of the stack: tap to view it, hold it to move it, pull it down to put it back. */
 @Composable
-private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: (HapticFeedbackType) -> Unit, flick: Float, actions: List<CustomAccessibilityAction>, onDrop: () -> Unit, action: @Composable (Color) -> Unit) {
+private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: (HapticFeedbackType) -> Unit, flick: Float, actions: List<CustomAccessibilityAction>, onDrop: () -> Unit) {
     val id = card.id
     val place = stack.place(id)
     var pulled by remember { mutableFloatStateOf(0f) }
@@ -355,7 +350,7 @@ private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: 
                 change.consume()
                 if (stack.held == id && stack.drag(by.y)) haptic(HapticFeedbackType.SegmentTick)
             }
-        }, eye = whole, shown = { if (lifted) 1f else ((1 - stack.open.value) * 2.5f).coerceIn(0f, 1f) }, action = action)
+        }, eye = whole, shown = { if (lifted) 1f else ((1 - stack.open.value) * 2.5f).coerceIn(0f, 1f) })
 }
 
 @Composable
@@ -375,30 +370,45 @@ private fun SortButton(cards: List<CardData>, sorted: Boolean, restore: () -> Un
 
 /** Under the open card: what can be done with it, and its last payments. */
 @Composable
-private fun CardDetails(id: String, modifier: Modifier) {
+private fun CardDetails(id: String, modifier: Modifier, onDelete: () -> Unit) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val latest = remember(book, id) { book.of(id).take(5) }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+    var more by remember(id) { mutableStateOf(false) }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
             val tile = Modifier.weight(1f).fillMaxHeight()
             CardButton("Edit card", R.drawable.ic_edit_square, tile) { ui.push(form = true) { AccountForm(id) } }
-            CardButton("Transfer", R.drawable.ic_swap_horiz, tile) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER, accountId = id)) } }
+            if (book.accounts.size > 1) {
+                CardButton("Transfer", R.drawable.ic_swap_horiz, tile) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER, accountId = id)) } }
+            }
             CardButton("Transactions", R.drawable.ic_list_alt, tile) { ui.push { AccountTransactionsPage(id) } }
+            Box(tile) {
+                CardButton("More", R.drawable.ic_more_horiz, Modifier.fillMaxSize()) { more = true }
+                Menu(more, { more = false }, listOf(MenuItem("Delete account", R.drawable.ic_delete, color = c.error, action = onDelete)))
+            }
         }
-        Moves { Column(Modifier.movingCard(24.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Text("Latest transactions", Modifier.semantics { heading() }.padding(bottom = 4.dp), style = F.headline, color = c.text)
-            if (latest.isEmpty()) Note("Nothing yet with this account.", Modifier.padding(vertical = 6.dp))
-            MovingRows(latest, { it.id }) { TransactionRow(it, showDate = true, hidden = ui.balancesHidden) }
-        } }
+        Moves {
+            Column(Modifier.movingCard(24.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                if (latest.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 60.dp), contentAlignment = Alignment.Center) {
+                        Text("No transactions yet", style = F.subhead, color = c.muted)
+                    }
+                }
+                MovingRows(latest, { it.id }, inset = null) { TransactionRow(it, showDate = true, hidden = ui.balancesHidden) }
+            }
+        }
     }
 }
 
 @Composable
 private fun CardButton(title: String, icon: Int, modifier: Modifier, onClick: () -> Unit) =
-    Column(modifier.card(18.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Icon(painterResource(icon), null, Modifier.size(22.dp), c.accentIcon)
-        Fit(title, F.footnote.semi, c.text)
+    Column(modifier.heightIn(min = 60.dp).card(16.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+        Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(17.dp), c.accentIcon)
+        }
+        Fit(title, F.caption.copy(fontWeight = FontWeight.Medium), c.text, least = 0.6f)
     }
 
 @Composable

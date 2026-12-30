@@ -148,9 +148,9 @@ fun CardFace(design: CardDesign, modifier: Modifier = Modifier, radius: Dp = 24.
     }) { content(tone(0xFFFFFFFF, 0xFF17171C), tone(0xFFA1A1A8, 0xFF565A63)) }
 }
 
-/** An account's card. [eye]: false where another card covers it. [shown]: how much of the text shows. [action]: a button in the top right corner. */
+/** An account's card. [eye]: false where another card covers it. [shown]: how much of the text shows. */
 @Composable
-fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, logoSize: Dp = 34.dp, action: @Composable (ink: Color) -> Unit = {}) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
+fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, logoSize: Dp = 34.dp) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
     Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 16.dp)) {
         Row(Modifier.heightIn(min = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             CardLogo(card.style, size = logoSize, tile = ink.copy(alpha = 0.08f), ink = ink)
@@ -158,7 +158,6 @@ fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = tr
                 Text(card.name.ifBlank { accountNameHint }, style = F.subhead.semi, color = if (card.name.isBlank()) soft else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.style.kind, style = F.caption, color = soft, maxLines = 1)
             }
-            action(ink)
         }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             BigMoney(card.balance, ink, Modifier.weight(1f, false))

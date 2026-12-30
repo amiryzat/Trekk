@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 198); Android 0.18.34
+- **Version:** 1.0 (build 199); Android 0.18.35
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 199) and Android 0.18.35, account actions and semantic icons
+
+- Android moves account management into the More tile and simplifies the account transaction preview. iPhone destructive menu icons use the destructive colour.
 
 ### Android 0.18.34, account entry layout
 
