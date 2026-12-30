@@ -57,10 +57,16 @@ final class BudgetAlertPresenter: NSObject, UNUserNotificationCenterDelegate, Se
     static let prefix = "trekk.budget."
     static let shared = BudgetAlertPresenter()
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completion: @escaping @Sendable () -> Void) {
         let id = response.notification.request.identifier
-        guard id.hasPrefix(Self.prefix) || id.hasPrefix(PayLaterReminders.prefix) else { return }
-        await MainActor.run { NoticeRoute.shared.pending = id }
+        // UIKit updates the scene snapshot when the notification response completes.
+        DispatchQueue.main.async {
+            if id.hasPrefix(Self.prefix) || id.hasPrefix(PayLaterReminders.prefix) {
+                NoticeRoute.shared.pending = id
+            }
+            completion()
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
