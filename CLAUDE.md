@@ -283,6 +283,7 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 - **Tests run in an agent, with Sonnet** (the user, 28 December 2026). Use the Agent tool with `model: "sonnet"` for UI tests and any other testing. How is in "Testing workflow".
 - **Test your own work, on simulators and emulators only.** Both phones hold the user's real data: never erase or uninstall Trekk there, and never run tests on them.
 - **Installs come from this folder**, never from another one. If a build or install fails, fix or report it; if a phone is locked or offline, say so.
+- **iPhone update notification.** After every shipped iPhone update, run the post-install background launch in `install-iphone.sh`. Never omit it because runtime UI testing was declined. If installation needs a direct retry, also run `xcrun devicectl device process launch --quiet --timeout 30 --no-activate --device 00008150-00021CC836F3C01C com.amiryzat.trekk` and report any failure. iOS notification permissions and delivery remain under system control.
 - **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), what you tested, and a short checklist for the user to test by hand. The rule "never claim something works unless it was run" still applies.
 
 ## Testing workflow (all agents)

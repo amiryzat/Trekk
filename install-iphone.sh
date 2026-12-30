@@ -85,5 +85,11 @@ ends "$app/embedded.mobileprovision" > .iphone-ends
 echo "Trekk on the iPhone works until $(date -r "$(cat .iphone-ends)")."
 # Started in the background, Trekk says that a new build has arrived and moves its renew reminder.
 # Reinstalling the same build stays quiet.
-xcrun devicectl device process launch --quiet --timeout 30 --no-activate --device "$phone" com.amiryzat.trekk \
-    || echo "Installed. Trekk will check for the update the next time it opens."
+for attempt in {1..3}; do
+    if xcrun devicectl device process launch --quiet --timeout 30 --no-activate --device "$phone" com.amiryzat.trekk; then
+        exit 0
+    fi
+    [ "$attempt" -eq 3 ] || sleep 3
+done
+echo "Installed, but Trekk could not start to post the update notification."
+exit 1
