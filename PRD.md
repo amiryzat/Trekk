@@ -277,7 +277,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A notification on the phone says when a new version has been installed.
 
 ### FR14: People
-- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. Open Bill Splits from More → People. Home has no Bill Split shortcut. New Bill Splits support equal, uneven, item and percentage allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification.
+- Who Owes Who records money lent and borrowed, with part payments. Earlier splits keep their refund accounting. Open Bill Splits from More → People. Home has no Bill Split shortcut. New Bill Splits offer Equally, Amount, By item and Percentage in one form, preserve receipts across method changes and show personal share separately from settlements. The four methods support allocation with integer sen and largest remainders. Participants, contributions and recorded repayments are separate. A purchase counts only the personal share immediately, cash moves only for contributions and repayments, and outstanding personal claims affect net worth. See BILL_SPLITS.md for sync and verification.
 
 **Accept when:** none of it counts as spending or income, except that a friend's repayment of a shared bill lowers it to the user's own share.
 

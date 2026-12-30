@@ -472,7 +472,7 @@ private fun Clear(label: String, icon: Int = R.drawable.ic_cancel_fill, size: Dp
 /** Text with a one-tap clear button. Every password field is this one, with an eye instead. */
 @Composable
 fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, lines: Int = 1, caps: KeyboardCapitalization = KeyboardCapitalization.Sentences,
-    style: TextStyle = F.body, label: String = hint, fill: ContentType? = null, next: Boolean = false, /** The keyboard stays: it may not have worked. */ onDone: (() -> Unit)? = null, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    style: TextStyle = F.body, label: String = hint, fill: ContentType? = null, next: Boolean = false, /** The keyboard stays: it may not have worked. */ onDone: (() -> Unit)? = null, clearable: Boolean = true, onChange: (String) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val secret = keyboard == KeyboardType.Password
     var seen by remember { mutableStateOf(false) }
     // What is filled in already gets the cursor at its end, where typing and backspace go on. Given only the text, it would be at the start.
@@ -485,7 +485,7 @@ fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: 
         })
     // A password's eye takes no focus, so the cursor and the keyboard stay. No clear button beside it: one slip would empty it.
     if (secret) Clear(if (seen) "Hide password" else "Show password", if (seen) R.drawable.ic_visibility_off else R.drawable.ic_visibility, 48.dp) { seen = !seen }
-    else if (value.isNotEmpty()) Clear("Clear $label") { onChange("") }
+    else if (clearable && value.isNotEmpty()) Clear("Clear $label") { onChange("") }
 }
 @Composable fun InputRow(value: String, hint: String, lines: Int = 1, onChange: (String) -> Unit) = Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), lines = lines, onChange = onChange)
 
@@ -500,21 +500,26 @@ fun SearchField(value: String, onChange: (String) -> Unit) {
 
 /** "RM", at most two decimals, a clear button, and ± where a balance may be negative (number pads have no minus). */
 @Composable
-fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, onChange: (String) -> Unit) {
+fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, trailing: Boolean = false, percent: Boolean = false, onChange: (String) -> Unit) {
     val style = if (large) F.largeTitle.semi else F.body
-    Row(modifier, Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start), Alignment.CenterVertically) {
+    val alignment = if (centered) Alignment.CenterHorizontally else if (trailing) Alignment.End else Alignment.Start
+    Row(if (trailing) modifier.fillMaxWidth() else modifier, Arrangement.spacedBy(8.dp, alignment), Alignment.CenterVertically) {
         // Its own row, so "RM" and the digits share a baseline and both stay in the middle of a taller row.
-        Row(if (centered) Modifier else Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-            Text("RM", Modifier.alignByBaseline().clearAndSetSemantics {}, style = if (large) F.title2 else F.body.semi, color = c.amber)
+        Row(if (centered || trailing) Modifier else Modifier.weight(1f), Arrangement.spacedBy(if (trailing) 5.dp else 8.dp)) {
+            if (!percent) Text("RM", Modifier.alignByBaseline().clearAndSetSemantics {}, style = if (large) F.title2 else F.body.semi, color = c.amber)
             BasicTextField(value, { onChange(Money.limitDecimals(it)) },
-                (if (centered) Modifier.width(IntrinsicSize.Min).widthIn(min = 78.dp) else Modifier.weight(1f)).alignByBaseline().semantics { contentDescription = "$label in ringgit" },
-                textStyle = style.copy(color = c.text), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
-                decorationBox = { field -> Box { if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, softWrap = false); field() } })
+                (if (centered) Modifier.width(IntrinsicSize.Min).widthIn(min = 78.dp) else if (trailing) Modifier.width(IntrinsicSize.Min).widthIn(min = 48.dp) else Modifier.weight(1f)).alignByBaseline().semantics { contentDescription = if (percent) "$label percent" else "$label in ringgit" },
+                textStyle = style.copy(color = c.text, textAlign = if (trailing) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+                decorationBox = { field -> Box(contentAlignment = if (trailing) Alignment.CenterEnd else Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, softWrap = false)
+                    field()
+                } })
+            if (percent) Text("%", Modifier.alignByBaseline(), style = style, color = c.muted)
         }
         if (negative) Box(Modifier.size(28.dp).clip(CircleShape).clickable(role = Role.Button) { onChange(if (value.startsWith("-")) value.drop(1) else "-$value") }, Alignment.Center) {
             Icon(painterResource(R.drawable.ic_exposure), "Change sign", Modifier.size(20.dp), c.apricot)
         }
-        if (value.isNotEmpty()) Clear("Clear ${label.lowercase()}") { onChange("") }
+        if (!trailing && value.isNotEmpty()) Clear("Clear ${label.lowercase()}") { onChange("") }
     }
 }
 @Composable

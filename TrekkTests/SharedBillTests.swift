@@ -18,6 +18,17 @@ import Testing
         ], charges: [BillCharge(name: "Discount", amountSen: -420)], receipt: "Private")
     }
 
+    @Test func inactiveReceiptDoesNotBlockEqualSplit() throws {
+        var bill = sample
+        bill.lines[0].unitSen += 10
+        #expect(throws: PeopleProblem.self) { try bill.calculate() }
+        bill.method = .equal
+        let result = try bill.calculate()
+        #expect(result.shares.values.reduce(0, +) == bill.totalSen)
+        #expect(result.breakdown.isEmpty)
+        #expect(bill.lines[0].unitSen == 809)
+    }
+
     // Same synthetic rows as SharedBillWireTest on Android.
     @Test func sameJSONAsAndroid() throws {
         let bill = Data(#"{"accountID":"11111111-2222-4333-8444-55555555FFFF","charges":[{"amountSen":3,"basisPoints":0,"equal":false,"id":"11111111-2222-4333-8444-55555555DDDD","included":false,"lines":["11111111-2222-4333-8444-55555555CCCC"],"manual":{"11111111-2222-4333-8444-55555555AAAA":3},"name":"Bag","people":["11111111-2222-4333-8444-55555555AAAA"]}],"date":819820800.5,"id":"11111111-2222-4333-8444-55555555EEEE","lines":[{"byQuantity":true,"discountSen":0,"id":"11111111-2222-4333-8444-55555555CCCC","name":"Tea","quantity":2,"unitSen":50,"weights":{"11111111-2222-4333-8444-55555555AAAA":1,"11111111-2222-4333-8444-55555555BBBB":1}}],"linked":false,"merchant":"","method":"items","people":[{"amountSen":0,"basisPoints":0,"favourite":false,"id":"11111111-2222-4333-8444-55555555AAAA","isMe":true,"name":"A","paidSen":103},{"amountSen":0,"basisPoints":0,"favourite":true,"id":"11111111-2222-4333-8444-55555555BBBB","isMe":false,"name":"B","paidSen":0}],"receipt":"","title":"","totalSen":103}"#.utf8)

@@ -22,7 +22,7 @@ extension SharedBill {
                 }
             }
         }
-        if !bill.lines.isEmpty { bill.method = .items }
+        if scan != nil { bill.method = .items }
         return bill
     }
 

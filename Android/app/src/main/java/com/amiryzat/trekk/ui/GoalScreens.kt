@@ -536,7 +536,7 @@ private fun BudgetForm(budget: Budget?, deleted: () -> Unit = {}, saved: (String
         Section {
             MainCategoryPicker(category, "Applies to", "All spending") { category = it }
             val limit = if (period == RepeatCycle.FORTNIGHTLY) "2-week limit" else "${period.label} limit"
-            LabelRow(limit) { MoneyInput(amount, label = limit) { amount = it } }
+            LabelRow(limit) { MoneyInput(amount, label = limit, trailing = true) { amount = it } }
         }
         Section(footer = if (period == RepeatCycle.DAILY) "Only spending on these days counts." else null) {
             Picker("Period", budgetPeriods, period, { it.label }) { period = it }

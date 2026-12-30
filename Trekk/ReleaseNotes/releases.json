@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "194",
+    "iosVersion": "1.0",
+    "androidBuild": 116,
+    "androidVersion": "0.18.27",
+    "improvements": [
+      "Bill Split has a simpler form, focused item editors, and a clearer settlement summary."
+    ],
+    "fixes": [
+      "Stored receipt items no longer block equal, exact amount, or percentage splits."
+    ]
+  },
+  {
     "iosBuild": "193",
     "iosVersion": "1.0",
     "androidBuild": 115,
