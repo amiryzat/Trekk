@@ -1,5 +1,15 @@
 [
   {
+    "androidBuild": 124,
+    "androidVersion": "0.18.35",
+    "improvements": ["Expanded accounts use compact actions, with Delete account under More and a simpler transaction preview."]
+  },
+  {
+    "iosBuild": "199",
+    "iosVersion": "1.0",
+    "fixes": ["Destructive menu icons use the same red colour family as their labels."]
+  },
+  {
     "androidBuild": 123,
     "androidVersion": "0.18.34",
     "fixes": [

@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Compact Android account actions and semantic iPhone destructive menu icons | Build 199, Android 0.18.35. Awaiting phone check. |
 | UI | Android Home accounts enter with their expanded layout positioned from the first frame | Android 0.18.34. Awaiting phone check. |
 | UI | Android Home cards open the expanded wallet with the remaining stack | Android 0.18.33. Awaiting phone check. |
 | UI | Android Home cards open directly and Cards mode fans out without selecting an account | Android 0.18.32. Awaiting phone check. |
