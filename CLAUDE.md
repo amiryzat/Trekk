@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Android Home cards open directly and Cards mode fans out without selecting an account | Android 0.18.32. Awaiting phone check. |
 | UI | Compact account list rows and quieter card footer text | Build 198, Android 0.18.31. Awaiting phone check. |
 | UI | Lighter account card headers and monthly figures on Home and Accounts | Build 197, Android 0.18.30. Awaiting phone check. |
 | UI | Grouped settings and related dividers stay within card margins | Build 186, Android 0.18.20. Awaiting phone check. |

@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 198); Android 0.18.31
+- **Version:** 1.0 (build 198); Android 0.18.32
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.18.32, Android account navigation
+
+- Android opens the selected Home account directly and fans out a compact stack when switching to Cards.
 
 ### 1.0 (build 198) and Android 0.18.31, account list and card typography
 
