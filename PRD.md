@@ -270,7 +270,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 **Accept when:** signing out and in again loses no record, also without a connection, nobody on a phone sees or uploads another person's data, Home is reached only with an account, no two logins have the same username, and a password is never stored or logged by the app.
 
 ### FR13: Planning
-- Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%.
+- Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%. Compact cards show spending and a short status. Budget details and editing show the configured limit.
 - Savings goals can have a deadline, which shows the amount needed each month, and automatic saving.
 - Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date.
 - While the iPhone app is signed with a free Apple account, the user's Mac renews it by itself over Wi-Fi. If that fails, the app says so the day before it stops opening.

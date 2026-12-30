@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "193",
+    "iosVersion": "1.0",
+    "androidBuild": 115,
+    "androidVersion": "0.18.26",
+    "improvements": [
+      "Budget cards use shorter status labels and subtle status colours in Light mode."
+    ]
+  },
+  {
     "iosBuild": "192",
     "iosVersion": "1.0",
     "androidBuild": 114,

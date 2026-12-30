@@ -40,6 +40,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.clickable
@@ -241,10 +242,12 @@ private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, St
             if (spot.leaves && spots.remove(spot)) gone++
         }
     }
-    val fill = c.raised
     Layout({
         for (spot in spots) key(spot.id) {
             val row = spot.row
+            val status = row?.third
+            val fill = if (c.dark || status == null) c.raised else
+                c.compactBudgetInk(status).copy(alpha = if (status.spentSen <= 0) 0.035f else 0.075f).compositeOver(c.card)
             val id = spot.id
             val opener = remember { Opener() }
             var menu by remember { mutableStateOf(false) }
@@ -342,6 +345,12 @@ private fun BudgetGrid(saved: List<BudgetRow>, folds: Boolean, move: (String, St
     }
 }
 
+private fun Palette.compactBudgetInk(status: BudgetStatus) = when {
+    status.health == BudgetStatus.Health.OVER -> budgetOver
+    !dark && status.health == BudgetStatus.Health.NEAR -> caution
+    else -> budgetWithin
+}
+
 /** A budget: whose it is, what was spent, and what is left. The ring stays where it is at every size; the words of the new size fade in at their place while the old ones fade out.
  *  [width]: the one it ends up with, so that no line changes while the card resizes. [now]: the one it has at the moment. */
 @Composable
@@ -350,17 +359,22 @@ private fun BudgetCard(row: BudgetRow, look: BudgetLook, width: Dp, modifier: Mo
     val (budget, name, status) = row
     val category = LocalBook.current.category(budget.categoryId)
     val percent = maxOf(status.spentSen * 100 / status.limitSen, 0)
-    val color = if (status.health == BudgetStatus.Health.OVER) c.budgetOver else c.budgetWithin
+    val color = c.compactBudgetInk(status)
+    val spokenStatus = when {
+        !status.isRestDay && status.remainingSen == 0L -> status.line
+        status.health == BudgetStatus.Health.NEAR -> "Almost used up. ${status.note}"
+        else -> status.note
+    }
     val inset = animateDpAsState(look.inset, snappy(), label = "inset")
     val ring = animateDpAsState(look.ring, snappy(), label = "ring")
     Box(modifier.clearAndSetSemantics {
         if (open != null) { role = Role.Button; onClick("Open budget") { open(); true } }
-        contentDescription = "$name, $percent%. Spent ${Money.format(status.spentSen)} of ${Money.format(status.limitSen)}. ${if (status.health == BudgetStatus.Health.NEAR) "Almost used up. " else ""}${status.note}"
+        contentDescription = "$name, $percent%. Spent ${Money.format(status.spentSen)} of ${Money.format(status.limitSen)}. $spokenStatus"
         customActions = actions
     }) {
         Layout({
             BudgetRing(category?.let { symbolIcon(it.symbol) } ?: R.drawable.ic_speed, color, status.spentSen.toFloat() / status.limitSen, look.ring)
-            Text("$percent%", style = (if (look == BudgetLook.SMALL) F.caption2 else F.caption).semi, color = if (status.health == BudgetStatus.Health.FINE) c.muted else color, maxLines = 1)
+            Text("$percent%", style = (if (look == BudgetLook.SMALL) F.caption2 else F.caption).semi, color = if (c.dark && status.health == BudgetStatus.Health.FINE) c.muted else color, maxLines = 1)
             for (one in BudgetLook.entries) key(one) {
                 AnimatedVisibility(one == look, Modifier.layoutId(one), fadeIn(tween(250, 120)), fadeOut(tween(120))) {
                     val kept = remember { arrayOf(width) }
@@ -401,9 +415,7 @@ private fun BudgetWords(name: String, status: BudgetStatus, color: Color, look: 
         (if (small) F.footnote else F.subhead).copy(fontWeight = FontWeight.Medium).let { Fit(name, it, c.muted, Modifier.padding(end = if (wide) 48.dp else 0.dp).tall(it), least = 0.65f) } // the percentage stands there
         (if (wide) F.title2 else if (small) F.callout else F.title3).bold.let { RollingText(Money.format(status.spentSen), it, c.text, Modifier.tall(it), least = 0.65f) }
         val font = (if (wide) F.footnote else if (small) F.caption2 else F.caption).semi
-        val measurer = rememberTextMeasurer(1)
-        val long = !small && measurer.measure(status.longLine, font, softWrap = false).size.width <= with(LocalDensity.current) { room.toPx() }
-        Fit(if (long) status.longLine else status.line, font, color, Modifier.tall(font), least = 0.65f)
+        Fit(status.line, font, color, Modifier.tall(font), least = 0.65f)
     }
 }
 

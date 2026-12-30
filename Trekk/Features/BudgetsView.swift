@@ -339,6 +339,7 @@ private struct BudgetCard: View {
     let width: Double
     /// On its own page it is a card there, not one inside another.
     var isPage = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let status = row.status
@@ -346,7 +347,15 @@ private struct BudgetCard: View {
         let inset = isWide ? 16.0 : isSmall ? 10 : 12, ring = isWide ? 60.0 : isSmall ? 42 : 48
         let percent = max(0, status.spentSen * 100 / status.limitSen)
         let name = row.category?.name ?? "Overall budget"
-        let color = status.health == .over ? Theme.budgetOver : Theme.budgetWithin
+        let color = status.health == .over ? Theme.budgetOver : scheme == .light && !isPage && status.health == .near ? Theme.caution : Theme.budgetWithin
+        let tint = status.spentSen <= 0 ? 0.035 : 0.075
+        let spokenStatus = if !status.isRestDay && status.remainingSen == 0 {
+            status.line
+        } else if status.health == .near {
+            "Almost used up. " + status.note
+        } else {
+            status.note
+        }
         ZStack(alignment: .topLeading) {
             BudgetRing(symbol: row.category?.displaySymbol ?? "gauge", ink: color,
                        progress: Double(status.spentSen) / Double(status.limitSen), size: ring)
@@ -354,11 +363,9 @@ private struct BudgetCard: View {
                 line(name, Theme.font(isSmall ? .footnote : .subheadline, weight: .medium)).foregroundStyle(Theme.muted)
                     .padding(.trailing, isWide ? 48 : 0)  // the percentage stands there
                 RollingText(Money.format(status.spentSen), font: Theme.font(isWide ? .title2 : isSmall ? .callout : .title3, weight: .bold))
-                ViewThatFits(in: .horizontal) {
-                    if !isSmall { Text(status.longLine).fixedSize() }
-                    Text(status.line)
-                }
-                .font(Theme.font(isWide ? .footnote : isSmall ? .caption2 : .caption, weight: .semibold)).foregroundStyle(color)
+                Text(status.line)
+                    .font(Theme.font(isWide ? .footnote : isSmall ? .caption2 : .caption, weight: .semibold))
+                    .foregroundStyle(color)
             }
             .lineLimit(1).minimumScaleFactor(0.65)
             .fixedSize(horizontal: false, vertical: true)  // a line may shrink to fit the width, never the height
@@ -372,14 +379,20 @@ private struct BudgetCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .topTrailing) {
             Text("\(percent)%").font(Theme.font(isSmall ? .caption2 : .caption, weight: .semibold)).contentTransition(.identity)
-                .foregroundStyle(status.health == .fine ? Theme.muted : color).lineLimit(1).fixedSize()
+                .foregroundStyle(scheme == .dark && status.health == .fine ? Theme.muted : color).lineLimit(1).fixedSize()
         }
         .padding(inset)
-        .background(isPage ? Theme.card : Theme.raised)
+        .background {
+            if isPage || scheme == .light {
+                Theme.card.overlay { if !isPage { color.opacity(tint) } }
+            } else {
+                Theme.raised
+            }
+        }
         .clipShape(.rect(cornerRadius: isPage ? 22 : 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(percent)%")
-        .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(status.health == .near ? "Almost used up. " : "")\(status.note)")
+        .accessibilityValue("Spent \(Money.format(status.spentSen)) of \(Money.format(status.limitSen)). \(spokenStatus)")
     }
 
     /// As tall as its font, also when the text has to shrink, so that the lines of neighbours stay level.

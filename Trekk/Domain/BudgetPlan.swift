@@ -58,13 +58,11 @@ struct BudgetStatus: Equatable, Sendable {
         remainingSen < 0 ? .over : !isRestDay && BudgetPlan.level(spentSen, of: limitSen) > 0 ? .near : .fine
     }
 
-    /// What a budget's card says below the amount spent. The longer one, where there is room, adds the limit or the period.
-    var line: String { isRestDay ? "No limit today" : "\(Money.format(abs(remainingSen))) \(remainingSen < 0 ? "over" : "left")" }
-    var longLine: String {
-        if isRestDay { return line }
-        if period != .monthly { return "\(line) \(when)" }
-        let limit = Money.format(limitSen)
-        return "\(line)\(remainingSen < 0 ? "" : " of") \(limit.hasSuffix(".00") ? String(limit.dropLast(3)) : limit)"
+    /// The compact card's status line.
+    var line: String {
+        if isRestDay { return "No limit today" }
+        if remainingSen == 0 { return "At limit" }
+        return "\(Money.format(abs(remainingSen))) \(remainingSen < 0 ? "over" : "left")"
     }
 
     /// The same in one sentence, for screen readers.
