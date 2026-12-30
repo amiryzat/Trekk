@@ -134,9 +134,9 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             if (bill.totalSen == 0L && !bill.linked) total(imported.totalSen)
         } }
     }
-    FormPage(if (previous == null) "New split" else "Edit split", onSave = { submit(problem) }, close = ::close) {
+    FormPage(if (previous == null) "New split" else "Edit split", onSave = { submit(problem) }, close = ::close, horizontalInset = pageHorizontalInset) {
         EditableBillAmount(bill.totalSen, ::total) { shown, update ->
-            HeroAmount("Bill total", shown, update, clearable = false) {
+            HeroAmount("Bill total", shown, update, clearable = false, emphasized = true) {
                 if (bill.linked) {
                     val label = when {
                         linkedAmount == null -> "Linked expense unavailable"
@@ -208,8 +208,8 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             Section("Shares") {
                 for (p in bill.people) key(p.id) {
                     if (percent) {
-                        Amount(bill.label(p.id), p.basisPoints.toLong(), percent = true) { bill = bill.with(p.copy(basisPoints = it.toInt())) }
-                        preview.getOrNull()?.shares?.get(p.id)?.let { ValueRow("Share", Money.format(it)) }
+                        val share = preview.getOrNull()?.shares?.get(p.id)?.let(Money::format)
+                        Amount(bill.label(p.id), p.basisPoints.toLong(), percent = true, detail = share) { bill = bill.with(p.copy(basisPoints = it.toInt())) }
                     }
                     else Amount(bill.label(p.id), p.amountSen) { bill = bill.with(p.copy(amountSen = it)) }
                 }
@@ -218,16 +218,14 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             }
         }
         if (bill.method == BillMethod.ITEMS) BillItems(bill, receiptTotal, ::total, ::scanItems) { bill = it }
-        Section("Summary") {
+        val inlineIssue = problem == "Percentages must add up to 100%." ||
+            (bill.method == BillMethod.UNEVEN && problem?.startsWith("Shares must be zero or more") == true)
+        if (!inlineIssue) Section("Summary") {
             val result = strict.getOrNull()
             val share = preview.getOrNull()?.shares?.get(bill.me?.id)
             if (share != null && (problem == null || bill.method == BillMethod.EQUAL)) ValueRow("Your share", Money.format(share), true)
-            if (problem != null) {
-                if (problem != "Percentages must add up to 100%." &&
-                    !(bill.method == BillMethod.UNEVEN && problem.startsWith("Shares must be zero or more"))) {
-                    FormText(problem, color = c.warning)
-                }
-            } else if (result != null) {
+            if (problem != null) FormText(problem, color = c.warning)
+            else if (result != null) {
                 val me = bill.me?.id
                 val dues = result.dues.filter { it.from == me || it.to == me }
                 if (dues.isEmpty()) FormText("You have nothing to settle.")
@@ -262,8 +260,8 @@ private fun Balance(total: Long, allocated: Long, percent: Boolean = false) {
 }
 
 @Composable
-private fun Amount(label: String, value: Long, percent: Boolean = false, change: (Long) -> Unit) {
-    LabelRow(label) {
+private fun Amount(label: String, value: Long, percent: Boolean = false, detail: String? = null, change: (Long) -> Unit) {
+    LabelRow(label, detail = detail) {
         EditableBillAmount(value, change) { shown, update ->
             MoneyInput(shown, label = label, trailing = true, percent = percent, onChange = update)
         }
@@ -288,17 +286,20 @@ private fun EditableBillAmount(value: Long, change: (Long) -> Unit, field: @Comp
 @Composable
 private fun Count(label: String, value: Int, minimum: Int = 0, change: (Int) -> Unit) {
     LabelRow(label) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ change(value - 1) }, enabled = value > minimum) {
-                Text("−", style = F.title2, color = if (value > minimum) c.amber else c.muted, modifier = Modifier.semantics { contentDescription = "Decrease $label" })
-            }
-            Input(value.toString(), minimum.toString(), Modifier.weight(1f), keyboard = KeyboardType.Number,
-                style = F.body.copy(textAlign = TextAlign.Center), label = label, clearable = false) { entered ->
-                val number = entered.toIntOrNull() ?: if (entered.isEmpty()) minimum else return@Input
-                if (number >= minimum && number <= Money.maxSen) change(number)
-            }
-            IconButton({ change(value + 1) }, enabled = value < Money.maxSen) {
-                Icon(painterResource(R.drawable.ic_add), "Increase $label", tint = c.amber)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(c.raised),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ change(value - 1) }, enabled = value > minimum) {
+                    Text("−", style = F.title2, color = if (value > minimum) c.amber else c.muted, modifier = Modifier.semantics { contentDescription = "Decrease $label" })
+                }
+                Input(value.toString(), minimum.toString(), Modifier.widthIn(min = 36.dp, max = 64.dp).width(IntrinsicSize.Min), keyboard = KeyboardType.Number,
+                    style = F.body.copy(textAlign = TextAlign.Center), label = label, clearable = false) { entered ->
+                    val number = entered.toIntOrNull() ?: if (entered.isEmpty()) minimum else return@Input
+                    if (number >= minimum && number <= Money.maxSen) change(number)
+                }
+                IconButton({ change(value + 1) }, enabled = value < Money.maxSen) {
+                    Icon(painterResource(R.drawable.ic_add), "Increase $label", tint = if (value < Money.maxSen) c.amber else c.muted)
+                }
             }
         }
     }
@@ -330,9 +331,8 @@ private fun BillItems(bill: SharedBill, receiptTotal: Long?, total: (Long) -> Un
             }
             val open = line.id == expanded
             val incomplete = owners.isEmpty() || line.byQuantity && count != line.quantity.toLong()
-            CardRow(if (open) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right, "${line.name.ifBlank { "New item" }} ×${line.quantity}",
-                allocation, grouped = true, amount = Money.format(line.amountSen), highlighted = open,
-                iconColor = if (incomplete) c.warning else c.accentIcon) { expanded = if (open) null else line.id }
+            FormDisclosureRow("${line.name.ifBlank { "New item" }} ×${line.quantity}", value = Money.format(line.amountSen),
+                detail = allocation, warning = incomplete, expanded = open) { expanded = if (open) null else line.id }
             Unfold(open) { Column {
                 fun update(item: BillLine) = change(bill.with(item))
                 InputRow(line.name, "Item name") { update(line.copy(name = it)) }
@@ -350,7 +350,7 @@ private fun BillItems(bill: SharedBill, receiptTotal: Long?, total: (Long) -> Un
                 }
                 ValueRow("Item total", Money.format(line.amountSen), true)
                 var advanced by remember { mutableStateOf(false) }
-                ActionRow(if (advanced) "Fewer options" else "More options") { advanced = !advanced }
+                FormDisclosureRow("More options", expanded = advanced) { advanced = !advanced }
                 Unfold(advanced) { Column {
                     Amount("Item discount", line.discountSen) { update(line.copy(discountSen = it)) }
                     val mode = if (line.byQuantity) "Quantity" else if (custom) "Shares" else "Equal"
@@ -371,7 +371,7 @@ private fun BillItems(bill: SharedBill, receiptTotal: Long?, total: (Long) -> Un
             } }
         }
         if (bill.receipt.isNotBlank() || receiptDetails) {
-            ActionRow("Receipt details") { receiptDetails = !receiptDetails }
+            FormDisclosureRow("Receipt details", expanded = receiptDetails) { receiptDetails = !receiptDetails }
             Unfold(receiptDetails) { InputRow(bill.receipt, "Receipt details", 4) { change(bill.copy(receipt = it)) } }
         }
         ActionRow(if (bill.lines.isEmpty()) "Scan receipt" else "Scan and add items", icon = R.drawable.ic_document_scanner, onClick = scan)
@@ -385,9 +385,8 @@ private fun BillItems(bill: SharedBill, receiptTotal: Long?, total: (Long) -> Un
         for (fee in bill.charges) key(fee.id) {
             val open = fee.id == expanded
             val amount = if (fee.basisPoints != 0) Money.plain(fee.basisPoints.toLong()) + "%" else Money.format(fee.amountSen)
-            CardRow(if (open) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right,
-                fee.name.ifBlank { "Adjustment" }, if (fee.included) "Included in prices" else null,
-                grouped = true, amount = amount) { expanded = if (open) null else fee.id }
+            FormDisclosureRow(fee.name.ifBlank { "Adjustment" }, value = amount, detail = if (fee.included) "Included in prices" else null,
+                expanded = open) { expanded = if (open) null else fee.id }
             Unfold(open) { Column { ChargeEditor(fee, bill, change) } }
         }
         Picker("Add adjustment", BillChargeType.entries + null, null, { it?.label ?: "Choose" }) { type ->
@@ -450,7 +449,7 @@ private fun ChargeEditor(fee: BillCharge, bill: SharedBill, change: (SharedBill)
         FormText("Based on eligible item costs after earlier discounts.")
     } else Amount("Amount", abs(fee.amountSen)) { update(fee.copy(amountSen = direction * it)) }
     var advanced by remember { mutableStateOf(false) }
-    ActionRow(if (advanced) "Fewer options" else "More options") { advanced = !advanced }
+    FormDisclosureRow("More options", expanded = advanced) { advanced = !advanced }
     Unfold(advanced) { Column {
             SwitchRow("Already included in prices", fee.included, "Keep this line without adding it again.") { update(fee.copy(included = it)) }
             if (!fee.included) {

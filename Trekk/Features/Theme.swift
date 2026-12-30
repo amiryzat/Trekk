@@ -714,19 +714,42 @@ struct MoneyField: View {
     var allowsNegative = false
     var large = false
     var showsClear = true
+    var compact = false
+    var percent = false
+    var emphasized = false
+    var label: String?
+
+    @ScaledMetric(relativeTo: .largeTitle) var emphasizedSize = 37.0
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("RM")
-                .font(Theme.font(large ? .title2 : .body, weight: .semibold))
-                .foregroundStyle(Theme.amber)
-                .accessibilityHidden(true)
-            TextField(title, text: $text, prompt: Text(title).foregroundStyle(Theme.muted))
-                .font(large ? Theme.font(.largeTitle, weight: .semibold) : nil)
-                .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
-                .foregroundStyle(Theme.text)
-                .numbersOnly($text)
-                .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
+        let numberFont = emphasized ? Font.system(size: emphasizedSize, weight: .semibold)
+            : large ? Theme.font(.largeTitle, weight: .semibold) : nil
+        let field = TextField(title, text: $text, prompt: Text(title).foregroundStyle(Theme.muted))
+            .font(numberFont)
+            .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
+            .foregroundStyle(Theme.text)
+            .numbersOnly($text)
+            .accessibilityLabel((label ?? (title == "0.00" ? "Amount" : title)) + (percent ? " percent" : " in ringgit"))
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 5 : 8) {
+            if !percent {
+                Text("RM")
+                    .font(Theme.font(large ? .title2 : .body, weight: .semibold))
+                    .foregroundStyle(Theme.amber)
+                    .accessibilityHidden(true)
+            }
+            if compact {
+                // The sizing text gives one stable field the width of its current value.
+                Text(text.isEmpty ? title : text)
+                    .font(numberFont)
+                    .lineLimit(1)
+                    .padding(.trailing, 2)
+                    .hidden()
+                    .accessibilityHidden(true)
+                    .overlay { field }
+            } else {
+                field
+            }
+            if percent { Text("%").foregroundStyle(Theme.muted).accessibilityHidden(true) }
             if showsClear && !text.isEmpty {
                 Button { text = "" } label: {
                     TrekkGlyph("xmark.circle.fill").foregroundStyle(Theme.muted)

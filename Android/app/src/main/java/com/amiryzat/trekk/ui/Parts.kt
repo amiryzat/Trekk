@@ -59,6 +59,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -181,6 +182,8 @@ private fun BackButton(back: () -> Unit) =
         Icon(painterResource(R.drawable.ic_chevron_left), "Back", Modifier.size(26.dp), c.text)
     }
 
+internal val pageHorizontalInset = 20.dp
+
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
     state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** A selector: the first thing in the list, so it scrolls away with it. It keeps still while the rest changes. */ top: (@Composable () -> Unit)? = null, keepsKeyboard: Boolean = false, content: LazyListScope.() -> Unit) =
@@ -188,7 +191,7 @@ fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Comp
         Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
         val keyboardDismissal = if (keepsKeyboard) Modifier.formKeyboard() else Modifier.closesKeyboard(state.interactionSource)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().then(keyboardDismissal), state, PaddingValues(20.dp, 4.dp, 20.dp, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().then(keyboardDismissal), state, PaddingValues(pageHorizontalInset, 4.dp, pageHorizontalInset, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (top != null) item("top") { top() }
             if (moves) moving(content) else content()
         }
@@ -196,12 +199,12 @@ fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Comp
     }
 
 @Composable
-fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, enabled: Boolean = true, close: (() -> Unit)? = null, keyboardAccessory: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun FormPage(title: String, save: String? = "Save", onSave: () -> Unit = {}, enabled: Boolean = true, close: (() -> Unit)? = null, keyboardAccessory: @Composable () -> Unit = {}, horizontalInset: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val ui = LocalUi.current
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(c.background).displaySides().imePadding()) {
         Bar(title, true, null, close) { if (save != null) TextButton(onSave, enabled = enabled && !ui.busy) { Text(save, style = F.headline, color = if (enabled && !ui.busy) c.amber else c.muted) } }
-        Column(Modifier.weight(1f).formKeyboard().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
+        Column(Modifier.weight(1f).formKeyboard().verticalScroll(scroll).padding(horizontal = horizontalInset).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding(),
             Arrangement.spacedBy(22.dp), content = content)
         keyboardAccessory()
     }
@@ -457,10 +460,32 @@ fun ValueRow(label: String, value: String, strong: Boolean = false, onClick: (()
         Text(value, Modifier.widthIn(max = 230.dp), style = if (strong) F.body.semi else F.body, color = if (strong) c.text else c.muted, textAlign = TextAlign.End)
     }
 
+/** The heading of an expandable value inside a form card. */
+@Composable
+fun FormDisclosureRow(title: String, value: String? = null, detail: String? = null, warning: Boolean = false, expanded: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics(mergeDescendants = true) { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+        .padding(rowPad), Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val align = if (value == null) Modifier else Modifier.alignByBaseline()
+            Text(title, Modifier.weight(1f).then(align), style = F.body, color = c.text)
+            Row(align, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (value != null) Text(value, style = F.subhead.semi, color = c.text)
+                DisclosureChevron(expanded)
+            }
+        }
+        if (detail != null) Text(detail, style = F.caption, color = if (warning) c.warning else c.muted)
+    }
+}
+
 /** A label with an input on the right. */
 @Composable
-fun LabelRow(label: String, content: @Composable () -> Unit) = FormRow {
-    Text(label, Modifier.weight(1f), style = F.body, color = c.text)
+fun LabelRow(label: String, detail: String? = null, content: @Composable () -> Unit) = FormRow {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = F.body, color = c.text)
+        if (detail != null) Text(detail, style = F.caption, color = c.muted)
+    }
     Box(Modifier.width(170.dp)) { content() }
 }
 
@@ -500,17 +525,28 @@ fun SearchField(value: String, onChange: (String) -> Unit) {
 
 /** "RM", at most two decimals, a clear button, and ± where a balance may be negative (number pads have no minus). */
 @Composable
-fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, trailing: Boolean = false, percent: Boolean = false, clearable: Boolean = true, onChange: (String) -> Unit) {
-    val style = if (large) F.largeTitle.semi else F.body
+fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, trailing: Boolean = false, percent: Boolean = false, clearable: Boolean = true, emphasized: Boolean = false, onChange: (String) -> Unit) {
+    val style = when {
+        large && emphasized -> F.largeTitle.semi.copy(fontSize = 37.sp, lineHeight = 44.sp)
+        large -> F.largeTitle.semi
+        else -> F.body
+    }
+    val compact = trailing || centered && emphasized
+    val entry = if (compact) {
+        // Measure the displayed value so RM stays next to the digits and the group can align as a whole.
+        val measurer = rememberTextMeasurer()
+        val width = measurer.measure(value.ifEmpty { hint }, style, maxLines = 1, softWrap = false).size.width
+        Modifier.width(with(LocalDensity.current) { width.toDp() } + 2.dp)
+    } else Modifier
     val alignment = if (centered) Alignment.CenterHorizontally else if (trailing) Alignment.End else Alignment.Start
     Row(if (trailing) modifier.fillMaxWidth() else modifier, Arrangement.spacedBy(8.dp, alignment), Alignment.CenterVertically) {
         // Its own row, so "RM" and the digits share a baseline and both stay in the middle of a taller row.
         Row(if (centered || trailing) Modifier else Modifier.weight(1f), Arrangement.spacedBy(if (trailing) 5.dp else 8.dp)) {
             if (!percent) Text("RM", Modifier.alignByBaseline().clearAndSetSemantics {}, style = if (large) F.title2 else F.body.semi, color = c.amber)
             BasicTextField(value, { onChange(Money.limitDecimals(it)) },
-                (if (centered) Modifier.width(IntrinsicSize.Min).widthIn(min = 78.dp) else if (trailing) Modifier.width(IntrinsicSize.Min).widthIn(min = 48.dp) else Modifier.weight(1f)).alignByBaseline().semantics { contentDescription = if (percent) "$label percent" else "$label in ringgit" },
-                textStyle = style.copy(color = c.text, textAlign = if (trailing) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
-                decorationBox = { field -> Box(contentAlignment = if (trailing) Alignment.CenterEnd else Alignment.CenterStart) {
+                (if (compact) entry else if (centered) Modifier.width(IntrinsicSize.Min).widthIn(min = 78.dp) else Modifier.weight(1f)).alignByBaseline().semantics { contentDescription = if (percent) "$label percent" else "$label in ringgit" },
+                textStyle = style.copy(color = c.text, textAlign = TextAlign.Start), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+                decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, softWrap = false)
                     field()
                 } })
@@ -527,10 +563,10 @@ fun MoneyRow(value: String, label: String = "Amount", hint: String = "0.00", neg
     MoneyInput(value, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 8.dp), hint, label, negative, large, onChange = onChange)
 /** The big centred amount at the top of a form. */
 @Composable
-fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, clearable: Boolean = true, below: @Composable ColumnScope.() -> Unit = {}) =
+fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, clearable: Boolean = true, emphasized: Boolean = false, below: @Composable ColumnScope.() -> Unit = {}) =
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Text(title.uppercase(), style = F.caption.spaced, color = c.muted)
-        MoneyInput(value, label = title, large = true, centered = true, clearable = clearable, onChange = onChange)
+        MoneyInput(value, label = title, large = true, centered = true, clearable = clearable, emphasized = emphasized, onChange = onChange)
         below()
     }
 
@@ -755,16 +791,21 @@ fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier,
     /** Where the page remembers what was tapped, when the card itself can go away. */ kept: MutableState<Boolean?> = rememberSaveable { mutableStateOf(null) }, content: @Composable () -> Unit) {
     var choice by kept
     val open = choice ?: opensByItself
-    val turn by animateFloatAsState(if (open) 180f else 0f, snappy(), label = "fold")
     Column(modifier.movingCard(20.dp).fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { choice = !open }.heightIn(min = 52.dp).padding(16.dp, 10.dp)
             .semantics(mergeDescendants = true) { stateDescription = if (open) "Expanded" else "Collapsed" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = F.headline, color = c.text)
             if (note != null) RollingText(note, F.subhead, c.muted)
-            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).rotate(turn), c.muted)
+            DisclosureChevron(open)
         }
         Folds(open) { Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() } }
     }
+}
+
+@Composable
+private fun DisclosureChevron(expanded: Boolean) {
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, snappy(), label = "disclosure")
+    Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, Modifier.size(20.dp).rotate(turn), c.muted)
 }
 
 /** Keeps a deleted record on screen while its page slides away. */

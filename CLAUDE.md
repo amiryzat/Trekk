@@ -276,14 +276,16 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 - **Work only in this folder** (`/Users/amirv/VsCode Project/Trekk`). Do not create git worktrees or copy the repo; changes made elsewhere do not show in the user's Source Control and drift from `main`.
 - **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
 - **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
-- **Test by risk** (the user, 25 December 2026). Skip tests for small UI changes, text changes and simple fixes: build, install, and let the user check. For complex features, critical functions (money, parsing, sync, stored data) and anything likely to break something else, test the parts it touches and what depends on them, not the whole app. Decide this yourself, and don't spend long on what the user can check in a moment.
-- **Ship when the tests a change needs pass** (the user, 24 December 2026). No approval or phone check is needed first. Bump the versions (`CURRENT_PROJECT_VERSION`, and `versionName` and `versionCode` on Android), update every relevant Markdown file, including `VERSION.md` and the project handoff, commit, merge to `main` with `--no-ff`, push to `origin/main`, then install on both phones with `./install-iphone.sh` and `Android/install.sh`. Follow any explicit instruction to hold. Never rebase or force-push `main`.
+- **Verification.** Perform source-level review and the necessary release builds. Run tests or runtime UI validation only when the project owner explicitly requests them.
+- **Ship after the required checks pass.** No approval or phone check is needed first. Bump the versions (`CURRENT_PROJECT_VERSION`, and `versionName` and `versionCode` on Android), update every relevant Markdown file, including `VERSION.md` and the project handoff, commit, merge to `main` with `--no-ff`, push to `origin/main`, then install on both phones with `./install-iphone.sh` and `Android/install.sh`. Follow any explicit instruction to hold. Never rebase or force-push `main`.
 - **Tests run in an agent, with Sonnet** (the user, 28 December 2026). Use the Agent tool with `model: "sonnet"` for UI tests and any other testing. How is in "Testing workflow".
 - **Test your own work, on simulators and emulators only.** Both phones hold the user's real data: never erase or uninstall Trekk there, and never run tests on them.
 - **Installs come from this folder**, never from another one. If a build or install fails, fix or report it; if a phone is locked or offline, say so.
 - **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), what you tested, and a short checklist for the user to test by hand. The rule "never claim something works unless it was run" still applies.
 
 ## Testing workflow (all agents)
+
+Use this workflow only when the project owner explicitly requests testing.
 
 `.claude/agents/trekk-tester.md` is the test agent: what it may never do, how it runs tests, how it looks at pages, known traps and the form of its report. Two scripts do the running, and neither can reach a phone:
 
@@ -311,6 +313,26 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 - App text uses the system font (San Francisco). No bundled fonts. Access it through `Theme.font(_:weight:)`.
 - When adding UI text, use `Theme.font(_:weight:)` so typography stays consistent and scales with its text style.
+
+## UI/UX Design Consistency
+
+Trekk's existing approved screens are the canonical design reference.
+
+Before creating or modifying any interface, inspect established screens and reusable UI components on both iOS and Android.
+
+Reuse existing components and design tokens wherever appropriate. Do not independently recreate established selectors, currency inputs, form rows, dialogs, cards, typography or selection treatments.
+
+Treat screenshots and mockups as design direction, not exhaustive implementation specifications.
+
+Exercise independent design judgement and identify surrounding inconsistencies rather than mechanically implementing isolated instructions.
+
+Maintain consistent visual hierarchy, alignment, typography, spacing, corner radii, icon placement, theme behaviour and interaction patterns.
+
+Every new feature should feel like a natural extension of Trekk.
+
+Preserve existing functionality and approved design decisions. Perform source-level review before completion.
+
+Do not run tests or runtime UI validation unless explicitly requested by the project owner.
 
 ## UI decisions
 
