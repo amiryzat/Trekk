@@ -277,12 +277,10 @@ private fun LimitedText(most: Float, content: @Composable () -> Unit) =
 private fun RollingPeriods(chosen: DatePeriod?, onChoose: (DatePeriod) -> Unit) {
     val at = animateFloatAsState(DatePeriod.rolling.indexOf(chosen).coerceAtLeast(0).toFloat(), snappy(), label = "period")
     val fill = c.selected
-    val edge = if (c.dark) null else c.amber
     Row(Modifier.fillMaxSize().padding(4.dp).drawBehind {
         val width = size.width / DatePeriod.rolling.size
         val start = Offset(at.value * width, 0f)
         drawRoundRect(fill, start, Size(width, size.height), CornerRadius(size.height / 2))
-        if (edge != null) drawRoundRect(edge, start, Size(width, size.height), CornerRadius(size.height / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
     }.semantics { selectableGroup() }) {
         for (period in DatePeriod.rolling) {
             val on = period == chosen

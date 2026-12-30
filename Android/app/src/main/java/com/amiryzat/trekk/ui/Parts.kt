@@ -559,7 +559,7 @@ fun <T> Picker(label: String, options: List<T>, selected: T, title: (T) -> Strin
 
 @Composable
 internal fun Modifier.choiceBackground(on: Boolean, shape: androidx.compose.ui.graphics.Shape, idle: Color): Modifier =
-    clip(shape).background(if (on) c.selected else idle).then(if (on && !c.dark) Modifier.border(1.dp, c.amber, shape) else Modifier)
+    clip(shape).background(if (on) c.selected else idle)
 
 /** One of a few things side by side, the only such control in the app. The chosen one slides to its place. [inCard]: on a card instead of directly on the page.
  *  [at]: where it is, kept by a page that is made anew when the choice changes. */
@@ -568,7 +568,6 @@ fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: 
     val stacked = LocalDensity.current.fontScale >= 1.5f && options.size > 2
     // One size for all of them: long or many words take the smaller one.
     val font = if (options.size * options.maxOf { title(it).length } > 36) F.footnote.semi else F.subhead.semi
-    val edge = if (!c.dark && selected in options) c.amber else null
     val fill = if (selected in options) c.selected else Color.Transparent
     val shape = RoundedCornerShape(9.dp)
     val option = @Composable { item: T, place: Modifier ->
@@ -582,7 +581,6 @@ fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: 
         val part = if (stacked) Size(size.width, size.height / options.size) else Size(size.width / options.size, size.height)
         val start = if (stacked) Offset(0f, at.value * part.height) else Offset(at.value * part.width, 0f)
         drawRoundRect(fill, start, part, CornerRadius(9.dp.toPx()))
-        if (edge != null) drawRoundRect(edge, start, part, CornerRadius(9.dp.toPx()), style = Stroke(1.dp.toPx()))
     }.semantics { selectableGroup() }
     if (stacked) Column(bar) { for (item in options) option(item, Modifier.fillMaxWidth()) } else Row(bar) { for (item in options) option(item, Modifier.weight(1f)) }
 }
@@ -658,7 +656,7 @@ fun DateButton(date: LocalDate, from: LocalDate? = null, to: LocalDate? = null, 
     })
     DatePickerDialog({ open = false }, { TextButton({ open = false; state.selectedDateMillis?.let { onChange(LocalDate.ofEpochDay(Math.floorDiv(it, day))) } }) { Text("OK", color = c.amber) } },
         dismissButton = { TextButton({ open = false }) { Text("Cancel", color = c.muted) } }, colors = DatePickerDefaults.colors(containerColor = c.card)) {
-        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = if (c.dark) c.selected else c.amber, selectedDayContentColor = if (c.dark) c.onSelected else Color.White, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
+        DatePicker(state, colors = DatePickerDefaults.colors(containerColor = c.card, selectedDayContainerColor = c.selected, selectedDayContentColor = c.onSelected, todayDateBorderColor = c.controlAccent, todayContentColor = c.amber))
     }
 }
 @Composable

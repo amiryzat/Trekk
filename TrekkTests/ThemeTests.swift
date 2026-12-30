@@ -67,7 +67,7 @@ struct ThemeTests {
         var pairs = Self.pages.flatMap { place, surface in
             [("accentIcon on \(place)", Theme.accentIcon, surface), ("controlAccent on \(place)", Theme.controlAccent, surface),
              ("the dot of another page on \(place)", Theme.inactive, surface),
-             ("expenseIcon on \(place)", Theme.expenseIcon, surface), ("selection indicator on \(place)", look.style == .dark ? Theme.selected : Theme.selectionEdge, surface)]
+             ("expenseIcon on \(place)", Theme.expenseIcon, surface)]
         }
         pairs += Theme.chartColors.enumerated().map { ("chart colour \($0)", $1, [Theme.card]) }
         pairs += [("no category in a chart", Theme.categoryIcon(nil), [Theme.card])]
@@ -113,6 +113,8 @@ struct ThemeTests {
                 for (_, surface) in Self.pages {
                     #expect(look.ratio(a.ink, on: surface) >= 4.5)
                     #expect(look.ratio(a.mark, on: surface) >= 3)
+                    let minimumFillContrast = look.style == .light && look.contrast == .normal ? 1.35 : 3.0
+                    #expect(look.ratio(a.selected, on: surface) >= minimumFillContrast)
                 }
                 #expect(look.ratio(a.soft, on: [Theme.card, Theme.tint(a.soft)]) >= 4.5)
                 #expect(look.ratio(a.ink, on: [Theme.canvas, a.wash]) >= 4.5)

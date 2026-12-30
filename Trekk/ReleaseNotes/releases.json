@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "192",
+    "iosVersion": "1.0",
+    "androidBuild": 114,
+    "androidVersion": "0.18.25",
+    "fixes": [
+      "Selected chips and segments use accent fills without coloured outlines."
+    ]
+  },
+  {
     "iosBuild": "191",
     "iosVersion": "1.0",
     "androidBuild": 113,

@@ -45,7 +45,6 @@ enum Theme {
     static let onAction = Color(hex: 0x171717)
     static var selected: Color { accent.selected }
     static var onSelected: Color { accent.onSelected }
-    static var selectionEdge: Color { accent.ink }
     static var amberWash: Color { accent.wash }
     static let badgeFill = adaptive(light: 0xF3F3F3, dark: 0x303030)
     static let accountAccent = Color(hex: 0xF5B185)
@@ -133,15 +132,6 @@ enum Theme {
     }
 }
 
-// The cream selection already stands out on charcoal. A pastel on white needs an edge.
-private struct SelectionOutline<S: InsettableShape>: View {
-    let shape: S
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        if scheme == .light { shape.strokeBorder(Theme.selectionEdge, lineWidth: 1).allowsHitTesting(false) }
-    }
-}
-
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
@@ -167,7 +157,6 @@ private struct MutedValue: LabeledContentStyle {
 extension View {
     func choiceBackground<S: InsettableShape>(_ on: Bool, in shape: S, idle: Color) -> some View {
         background(on ? Theme.selected : idle, in: shape)
-            .overlay { if on { SelectionOutline(shape: shape) } }
     }
 
     func card(radius: CGFloat = 16, visible: Bool = true, account: Bool = false) -> some View {
@@ -827,13 +816,11 @@ struct SlidingChoice<Words: View>: View {
     /// The same words in the same places.
     @ViewBuilder let words: Words
 
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
         if let index {
             let shape = Place(at: Double(index), count: count, stacked: stacked, radius: radius)
             ZStack {
                 shape.fill(Theme.selected)
-                if scheme == .light { shape.stroke(Theme.selectionEdge, lineWidth: 1) }
                 words.foregroundStyle(Theme.onSelected).mask { shape }
             }
             .allowsHitTesting(false)
