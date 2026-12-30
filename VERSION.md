@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 194); Android 0.18.27
+- **Version:** 1.0 (build 195); Android 0.18.28
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 195) and Android 0.18.28, Bill Split form polish
+
+- Bill Split centres the editable total, puts participant actions inline and presents discard in a centred dialog with Keep draft.
 
 ### 1.0 (build 194) and Android 0.18.27, simpler Bill Split
 

@@ -165,7 +165,8 @@ private struct SplitDetailView: View {
         } message: { part in
             Text("An account gets \(Money.format(part.amountSen)) from \(part.name) as a refund. If a bank alert already logged it as income, delete that entry. A tick alone changes no balance.")
         }
-        .confirmationDialog("Delete this split?", isPresented: $deleting, titleVisibility: .visible) {
+        .alert("Delete this split?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
             if state?.refunds.isEmpty == false {
                 Button("Delete split, keep refunds") { run { try repository.deleteSplit(id: splitID, withRefunds: false) } }
                 Button("Delete both", role: .destructive) { run { try repository.deleteSplit(id: splitID, withRefunds: true) } }

@@ -7,40 +7,54 @@ struct SplitAmount: View {
     @Binding var value: Int
     var rate: Bool
     var signed: Bool
-    var prominent: Bool
+    var centered: Bool
     @State private var text: String
-    @FocusState private var focused: Bool
 
-    init(_ label: String, _ value: Binding<Int>, rate: Bool = false, signed: Bool = false, prominent: Bool = false) {
+    init(_ label: String, _ value: Binding<Int>, rate: Bool = false, signed: Bool = false, centered: Bool = false) {
         self.label = label
         _value = value
         self.rate = rate
         self.signed = signed
-        self.prominent = prominent
+        self.centered = centered
         _text = State(initialValue: moneyText(value.wrappedValue))
     }
 
     var body: some View {
-        LabeledContent(label) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                if !rate { Text("RM").foregroundStyle(Theme.apricot) }
-                TextField(label, text: $text, prompt: Text("0.00").foregroundStyle(Theme.muted))
-                    .multilineTextAlignment(.trailing).keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
-                    .focused($focused)
-                    .foregroundStyle(abs(value) > Money.maxSen ? Theme.error : Theme.text)
-                    .onChange(of: text) { _, input in
-                        let filtered = Money.limitDecimals(input)
-                        if filtered != input { text = filtered; return }
-                        let number = filtered.hasSuffix(".") ? filtered + "0" : filtered
-                        if number.isEmpty { value = 0 }
-                        else if case .success(let sen) = Money.parseBalance(number), signed || sen >= 0 { value = sen }
-                        else { value = Money.maxSen + 1 }
-                    }
-                    .onChange(of: value) { if !focused { text = moneyText(value) } }
-                    .accessibilityLabel(rate ? "\(label) percent" : "\(label) in ringgit")
-                if rate { Text("%") }
-            }.font(prominent ? Theme.font(.title2, weight: .bold) : Theme.font(.body)).frame(minWidth: 95, maxWidth: 165)
+        Group {
+            if centered {
+                MoneyField(text: $text, large: true, showsClear: false)
+                    .fixedSize()
+                    .accessibilityLabel("\(label) in ringgit")
+            } else {
+                LabeledContent(label) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        if !rate { Text("RM").foregroundStyle(Theme.apricot) }
+                        TextField(label, text: $text, prompt: Text("0.00").foregroundStyle(Theme.muted))
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
+                            .foregroundStyle(abs(value) > Money.maxSen ? Theme.error : Theme.text)
+                            .accessibilityLabel(rate ? "\(label) percent" : "\(label) in ringgit")
+                        if rate { Text("%") }
+                    }.font(Theme.font(.body)).frame(minWidth: 95, maxWidth: 165)
+                }
+            }
         }
+        .onChange(of: text) { _, input in
+            let filtered = Money.limitDecimals(input)
+            if filtered != input { text = filtered; return }
+            value = parsed(filtered)
+        }
+        .onChange(of: value) { _, new in
+            // Keep in-progress decimals when the field itself produced this value.
+            if parsed(text) != new { text = moneyText(new) }
+        }
+    }
+
+    private func parsed(_ input: String) -> Int {
+        let number = input.hasSuffix(".") ? input + "0" : input
+        if number.isEmpty { return 0 }
+        if case .success(let sen) = Money.parseBalance(number), signed || sen >= 0 { return sen }
+        return Money.maxSen + 1
     }
 }
 
@@ -98,7 +112,12 @@ struct SharedBillEditor: View {
         return Transaction.billMatches(transactions.map(\.value), type: .expense, sen: bill.me?.paidSen ?? 0,
                                       date: bill.date, account: bill.accountID, merchant: bill.merchant)
     }
-    private var changed: Bool { bill != initial || match != nil || (!initial.lines.isEmpty && original == nil && !initial.linked) }
+    private var changed: Bool {
+        let originalPayers = initial.people.filter { $0.paidSen > 0 }
+        let originalPayer = originalPayers.count > 1 ? nil : (originalPayers.first ?? initial.me)?.id
+        return bill != initial || payer != originalPayer || match != nil ||
+            (original == nil && !initial.linked && (!initial.lines.isEmpty || !initial.charges.isEmpty || !initial.receipt.isEmpty))
+    }
     private var linkedAmount: Int? {
         guard bill.linked else { return nil }
         return transactions.first { $0.id == bill.expenseID }?.value.amountSen
@@ -120,12 +139,13 @@ struct SharedBillEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                amountHeader
                 details
                 participants
                 payment
                 Section {
-                    SegmentedSelector("Split method", selection: $bill.method, options: BillMethod.allCases, title: \.title)
-                }.listRowBackground(Theme.card)
+                    SegmentedSelector("Split method", selection: $bill.method, options: BillMethod.allCases, onPage: true, title: \.title)
+                }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 if bill.method == .uneven || bill.method == .percentage { shares }
                 if bill.method == .items { items }
                 summary
@@ -163,13 +183,18 @@ struct SharedBillEditor: View {
             .onChange(of: bill.totalSen) { updatePayer() }
             .onChange(of: payer) { updatePayer(); persist() }
             .onChange(of: matches.map(\.id)) { if let match, !matches.contains(where: { $0.id == match }) { self.match = nil } }
-            .confirmationDialog("Discard changes?", isPresented: $discard, titleVisibility: .visible) {
+            .alert("Discard changes?", isPresented: $discard) {
+                Button("Keep draft", role: .cancel) { persist(); dismiss() }
                 Button("Discard", role: .destructive) { finish() }
-                Button("Keep draft") { persist(); dismiss() }
+            } message: {
+                Text("Your unsaved changes will be lost if you discard this split.")
             }
-            .confirmationDialog("Remove this person and their assignments?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                                titleVisibility: .visible, presenting: removing) { p in
-                Button("Remove \(p.name)", role: .destructive) { remove(p) }
+            .alert("Remove participant?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { person in
+                Button("Cancel", role: .cancel) {}
+                Button("Remove", role: .destructive) { remove(person) }
+            } message: { person in
+                Text("Remove \(person.name) and their assignments from this split?")
             }
             .alert("Resume your draft?", isPresented: Binding(get: { restore != nil }, set: { if !$0 { restore = nil } }),
                    presenting: restore) { draft in
@@ -190,14 +215,28 @@ struct SharedBillEditor: View {
         }
     }
 
+    private var amountHeader: some View {
+        Section {
+            VStack(spacing: 10) {
+                Text("BILL TOTAL")
+                    .font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
+                SplitAmount("Bill total", $bill.totalSen, centered: true)
+                if bill.linked {
+                    let link = if let linkedAmount {
+                        linkedAmount == bill.totalSen ? "Linked expense" : "Linked expense · " + Money.format(linkedAmount)
+                    } else { "Linked expense unavailable" }
+                    Label(link, glyph: "link").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+                }
+            }.frame(maxWidth: .infinity).padding(.vertical, 6)
+        }.listRowBackground(Color.clear)
+    }
+
     private var details: some View {
         Section("Bill details") {
-            SplitAmount("Bill total", $bill.totalSen, prominent: true)
             ClearableTextField(title: "Bill title", text: $bill.title)
             ClearableTextField(title: "Merchant", text: $bill.merchant)
             DatePicker("Date", selection: $bill.date).environment(\.timeZone, Ledger.timeZone)
-            if bill.linked { LabeledContent("Linked expense", value: linkedAmount.map { Money.format($0) } ?? "Unavailable") }
-            else if match == nil { CategoryPicker(categories: categories.map(\.value), selection: .pick($bill.categoryID, $bill)) }
+            if !bill.linked && match == nil { CategoryPicker(categories: categories.map(\.value), selection: .pick($bill.categoryID, $bill)) }
         }.listRowBackground(Theme.card)
     }
 
@@ -213,24 +252,24 @@ struct SharedBillEditor: View {
         Section("People") {
             ForEach($bill.people) { $person in
                 HStack {
-                    ClearableTextField(title: person.isMe ? "Me" : "Name", text: $person.name)
+                    TextField(person.isMe ? "Me" : "Name", text: $person.name).foregroundStyle(Theme.text)
                     if !person.isMe {
-                        Menu {
-                            Button(person.favourite ? "Remove favourite" : "Favourite", glyph: person.favourite ? "star.fill" : "star") {
-                                person.favourite.toggle()
-                            }
-                            Button("Remove person", role: .destructive) {
-                                if bill.charges.contains(where: { $0.people == [person.id] }) {
-                                    problem = "Change the selected people on the adjustment before removing this person."
-                                } else { removing = person }
-                            }
-                                .disabled(bill.payments.contains { $0.from == person.id || $0.to == person.id })
+                        Button { person.favourite.toggle() } label: {
+                            TrekkGlyph(person.favourite ? "star.fill" : "star", size: 20).frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(person.favourite ? "Unfavourite \(person.name)" : "Favourite \(person.name)")
+                        .accessibilityAddTraits(person.favourite ? .isSelected : [])
+                        Button {
+                            if bill.charges.contains(where: { $0.people == [person.id] }) {
+                                problem = "Change the selected people on the adjustment before removing this person."
+                            } else { removing = person }
                         } label: {
-                            TrekkGlyph("ellipsis", size: 20).frame(minWidth: 44, minHeight: 44)
-                                .accessibilityLabel("Options for \(person.name)")
-                        }.foregroundStyle(Theme.apricot)
+                            TrekkGlyph("minus.circle", size: 20).frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Remove \(person.name)")
+                        .disabled(!canRemove(person))
                     }
-                }
+                }.buttonStyle(.borderless)
             }
             Button("Add person", glyph: "person.badge.plus") { bill.people.append(BillPerson()) }
             if !recent.isEmpty {
@@ -392,9 +431,14 @@ struct SharedBillEditor: View {
         for i in bill.people.indices { bill.people[i].paidSen = bill.people[i].id == payer ? bill.totalSen : 0 }
     }
 
+    private func canRemove(_ person: BillPerson) -> Bool {
+        !person.isMe && payer != person.id &&
+            !bill.payments.contains { $0.from == person.id || $0.to == person.id }
+    }
+
     private func remove(_ p: BillPerson) {
+        guard canRemove(p), !bill.charges.contains(where: { $0.people == [p.id] }) else { return }
         bill.people.removeAll { $0.id == p.id }
-        if payer == p.id { payer = bill.me?.id }
         for i in bill.lines.indices { bill.lines[i].weights.removeValue(forKey: p.id.uuidString) }
         for i in bill.charges.indices {
             bill.charges[i].people.removeAll { $0 == p.id }

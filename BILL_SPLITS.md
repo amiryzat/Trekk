@@ -31,7 +31,7 @@ No bill-split screenshots or physical receipt photos were attached here. Referen
 
 The SharedBill editor starts manual and transaction-linked splits at Equally. Starting from a receipt opens By item. Inactive receipt lines and adjustments stay on the bill and only By item validates them. Scanning inside By item appends reviewed rows. Confirm a receipt-total change for an unlinked bill, or fix the item breakdown against the linked expense. Use Multiple people when a linked expense represents only your contribution.
 
-The summary separates personal spending from the outstanding payments involving you. Item allocation, adjustment eligibility, included prices and distribution remain editable under More options. Quantity is stored as a whole number, with one as the minimum for a purchased item. Choose adjustment types for their default direction. A saved adjustment keeps its arithmetic until deliberately edited. Historical refund-based splits keep their existing editor and accounting model.
+The form starts with a centred bill total. Stars and minus-circle buttons are inline, and the selected payer must be changed before removal. The centred discard prompt can save a local draft and close the editor, or discard the draft. The summary separates personal spending from the outstanding payments involving you. Item allocation, adjustment eligibility, included prices and distribution remain editable under More options. Quantity is stored as a whole number, with one as the minimum for a purchased item. Choose adjustment types for their default direction. A saved adjustment keeps its arithmetic until deliberately edited. Historical refund-based splits keep their existing editor and accounting model.
 
 ## Ledger and recovery
 
