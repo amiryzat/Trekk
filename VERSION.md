@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 198); Android 0.18.33
+- **Version:** 1.0 (build 198); Android 0.18.34
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.18.34, account entry layout
+
+- The expanded wallet enters from Home with its card and details in position from the first frame.
 
 ### Android 0.18.33, expanded account wallet
 
