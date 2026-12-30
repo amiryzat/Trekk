@@ -1,5 +1,12 @@
 [
   {
+    "androidBuild": 123,
+    "androidVersion": "0.18.34",
+    "fixes": [
+      "Account cards and details stay in position as the Accounts page opens from Home."
+    ]
+  },
+  {
     "androidBuild": 122,
     "androidVersion": "0.18.33",
     "fixes": [

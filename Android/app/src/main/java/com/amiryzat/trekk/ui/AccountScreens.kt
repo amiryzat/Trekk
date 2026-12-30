@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 
 /**
  * Where the cards are. Each springs to its own place, so any of them can be caught, sent back or sent elsewhere on its way.
- * Places are pixels from the top of the stack.
+ * Places are pixels relative to the entry layout’s origin.
  */
 private class CardStack(private val scope: CoroutineScope, val scroll: ScrollState, initialAccount: String?) {
     var ids by mutableStateOf(emptyList<String>())
@@ -67,8 +67,6 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
         private set
     /** How far the page has turned from the whole stack (0) to one card (1). */
     val open = Animatable(if (initialAccount == null) 0f else 1f)
-    var ready by mutableStateOf(initialAccount == null)
-        private set
     private val places = HashMap<String, Animatable<Float, AnimationVector1D>>()
 
     /** Where the stack starts in the page, how much of each card shows, and the room there is. */
@@ -79,11 +77,23 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     /** Extra room below a held card, so more of it shows. */
     var lift = 0f
 
-    fun place(id: String) = places.getOrPut(id) { Animatable(if (fanned) rest(ids.indexOf(id) - 1).coerceAtLeast(0f) else 0f) }
-    private var fanned = false
+    // An expanded entry is positioned from the viewport before the overview header is measured.
+    val startsExpanded = initialAccount != null
+    val origin get() = if (startsExpanded) 0 else top
+    private val stackStart get() = (top - origin).toFloat()
+    private var fanned = startsExpanded
 
-    private fun rest(i: Int) = i * strip + if (held?.let(ids::indexOf) in 0..<i) lift else 0f
-    private val roof get() = (scroll.value - top).toFloat()
+    fun place(id: String) = places.getOrPut(id) {
+        val index = ids.indexOf(id)
+        Animatable(when {
+            !fanned -> 0f
+            opened != null -> target(index)
+            else -> rest((index - 1).coerceAtLeast(0))
+        })
+    }
+
+    private fun rest(i: Int) = stackStart + i * strip + if (held?.let(ids::indexOf) in 0..<i) lift else 0f
+    private val roof get() = (scroll.value - origin).toFloat()
     /** In the pile at the bottom of the screen the front four cards show their edge. */
     private fun piled(i: Int): Float {
         val behind = ids.lastIndex - i - if (i < ids.indexOf(front)) 1 else 0 // how many of the pile's cards are in front of this one
@@ -103,12 +113,16 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
                     if (id == held) return@forEachIndexed
                     val place = place(id)
                     val to = target(i)
+                    if (place.value == to && !place.isRunning) return@forEachIndexed
                     launch {
                         if (stagger > 0) delay((stagger * (ids.lastIndex - i) * (coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f)).toLong())
                         place.animateTo(to, spring, if (id == front && speed != null) speed else place.velocity)
                     }
                 }
-                launch { open.animateTo(if (opened == null) 0f else 1f, spring(0.95f, 280f, 0.001f)) }
+                val openness = if (opened == null) 0f else 1f
+                if (open.value != openness || open.isRunning) {
+                    launch { open.animateTo(openness, spring(0.95f, 280f, 0.001f)) }
+                }
             }
         }
     }
@@ -116,14 +130,6 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     /** The card whose details remain visible while it closes. */
     var front by mutableStateOf(initialAccount)
         private set
-
-    /** Home enters with the wallet already in its expanded positions. */
-    suspend fun placeExpanded() {
-        open.snapTo(if (opened == null) 0f else 1f)
-        ids.forEachIndexed { index, id -> place(id).snapTo(target(index)) }
-        fanned = true
-        ready = true
-    }
 
     /** The cards slide out of one pile, one after another, done within half a second. */
     fun fan() {
@@ -136,7 +142,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     fun show(id: String?) {
         if (id != null) front = id
         opened = id
-        if (ready) scope.launch { if (id != null) scroll.stopScroll(); settle() }
+        scope.launch { if (id != null) scroll.stopScroll(); settle() }
     }
 
     // Pulling the open card down.
@@ -180,9 +186,9 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     /** Returns whether the card took another one's place. */
     fun drag(by: Float): Boolean {
         val id = held ?: return false
-        at = (at + by).coerceIn(-strip / 2, (ids.size - 0.5f) * strip)
+        at = (at + by).coerceIn(stackStart - strip / 2, stackStart + (ids.size - 0.5f) * strip)
         scope.launch { place(id).snapTo(at) }
-        return move(id, (at / strip).roundToInt()).also { if (it) settle() }
+        return move(id, ((at - stackStart) / strip).roundToInt()).also { if (it) settle() }
     }
 
     fun move(id: String, to: Int): Boolean {
@@ -229,7 +235,7 @@ fun AccountsPage(initialAccount: String? = null) {
     fun actions(id: String) = listOf(CustomAccessibilityAction("Move up") { step(id, -1) }, CustomAccessibilityAction("Move down") { step(id, 1) },
         CustomAccessibilityAction("Delete") { deleting = book.account(id); true })
 
-    PredictiveBackHandler(stack.ready && stack.opened != null && ui.top === screen) { progress ->
+    PredictiveBackHandler(stack.opened != null && ui.top === screen) { progress ->
         try {
             stack.grab()
             progress.collect { stack.pull(it.progress * stack.room * 0.15f) }
@@ -253,13 +259,13 @@ fun AccountsPage(initialAccount: String? = null) {
             LaunchedEffect(stack, order, cardStrip, room, headerHeight) {
                 if (list) return@LaunchedEffect
                 if (stack.opened != null && stack.opened !in order) stack.show(null)
-                if (!stack.ready) {
-                    if (headerHeight != 0 || order.isEmpty()) stack.placeExpanded()
-                    return@LaunchedEffect
+                if (order.isEmpty()) return@LaunchedEffect
+                if (stack.startsExpanded) {
+                    stack.settle()
+                } else if (headerHeight != 0) {
+                    snapshotFlow { screen?.shown?.value ?: 1f }.first { it > 0.6f } // the page itself is still sliding in
+                    stack.fan()
                 }
-                if (order.isEmpty() || headerHeight == 0) return@LaunchedEffect
-                snapshotFlow { screen?.shown?.value ?: 1f }.first { it > 0.6f } // the page itself is still sliding in
-                stack.fan()
             }
             // Near the top or bottom a held card scrolls the page along.
             LaunchedEffect(stack.held) {
@@ -274,7 +280,7 @@ fun AccountsPage(initialAccount: String? = null) {
             Box(Modifier.fillMaxSize().verticalScroll(scroll, enabled = stack.opened == null)) {
                 val behind = Modifier.fillMaxWidth().then(if (stack.opened != null) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer { alpha = (1 - 2 * stack.open.value).coerceIn(0f, 1f) }
                 // Without an account, what the page says stands in its middle.
-                Column(if (order.isEmpty()) Modifier.padding(horizontal = 20.dp).heightIn(min = room) else Modifier.padding(horizontal = 20.dp).heightIn(min = room), if (order.isEmpty()) Arrangement.Center else Arrangement.Top) {
+                Column(Modifier.padding(horizontal = 20.dp).heightIn(min = room), if (order.isEmpty()) Arrangement.Center else Arrangement.Top) {
                     Column(behind.onSizeChanged { headerHeight = it.height }) {
                         if (order.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -303,7 +309,7 @@ fun AccountsPage(initialAccount: String? = null) {
                         if (order.size > 1) BigButton("New transfer", edge, R.drawable.ic_swap_horiz, fill = c.card, color = c.text) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER)) } }
                     }
                 }
-                if (!list && stack.ready) {
+                if (!list) {
                     val shown = stack.front
                     if (showsCard && shown != null) CardDetails(shown, Modifier.offset { IntOffset(0, scroll.value + (height + gap).roundToPx()) }.fillMaxWidth().height((room - height - gap - pile).coerceAtLeast(0.dp))
                         .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() })
@@ -340,7 +346,7 @@ private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: 
     val drop by rememberUpdatedState(onDrop)
     val open = stack.opened
     val shape = RoundedCornerShape(24.dp)
-    AccountCard(card, Modifier.zIndex(if (pulls || held) 1f else 0f).graphicsLayer { translationY = stack.top + place.value; scaleX = size; scaleY = size }
+    AccountCard(card, Modifier.zIndex(if (pulls || held) 1f else 0f).graphicsLayer { translationY = stack.origin + place.value; scaleX = size; scaleY = size }
         .semantics { customActions = if (open == null) actions else emptyList() }
         .draggable(rememberDraggableState { pulled += it; stack.pull(pulled) }, Orientation.Vertical, pulls, onDragStarted = { pulled = 0f; stack.grab() }, onDragStopped = { stack.release(it, flick) })
         .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { stack.show(if (open == null) id else null) }
