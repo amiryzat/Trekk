@@ -1,5 +1,12 @@
 [
   {
+    "androidBuild": 122,
+    "androidVersion": "0.18.33",
+    "fixes": [
+      "Opening an account from Home shows its details with the other account cards beneath it."
+    ]
+  },
+  {
     "androidBuild": 121,
     "androidVersion": "0.18.32",
     "fixes": [
