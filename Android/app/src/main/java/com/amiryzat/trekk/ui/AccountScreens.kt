@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -362,18 +363,18 @@ private fun AccountList(cards: List<CardData>, actions: (String) -> List<CustomA
     val ui = LocalUi.current
     val hidden = ui.balancesHidden
     AnimatedVisibility(remember { MutableTransitionState(false).apply { targetState = true } }, enter = fadeIn() + slideInVertically { it / 12 }) {
-        Rows(Modifier.card(24.dp), inset = 68.dp, endInset = 16.dp) {
+        Rows(Modifier.card(24.dp), inset = 60.dp, endInset = 16.dp) {
             for (card in cards) key(card.id) {
                 SwipeDelete(card.name, { onDelete(card.id) }, 0.dp) {
-                    Row(Modifier.fillMaxWidth().background(c.card).clickable(onClickLabel = "Edit") { ui.push(form = true) { AccountForm(card.id) } }.semantics { customActions = actions(card.id) }.padding(16.dp, 12.dp),
+                    Row(Modifier.fillMaxWidth().background(c.card).clickable(onClickLabel = "Edit") { ui.push(form = true) { AccountForm(card.id) } }.semantics { customActions = actions(card.id) }.padding(16.dp, 8.dp).heightIn(min = 48.dp),
                         Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        CardLogo(card.style, tile = c.badge, ink = c.accentIcon)
+                        CardLogo(card.style, size = 32.dp, tile = c.badge, ink = c.accentIcon)
                         Column(Modifier.weight(1f)) {
-                            Text(card.name, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(card.name, style = F.subhead.semi, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(card.style.kind, style = F.caption, color = c.muted, maxLines = 1)
                         }
                         Column(Modifier.widthIn(max = 190.dp), horizontalAlignment = Alignment.End) {
-                            HideableMoney(Money.format(card.balance), F.headline, if (card.balance < 0 && !hidden) c.error else c.text, align = Alignment.CenterEnd)
+                            HideableMoney(Money.format(card.balance), F.subhead.copy(fontWeight = FontWeight.Medium), if (card.balance < 0 && !hidden) c.error else c.text, align = Alignment.CenterEnd)
                             if (!hidden) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
                                 if (card.income != 0L) Fit("+${Money.format(card.income)}", F.caption.semi, c.income, Modifier.semantics { contentDescription = "In ${Money.format(card.income)}" })
                                 if (card.spending != 0L) Fit("-${Money.format(card.spending)}", F.caption.semi, c.error, Modifier.semantics { contentDescription = "Out ${Money.format(card.spending)}" })

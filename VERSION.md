@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 197); Android 0.18.30
+- **Version:** 1.0 (build 198); Android 0.18.31
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 198) and Android 0.18.31, account list and card typography
+
+- Account lists use more compact rows. Monthly figures on account cards use smaller supporting text.
 
 ### 1.0 (build 197) and Android 0.18.30, account card proportions
 

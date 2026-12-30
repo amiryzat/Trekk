@@ -255,7 +255,7 @@ private struct AccountsPage: View {
         VStack(spacing: 0) {
             ForEach(accounts) { account in
                 if account.id != accounts.first?.id {
-                    Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52)
+                    Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 44)
                 }
                 Button { act(.edit(account.id)) } label: { AccountRow(account: account, figures: figures[account.id] ?? AccountFigures(), hidden: hidden) }
                     .buttonStyle(.press)
@@ -324,16 +324,16 @@ private struct AccountRow: View {
         // Large text has no room for both beside each other, and an amount must never be cut off.
         let layout = textSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
-            AccountLogo(style: account.style)
+            AccountLogo(style: account.style, size: 32)
             layout {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(account.name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(account.name).font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.text)
                     Text(account.style.kind).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: textSize >= .xxLarge ? .leading : .trailing, spacing: 3) {
                     Text(hidden ? "RM ••••" : Money.format(figures.balanceSen))
-                        .font(Theme.font(.headline, weight: .semibold))
+                        .font(Theme.font(.subheadline, weight: .medium))
                         .foregroundStyle(figures.balanceSen < 0 && !hidden ? Theme.error : Theme.text)
                     if !hidden, figures.incomeSen != 0 || figures.spendingSen != 0 {
                         ViewThatFits(in: .horizontal) {
@@ -350,7 +350,8 @@ private struct AccountRow: View {
         }
         .contentTransition(.opacity)
         .animation(.easeOut(duration: 0.2), value: hidden)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
+        .frame(minHeight: 48)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

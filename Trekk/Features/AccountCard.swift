@@ -74,7 +74,7 @@ struct AccountCard: View, Identifiable {
             Spacer(minLength: 0)
             HStack(spacing: 14) {
                 figure("Income this month", figures.incomeSen, ink)
-                Rectangle().fill(ink.opacity(0.18)).frame(width: 1, height: 30)
+                Rectangle().fill(ink.opacity(0.14)).frame(width: 1, height: 24)
                 figure("Spent this month", figures.spendingSen, ink)
             }
         }
@@ -90,10 +90,10 @@ struct AccountCard: View, Identifiable {
     }
 
     private func figure(_ title: String, _ sen: Int, _ ink: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Theme.font(.caption)).foregroundStyle(ink.opacity(0.9))
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(Theme.font(.caption2)).foregroundStyle(ink.opacity(0.72))
             Text(hidden ? "RM ••••" : Money.format(sen))
-                .font(Theme.font(.subheadline, weight: .medium)).foregroundStyle(ink)
+                .font(Theme.font(.footnote, weight: .medium)).foregroundStyle(ink)
                 .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.2), value: hidden)
         }
