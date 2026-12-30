@@ -53,8 +53,10 @@ class Palette(val dark: Boolean, val strong: Boolean = false, val accent: Accent
     val controlAccent = if (strong && accent.hue >= 0) amber else of(mark, night)
     val actionFill = of(accent.tone(0.815, 0.115, 0xF4AB80), accent.tone(0.83, 0.105, 0xF4B28A))
     val onAction = Color(0xFF171717)
-    val selected = of(accent.tone(0.915, 0.055, 0xFBE2D3), accent.tone(0.92, 0.035, 0xF0E2D9))
-    val onSelected = of(deep, 0x171717)
+    // A deeper fill identifies the selection when system contrast is increased.
+    private val darkSelection = accent.tone(0.92, 0.035, 0xF0E2D9)
+    val selected = of(accent.tone(0.80, 0.095, 0xF2B697), darkSelection, accent.tone(0.50, 0.12, 0xA24423), darkSelection)
+    val onSelected = of(0x171717, 0x171717, 0xFFFFFFL, 0x171717L)
     val amberWash = of(mark, night, 0.06f, 0.14f)
     val badge = of(0xF3F3F3, 0x303030)
 

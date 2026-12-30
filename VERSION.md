@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 191); Android 0.18.24
+- **Version:** 1.0 (build 192); Android 0.18.25
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 192) and Android 0.18.25, filled selections
+
+- Light-mode selectors use a stronger accent fill with dark labels. Increased contrast uses a deeper fill with white labels in Light. Dark selections keep their existing colours.
 
 ### 1.0 (build 191) and Android 0.18.24, adaptive accent colours
 

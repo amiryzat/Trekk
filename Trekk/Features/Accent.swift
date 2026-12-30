@@ -45,8 +45,11 @@ struct Accent: Sendable {
         mark = Theme.adaptive(light: chart, dark: night, strong: (original ? chart : text, original ? night : bright))
         icon = Theme.adaptive(light: chart, dark: bright)
         action = Theme.adaptive(light: tone(0.815, 0.115, 0xF4AB80), dark: tone(0.83, 0.105, 0xF4B28A))
-        selected = Theme.adaptive(light: tone(0.915, 0.055, 0xFBE2D3), dark: tone(0.92, 0.035, 0xF0E2D9))
-        onSelected = Theme.adaptive(light: deep, dark: 0x171717)
+        // A deeper fill identifies the selection when Increase Contrast is enabled.
+        let darkSelection = tone(0.92, 0.035, 0xF0E2D9)
+        selected = Theme.adaptive(light: tone(0.80, 0.095, 0xF2B697), dark: darkSelection,
+                                  strong: (tone(0.50, 0.12, 0xA24423), darkSelection))
+        onSelected = Theme.adaptive(light: 0x171717, dark: 0x171717, strong: (0xFFFFFF, 0x171717))
         wash = Theme.adaptive(light: chart, dark: night, lightAlpha: 0.06, darkAlpha: 0.14)
         trendFill = Color(hex: tone(0.74, 0.13, 0xEF8450))
     }

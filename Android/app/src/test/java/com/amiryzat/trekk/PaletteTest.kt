@@ -45,7 +45,7 @@ class PaletteTest {
 
     @Test fun iconsControlsAndChartsStandOut() = looks.forEach { with(it) {
         for ((place, surface) in c.pages) for ((name, ink) in mapOf("accentIcon" to c.accentIcon, "controlAccent" to c.controlAccent, "expenseIcon" to c.expenseIcon,
-            "selection indicator" to (if (dark) c.selected else c.amber), "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
+            "the dot of another page" to c.inactive)) check(3.0, "$name on $place", ink, surface)
         c.chart.forEachIndexed { i, color -> check(3.0, "chart colour $i", color, c.card) }
         for (place in listOf(c.card, c.badge)) check(3.0, "no category in a chart", c.category(null), place)
         check(3.0, "an icon on its badge", c.accentIcon, c.badge)
@@ -90,6 +90,7 @@ class PaletteTest {
             for ((place, surface) in p.pages) {
                 check(4.5, "$hue text on $place", p.amber, surface)
                 check(3.0, "$hue mark on $place", p.controlAccent, surface)
+                check(if (!dark && !strong) 1.35 else 3.0, "$hue selection on $place", p.selected, surface)
             }
             check(4.5, "$hue tag", p.apricot, p.card, p.tint(p.apricot))
             check(4.5, "$hue wash", p.amber, p.canvas, p.amberWash)

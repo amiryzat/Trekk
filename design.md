@@ -30,7 +30,7 @@ Pages slide sideways in 0.42 s while the button glides to its new place; a mista
 | Elevated surface | `#303030` (Light `#EDEDED`) |
 | Primary accent | `#F2935F` (Light `#CF5828`) |
 | Main button | `#F4B28A` (Light `#F4AB80`) with `#171717` on it |
-| Chosen | `#F0E2D9` with `#171717` on it (Light `#FBE2D3` with `#852E13` and a thin accent outline) |
+| Chosen | `#F0E2D9` with `#171717` on it (Light `#F2B697` with `#171717` on it) |
 | Accent text | `#F2935F` or `#F5B185` (Light `#AA401B`) |
 | Icon tile | `#303030` (Light `#F3F3F3`) |
 | Burnt orange | `#E87A48` |
@@ -41,7 +41,7 @@ Pages slide sideways in 0.42 s while the button glides to its new place; a mista
 These are the Trekk Orange defaults. More → Accent colour changes the interactive roles independently of Appearance. Store a preset name or `hue:0` through `hue:359` under the device-local `trekk.accent` key. Unknown settings use Trekk Orange. Preview the other appearance locally. Apply a preset on tap or a custom hue when adjustment ends.
 
 - Keep the OKLCH rules in `Accent.swift` and `Accent.kt` aligned. Decrease chroma until the target tone fits sRGB. Use the explicit defaults for Trekk Orange. Keep backgrounds, glass, borders, ordinary icon tiles and body text neutral.
-- Use `amber` and `apricot` for links and navigation, `accentIcon` for icons, `controlAccent` for progress and single-series marks, and `actionFill` with `onAction` for a primary button. Use `choiceBackground` or the shared segmented control for selection. In Light the outline identifies the chosen segment against the track. Pair `selected` with `onSelected`.
+- Use `amber` and `apricot` for links and navigation, `accentIcon` for icons, `controlAccent` for progress and single-series marks, and `actionFill` with `onAction` for a primary button. Use `choiceBackground` or the shared segmented control for selection. Pair `selected` with `onSelected` for a filled selection. Light uses a deeper fill with white text at increased contrast.
 - Use the financial roles for income, outflows, estimates, warnings, deletion and budgets. Include a sign, label, icon or other state cue. Keep paired cash-flow series independent of the accent. Resolve category icons, bars, legends and rings through the saved category colour and `RingMath.onWhite`. Aggregated Other uses slate and Uncategorised uses grey. Preserve original bank, account, provider and photo assets.
 - Exercise new pairs in `ThemeTests` and `PaletteTest`, including composite surfaces, both appearances and increased contrast. Target 4.5 to 1 for normal text and 3 to 1 for meaningful marks. See [Apple colour](https://developer.apple.com/design/human-interface-guidelines/color), [Material colour roles](https://m3.material.io/styles/color/roles) and [WCAG 2.2](https://www.w3.org/TR/WCAG22/).
 

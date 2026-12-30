@@ -449,7 +449,7 @@ private fun Trend() {
                     for (r in TrendRange.entries) {
                         val fill by animateColorAsState(if (r == range) c.selected else c.selected.copy(alpha = 0f), label = "range")
                         val letter by animateColorAsState(if (r == range) c.onSelected else c.muted, label = "range letter")
-                        Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).then(if (!c.dark && r == range) Modifier.border(1.dp, c.amber, CircleShape) else Modifier).clickable(role = Role.RadioButton) { range = r }
+                        Box(Modifier.size(36.dp, 32.dp).clip(CircleShape).background(fill).clickable(role = Role.RadioButton) { range = r }
                             .semantics { selected = r == range; contentDescription = r.name.lowercase().replaceFirstChar(Char::uppercase) }, Alignment.Center) { Text(r.label, style = F.caption.bold, color = letter) }
                     }
                 }
