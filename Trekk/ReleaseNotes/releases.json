@@ -1,5 +1,12 @@
 [
   {
+    "androidBuild": 121,
+    "androidVersion": "0.18.32",
+    "fixes": [
+      "Android opens account details directly from Home and keeps Cards mode separate from account selection."
+    ]
+  },
+  {
     "iosBuild": "198",
     "iosVersion": "1.0",
     "androidBuild": 120,
