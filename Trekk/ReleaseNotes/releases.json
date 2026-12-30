@@ -1,5 +1,10 @@
 [
   {
+    "iosBuild": "200",
+    "iosVersion": "1.0",
+    "fixes": ["Fixes a crash when opening Trekk from an iPhone notification."]
+  },
+  {
     "androidBuild": 124,
     "androidVersion": "0.18.35",
     "improvements": ["Expanded accounts use compact actions, with Delete account under More and a simpler transaction preview."]
