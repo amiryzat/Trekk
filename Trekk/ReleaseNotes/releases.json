@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "196",
+    "iosVersion": "1.0",
+    "androidBuild": 118,
+    "androidVersion": "0.18.29",
+    "improvements": [
+      "Bill Split aligns amounts and item headings, groups quantity controls, and uses Trekk’s standard selector."
+    ],
+    "fixes": [
+      "Currency prefixes sit beside the editable amounts in Bill Split and the Android budget limit."
+    ]
+  },
+  {
     "iosBuild": "195",
     "iosVersion": "1.0",
     "androidBuild": 117,

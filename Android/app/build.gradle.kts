@@ -10,8 +10,8 @@ android {
         applicationId = "com.amiryzat.trekk"
         minSdk = 29
         targetSdk = 36
-        versionCode = 117
-        versionName = "0.18.28"
+        versionCode = 118
+        versionName = "0.18.29"
         // The Xiaomi 15T and the Mac's emulator. Add others here for older or Intel devices: the receipt reader is native code, about 11 MB for each.
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

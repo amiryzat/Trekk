@@ -8,34 +8,33 @@ struct SplitAmount: View {
     var rate: Bool
     var signed: Bool
     var centered: Bool
+    var detail: String?
     @State private var text: String
 
-    init(_ label: String, _ value: Binding<Int>, rate: Bool = false, signed: Bool = false, centered: Bool = false) {
+    init(_ label: String, _ value: Binding<Int>, rate: Bool = false, signed: Bool = false, centered: Bool = false, detail: String? = nil) {
         self.label = label
         _value = value
         self.rate = rate
         self.signed = signed
         self.centered = centered
+        self.detail = detail
         _text = State(initialValue: moneyText(value.wrappedValue))
     }
 
     var body: some View {
+        let entry = MoneyField(text: $text, allowsNegative: signed, large: centered, showsClear: false,
+                               compact: true, percent: rate, emphasized: centered, label: label)
         Group {
             if centered {
-                MoneyField(text: $text, large: true, showsClear: false)
-                    .fixedSize()
-                    .accessibilityLabel("\(label) in ringgit")
+                entry
             } else {
-                LabeledContent(label) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        if !rate { Text("RM").foregroundStyle(Theme.apricot) }
-                        TextField(label, text: $text, prompt: Text("0.00").foregroundStyle(Theme.muted))
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
-                            .foregroundStyle(abs(value) > Money.maxSen ? Theme.error : Theme.text)
-                            .accessibilityLabel(rate ? "\(label) percent" : "\(label) in ringgit")
-                        if rate { Text("%") }
-                    }.font(Theme.font(.body)).frame(minWidth: 95, maxWidth: 165)
+                LabeledContent {
+                    entry
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(label)
+                        if let detail { Text(detail).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+                    }
                 }
             }
         }
@@ -143,9 +142,7 @@ struct SharedBillEditor: View {
                 details
                 participants
                 payment
-                Section {
-                    SegmentedSelector("Split method", selection: $bill.method, options: BillMethod.allCases, onPage: true, title: \.title)
-                }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                KindSelector("Split method", selection: $bill.method, options: BillMethod.allCases, title: \.title)
                 if bill.method == .uneven || bill.method == .percentage { shares }
                 if bill.method == .items { items }
                 summary
@@ -290,8 +287,8 @@ struct SharedBillEditor: View {
         return Section("Shares") {
             ForEach($bill.people) { $person in
                 if percent {
-                    SplitAmount(bill.name(person.id), $person.basisPoints, rate: true)
-                    if let amount = preview?.shares[person.id] { LabeledContent("Share", value: Money.format(amount)) }
+                    let amount = preview.flatMap { $0.shares[person.id] }.map { Money.format($0) }
+                    SplitAmount(bill.name(person.id), $person.basisPoints, rate: true, detail: amount)
                 } else {
                     SplitAmount(bill.name(person.id), $person.amountSen)
                 }
@@ -402,28 +399,29 @@ struct SharedBillEditor: View {
         }
     }
 
-    private var summary: some View {
+    @ViewBuilder private var summary: some View {
         let issue = validation
         let preview = try? bill.calculate(partial: true)
         let me = bill.me?.id
-        return Section("Summary") {
-            if let me, let share = preview?.shares[me], issue == nil || bill.method == .equal {
-                LabeledContent("Your share", value: Money.format(share)).font(.headline)
-            }
-            if let issue {
-                if issue != "Percentages must add up to 100%." &&
-                    !(bill.method == .uneven && issue.hasPrefix("Shares must be zero or more")) {
+        let inlineIssue = issue == "Percentages must add up to 100%." ||
+            (bill.method == .uneven && issue?.hasPrefix("Shares must be zero or more") == true)
+        if !inlineIssue {
+            Section("Summary") {
+                if let me, let share = preview?.shares[me], issue == nil || bill.method == .equal {
+                    LabeledContent("Your share", value: Money.format(share)).font(.headline)
+                }
+                if let issue {
                     Text(issue).foregroundStyle(Theme.warning)
+                } else if let result = try? bill.calculate() {
+                    let dues = result.dues.filter { $0.from == me || $0.to == me }
+                    if dues.isEmpty { Text("You have nothing to settle.").foregroundStyle(Theme.muted) }
+                    ForEach(dues) { due in
+                        LabeledContent(due.from == me ? "You owe \(bill.name(due.to))" : "\(bill.name(due.from)) owes you",
+                                       value: Money.format(due.amountSen))
+                    }
                 }
-            } else if let result = try? bill.calculate() {
-                let dues = result.dues.filter { $0.from == me || $0.to == me }
-                if dues.isEmpty { Text("You have nothing to settle.").foregroundStyle(Theme.muted) }
-                ForEach(dues) { due in
-                    LabeledContent(due.from == me ? "You owe \(bill.name(due.to))" : "\(bill.name(due.from)) owes you",
-                                   value: Money.format(due.amountSen))
-                }
-            }
-        }.listRowBackground(Theme.card)
+            }.listRowBackground(Theme.card)
+        }
     }
 
     private func updatePayer() {
@@ -536,15 +534,12 @@ private struct SplitLineEditor: View {
             }
             Button("Remove item", role: .destructive, action: remove)
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                LabeledContent("\(line.name.isEmpty ? "New item" : line.name) ×\(line.quantity)", value: Money.format(line.amountSen))
-                if bill.method == .items {
-                    let info = line.byQuantity ? "\(assigned) of \(line.quantity) assigned · " : ""
-                    Text(info + (names.isEmpty ? "Unassigned" : names.joined(separator: ", ")))
-                        .font(Theme.font(.caption)).foregroundStyle(complete ? Theme.muted : Theme.warning)
-                }
-            }
-        }
+            let owners = names.isEmpty ? "Unassigned" : names.joined(separator: ", ")
+            let allocation = line.byQuantity ? "\(assigned) of \(line.quantity) assigned · " + owners : owners
+            SplitDisclosureLabel(title: "\(line.name.isEmpty ? "New item" : line.name) ×\(line.quantity)",
+                                 value: Money.format(line.amountSen), detail: allocation,
+                                 warning: !complete, expanded: expanded)
+        }.disclosureGroupStyle(SplitEditorDisclosureStyle())
     }
 }
 
@@ -574,7 +569,58 @@ private struct SplitQuantity: View {
                 Button { value += 1 } label: {
                     Image(systemName: "plus").frame(width: 44, height: 44)
                 }.disabled(value >= Money.maxSen).accessibilityLabel("Increase \(title)")
-            }.buttonStyle(.borderless)
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 2)
+            .background(Theme.raised, in: .rect(cornerRadius: 12))
+        }
+    }
+}
+
+private struct SplitEditorDisclosureStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy) { configuration.isExpanded.toggle() }
+            } label: {
+                configuration.label.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.press)
+            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            if configuration.isExpanded {
+                VStack(alignment: .leading, spacing: 12) { configuration.content }
+                    .disclosureGroupStyle(.automatic)
+            }
+        }
+    }
+}
+
+private struct SplitDisclosureLabel: View {
+    let title: String
+    let value: String
+    var detail: String?
+    var warning = false
+    let expanded: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Text(value).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.text)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    TrekkGlyph("chevron.down", size: 16)
+                        .foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .accessibilityHidden(true)
+                }.layoutPriority(1)
+            }
+            if let detail {
+                Text(detail).font(Theme.font(.caption)).foregroundStyle(warning ? Theme.warning : Theme.muted)
+            }
         }
     }
 }
@@ -659,8 +705,9 @@ private struct SplitChargeEditor: View {
             Button("Remove adjustment", role: .destructive, action: remove)
         } label: {
             let value = useRate ? Money.plain(charge.basisPoints) + "%" : Money.format(charge.amountSen)
-            LabeledContent(charge.name, value: value + (charge.included ? " included" : ""))
-        }
+            SplitDisclosureLabel(title: charge.name.isEmpty ? "Adjustment" : charge.name, value: value,
+                                 detail: charge.included ? "Included in prices" : nil, expanded: expanded)
+        }.disclosureGroupStyle(SplitEditorDisclosureStyle())
     }
 
     private func changeDirection(_ negative: Bool) {

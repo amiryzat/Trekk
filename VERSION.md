@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 195); Android 0.18.28
+- **Version:** 1.0 (build 196); Android 0.18.29
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 196) and Android 0.18.29, Bill Split layout consistency
+
+- Bill Split uses compact trailing amounts, grouped quantity controls and aligned item and adjustment headings. The Android budget limit shares the compact amount field.
 
 ### 1.0 (build 195) and Android 0.18.28, Bill Split form polish
 
