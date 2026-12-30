@@ -16,6 +16,16 @@ class SharedBillTest {
             BillLine(name = "Hot", unitSen = 150, weights = mapOf("b" to 1))),
         charges = listOf(BillCharge(name = "Discount", amountSen = -420)), receipt = "Private")
 
+    @Test fun inactiveReceiptDoesNotBlockEqualSplit() {
+        val changed = bill.copy(lines = listOf(bill.lines.first().copy(unitSen = 809)) + bill.lines.drop(1))
+        assertThrows(Problem::class.java) { changed.calculate() }
+        val equal = changed.copy(method = BillMethod.EQUAL)
+        val result = equal.calculate()
+        assertEquals(equal.totalSen, result.shares.values.sum())
+        assertTrue(result.breakdown.isEmpty())
+        assertEquals(809L, equal.lines.first().unitSen)
+    }
+
     @Test fun acceptanceAndSharing() {
         val result = bill.calculate()
         assertEquals(3776L, bill.linesSen)

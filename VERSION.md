@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 193); Android 0.18.26
+- **Version:** 1.0 (build 194); Android 0.18.27
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 194) and Android 0.18.27, simpler Bill Split
+
+- Bill Split groups details, people, payment, shares and settlement in one form. By item shows receipt editing and advanced allocations. Other methods retain receipt drafts without reconciling them.
+- Android aligns Bill Split and budget amount fields with trailing row values.
 
 ### 1.0 (build 193) and Android 0.18.26, compact budget cards
 

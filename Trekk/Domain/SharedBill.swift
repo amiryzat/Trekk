@@ -3,7 +3,21 @@ import Foundation
 // The same record keys and allocation order are used in SharedBill.kt and SharedBillType.kt.
 enum BillMethod: String, CaseIterable, Codable, Sendable {
     case equal, uneven, items, percentage
-    var title: String { self == .items ? "By items" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .equal: "Equally"
+        case .uneven: "Amount"
+        case .items: "By item"
+        case .percentage: "Percentage"
+        }
+    }
+}
+
+enum BillChargeType: String, CaseIterable {
+    case discount = "Discount", service = "Service charge", sst = "SST", tax = "Tax", delivery = "Delivery"
+    case packaging = "Packaging", tip = "Tip", rounding = "Rounding", other = "Other"
+
+    var allowsEitherDirection: Bool { self == .rounding || self == .other }
 }
 
 struct BillPerson: Codable, Equatable, Identifiable, Sendable {
@@ -106,7 +120,8 @@ struct SharedBill: SyncedItem, Subcategorised {
         return matches.count > 1 ? "\(name) (\(matches.prefix { $0 < i }.count + 1))" : name
     }
 
-    var linesSen: Int { (try? itemAmounts(partial: true).total) ?? 0 }
+    var receiptTotal: Int? { try? itemAmounts(partial: true).total }
+    var linesSen: Int { receiptTotal ?? 0 }
 
     /// The last column holds unassigned value during editing. It is never payable by anybody.
     private func itemAmounts(partial: Bool) throws -> (total: Int, details: [[ReceiptLine]]) {
@@ -132,7 +147,9 @@ struct SharedBill: SyncedItem, Subcategorised {
             let missing = line.byQuantity ? line.quantity - assigned : (assigned == 0 ? 1 : 0)
             if !partial && method == .items {
                 guard keys.isSuperset(of: line.weights.keys), missing == 0 else {
-                    throw PeopleProblem(missing < 0 ? "Too many assigned for \(line.name)." : "Finish assigning \(line.name).")
+                    let message = assigned == 0 ? "Assign \(line.name) to at least one person."
+                        : missing < 0 ? "Reduce the quantity assigned for \(line.name)." : "Finish assigning \(line.name)."
+                    throw PeopleProblem(message)
                 }
             }
             weights.append(max(0, missing))
@@ -205,7 +222,9 @@ struct SharedBill: SyncedItem, Subcategorised {
         let ids = people.map(\.id)
         guard Set(ids).count == ids.count else { throw PeopleProblem("A participant appears twice.") }
         guard (0...Money.maxSen).contains(totalSen), people.allSatisfy({
-            (0...Money.maxSen).contains($0.amountSen) && (0...Money.maxSen).contains($0.paidSen) && (0...10_000).contains($0.basisPoints)
+            (0...Money.maxSen).contains($0.paidSen) &&
+            (method != .uneven || (0...Money.maxSen).contains($0.amountSen)) &&
+            (method != .percentage || (0...10_000).contains($0.basisPoints))
         }) else { throw PeopleProblem("Check the amounts and percentages.") }
         let paid = people.map(\.paidSen).reduce(0, +)
         if !partial {
@@ -218,15 +237,14 @@ struct SharedBill: SyncedItem, Subcategorised {
         }
         var breakdown = [UUID: [ReceiptLine]]()
         var itemShares = [Int]()
-        if method == .items || !lines.isEmpty || !charges.isEmpty {
+        if method == .items {
+            if !partial, lines.isEmpty { throw PeopleProblem("Add at least one item.") }
             let (total, details) = try itemAmounts(partial: partial)
-            if !partial, lines.isEmpty || total != totalSen {
-                throw PeopleProblem("Items and charges add up to \(Money.format(total)). Check the total.")
+            if !partial, total != totalSen {
+                throw PeopleProblem("Your receipt totals \(Money.format(total)), but the bill is \(Money.format(totalSen)). Check the item prices and adjustments.")
             }
-            if method == .items {
-                breakdown = Dictionary(uniqueKeysWithValues: zip(ids, details))
-                itemShares = details.map { $0.reduce(0) { $0 + $1.amountSen } }
-            }
+            breakdown = Dictionary(uniqueKeysWithValues: zip(ids, details))
+            itemShares = details.map { $0.reduce(0) { $0 + $1.amountSen } }
         }
         let amounts: [Int]
         switch method {

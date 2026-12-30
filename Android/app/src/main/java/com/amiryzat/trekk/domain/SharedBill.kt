@@ -4,7 +4,14 @@ import java.util.UUID
 import kotlin.math.abs
 
 // Port of SharedBill.swift. Ties in both allocation and settlement use participant order.
-enum class BillMethod(val label: String) { EQUAL("Equal"), UNEVEN("Uneven"), ITEMS("By items"), PERCENTAGE("Percentage") }
+enum class BillMethod(val label: String) { EQUAL("Equally"), UNEVEN("Amount"), ITEMS("By item"), PERCENTAGE("Percentage") }
+
+enum class BillChargeType(val label: String) {
+    DISCOUNT("Discount"), SERVICE("Service charge"), SST("SST"), TAX("Tax"), DELIVERY("Delivery"),
+    PACKAGING("Packaging"), TIP("Tip"), ROUNDING("Rounding"), OTHER("Other");
+
+    val allowsEitherDirection get() = this == ROUNDING || this == OTHER
+}
 
 data class BillPerson(val id: String = UUID.randomUUID().toString(), val name: String = "", val isMe: Boolean = false,
     val amountSen: Long = 0, val basisPoints: Int = 0, val paidSen: Long = 0, val favourite: Boolean = false)
@@ -43,7 +50,8 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
         return if (matches.size > 1) "$name (${matches.indexOfFirst { it.id == id } + 1})" else name
     }
 
-    val linesSen get() = try { itemAmounts(partial = true).first } catch (_: Problem) { 0L }
+    val receiptTotal get() = try { itemAmounts(partial = true).first } catch (_: Problem) { null }
+    val linesSen get() = receiptTotal ?: 0L
 
     /** The last column holds unassigned value during editing. It is never payable by anybody. */
     private fun itemAmounts(partial: Boolean): Pair<Long, List<List<ReceiptLine>>> {
@@ -62,7 +70,11 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
             val assigned = weights.sum()
             val missing = if (line.byQuantity) line.quantity - assigned else if (assigned == 0L) 1L else 0L
             if (!partial && method == BillMethod.ITEMS && (!keys.containsAll(line.weights.keys) || missing != 0L))
-                throw Problem(if (missing < 0) "Too many assigned for ${line.name}." else "Finish assigning ${line.name}.")
+                throw Problem(when {
+                    assigned == 0L -> "Assign ${line.name} to at least one person."
+                    missing < 0 -> "Reduce the quantity assigned for ${line.name}."
+                    else -> "Finish assigning ${line.name}."
+                })
             weights.add(maxOf(0, missing))
             val gross = BillSplit.allocate(line.quantity * line.unitSen, weights)
             val discounts = BillSplit.allocate(line.discountSen, gross)
@@ -123,8 +135,9 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
     fun calculate(partial: Boolean = false): BillResult {
         val ids = people.map { it.id }
         if (ids.toSet().size != ids.size) throw Problem("A participant appears twice.")
-        if (totalSen !in 0..Money.maxSen || people.any { it.amountSen !in 0..Money.maxSen || it.paidSen !in 0..Money.maxSen ||
-                it.basisPoints !in 0..10_000 }) throw Problem("Check the amounts and percentages.")
+        if (totalSen !in 0..Money.maxSen || people.any { it.paidSen !in 0..Money.maxSen ||
+                method == BillMethod.UNEVEN && it.amountSen !in 0..Money.maxSen ||
+                method == BillMethod.PERCENTAGE && it.basisPoints !in 0..10_000 }) throw Problem("Check the amounts and percentages.")
         val paid = people.sumOf { it.paidSen }
         if (!partial) {
             if (people.size < 2 || people.count { it.isMe } != 1) throw Problem("Include yourself and at least one other person.")
@@ -133,11 +146,12 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
             if (paid != totalSen) throw Problem("Contributions must add up to ${Money.format(totalSen)}.")
         }
         var breakdown = emptyMap<String, List<ReceiptLine>>()
-        if (method == BillMethod.ITEMS || lines.isNotEmpty() || charges.isNotEmpty()) {
+        if (method == BillMethod.ITEMS) {
+            if (!partial && lines.isEmpty()) throw Problem("Add at least one item.")
             val (total, details) = itemAmounts(partial)
-            if (!partial && (lines.isEmpty() || total != totalSen))
-                throw Problem("Items and charges add up to ${Money.format(total)}. Check the total.")
-            if (method == BillMethod.ITEMS) breakdown = ids.zip(details).toMap()
+            if (!partial && total != totalSen)
+                throw Problem("Your receipt totals ${Money.format(total)}, but the bill is ${Money.format(totalSen)}. Check the item prices and adjustments.")
+            breakdown = ids.zip(details).toMap()
         }
         val amounts = when (method) {
             BillMethod.EQUAL -> BillSplit.allocate(totalSen, people.map { 1L })

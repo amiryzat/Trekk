@@ -401,9 +401,9 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                 ActionRow("Add item", icon = R.drawable.ic_add) { lines = lines + LineDraft() }
             }
             Section("Charges (optional)", "Shared in proportion to what each person had.") {
-                LabelRow("Service charge") { MoneyInput(service, label = "Service charge") { service = it } }
-                LabelRow("Tax") { MoneyInput(tax, label = "Tax") { tax = it } }
-                LabelRow("Discount") { MoneyInput(discount, label = "Discount") { discount = it } }
+                LabelRow("Service charge") { MoneyInput(service, label = "Service charge", trailing = true) { service = it } }
+                LabelRow("Tax") { MoneyInput(tax, label = "Tax", trailing = true) { tax = it } }
+                LabelRow("Discount") { MoneyInput(discount, label = "Discount", trailing = true) { discount = it } }
             }
         }
         Section {
