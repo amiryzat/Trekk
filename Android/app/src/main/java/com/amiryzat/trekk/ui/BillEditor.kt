@@ -78,14 +78,20 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
     }
     var replacing by remember { mutableStateOf(scan != null && draft != null) }
     var bill by remember { mutableStateOf(draft?.first ?: start) }
-    var payer by remember { mutableStateOf(draft?.second ?: start.people.singleOrNull { it.paidSen > 0 }?.id ?: if (start.totalSen == 0L) start.me!!.id else "") }
+    val initialPayer = start.people.singleOrNull { it.paidSen > 0 }?.id ?: if (start.totalSen == 0L) start.me!!.id else ""
+    var payer by remember { mutableStateOf(draft?.second ?: initialPayer) }
     val multiple = payer.isEmpty()
-    val changed = bill != start || scan != null || multiple && start.people.count { it.paidSen != 0L } == 1
+    val changed = bill != start || scan != null || payer != initialPayer
     var closing by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var reconcile by remember { mutableStateOf<String?>(null) }
     fun close() { if (changed) discard = true else ui.close(screen) }
     fun finish() { closing = true; prefs.edit().remove(key).apply(); ui.close(screen) }
+    fun keepDraft() {
+        closing = true
+        prefs.edit().putString(key, bill.json().put("payer", payer).toString()).apply()
+        ui.close(screen)
+    }
     BackHandler(changed && ui.top === screen, ::close)
     LaunchedEffect(bill, payer, closing) {
         if (!closing) {
@@ -129,28 +135,48 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
         } }
     }
     FormPage(if (previous == null) "New split" else "Edit split", onSave = { submit(problem) }, close = ::close) {
+        EditableBillAmount(bill.totalSen, ::total) { shown, update ->
+            HeroAmount("Bill total", shown, update, clearable = false) {
+                if (bill.linked) {
+                    val label = when {
+                        linkedAmount == null -> "Linked expense unavailable"
+                        linkedAmount == bill.totalSen -> "Linked expense"
+                        else -> "Linked expense · ${Money.format(linkedAmount)}"
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_link), null, Modifier.size(16.dp), tint = c.muted)
+                        Text(label, style = F.subhead, color = c.muted)
+                    }
+                }
+            }
+        }
         Section("Bill details") {
-            Amount("Bill total", bill.totalSen, prominent = true, change = ::total)
             InputRow(bill.title, "Title") { bill = bill.copy(title = it) }
             InputRow(bill.merchant, "Merchant") { bill = bill.copy(merchant = it) }
             MomentRow("Date", bill.at) { bill = bill.copy(at = it) }
-            if (bill.linked) ValueRow("Linked expense", linkedAmount?.let(Money::format) ?: "Unavailable")
-            else CategoryPicker(CategoryPick.of(bill.categoryId, bill)) { bill = bill.copy(categoryId = it.categoryId, detail = it.detail, subcategoryId = it.subcategoryId) }
+            if (!bill.linked) CategoryPicker(CategoryPick.of(bill.categoryId, bill)) { bill = bill.copy(categoryId = it.categoryId, detail = it.detail, subcategoryId = it.subcategoryId) }
         }
         Section("People") {
             for (p in bill.people) key(p.id) {
                 FormRow {
-                    Input(p.name, if (p.isMe) "Me" else "Name", Modifier.weight(1f)) { bill = bill.with(p.copy(name = it)) }
-                    if (!p.isMe) MenuButton(R.drawable.ic_more_horiz, "Options for ${bill.label(p.id)}", listOf(
-                        MenuItem(if (p.favourite) "Remove favourite" else "Favourite", R.drawable.ic_star) {
-                            bill = bill.with(p.copy(favourite = !p.favourite))
-                        },
-                        MenuItem("Remove person", R.drawable.ic_delete, enabled = bill.payments.none { it.from == p.id || it.to == p.id }, color = c.error) {
+                    Input(p.name, if (p.isMe) "Me" else "Name", Modifier.weight(1f), clearable = false) {
+                        bill = bill.with(p.copy(name = it))
+                    }
+                    if (!p.isMe) {
+                        val name = bill.label(p.id)
+                        IconButton({ bill = bill.with(p.copy(favourite = !p.favourite)) },
+                            Modifier.semantics { selected = p.favourite }) {
+                            Icon(painterResource(if (p.favourite) R.drawable.ic_glyph_star_fill else R.drawable.ic_star),
+                                if (p.favourite) "Unfavourite $name" else "Favourite $name", Modifier.size(20.dp), c.amber)
+                        }
+                        IconButton({
                             if (bill.charges.any { it.people == listOf(p.id) }) {
                                 ui.problem = "Person used in an adjustment" to "Change the selected people on that adjustment before removing this person."
                             } else removing = p
+                        }, enabled = payer != p.id && bill.payments.none { it.from == p.id || it.to == p.id }) {
+                            Icon(painterResource(R.drawable.ic_remove_circle), "Remove $name", Modifier.size(20.dp))
                         }
-                    ))
+                    }
                 }
             }
             ActionRow("Add person", icon = R.drawable.ic_add) { bill = bill.copy(people = bill.people + BillPerson()) }
@@ -212,14 +238,17 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
             }
         }
     }
-    if (discard) Ask("Discard changes?", "The changes to this split will be lost.", "Discard", close = { discard = false }, action = ::finish)
+    if (discard) Choose("Discard changes?", "Your unsaved changes will be lost if you discard this split.",
+        listOf(Triple("Keep draft", c.amber, ::keepDraft), Triple("Discard", c.error, ::finish)), showCancel = false) {
+        discard = false
+    }
     if (replacing) Ask("Replace unfinished split?", "Use this receipt instead of the saved draft.", "Replace", close = { replacing = false; ui.close(screen) }) {
         bill = start; payer = start.me!!.id
     }
     removing?.let { p ->
         Ask("Remove ${bill.label(p.id)}?", "Check item assignments and contributions again before saving.", "Remove", close = { removing = null }) {
-            bill = bill.without(p.id)
-            if (payer == p.id) { payer = bill.me!!.id; bill = bill.paidBy(payer) }
+            if (!p.isMe && payer != p.id && bill.payments.none { it.from == p.id || it.to == p.id } &&
+                bill.charges.none { it.people == listOf(p.id) }) bill = bill.without(p.id)
         }
     }
     reconcile?.let { Ask("Update this split?", it, "Update", false, { reconcile = null }, ::save) }
@@ -233,7 +262,16 @@ private fun Balance(total: Long, allocated: Long, percent: Boolean = false) {
 }
 
 @Composable
-private fun Amount(label: String, value: Long, percent: Boolean = false, prominent: Boolean = false, change: (Long) -> Unit) {
+private fun Amount(label: String, value: Long, percent: Boolean = false, change: (Long) -> Unit) {
+    LabelRow(label) {
+        EditableBillAmount(value, change) { shown, update ->
+            MoneyInput(shown, label = label, trailing = true, percent = percent, onChange = update)
+        }
+    }
+}
+
+@Composable
+private fun EditableBillAmount(value: Long, change: (Long) -> Unit, field: @Composable (String, (String) -> Unit) -> Unit) {
     var text by remember { mutableStateOf(moneyText(value)) }
     fun parse(input: String) = when (input) {
         "", ".", "-", "-." -> 0L
@@ -244,9 +282,7 @@ private fun Amount(label: String, value: Long, percent: Boolean = false, promine
         val amount = parse(input) ?: return
         if (amount >= 0 && !input.startsWith('-')) { text = input; change(amount) }
     }
-    LabelRow(label) {
-        MoneyInput(shown, label = label, large = prominent, trailing = true, percent = percent, onChange = ::update)
-    }
+    field(shown, ::update)
 }
 
 @Composable

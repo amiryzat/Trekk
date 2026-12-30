@@ -713,6 +713,7 @@ struct MoneyField: View {
     @Binding var text: String
     var allowsNegative = false
     var large = false
+    var showsClear = true
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -726,7 +727,7 @@ struct MoneyField: View {
                 .foregroundStyle(Theme.text)
                 .numbersOnly($text)
                 .accessibilityLabel("\(title == "0.00" ? "Amount" : title) in ringgit")
-            if !text.isEmpty {
+            if showsClear && !text.isEmpty {
                 Button { text = "" } label: {
                     TrekkGlyph("xmark.circle.fill").foregroundStyle(Theme.muted)
                 }

@@ -500,7 +500,7 @@ fun SearchField(value: String, onChange: (String) -> Unit) {
 
 /** "RM", at most two decimals, a clear button, and ± where a balance may be negative (number pads have no minus). */
 @Composable
-fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, trailing: Boolean = false, percent: Boolean = false, onChange: (String) -> Unit) {
+fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.00", label: String = "Amount", negative: Boolean = false, large: Boolean = false, centered: Boolean = false, trailing: Boolean = false, percent: Boolean = false, clearable: Boolean = true, onChange: (String) -> Unit) {
     val style = if (large) F.largeTitle.semi else F.body
     val alignment = if (centered) Alignment.CenterHorizontally else if (trailing) Alignment.End else Alignment.Start
     Row(if (trailing) modifier.fillMaxWidth() else modifier, Arrangement.spacedBy(8.dp, alignment), Alignment.CenterVertically) {
@@ -519,7 +519,7 @@ fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.0
         if (negative) Box(Modifier.size(28.dp).clip(CircleShape).clickable(role = Role.Button) { onChange(if (value.startsWith("-")) value.drop(1) else "-$value") }, Alignment.Center) {
             Icon(painterResource(R.drawable.ic_exposure), "Change sign", Modifier.size(20.dp), c.apricot)
         }
-        if (!trailing && value.isNotEmpty()) Clear("Clear ${label.lowercase()}") { onChange("") }
+        if (clearable && !trailing && value.isNotEmpty()) Clear("Clear ${label.lowercase()}") { onChange("") }
     }
 }
 @Composable
@@ -527,10 +527,10 @@ fun MoneyRow(value: String, label: String = "Amount", hint: String = "0.00", neg
     MoneyInput(value, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 8.dp), hint, label, negative, large, onChange = onChange)
 /** The big centred amount at the top of a form. */
 @Composable
-fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, below: @Composable ColumnScope.() -> Unit = {}) =
+fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, clearable: Boolean = true, below: @Composable ColumnScope.() -> Unit = {}) =
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Text(title.uppercase(), style = F.caption.spaced, color = c.muted)
-        MoneyInput(value, label = title, large = true, centered = true, onChange = onChange)
+        MoneyInput(value, label = title, large = true, centered = true, clearable = clearable, onChange = onChange)
         below()
     }
 

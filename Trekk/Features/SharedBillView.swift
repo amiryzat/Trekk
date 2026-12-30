@@ -142,13 +142,15 @@ struct SharedBillCard: View {
         .sheet(isPresented: $editing) { SharedBillEditor(repository: repository, initial: bill, original: bill) }
         .sheet(isPresented: $sharing) { BillShareView(bill: bill) }
         .sheet(item: $paying) { BillSettlementView(repository: repository, bill: bill, due: $0) }
-        .confirmationDialog("Undo this repayment?", isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }),
-                            titleVisibility: .visible, presenting: undo) { payment in
+        .alert("Undo this repayment?", isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }),
+               presenting: undo) { payment in
+            Button("Cancel", role: .cancel) {}
             Button("Undo repayment", role: .destructive) { run { try repository.undoSettlement(payment) } }
         } message: { payment in
             Text(payment.linked ? "The linked transaction will count normally again." : "This reverses the recorded repayment in Trekk. No real money moves.")
         }
-        .confirmationDialog("Delete this split?", isPresented: $deleting, titleVisibility: .visible) {
+        .alert("Delete this split?", isPresented: $deleting) {
+            Button("Cancel", role: .cancel) {}
             Button("Delete split", role: .destructive) { run { try repository.deleteSharedBill(bill) } }
         } message: { Text(bill.linked ? "The original transaction stays and its full cost counts again." : "This also removes the expense created for the split.") }
         .alert("Couldn’t save", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {

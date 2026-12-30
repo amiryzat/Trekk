@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "195",
+    "iosVersion": "1.0",
+    "androidBuild": 117,
+    "androidVersion": "0.18.28",
+    "improvements": [
+      "Bill Split centres the editable total and puts participant actions directly on each row."
+    ],
+    "fixes": [
+      "Discarding a split uses a centred confirmation with an option to keep the draft."
+    ]
+  },
+  {
     "iosBuild": "194",
     "iosVersion": "1.0",
     "androidBuild": 116,
