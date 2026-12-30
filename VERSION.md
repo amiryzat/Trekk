@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 192); Android 0.18.25
+- **Version:** 1.0 (build 193); Android 0.18.26
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 193) and Android 0.18.26, compact budget cards
+
+- Light budget tiles use a subtle status tint. Both appearances use shorter status wording, with the configured limit in budget details and editing.
 
 ### 1.0 (build 192) and Android 0.18.25, filled selections
 

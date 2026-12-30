@@ -51,12 +51,11 @@ data class BudgetStatus(
     enum class Health { FINE, NEAR, OVER }
     val health get() = if (remainingSen < 0) Health.OVER else if (!isRestDay && BudgetPlan.level(spentSen, limitSen) > 0) Health.NEAR else Health.FINE
 
-    /** What a budget's card says below the amount spent. The longer one, where there is room, adds the limit or the period. */
-    val line get() = if (isRestDay) "No limit today" else "${Money.format(kotlin.math.abs(remainingSen))} ${if (remainingSen < 0) "over" else "left"}"
-    val longLine get() = when {
-        isRestDay -> line
-        period != RepeatCycle.MONTHLY -> "$line $`when`"
-        else -> "$line${if (remainingSen < 0) "" else " of"} ${Money.format(limitSen).removeSuffix(".00")}"
+    /** The compact card's status line. */
+    val line get() = when {
+        isRestDay -> "No limit today"
+        remainingSen == 0L -> "At limit"
+        else -> "${Money.format(kotlin.math.abs(remainingSen))} ${if (remainingSen < 0) "over" else "left"}"
     }
 
     /** The same in one sentence, for screen readers. */

@@ -37,13 +37,13 @@ import Testing
         let week = BudgetPlan.status(of: budget(10_000, .weekly), on: now, transactions: rows)
         #expect(week.spentSen == 3_500 && week.remainingSen == 6_500 && week.daysLeft == 5 && week.perDaySen == 1_300)
         #expect(week.note == "This week · RM13.00 a day for 5 days")
-        #expect(week.line == "RM65.00 left" && week.longLine == "RM65.00 left this week" && week.health == .fine)
+        #expect(week.line == "RM65.00 left" && week.health == .fine)
         var month = week; month.period = .monthly
-        #expect(month.longLine == "RM65.00 left of RM100")
-        month.limitSen = 10_050; #expect(month.longLine == "RM65.50 left of RM100.50")
-        month.spentSen = month.limitSen + 250; #expect(month.line == "RM2.50 over" && month.longLine == "RM2.50 over RM100.50" && month.health == .over)
-        month.spentSen = month.limitSen; #expect(month.health == .near && month.line == "RM0.00 left")
-        month.isRestDay = true; #expect(month.longLine == "No limit today" && month.health == .fine)
+        #expect(month.line == "RM65.00 left")
+        month.limitSen = 10_050; #expect(month.line == "RM65.50 left")
+        month.spentSen = month.limitSen + 250; #expect(month.line == "RM2.50 over" && month.health == .over)
+        month.spentSen = month.limitSen; #expect(month.health == .near && month.line == "At limit")
+        month.isRestDay = true; #expect(month.line == "No limit today" && month.health == .fine)
         #expect(BudgetPlan.status(of: budget(10_000, .monthly), on: now, transactions: rows).spentSen == 21_500)
     }
 
