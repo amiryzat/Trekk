@@ -166,7 +166,7 @@ fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = tr
         }
         Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Flow("Income this month", card.income, ink, Modifier.weight(1f))
-            Box(Modifier.padding(end = 20.dp).width(1.dp).fillMaxHeight(0.8f).background(ink.copy(alpha = 0.18f)))
+            Box(Modifier.padding(end = 20.dp).width(1.dp).fillMaxHeight(0.7f).background(ink.copy(alpha = 0.14f)))
             Flow("Spent this month", card.spending, ink, Modifier.weight(1f))
         }
     }
@@ -175,6 +175,6 @@ const val accountNameHint = "e.g. Maybank, TnG eWallet"
 
 @Composable
 private fun Flow(label: String, sen: Long, ink: Color, modifier: Modifier) = Column(modifier.padding(end = 8.dp)) {
-    Fit(label, F.caption, ink.copy(alpha = 0.9f))
-    HideableMoney(Money.format(sen), F.subhead.copy(fontWeight = FontWeight.Medium), ink)
+    Fit(label, F.caption2, ink.copy(alpha = 0.72f))
+    HideableMoney(Money.format(sen), F.footnote.copy(fontWeight = FontWeight.Medium), ink)
 }
