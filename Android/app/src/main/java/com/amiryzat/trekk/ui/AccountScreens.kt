@@ -341,7 +341,8 @@ private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: 
     val drop by rememberUpdatedState(onDrop)
     val open = stack.opened
     val shape = RoundedCornerShape(24.dp)
-    AccountCard(card, Modifier.zIndex(if (pulls || held) 1f else 0f).graphicsLayer { translationY = stack.origin + place.value; scaleX = size; scaleY = size }
+    // Keep deck order during the fold so the next card covers the returning one as they meet.
+    AccountCard(card, Modifier.zIndex(if (held) 1f else 0f).graphicsLayer { translationY = stack.origin + place.value; scaleX = size; scaleY = size }
         .semantics { customActions = if (open == null) actions else emptyList() }
         .draggable(rememberDraggableState { pulled += it; stack.pull(pulled) }, Orientation.Vertical, pulls, onDragStarted = { pulled = 0f; stack.grab() }, onDragStopped = { stack.release(it, flick) })
         .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { stack.show(if (open == null) id else null) }

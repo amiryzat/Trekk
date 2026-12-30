@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 200); Android 0.18.35
+- **Version:** 1.0 (build 200); Android 0.18.36
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.18.36, account card fold
+
+- A returning account card slides into its slot in deck order, so cards below it cover it progressively.
 
 ### 1.0 (build 200), iPhone notification taps
 
