@@ -56,7 +56,7 @@ fun accountCards(book: Book, month: YearMonth): List<CardData> {
 /** Taller with larger text, so nothing on it is cut off. */
 val cardHeight: Dp @Composable get() = 84.dp + 124.dp * LocalDensity.current.fontScale
 /** The part with the logo and the name, which shows in the stack. */
-val cardStrip: Dp @Composable get() = 28.dp + 38.dp * LocalDensity.current.fontScale.coerceAtLeast(40f / 38)
+val cardStrip: Dp @Composable get() = 24.dp + 40.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
 
 val CardIcon.drawable get() = when (id) {
     "card" -> R.drawable.ic_credit_card
@@ -151,7 +151,7 @@ fun CardFace(design: CardDesign, modifier: Modifier = Modifier, radius: Dp = 24.
 /** An account's card. [eye]: false where another card covers it. [shown]: how much of the text shows. [action]: a button in the top right corner. */
 @Composable
 fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, logoSize: Dp = 34.dp, action: @Composable (ink: Color) -> Unit = {}) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
-    Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 16.dp)) {
         Row(Modifier.heightIn(min = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             CardLogo(card.style, size = logoSize, tile = ink.copy(alpha = 0.08f), ink = ink)
             Column(Modifier.weight(1f)) {

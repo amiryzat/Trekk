@@ -353,7 +353,7 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                             rotationZ = if (distance < 0) distance.coerceAtLeast(-1f) * 2.5f else 0f
                             alpha = DeckMath.shows(distance, depth)
                         }.then(if (slot == page) Modifier else Modifier.clearAndSetSemantics {})) {
-                            Box(Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { AccountsPage(card?.id) } }) {
+                            Box(Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { if (card == null) AccountsPage() else AccountDetailPage(card.id) } }) {
                                 // Without anything that changes with the page, so these are left alone when it does.
                                 if (card == null) ManageCard(available) else AccountCard(card, logoSize = 32.dp)
                             }

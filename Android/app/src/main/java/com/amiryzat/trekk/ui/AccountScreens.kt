@@ -36,10 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -54,10 +57,10 @@ import kotlin.math.roundToInt
  * Where the cards are. Each springs to its own place, so any of them can be caught, sent back or sent elsewhere on its way.
  * Places are pixels from the top of the stack.
  */
-private class CardStack(private val scope: CoroutineScope, val scroll: ScrollState, opened: String?) {
+private class CardStack(private val scope: CoroutineScope, val scroll: ScrollState) {
     var ids by mutableStateOf(emptyList<String>())
     /** The card being viewed. */
-    var opened by mutableStateOf(opened)
+    var opened by mutableStateOf<String?>(null)
         private set
     /** The card being dragged to another place. */
     var held by mutableStateOf<String?>(null)
@@ -67,7 +70,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     private val places = HashMap<String, Animatable<Float, AnimationVector1D>>()
 
     /** Where the stack starts in the page, how much of each card shows, and the room there is. */
-    var top by mutableIntStateOf(0)
+    var top = 0
     var strip = 0f
     var room = 0f
     var pile = 0f
@@ -81,38 +84,48 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     private val roof get() = (scroll.value - top).toFloat()
     /** In the pile at the bottom of the screen the front four cards show their edge. */
     private fun piled(i: Int): Float {
-        val behind = ids.lastIndex - i - if (i < ids.indexOf(last)) 1 else 0 // how many of the pile's cards are in front of this one
+        val behind = ids.lastIndex - i - if (i < ids.indexOf(front)) 1 else 0 // how many of the pile's cards are in front of this one
         return roof + room - pile + ((ids.size - 2).coerceAtMost(3) - behind).coerceAtLeast(0) * edge
     }
     var edge = 0f
     private fun target(i: Int) = when (opened) { null -> rest(i); ids[i] -> roof; else -> piled(i) }
 
+    private var settling: Job? = null
+
     /** Sends every card to its place. [speed]: of the card the finger let go. */
     fun settle(speed: Float? = null, stagger: Long = 0) {
-        ids.forEachIndexed { i, id ->
-            if (id == held) return@forEachIndexed
-            val place = place(id); val to = target(i)
-            scope.launch {
-                if (stagger > 0) delay((stagger * (ids.lastIndex - i) * (coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f)).toLong())
-                place.animateTo(to, spring, if (id == last && speed != null) speed else place.velocity)
+        settling?.cancel()
+        settling = scope.launch {
+            coroutineScope {
+                ids.forEachIndexed { i, id ->
+                    if (id == held) return@forEachIndexed
+                    val place = place(id)
+                    val to = target(i)
+                    launch {
+                        if (stagger > 0) delay((stagger * (ids.lastIndex - i) * (coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f)).toLong())
+                        place.animateTo(to, spring, if (id == front && speed != null) speed else place.velocity)
+                    }
+                }
+                launch { open.animateTo(if (opened == null) 0f else 1f, spring(0.95f, 280f, 0.001f)) }
             }
         }
-        scope.launch { open.animateTo(if (opened == null) 0f else 1f, spring(0.95f, 280f, 0.001f)) }
     }
     private val spring = spring(dampingRatio = 0.86f, stiffness = 280f, visibilityThreshold = 0.5f)
-    private var last: String? = opened
+    /** The card whose details remain visible while it closes. */
+    var front by mutableStateOf<String?>(null)
+        private set
 
     /** The cards slide out of one pile, one after another, done within half a second. */
-    suspend fun fan() {
+    fun fan() {
         if (fanned) return settle()
+        ids.forEach { place(it) }
         fanned = true
-        opened?.let { for (id in ids) place(id).snapTo(roof) }
         settle(stagger = minOf(40L, 220L / ids.size.coerceAtLeast(1)))
     }
 
     fun show(id: String?) {
+        if (id != null) front = id
         opened = id
-        if (id != null) last = id
         scope.launch { if (id != null) scroll.stopScroll(); settle() }
     }
 
@@ -123,6 +136,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     private val reach get() = room * 0.5f
 
     suspend fun grab() {
+        settling?.cancel()
         open.stop(); for (place in places.values) place.stop()
         grabbed = ids.associateWith { place(it).value }; turned = open.value; pulled = 0f
     }
@@ -130,7 +144,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     /** [by]: how far the finger has moved since it took hold. */
     fun pull(by: Float) {
         pulled = by
-        val card = last ?: return
+        val card = front ?: return
         scope.launch {
             ids.forEachIndexed { i, id ->
                 val from = grabbed[id] ?: return@forEachIndexed
@@ -144,7 +158,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     /** A flick decides by its direction, a slow pull by how far it went. */
     fun release(speed: Float, flick: Float) {
         val stay = if (abs(speed) > flick) speed < 0 else pulled < 0 || open.value > 0.8f
-        opened = last.takeIf { stay }
+        opened = front.takeIf { stay }
         scope.launch { settle(speed) }
     }
 
@@ -177,23 +191,25 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     }
 }
 
-/** All accounts, as a stack of cards or a list. [open]: the card to show at once. */
+/** All accounts, as a stack of cards or a list. */
 @Composable
-fun AccountsPage(open: String? = null) {
+fun AccountsPage() {
     val ui = LocalUi.current
     val book = LocalBook.current
     val screen = LocalScreen.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val month = YearMonth.from(Ledger.today())
     val cards = remember(book, month) { accountCards(book, month) }
     val order = cards.map { it.id }
-    var list by remember { mutableStateOf(open == null && ui.prefs.getBoolean("trekk.accountsAsList", false)) }
+    var list by remember { mutableStateOf(ui.prefs.getBoolean("trekk.accountsAsList", false)) }
     var deleting by remember { mutableStateOf<Account?>(null) }
     /** The order before it was sorted, for "My order". */
     var mine by remember { mutableStateOf<List<String>?>(null) }
-    val stack = remember(list) { CardStack(scope, scroll, open.takeIf { !list && it in order }) }
+    val scope = key(list) { rememberCoroutineScope() }
+    val stack = remember(scope) { CardStack(scope, scroll) }
+    var headerHeight by remember { mutableIntStateOf(0) }
+    stack.top = headerHeight
     remember(stack, order) { order.also { stack.ids = it } } // the user's drag shows until it is saved
     fun save(ids: List<String>) { if (ids != book.accounts.map { it.id }) ui.write("Couldn't save") { arrangeAccounts(ids) } }
     fun sort(by: Comparator<CardData>) { if (mine == null) mine = order; save(cards.sortedWith(by).map { it.id }) }
@@ -224,6 +240,7 @@ fun AccountsPage(open: String? = null) {
             val flick = with(LocalDensity.current) { 500.dp.toPx() }
 
             LaunchedEffect(stack, order, cardStrip, room) {
+                if (list) return@LaunchedEffect
                 if (stack.opened != null && stack.opened !in order) return@LaunchedEffect stack.show(null)
                 snapshotFlow { screen?.shown?.value ?: 1f }.first { it > 0.6f } // the page itself is still sliding in
                 stack.fan()
@@ -242,7 +259,7 @@ fun AccountsPage(open: String? = null) {
                 val behind = Modifier.fillMaxWidth().then(if (stack.opened != null) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer { alpha = 1 - 2 * stack.open.value }
                 // Without an account, what the page says stands in its middle.
                 Column(if (order.isEmpty()) Modifier.padding(horizontal = 20.dp).heightIn(min = room) else Modifier.padding(horizontal = 20.dp), if (order.isEmpty()) Arrangement.Center else Arrangement.Top) {
-                    Column(behind.onSizeChanged { stack.top = it.height }) {
+                    Column(behind.onSizeChanged { headerHeight = it.height }) {
                         if (order.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                                 Segments(listOf(false, true), list, { if (it) "List" else "Cards" }, Modifier.width(168.dp)) { list = it; ui.prefs.edit().putBoolean("trekk.accountsAsList", it).apply() }
@@ -267,10 +284,10 @@ fun AccountsPage(open: String? = null) {
                     }
                 }
                 if (!list) {
-                    val shown = lastKnown(stack.opened)
+                    val shown = stack.front
                     if (showsCard && shown != null) CardDetails(shown, Modifier.offset { IntOffset(0, scroll.value + (height + gap).roundToPx()) }.fillMaxWidth().height((room - height - gap - pile).coerceAtLeast(0.dp))
                         .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() })
-                    Box(Modifier.offset { IntOffset(0, stack.top) }.padding(horizontal = 20.dp)) {
+                    Box(Modifier.offset { IntOffset(0, headerHeight) }.padding(horizontal = 20.dp)) {
                         for (card in stack.ids.mapNotNull { id -> cards.find { it.id == id } }) key(card.id) {
                             val id = card.id
                             val whole = if (stack.opened == null) id == stack.ids.last() else id == stack.opened
@@ -298,12 +315,12 @@ private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: 
     val held = stack.held == id
     val size by animateFloatAsState(if (held) 1.03f else 1f, spring(0.7f, 400f), label = "held")
     // Also while it is on its way back, so it can be caught.
-    val lifted = lastKnown(stack.opened) == id
+    val lifted = stack.front == id
     val pulls = lifted && remember(stack) { derivedStateOf { stack.opened != null || stack.open.value > 0.02f } }.value
     val drop by rememberUpdatedState(onDrop)
     val open = stack.opened
     val shape = RoundedCornerShape(24.dp)
-    AccountCard(card, Modifier.graphicsLayer { translationY = place.value; scaleX = size; scaleY = size }
+    AccountCard(card, Modifier.zIndex(if (pulls || held) 1f else 0f).graphicsLayer { translationY = place.value; scaleX = size; scaleY = size }
         .then(if (open != null && open != id) Modifier.clearAndSetSemantics {} else Modifier.semantics { customActions = if (open == null) actions else emptyList() })
         .draggable(rememberDraggableState { pulled += it; stack.pull(pulled) }, Orientation.Vertical, pulls, onDragStarted = { pulled = 0f; stack.grab() }, onDragStopped = { stack.release(it, flick) })
         .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { stack.show(if (open == null) id else null) }
@@ -330,13 +347,41 @@ private fun SortButton(cards: List<CardData>, sorted: Boolean, restore: () -> Un
     }
 }
 
+/** Home opens one account directly, with the usual page transition. */
+@Composable
+internal fun AccountDetailPage(id: String) {
+    val book = LocalBook.current
+    val screen = LocalScreen.current
+    val ui = LocalUi.current
+    val month = YearMonth.from(Ledger.today())
+    val card = remember(book, month, id) { accountCards(book, month).firstOrNull { it.id == id } }
+    var deleting by remember { mutableStateOf<Account?>(null) }
+    LaunchedEffect(card != null) { if (card == null) ui.close(screen) }
+    Column(Modifier.fillMaxSize().background(c.canvas).displaySides()) {
+        Bar("Accounts", false, null) {}
+        if (card != null) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
+                AccountCard(card, Modifier.padding(horizontal = 20.dp)) { ink ->
+                    MenuButton(R.drawable.ic_more_vert, "More for ${card.name}", listOf(
+                        MenuItem("Edit card", R.drawable.ic_edit_square) { ui.push(form = true) { AccountForm(id) } },
+                        MenuItem("Delete account", R.drawable.ic_delete, color = c.error) { deleting = book.account(id) }
+                    ), ink)
+                }
+                CardDetails(id, Modifier.fillMaxWidth(), scroll = false)
+            }
+        }
+    }
+    deleting?.let { DeleteAccount(it) { deleting = null } }
+}
+
 /** Under the open card: what can be done with it, and its last payments. */
 @Composable
-private fun CardDetails(id: String, modifier: Modifier) {
+private fun CardDetails(id: String, modifier: Modifier, scroll: Boolean = true) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val latest = remember(book, id) { book.of(id).take(5) }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
+    val scrolling = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(modifier.then(scrolling).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
             val tile = Modifier.weight(1f).fillMaxHeight()
             CardButton("Edit card", R.drawable.ic_edit_square, tile) { ui.push(form = true) { AccountForm(id) } }
