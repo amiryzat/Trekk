@@ -150,12 +150,12 @@ fun CardFace(design: CardDesign, modifier: Modifier = Modifier, radius: Dp = 24.
 
 /** An account's card. [eye]: false where another card covers it. [shown]: how much of the text shows. [action]: a button in the top right corner. */
 @Composable
-fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, action: @Composable (ink: Color) -> Unit = {}) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
+fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, logoSize: Dp = 34.dp, action: @Composable (ink: Color) -> Unit = {}) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
     Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Row(Modifier.heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            CardLogo(card.style, tile = ink.copy(alpha = 0.08f), ink = ink)
+        Row(Modifier.heightIn(min = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            CardLogo(card.style, size = logoSize, tile = ink.copy(alpha = 0.08f), ink = ink)
             Column(Modifier.weight(1f)) {
-                Text(card.name.ifBlank { accountNameHint }, style = F.headline, color = if (card.name.isBlank()) soft else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.name.ifBlank { accountNameHint }, style = F.subhead.semi, color = if (card.name.isBlank()) soft else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.style.kind, style = F.caption, color = soft, maxLines = 1)
             }
             action(ink)
@@ -176,5 +176,5 @@ const val accountNameHint = "e.g. Maybank, TnG eWallet"
 @Composable
 private fun Flow(label: String, sen: Long, ink: Color, modifier: Modifier) = Column(modifier.padding(end = 8.dp)) {
     Fit(label, F.caption, ink.copy(alpha = 0.9f))
-    HideableMoney(Money.format(sen), F.subhead.semi, ink)
+    HideableMoney(Money.format(sen), F.subhead.copy(fontWeight = FontWeight.Medium), ink)
 }

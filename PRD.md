@@ -144,6 +144,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 ### FR1A: Basic MVP management
 - The dashboard shows the accounts as cards in the order the user chooses, spending this week, month or year with its change against the period before, and remaining overall budget when configured.
+- Home and Accounts cards use compact logos and supporting text so the balance stays prominent. The account editor previews the Accounts card.
 - Accounts cover banks, cash, e-wallets and credit cards. Recognised PayLater accounts show their linked provider logo unless the user chose an account icon.
 - Categories can be created with a user-selected icon and colour. Until one is chosen, both follow the name.
 - The Categories overview shows each category's icon and name; its subcategories remain editable inside the category.
