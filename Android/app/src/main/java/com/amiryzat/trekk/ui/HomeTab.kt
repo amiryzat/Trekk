@@ -355,7 +355,7 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                         }.then(if (slot == page) Modifier else Modifier.clearAndSetSemantics {})) {
                             Box(Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { AccountsPage(card?.id) } }) {
                                 // Without anything that changes with the page, so these are left alone when it does.
-                                if (card == null) ManageCard(available) else AccountCard(card)
+                                if (card == null) ManageCard(available) else AccountCard(card, logoSize = 32.dp)
                             }
                         }
                     }

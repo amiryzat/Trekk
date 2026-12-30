@@ -179,7 +179,7 @@ private struct HomePage: View, @MainActor Equatable {
         let figures = AccountFigures.all(data, monthOf: .now)
         // Keep the stack: as the row's own root view, the deck follows the finger at only a third of the frames.
         return VStack(spacing: 0) {
-            AccountCardDeck(cards: data.accounts.map { AccountCard($0, figures[$0.id]) },
+            AccountCardDeck(cards: data.accounts.map { AccountCard($0, figures[$0.id], logoSize: 32) },
                             availableSen: AccountFigures.availableSen(data.accounts, figures)) { accountsPage = AccountsTarget(card: $0) }
         }
     }

@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 196); Android 0.18.29
+- **Version:** 1.0 (build 197); Android 0.18.30
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 197) and Android 0.18.30, account card proportions
+
+- Home and Accounts cards use smaller logos and lighter supporting typography. The editor preview uses the Accounts proportions.
 
 ### 1.0 (build 196) and Android 0.18.29, Bill Split layout consistency
 

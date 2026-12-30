@@ -1,5 +1,15 @@
 [
   {
+    "iosBuild": "197",
+    "iosVersion": "1.0",
+    "androidBuild": 119,
+    "androidVersion": "0.18.30",
+    "improvements": [
+      "Home and Accounts cards have smaller logos and lighter text that keeps the balance in focus."
+    ],
+    "fixes": []
+  },
+  {
     "iosBuild": "196",
     "iosVersion": "1.0",
     "androidBuild": 118,

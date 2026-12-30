@@ -37,32 +37,35 @@ struct AccountCard: View, Identifiable {
     let name: String
     let style: CardStyle
     let figures: AccountFigures
+    private let logoSize: CGFloat
     @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
 
-    init(id: UUID, name: String, style: CardStyle, figures: AccountFigures) {
+    init(id: UUID, name: String, style: CardStyle, figures: AccountFigures, logoSize: CGFloat = 34) {
         self.id = id
         self.name = name
         self.style = style
         self.figures = figures
+        self.logoSize = logoSize
     }
 
-    init(_ account: Account, _ figures: AccountFigures?) {
-        self.init(id: account.id, name: account.name, style: account.style, figures: figures ?? AccountFigures())
+    init(_ account: Account, _ figures: AccountFigures?, logoSize: CGFloat = 34) {
+        self.init(id: account.id, name: account.name, style: account.style, figures: figures ?? AccountFigures(), logoSize: logoSize)
     }
 
     var body: some View {
         let ink = style.design.ink
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                AccountLogo(style: style, ink: ink)
+            HStack(spacing: 10) {
+                AccountLogo(style: style, ink: ink, size: logoSize)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(ink)
-                    Text(style.kind).font(Theme.font(.subheadline)).foregroundStyle(ink.opacity(0.62))
+                    Text(name).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(ink)
+                    Text(style.kind).font(Theme.font(.footnote)).foregroundStyle(ink.opacity(0.62))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
             }
+            .frame(minHeight: 40)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 CardAmount(sen: figures.balanceSen, hidden: hidden).foregroundStyle(ink)
@@ -90,7 +93,7 @@ struct AccountCard: View, Identifiable {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(Theme.font(.caption)).foregroundStyle(ink.opacity(0.9))
             Text(hidden ? "RM ••••" : Money.format(sen))
-                .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(ink)
+                .font(Theme.font(.subheadline, weight: .medium)).foregroundStyle(ink)
                 .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.2), value: hidden)
         }

@@ -67,7 +67,7 @@ Place a large balance amount under the “Total Balance” label and provide a s
 
 ### My Cards
 
-Pair the “My Cards” heading with a “See All” action. Show the selected card prominently in a horizontal carousel, using the layered gradients and lighting described above.
+Pair the “My Cards” heading with a “See All” action. Show the selected card prominently in a horizontal carousel, using the layered gradients and lighting described above. The logo is 32 pt/dp on Home and 34 pt/dp in the Accounts stack, expanded card and editor preview. Keep the header centred and the balance dominant, with monthly figures in two supporting columns.
 
 ### Spending Overview
 
