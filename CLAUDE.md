@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Android Home cards open the expanded wallet with the remaining stack | Android 0.18.33. Awaiting phone check. |
 | UI | Android Home cards open directly and Cards mode fans out without selecting an account | Android 0.18.32. Awaiting phone check. |
 | UI | Compact account list rows and quieter card footer text | Build 198, Android 0.18.31. Awaiting phone check. |
 | UI | Lighter account card headers and monthly figures on Home and Accounts | Build 197, Android 0.18.30. Awaiting phone check. |
@@ -279,35 +280,11 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 - **Work only in this folder** (`/Users/amirv/VsCode Project/Trekk`). Do not create git worktrees or copy the repo; changes made elsewhere do not show in the user's Source Control and drift from `main`.
 - **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
 - **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
-- **Verification.** Perform source-level review and the necessary release builds. Run tests or runtime UI validation only when the project owner explicitly requests them.
-- **Ship after the required checks pass.** No approval or phone check is needed first. Bump the versions (`CURRENT_PROJECT_VERSION`, and `versionName` and `versionCode` on Android), update every relevant Markdown file, including `VERSION.md` and the project handoff, commit, merge to `main` with `--no-ff`, push to `origin/main`, then install on both phones with `./install-iphone.sh` and `Android/install.sh`. Follow any explicit instruction to hold. Never rebase or force-push `main`.
-- **Tests run in an agent, with Sonnet** (the user, 28 December 2026). Use the Agent tool with `model: "sonnet"` for UI tests and any other testing. How is in "Testing workflow".
-- **Test your own work, on simulators and emulators only.** Both phones hold the user's real data: never erase or uninstall Trekk there, and never run tests on them.
+- **Verification.** Review modified source code. Do not run unit, integration, automated, UI or manual app tests, or use simulators or emulators for testing. The owner validates interactions on their phones.
+- **Required delivery.** Building, compiling, signing, packaging, pushing and installing are part of delivery. Bump the affected platform's build or version, update release notes and relevant Markdown, commit, merge to `main` with `--no-ff`, and push to `origin/main`. Build and install the affected platform on the connected physical phone with `./install-iphone.sh` or `Android/install.sh`. Confirm the installed version. Keep existing app data and use in-place updates. If delivery is blocked, report which steps completed and the exact blocker. Follow any explicit instruction to hold. Never rebase or force-push `main`.
 - **Installs come from this folder**, never from another one. If a build or install fails, fix or report it; if a phone is locked or offline, say so.
-- **iPhone update notification.** After every shipped iPhone update, run the post-install background launch in `install-iphone.sh`. Never omit it because runtime UI testing was declined. If installation needs a direct retry, also run `xcrun devicectl device process launch --quiet --timeout 30 --no-activate --device 00008150-00021CC836F3C01C com.amiryzat.trekk` and report any failure. iOS notification permissions and delivery remain under system control.
-- **Report honestly.** Say which files changed, that the build and install succeeded (or what failed), what you tested, and a short checklist for the user to test by hand. The rule "never claim something works unless it was run" still applies.
-
-## Testing workflow (all agents)
-
-Use this workflow only when the project owner explicitly requests testing.
-
-`.claude/agents/trekk-tester.md` is the test agent: what it may never do, how it runs tests, how it looks at pages, known traps and the form of its report. Two scripts do the running, and neither can reach a phone:
-
-| Command | Does |
-|---|---|
-| `./test-iphone.sh build`, then `./test-iphone.sh TrekkTests TrekkUITests/BillsUITests` | iPhone simulator; each suite on a fresh install; collects the screenshots; restarts a simulator that hangs |
-| `Android/test-android.sh unit` | plain Kotlin rules on the Mac |
-| `Android/test-android.sh build`, then `Android/test-android.sh StoreTest ScheduleTest` | emulator; starts it when it is off |
-
-1. **Understand, plan and build** with `FABLE_SKILL.md`. Build both apps before testing, and write or change the test that fails if the new thing breaks.
-2. **Choose what to test** by risk (see "Git workflow"): the suites of what changed and of what depends on it.
-3. **Hand it to the agent:** `subagent_type: "trekk-tester"`. A session that started before that file existed doesn't know the name: use `general-purpose` with `model: "sonnet"` and tell it to read the file first. The prompt says what changed and in which files, what must be true now (also what must be gone), which suites to run, which pages to look at in which appearance, and the folder for pictures. It knows nothing else of the conversation.
-4. **Meanwhile write the docs,** never code: a build in the middle of a change tests the wrong thing.
-5. **Judge the report yourself.** Open the pictures of every page that changed. Fix what is wrong, and let the agent run again what the fix touches.
-6. **For movement,** record it and look at frames; a UI test doesn't notice a missing or ugly animation. Use data like the user's, such as a week without spending.
-7. **Ship** as "Git workflow" says, and say in the reply what was tested and what wasn't.
-
-When a trap costs time, add it to the agent's file.
+- **iPhone update notification.** After every shipped iPhone update, run the post-install background launch in `install-iphone.sh`. This launch is part of delivery. If installation needs a direct retry, also run `xcrun devicectl device process launch --quiet --timeout 30 --no-activate --device 00008150-00021CC836F3C01C com.amiryzat.trekk` and report any failure. iOS notification permissions and delivery remain under system control.
+- **Report honestly.** Include the branch and commit, push status, build status and physical phone installation status. Distinguish source review from verification on a device.
 
 ## Stack
 

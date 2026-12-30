@@ -57,20 +57,22 @@ import kotlin.math.roundToInt
  * Where the cards are. Each springs to its own place, so any of them can be caught, sent back or sent elsewhere on its way.
  * Places are pixels from the top of the stack.
  */
-private class CardStack(private val scope: CoroutineScope, val scroll: ScrollState) {
+private class CardStack(private val scope: CoroutineScope, val scroll: ScrollState, initialAccount: String?) {
     var ids by mutableStateOf(emptyList<String>())
     /** The card being viewed. */
-    var opened by mutableStateOf<String?>(null)
+    var opened by mutableStateOf(initialAccount)
         private set
     /** The card being dragged to another place. */
     var held by mutableStateOf<String?>(null)
         private set
     /** How far the page has turned from the whole stack (0) to one card (1). */
-    val open = Animatable(0f)
+    val open = Animatable(if (initialAccount == null) 0f else 1f)
+    var ready by mutableStateOf(initialAccount == null)
+        private set
     private val places = HashMap<String, Animatable<Float, AnimationVector1D>>()
 
     /** Where the stack starts in the page, how much of each card shows, and the room there is. */
-    var top = 0
+    var top by mutableIntStateOf(0)
     var strip = 0f
     var room = 0f
     var pile = 0f
@@ -112,8 +114,16 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     }
     private val spring = spring(dampingRatio = 0.86f, stiffness = 280f, visibilityThreshold = 0.5f)
     /** The card whose details remain visible while it closes. */
-    var front by mutableStateOf<String?>(null)
+    var front by mutableStateOf(initialAccount)
         private set
+
+    /** Home enters with the wallet already in its expanded positions. */
+    suspend fun placeExpanded() {
+        open.snapTo(if (opened == null) 0f else 1f)
+        ids.forEachIndexed { index, id -> place(id).snapTo(target(index)) }
+        fanned = true
+        ready = true
+    }
 
     /** The cards slide out of one pile, one after another, done within half a second. */
     fun fan() {
@@ -126,7 +136,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
     fun show(id: String?) {
         if (id != null) front = id
         opened = id
-        scope.launch { if (id != null) scroll.stopScroll(); settle() }
+        if (ready) scope.launch { if (id != null) scroll.stopScroll(); settle() }
     }
 
     // Pulling the open card down.
@@ -193,7 +203,7 @@ private class CardStack(private val scope: CoroutineScope, val scroll: ScrollSta
 
 /** All accounts, as a stack of cards or a list. */
 @Composable
-fun AccountsPage() {
+fun AccountsPage(initialAccount: String? = null) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val screen = LocalScreen.current
@@ -202,12 +212,13 @@ fun AccountsPage() {
     val month = YearMonth.from(Ledger.today())
     val cards = remember(book, month) { accountCards(book, month) }
     val order = cards.map { it.id }
-    var list by remember { mutableStateOf(ui.prefs.getBoolean("trekk.accountsAsList", false)) }
+    var entryAccount by remember { mutableStateOf(initialAccount?.takeIf { it in order }) }
+    var list by remember { mutableStateOf(entryAccount == null && ui.prefs.getBoolean("trekk.accountsAsList", false)) }
     var deleting by remember { mutableStateOf<Account?>(null) }
     /** The order before it was sorted, for "My order". */
     var mine by remember { mutableStateOf<List<String>?>(null) }
     val scope = key(list) { rememberCoroutineScope() }
-    val stack = remember(scope) { CardStack(scope, scroll) }
+    val stack = remember(scope) { CardStack(scope, scroll, entryAccount) }
     var headerHeight by remember { mutableIntStateOf(0) }
     stack.top = headerHeight
     remember(stack, order) { order.also { stack.ids = it } } // the user's drag shows until it is saved
@@ -218,7 +229,7 @@ fun AccountsPage() {
     fun actions(id: String) = listOf(CustomAccessibilityAction("Move up") { step(id, -1) }, CustomAccessibilityAction("Move down") { step(id, 1) },
         CustomAccessibilityAction("Delete") { deleting = book.account(id); true })
 
-    PredictiveBackHandler(stack.opened != null && ui.top === screen) { progress ->
+    PredictiveBackHandler(stack.ready && stack.opened != null && ui.top === screen) { progress ->
         try {
             stack.grab()
             progress.collect { stack.pull(it.progress * stack.room * 0.15f) }
@@ -227,7 +238,7 @@ fun AccountsPage() {
     }
 
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides()) {
-        Bar("Accounts", false, null) {}
+        Bar("Accounts", false, null, close = { if (stack.opened != null) stack.show(null) else ui.back() }) {}
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val height = cardHeight
             val gap = 16.dp
@@ -239,9 +250,14 @@ fun AccountsPage() {
             val margin = with(LocalDensity.current) { 40.dp.toPx() }
             val flick = with(LocalDensity.current) { 500.dp.toPx() }
 
-            LaunchedEffect(stack, order, cardStrip, room) {
+            LaunchedEffect(stack, order, cardStrip, room, headerHeight) {
                 if (list) return@LaunchedEffect
-                if (stack.opened != null && stack.opened !in order) return@LaunchedEffect stack.show(null)
+                if (stack.opened != null && stack.opened !in order) stack.show(null)
+                if (!stack.ready) {
+                    if (headerHeight != 0 || order.isEmpty()) stack.placeExpanded()
+                    return@LaunchedEffect
+                }
+                if (order.isEmpty() || headerHeight == 0) return@LaunchedEffect
                 snapshotFlow { screen?.shown?.value ?: 1f }.first { it > 0.6f } // the page itself is still sliding in
                 stack.fan()
             }
@@ -256,13 +272,17 @@ fun AccountsPage() {
 
             val showsCard by remember(stack) { derivedStateOf { stack.opened != null || stack.open.value > 0.01f } }
             Box(Modifier.fillMaxSize().verticalScroll(scroll, enabled = stack.opened == null)) {
-                val behind = Modifier.fillMaxWidth().then(if (stack.opened != null) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer { alpha = 1 - 2 * stack.open.value }
+                val behind = Modifier.fillMaxWidth().then(if (stack.opened != null) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer { alpha = (1 - 2 * stack.open.value).coerceIn(0f, 1f) }
                 // Without an account, what the page says stands in its middle.
-                Column(if (order.isEmpty()) Modifier.padding(horizontal = 20.dp).heightIn(min = room) else Modifier.padding(horizontal = 20.dp), if (order.isEmpty()) Arrangement.Center else Arrangement.Top) {
+                Column(if (order.isEmpty()) Modifier.padding(horizontal = 20.dp).heightIn(min = room) else Modifier.padding(horizontal = 20.dp).heightIn(min = room), if (order.isEmpty()) Arrangement.Center else Arrangement.Top) {
                     Column(behind.onSizeChanged { headerHeight = it.height }) {
                         if (order.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                                Segments(listOf(false, true), list, { if (it) "List" else "Cards" }, Modifier.width(168.dp)) { list = it; ui.prefs.edit().putBoolean("trekk.accountsAsList", it).apply() }
+                                Segments(listOf(false, true), list, { if (it) "List" else "Cards" }, Modifier.width(168.dp)) {
+                                    entryAccount = null
+                                    list = it
+                                    ui.prefs.edit().putBoolean("trekk.accountsAsList", it).apply()
+                                }
                                 Text(if (!list && order.size > 1) "Drag to reorder" else "", Modifier.weight(1f), style = F.caption, color = c.muted, textAlign = TextAlign.End, maxLines = 2)
                                 SortButton(cards, mine != null, { mine?.let(::save); mine = null }, ::sort)
                             }
@@ -283,11 +303,11 @@ fun AccountsPage() {
                         if (order.size > 1) BigButton("New transfer", edge, R.drawable.ic_swap_horiz, fill = c.card, color = c.text) { ui.push(form = true) { TransactionForm(start = Template("", "", TransactionType.TRANSFER)) } }
                     }
                 }
-                if (!list) {
+                if (!list && stack.ready) {
                     val shown = stack.front
                     if (showsCard && shown != null) CardDetails(shown, Modifier.offset { IntOffset(0, scroll.value + (height + gap).roundToPx()) }.fillMaxWidth().height((room - height - gap - pile).coerceAtLeast(0.dp))
                         .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() })
-                    Box(Modifier.offset { IntOffset(0, headerHeight) }.padding(horizontal = 20.dp)) {
+                    Box(Modifier.matchParentSize().padding(horizontal = 20.dp)) {
                         for (card in stack.ids.mapNotNull { id -> cards.find { it.id == id } }) key(card.id) {
                             val id = card.id
                             val whole = if (stack.opened == null) id == stack.ids.last() else id == stack.opened
@@ -320,8 +340,8 @@ private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: 
     val drop by rememberUpdatedState(onDrop)
     val open = stack.opened
     val shape = RoundedCornerShape(24.dp)
-    AccountCard(card, Modifier.zIndex(if (pulls || held) 1f else 0f).graphicsLayer { translationY = place.value; scaleX = size; scaleY = size }
-        .then(if (open != null && open != id) Modifier.clearAndSetSemantics {} else Modifier.semantics { customActions = if (open == null) actions else emptyList() })
+    AccountCard(card, Modifier.zIndex(if (pulls || held) 1f else 0f).graphicsLayer { translationY = stack.top + place.value; scaleX = size; scaleY = size }
+        .semantics { customActions = if (open == null) actions else emptyList() }
         .draggable(rememberDraggableState { pulled += it; stack.pull(pulled) }, Orientation.Vertical, pulls, onDragStarted = { pulled = 0f; stack.grab() }, onDragStopped = { stack.release(it, flick) })
         .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { stack.show(if (open == null) id else null) }
         .pointerInput(stack) {
@@ -347,41 +367,13 @@ private fun SortButton(cards: List<CardData>, sorted: Boolean, restore: () -> Un
     }
 }
 
-/** Home opens one account directly, with the usual page transition. */
-@Composable
-internal fun AccountDetailPage(id: String) {
-    val book = LocalBook.current
-    val screen = LocalScreen.current
-    val ui = LocalUi.current
-    val month = YearMonth.from(Ledger.today())
-    val card = remember(book, month, id) { accountCards(book, month).firstOrNull { it.id == id } }
-    var deleting by remember { mutableStateOf<Account?>(null) }
-    LaunchedEffect(card != null) { if (card == null) ui.close(screen) }
-    Column(Modifier.fillMaxSize().background(c.canvas).displaySides()) {
-        Bar("Accounts", false, null) {}
-        if (card != null) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
-                AccountCard(card, Modifier.padding(horizontal = 20.dp)) { ink ->
-                    MenuButton(R.drawable.ic_more_vert, "More for ${card.name}", listOf(
-                        MenuItem("Edit card", R.drawable.ic_edit_square) { ui.push(form = true) { AccountForm(id) } },
-                        MenuItem("Delete account", R.drawable.ic_delete, color = c.error) { deleting = book.account(id) }
-                    ), ink)
-                }
-                CardDetails(id, Modifier.fillMaxWidth(), scroll = false)
-            }
-        }
-    }
-    deleting?.let { DeleteAccount(it) { deleting = null } }
-}
-
 /** Under the open card: what can be done with it, and its last payments. */
 @Composable
-private fun CardDetails(id: String, modifier: Modifier, scroll: Boolean = true) {
+private fun CardDetails(id: String, modifier: Modifier) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val latest = remember(book, id) { book.of(id).take(5) }
-    val scrolling = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
-    Column(modifier.then(scrolling).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
             val tile = Modifier.weight(1f).fillMaxHeight()
             CardButton("Edit card", R.drawable.ic_edit_square, tile) { ui.push(form = true) { AccountForm(id) } }
