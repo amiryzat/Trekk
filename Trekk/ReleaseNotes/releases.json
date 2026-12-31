@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "201",
+    "iosVersion": "1.0",
+    "androidBuild": 126,
+    "androidVersion": "0.18.37",
+    "improvements": ["The profile card stands out at the top of More with a larger picture and clearer account details."]
+  },
+  {
     "androidBuild": 125,
     "androidVersion": "0.18.36",
     "fixes": ["Account cards slide back into the deck without briefly covering cards below them."]

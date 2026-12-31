@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.amiryzat.trekk.*
@@ -79,13 +78,15 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
         item { TabTitle("More") }
         item {
             val profile = LocalBook.current.profile
-            Row(Modifier.card().fillMaxWidth().clickable { ui.push { ProfilePage() } }.padding(14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Avatar(profile, 48.dp)
-                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(profile?.username ?: "Profile", style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cloud.account ?: if (cloud.linked) "Not signed in" else "Not backed up. Create an account", style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.card(radius = 24.dp).fillMaxWidth().clickable(role = Role.Button) { ui.push { ProfilePage() } }.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Avatar(profile, 68.dp)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                    Text(profile?.username ?: "Profile", style = F.title2, color = c.text)
+                    Text(cloud.account ?: if (cloud.linked) "Not signed in" else "Not backed up. Create an account", style = F.subhead, color = c.muted)
                 }
-                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+                Box(Modifier.size(30.dp).background(c.amberWash, CircleShape), Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), c.apricot)
+                }
             }
         }
         group("Preferences") {
