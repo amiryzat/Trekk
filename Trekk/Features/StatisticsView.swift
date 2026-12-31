@@ -39,6 +39,7 @@ struct StatisticsView: View {
     @State private var filter = TransactionFilter.dates(.thisMonth)
     @State private var file: SharedFile?
     @Namespace private var cards
+    @State private var filterIdentity = UUID()
     @State private var errorMessage: String?
 
     var body: some View {
@@ -59,7 +60,7 @@ struct StatisticsView: View {
                     ReportBars(report: figures.report, categories: figures.categories).id(figures.report.period)
                 }
                 if let activity = figures.activity {
-                    SpendingActivityCard(activity: activity) { day in
+                    SpendingActivityCard(activity: activity, filter: activityFilter(figures)) { day in
                         page?.transactions = filter.withDates(of: TransactionFilter(from: day, to: day))
                     }
                 }
@@ -70,6 +71,17 @@ struct StatisticsView: View {
         .alert("Couldn't export", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+    }
+
+    private func activityFilter(_ figures: Statistics) -> TransactionFilter {
+        var applied = filter.without(missingFrom: figures.accounts, figures.categories).removing(.sort).removing(.dates)
+        let span = filter.span()
+        applied.id = filterIdentity
+        applied.name = ""
+        applied.query = applied.search.isEmpty ? nil : applied.search
+        applied.from = span?.start
+        applied.to = span?.lastDay
+        return applied
     }
 
     private func share(_ type: String, _ figures: Statistics) {

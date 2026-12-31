@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "213",
+    "iosVersion": "1.0",
+    "androidBuild": 138,
+    "androidVersion": "0.19.7",
+    "improvements": ["Changing a Statistics filter reveals the new Spending Activity tiles in place, without sliding or overlapping grids."]
+  },
+  {
     "iosBuild": "212",
     "iosVersion": "1.0",
     "androidBuild": 137,

@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 212); Android 0.19.6
+- **Version:** 1.0 (build 213); Android 0.19.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 213) and Android 0.19.7, heatmap tile transition
+
+- Applying a Statistics filter displays its heatmap immediately with neutral tiles. The existing right-to-left reveal fills in the new colours once the graph is visible. The old grid no longer slides into or overlaps the new one.
 
 ### 1.0 (build 212) and Android 0.19.6, Spending Activity rollback
 
