@@ -1,5 +1,13 @@
 [
   {
+    "iosBuild": "210",
+    "iosVersion": "1.0",
+    "androidBuild": 135,
+    "androidVersion": "0.19.4",
+    "improvements": ["Spending Activity centres short periods in a compact square grid and makes the selected dates easier to see."],
+    "fixes": ["Calendar-year heatmaps no longer show dates or labels from the next year."]
+  },
+  {
     "iosBuild": "209",
     "iosVersion": "1.0",
     "androidBuild": 134,

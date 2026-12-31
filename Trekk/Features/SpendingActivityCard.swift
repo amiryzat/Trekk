@@ -21,8 +21,8 @@ struct SpendingActivityCard: View {
     var body: some View {
         let index = pageStart.flatMap { activity.starts.firstIndex(of: $0) } ?? activity.starts.count - 1
         let page = activity.page(at: index)
-        let day = page.days.first { $0.date == selected && $0.selected }
-        let identity = "\(page.start.timeIntervalSinceReferenceDate):\(page.end.timeIntervalSinceReferenceDate)"
+        let day = page.days.first { $0.date == selected && $0.inspectable }
+        let identity = page.focused ? "focused" : "\(page.start.timeIntervalSinceReferenceDate):\(page.end.timeIntervalSinceReferenceDate)"
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack { title.fixedSize(); Spacer(minLength: 8); selector }
@@ -32,9 +32,9 @@ struct SpendingActivityCard: View {
                 RollingText(Money.format(activity.total), font: Theme.font(.title3, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.65)
                 Text(activity.title).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    .accessibilityHint("Adjust to explore dates.")
+                    .accessibilityHint("Adjust to inspect elapsed dates in the selected period. Surrounding and future dates are unavailable.")
                     .accessibilityAdjustableAction { direction in
-                        let days = page.days.filter(\.selected)
+                        let days = page.days.filter(\.inspectable)
                         let at = days.firstIndex { $0.date == selected }
                         switch direction {
                         case .increment: selected = days.dropFirst((at ?? -1) + 1).first?.date ?? selected
@@ -56,7 +56,8 @@ struct SpendingActivityCard: View {
                 GeometryReader { proxy in
                     let bands = page.bands(width: proxy.size.width)
                     VStack(spacing: 8) {
-                        ForEach(bands, id: \.start) { band in
+                        ForEach(bands.indices, id: \.self) { index in
+                            let band = bands[index]
                             ActivityGraph(page: band, neighbor: bands.first { $0.start != band.start }, period: activity.period, selected: day?.date, progress: depth ? 1 : 0, depth: depth,
                                           camera: $camera, elapsed: reduceMotion ? activityRevealDuration : elapsed, began: began,
                                           select: { if selected != $0 { selected = $0 } }, reset: { moveCamera(.home) })
@@ -84,7 +85,7 @@ struct SpendingActivityCard: View {
                     Button(depth || camera.zoom > 1 ? "Reset view" : "Zoom in") {
                         if depth || camera.zoom > 1 { moveCamera(.home) }
                         else {
-                            let focus = 1.0
+                            let focus = page.focused ? day.map { (Double($0.column) + 0.5) * 2 / Double(page.columns) - 1 } ?? 0 : 1
                             moveCamera(ActivityCamera(zoom: 2.6, focus: focus))
                         }
                     }
@@ -92,10 +93,7 @@ struct SpendingActivityCard: View {
                 }
             }
             .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            ZStack(alignment: .leading) {
-                detail(nil).hidden().accessibilityHidden(true)
-                if let day { detail(day) }
-            }
+            if let day { detail(day) }
         }
         .padding(18)
         .card(radius: 22)
@@ -146,37 +144,37 @@ struct SpendingActivityCard: View {
         .disabled(!enabled).accessibilityLabel(label)
     }
 
-    private func detail(_ day: SpendingActivity.Day?) -> some View {
-        let count = day?.count ?? 0
+    private func detail(_ day: SpendingActivity.Day) -> some View {
+        let count = day.count
         let text = "\(count) \(count == 1 ? "transaction" : "transactions")"
-        let date = day.map { ReportPeriod.text($0.date, "d MMMM yyyy") } ?? ""
-        let note = day.map { $0.future ? "Future date · " + text : !$0.tracked ? "No tracked history" : text } ?? ""
+        let date = ReportPeriod.text(day.date, "d MMMM yyyy")
+        let note = day.tracked ? text : "No tracked history"
         return ViewThatFits(in: .horizontal) {
             HStack {
-                dayFigures(date: date, note: note, sen: day?.sen).fixedSize(horizontal: true, vertical: false)
+                dayFigures(date: date, note: note, sen: day.sen).fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 6)
                 dayLink(day)
             }
             VStack(alignment: .leading, spacing: 2) {
-                dayFigures(date: date, note: note, sen: day?.sen)
+                dayFigures(date: date, note: note, sen: day.sen)
                 dayLink(day)
             }
         }
     }
 
-    private func dayFigures(date: String, note: String, sen: Int?) -> some View {
+    private func dayFigures(date: String, note: String, sen: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(date.isEmpty ? " " : date).font(Theme.font(.caption, weight: .semibold))
-            Text(note.isEmpty ? " " : note).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-            Text(Money.format(sen ?? 0)).font(Theme.font(.subheadline, weight: .semibold)).monospacedDigit()
+            Text(date).font(Theme.font(.caption, weight: .semibold))
+            Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+            Text(Money.format(sen)).font(Theme.font(.subheadline, weight: .semibold)).monospacedDigit()
         }
     }
 
-    private func dayLink(_ day: SpendingActivity.Day?) -> some View {
-        Button("Transactions") { if let day, day.count > 0 { open(day.date) } }
+    private func dayLink(_ day: SpendingActivity.Day) -> some View {
+        Button("Transactions") { if day.count > 0 { open(day.date) } }
             .font(Theme.font(.caption, weight: .semibold)).foregroundStyle(Theme.apricot).buttonStyle(.press)
-            .opacity((day?.count ?? 0) > 0 ? 1 : 0).disabled((day?.count ?? 0) == 0)
-            .accessibilityHidden((day?.count ?? 0) == 0)
+            .opacity(day.count > 0 ? 1 : 0).disabled(day.count == 0)
+            .accessibilityHidden(day.count == 0)
     }
 
     private func pauseReveal() {
@@ -197,13 +195,8 @@ private let activityWeekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 private struct ActivityLayout: Layout {
     let page: SpendingActivity.Page
-    static func ratio(width: Double, columns: Int) -> Double {
-        let unit = max(1, (width - 26) / Double(columns))
-        return min(1, 0.62 + Double(columns - 5) * 0.027, 25 / unit)
-    }
-
     static func height(width: Double, columns: Int) -> Double {
-        17 + max(0, width - 26) / Double(columns) * ratio(width: width, columns: columns) * 7
+        17 + max(0, width - 26) / Double(columns) * 7
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -260,6 +253,8 @@ private struct ActivityGraph: View, @MainActor Animatable {
     private var pose: ActivityCamera
     private var levels: Figures<Date>
     private var included: Figures<Date>
+    private var week: Double
+    private var targetWeek: Double { page.start.timeIntervalSinceReferenceDate / 604_800 }
 
     init(page: SpendingActivity.Page, neighbor: SpendingActivity.Page?, period: ReportPeriod, selected: Date?, progress: Double, depth: Bool, camera: Binding<ActivityCamera>,
          elapsed: Double, began: Date?, select: @escaping (Date) -> Void, reset: @escaping () -> Void) {
@@ -267,14 +262,18 @@ private struct ActivityGraph: View, @MainActor Animatable {
         self.elapsed = elapsed; self.began = began; self.select = select; self.reset = reset
         pose = camera.wrappedValue
         levels = Figures(values: Dictionary(uniqueKeysWithValues: (page.days + (neighbor?.days ?? [])).map { ($0.date, $0.level) }))
-        included = Figures(values: Dictionary(uniqueKeysWithValues: page.days.map { ($0.date, $0.selected ? 1 : 0) }))
+        let dayMask = page.days.map { ($0.date, $0.selected ? 1.0 : 0.0) }
+        let months = page.labels.map { ($0.month.addingTimeInterval(1), $0.emphasized ? 1.0 : 0.0) }
+        included = Figures(values: Dictionary(uniqueKeysWithValues: dayMask + months))
+        week = page.start.timeIntervalSinceReferenceDate / 604_800
     }
 
     typealias Pose = AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, Double>>>>>
-    var animatableData: AnimatablePair<Pose, AnimatablePair<Figures<Date>, Figures<Date>>> {
-        get { .init(.init(progress, .init(pose.yaw, .init(pose.pitch, .init(pose.zoom, .init(pose.focus, pose.focusY))))), .init(levels, included)) }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Pose>, AnimatablePair<Figures<Date>, Figures<Date>>> {
+        get { .init(.init(week, .init(progress, .init(pose.yaw, .init(pose.pitch, .init(pose.zoom, .init(pose.focus, pose.focusY)))))), .init(levels, included)) }
         set {
-            let motion = newValue.first
+            week = newValue.first.first
+            let motion = newValue.first.second
             progress = motion.first
             pose = ActivityCamera(yaw: motion.second.first, pitch: motion.second.second.first,
                                   zoom: motion.second.second.second.first, focus: motion.second.second.second.second.first,
@@ -294,7 +293,7 @@ private struct ActivityGraph: View, @MainActor Animatable {
             let current = pose.moved(.zero, magnification: Double(pinch?.magnification ?? 1),
                                      anchor: pinch.map { CGPoint(x: $0.startAnchor.x * 2 - 1, y: $0.startAnchor.y * 2 - 1) },
                                      depth: depth, room: room, size: size)
-            let scene = ActivityProjection(page: page, size: size, progress: p, camera: current, levels: levels)
+            let scene = ActivityProjection(page: page, size: size, progress: p, camera: current, levels: levels, slide: page.focused ? min(5, max(-5, targetWeek - week)) : 0)
             let pickDay = { (point: CGPoint) -> SpendingActivity.Day? in
                 if let index = scene.pick(point, depth: depth) { return page.days[index] }
                 guard let neighbor else { return nil }
@@ -310,8 +309,8 @@ private struct ActivityGraph: View, @MainActor Animatable {
             }
             .contentShape(.rect)
             .gesture(ActivityTouch(period: period, waits: depth || camera.zoom > 1, active: ready && pinch == nil,
-                                   hit: { pickDay($0)?.selected == true },
-                                   select: { if let day = pickDay($0), day.selected { select(day.date) } },
+                                   hit: { pickDay($0)?.inspectable == true },
+                                   select: { if let day = pickDay($0), day.inspectable { select(day.date) } },
                                    pan: { delta in
                                        camera = camera.moved(delta, magnification: 1, anchor: nil, depth: depth, room: room, size: size)
                                    }))
@@ -349,9 +348,9 @@ private struct ActivityGraph: View, @MainActor Animatable {
             let weight = min(1, max(0, included[day.date]))
             let level = levels[day.date]
             let base = level < 0 ? Theme.raised.mix(with: Theme.muted, by: min(0.35, -level)) : activityTint(level)
-            let neutral = Theme.card.mix(with: Theme.raised, by: 0.53)
+            let neutral = Theme.card.mix(with: Theme.raised, by: 0.25)
             let includedTint = abs(level) < 0.001 && (day.future || !day.tracked)
-                ? Theme.card.mix(with: Theme.raised, by: day.future ? 0.28 : 0.39) : base
+                ? Theme.card.mix(with: Theme.raised, by: day.future ? 0.47 : 0.76) : base
             let tint = neutral.mix(with: includedTint, by: weight)
             let path = face.path(flat: p < 0.001, scale: 0.65 + 0.35 * eased)
             var cell = cells
@@ -367,9 +366,12 @@ private struct ActivityGraph: View, @MainActor Animatable {
         labels.opacity = labelsAlpha
         var lastLabelX = -Double.infinity
         for month in page.labels {
-            let x = scene.origin.x + Double(month.index) * scene.scale
-            guard x >= 25, x < scene.viewport.width - 17, x - lastLabelX >= 23 else { continue }
-            labels.draw(Text(month.text).font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.muted),
+            let position = scene.origin.x + Double(month.index) * scene.scale
+            let x = min(position, scene.viewport.width - 18)
+            guard x >= 25, position < scene.viewport.width, x - lastLabelX >= 23 else { continue }
+            let contrast = page.focused ? min(1, max(0, included[month.month.addingTimeInterval(1)])) : 0
+            labels.draw(Text(month.text).font(.system(size: 9, weight: .medium))
+                .foregroundStyle(Theme.muted.mix(with: Theme.text, by: contrast * 0.75)),
                         at: CGPoint(x: x, y: 14), anchor: .bottomLeading)
             lastLabelX = x
         }
@@ -418,6 +420,7 @@ private struct ActivityProjection {
     let plot: CGRect
 
     let rowStep: Double
+    private let days: [SpendingActivity.Day]
 
     static func panRoom(size: CGSize, page: SpendingActivity.Page, zoom: Double) -> CGSize {
         CGSize(width: max(0, (size.width - 26) * (zoom - 1) / 2),
@@ -428,17 +431,18 @@ private struct ActivityProjection {
         guard plot.contains(point), scale > 0, rowStep > 0 else { return nil }
         if depth { return faces.reversed().first { $0.bounds.contains(point) && $0.path().contains(point) }?.index }
         let x = Int(floor((point.x - origin.x) / scale)), y = Int(floor((point.y - origin.y) / rowStep))
-        guard x >= 0, y >= 0, y < 7, x < faces.count / 7 else { return nil }
-        return x * 7 + y
+        guard x >= 0, y >= 0, y < 7, x < days.count / 7 else { return nil }
+        let index = x * 7 + y
+        return days[index].placeholder ? nil : index
     }
 
-    init(page: SpendingActivity.Page, size: CGSize, progress p: Double, camera: ActivityCamera, levels: Figures<Date>) {
+    init(page: SpendingActivity.Page, size: CGSize, progress p: Double, camera: ActivityCamera, levels: Figures<Date>, slide: Double = 0) {
+        days = page.days
         viewport = CGRect(origin: .zero, size: size)
         let margin = 26 * (1 - p)
         let header = 17 * (1 - p)
         plot = CGRect(x: margin, y: header, width: max(0, size.width - margin), height: max(0, size.height - header))
-        let ratio = ActivityLayout.ratio(width: size.width, columns: page.columns)
-        let halfWidth = Double(page.columns) / 2, halfHeight = 7 * ratio / 2
+        let halfWidth = Double(page.columns) / 2, halfHeight = 3.5
         let cy = cos(camera.yaw * p), sy = sin(camera.yaw * p), cp = cos(camera.pitch * p), sp = sin(camera.pitch * p)
         let rise = min(1, max(0, (p - 0.10) / 0.90))
         let height = min(4.6, 1.1 + Double(page.columns) * 0.12) * rise * rise * (3 - 2 * rise)
@@ -454,10 +458,10 @@ private struct ActivityProjection {
         let width = max(0, plot.width - 8 * p), room = max(0, plot.height - 8 * p)
         let fit = min(width / (right - left), room / (bottom - top))
         scale = fit * camera.zoom
-        rowStep = ratio * scale
+        rowStep = scale
         let scale = self.scale
         let pan = max(0, (scale * (right - left) - width) / 2) * camera.focus
-        let centerX = plot.midX - pan
+        let centerX = plot.midX - pan + slide * scale * (1 - p)
         let centerY = plot.midY - max(0, (scale * (bottom - top) - room) / 2) * camera.focusY
         origin = CGPoint(x: centerX - halfWidth * scale, y: centerY - halfHeight * scale)
         func project(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
@@ -467,15 +471,16 @@ private struct ActivityProjection {
         let eyeX = distance * sy * sp / max(0.001, p), eyeY = distance * cy * sp / max(0.001, p)
         func distanceToCell(_ index: Int) -> Double {
             let day = page.days[index]
-            let dx = Double(day.column) + 0.5 - halfWidth - eyeX, dy = (Double(day.row) + 0.5) * ratio - halfHeight - eyeY
+            let dx = Double(day.column) + 0.5 - halfWidth - eyeX, dy = Double(day.row) + 0.5 - halfHeight - eyeY
             return dx * dx + dy * dy
         }
         let order = p < 0.001 ? Array(page.days.indices) : page.days.indices.sorted { distanceToCell($0) > distanceToCell($1) }
         var faces: [Face] = []
         for i in order {
             let day = page.days[i]
-            let x = Double(day.column) + 0.5 - halfWidth, y = (Double(day.row) + 0.5) * ratio - halfHeight
-            let dx = 0.44, dy = 0.44 * ratio
+            guard !day.placeholder else { continue }
+            let x = Double(day.column) + 0.5 - halfWidth, y = Double(day.row) + 0.5 - halfHeight
+            let dx = 0.44, dy = 0.44
             let corners = [(x - dx, y - dy), (x + dx, y - dy), (x + dx, y + dy), (x - dx, y + dy)]
             let z = height * max(0, levels[day.date])
             let roof = corners.map { project($0.0, $0.1, z) }

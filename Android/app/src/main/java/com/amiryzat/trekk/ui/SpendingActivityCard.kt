@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -75,7 +76,7 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
     var pageStart by rememberSaveable { mutableStateOf<String?>(null) }
     val index = activity.starts.indexOfFirst { it.toString() == pageStart }.takeIf { it >= 0 } ?: activity.starts.lastIndex
     val page = remember(activity, index) { activity.page(index) }
-    val selectedDays = remember(page) { page.days.filter { it.selected } }
+    val selectedDays = remember(page) { page.days.filter { it.inspectable } }
     val at = selectedDays.indexOfFirst { it.date.toString() == selected }
     val day = selectedDays.getOrNull(at)
     val camera = remember { mutableStateOf(ActivityCamera()) }
@@ -121,7 +122,8 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             RollingText(Money.format(activity.total), F.title3, c.text, maxLines = 1, least = 0.65f)
             Note(activity.title, Modifier.semantics {
-                customActions = listOf(
+                stateDescription = if (selectedDays.isEmpty()) "No available dates" else "Only elapsed dates in this period are available"
+                customActions = if (selectedDays.isEmpty()) emptyList() else listOf(
                     CustomAccessibilityAction("Previous day") {
                         val date = selectedDays.getOrNull(if (at < 0) selectedDays.lastIndex else at - 1)
                         if (date != null) selected = date.date.toString()
@@ -148,16 +150,18 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
             visible = it.size.height > 0 && minOf(shown.bottom, window.height.toFloat() - bottom) -
                 maxOf(shown.top, top.toFloat()) >= it.size.height * 0.45f
         }, transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
-            contentKey = { it.start to it.end }, label = "activity calendar") { shown ->
+            contentKey = { if (it.focused) "focused" else it.start to it.end }, label = "activity calendar") { shown ->
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val width = maxWidth
                 val bands = remember(shown, width) { shown.bands(width.value) }
-                val amounts = remember(shown.days) {
+                val amounts = remember(shown) {
                     buildMap<Any, Float> {
                         for (day in shown.days) {
                             put(day.date, day.level)
                             put(day.date to true, if (day.selected) 1f else 0f)
                         }
+                        for (label in shown.labels) put(label.date.withDayOfMonth(1) to "label", if (label.emphasized) 1f else 0f)
+                        put("week", shown.start.toEpochDay() / 7f)
                     }
                 }
                 val glide = remember { Gliding() }
@@ -165,9 +169,8 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
                 val clock = glide.clock
                 LaunchedEffect(clock) { clock?.animateTo(1f, tween(340, easing = activityEasing)) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (band in bands) key(band.start) {
-                        val chartHeight = 17.dp + (width - 26.dp).coerceAtLeast(0.dp) / band.columns *
-                            (tileRatio(width.value, band.columns) * 7)
+                    for ((index, band) in bands.withIndex()) key(index) {
+                        val chartHeight = 17.dp + (width - 26.dp).coerceAtLeast(0.dp) / band.columns * 7
                         ActivityGraph(band, bands.firstOrNull { it.start != band.start }, activity.period, day?.date, chartHeight, depth, camera, wave, glide,
                             select = { if (it != day?.date && it in activity.period) selected = it.toString() },
                             reset = { moveCamera(ActivityCamera()) }, stopReset = ::stopReset)
@@ -184,23 +187,25 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
             if (depth || page.columns >= 10) {
                 TextButton({
                     if (depth || zoomed) moveCamera(ActivityCamera())
-                    else moveCamera(ActivityCamera(zoom = 2.6f, focus = 1f))
+                    else {
+                        val focus = if (page.focused) day?.let { (it.column + 0.5f) * 2 / page.columns - 1 } ?: 0f else 1f
+                        moveCamera(ActivityCamera(zoom = 2.6f, focus = focus))
+                    }
                 }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text(if (depth || zoomed) "Reset view" else "Zoom in", style = F.caption.semi, color = c.apricot)
                 }
             }
         }
-        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (day != null) Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 Arrangement.spacedBy(2.dp)) {
-                val count = day?.count ?: 0
+                val count = day.count
                 val countText = "$count ${if (count == 1) "transaction" else "transactions"}"
-                val detail = day?.let { if (it.future) "Future date · $countText" else if (!it.tracked) "No tracked history" else countText }
-                Note(day?.date?.show("d MMMM yyyy") ?: " ")
-                Note(detail ?: " ")
-                Text(if (day == null) " " else Money.format(day.sen), style = F.subhead.semi, color = c.text)
+                Note(day.date.show("d MMMM yyyy"))
+                Note(if (!day.tracked) "No tracked history" else countText)
+                Text(Money.format(day.sen), style = F.subhead.semi, color = c.text)
             }
-            if (day != null && day.count > 0) TextButton({ open(day.date) }) { Text("Transactions", color = c.apricot, style = F.caption.semi) }
+            if (day.count > 0) TextButton({ open(day.date) }) { Text("Transactions", color = c.apricot, style = F.caption.semi) }
         }
     }
 }
@@ -211,11 +216,6 @@ private fun PageArrow(forward: Boolean, enabled: Boolean, action: () -> Unit) {
         Icon(painterResource(if (forward) R.drawable.ic_chevron_right else R.drawable.ic_chevron_left),
             if (forward) "Later months" else "Earlier months", tint = if (enabled) c.apricot else c.muted.copy(alpha = 0.35f))
     }
-}
-
-private fun tileRatio(width: Float, columns: Int): Float {
-    val unit = maxOf(1f, (width - 26) / columns)
-    return minOf(1f, 0.62f + (columns - 5) * 0.027f, 25 / unit)
 }
 
 private enum class ActivityTouch { PENDING, SCRUB, PAN, PINCH }
@@ -247,7 +247,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
     val density = LocalDensity.current.density
     val text = rememberTextMeasurer(cacheSize = 60)
     val palette = c
-    val months = remember(page.labels) { page.labels.map { (index, date) -> index to date.show("MMM") } }
+    val months = remember(page.labels) { page.labels.map { it to it.date.show("MMM") } }
     val latestPage by rememberUpdatedState(page)
     val latestNeighbor by rememberUpdatedState(neighbor)
     val selection by rememberUpdatedState(selected)
@@ -263,7 +263,9 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                 val viewport = Size(size.width.toFloat(), size.height.toFloat())
                 val ready = if (depth) progress.value > 0.98f else progress.value < 0.02f
                 if (!ready) return@awaitEachGesture
-                val initial = ActivityProjection(latestPage, viewport, density, progress.value, camera.value, glide)
+                val current = latestPage
+                val slide = if (current.focused) (current.start.toEpochDay() / 7f - glide["week"]).coerceIn(-5f, 5f) else 0f
+                val initial = ActivityProjection(current, viewport, density, progress.value, camera.value, glide, slide)
                 val adjacent = latestNeighbor
                 val other by lazy { adjacent?.let { ActivityProjection(it, viewport, density, progress.value, camera.value, glide) } }
                 val bandOffset = (viewport.height + 8 * density) * if (adjacent != null && adjacent.start > page.start) 1 else -1
@@ -282,7 +284,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                 var selectedDate: LocalDate? = null
                 fun inspect(position: Offset) {
                     val day = hit(position) ?: return
-                    if (day.selected && selectedDate != day.date) {
+                    if (day.inspectable && selectedDate != day.date) {
                         selectedDate = day.date
                         selectDay(day.date)
                     }
@@ -290,7 +292,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
 
                 if (!waits) inspect(first.position)
                 while (true) {
-                    val shouldHold = mode == ActivityTouch.PENDING && firstDay?.selected == true
+                    val shouldHold = mode == ActivityTouch.PENDING && firstDay?.inspectable == true
                     val event = if (shouldHold) withTimeoutOrNull((holdUntil - SystemClock.uptimeMillis()).coerceAtLeast(1)) { awaitPointerEvent() } else awaitPointerEvent()
                     if (event == null) {
                         mode = ActivityTouch.SCRUB
@@ -316,7 +318,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                     }
                     if (touch == null || !touch.pressed) {
                         if (mode == ActivityTouch.PENDING && touch != null) {
-                            if (firstDay?.selected == true) { inspect(touch.position); touch.consume() }
+                            if (firstDay?.inspectable == true) { inspect(touch.position); touch.consume() }
                             else if (depth && firstDay == null) {
                                 if (lastEmptyTap != Long.MIN_VALUE && touch.uptimeMillis - lastEmptyTap in 40L..300L) {
                                     resetCamera()
@@ -334,7 +336,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                         mode = when {
                             waits -> ActivityTouch.PAN
                             abs(travel.y) > abs(travel.x) -> break
-                            firstDay?.selected == true -> ActivityTouch.SCRUB
+                            firstDay?.inspectable == true -> ActivityTouch.SCRUB
                             else -> break
                         }
                         stop()
@@ -357,7 +359,8 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
 
     Box(modifier.drawWithCache {
         val p = progress.value.coerceIn(0f, 1f)
-        val scene = ActivityProjection(page, size, density, p, camera.value, glide)
+        val slide = if (page.focused) (page.start.toEpochDay() / 7f - glide["week"]).coerceIn(-5f, 5f) else 0f
+        val scene = ActivityProjection(page, size, density, p, camera.value, glide, slide)
         val path = Path()
         val labelsAlpha = (1 - p / 0.42f).coerceAtLeast(0f)
         val later = if (neighbor != null && neighbor.start > page.start) neighbor.days.size / 7 else 0
@@ -376,9 +379,9 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                     val weight = glide[day.date to true].coerceIn(0f, 1f)
                     val base = if (level < 0) lerp(palette.raised, palette.muted, minOf(0.35f, -level))
                         else lerp(palette.raised, palette.controlAccent, level.coerceIn(0f, 1f) * 0.76f)
-                    val neutral = lerp(palette.card, palette.raised, 0.53f)
+                    val neutral = lerp(palette.card, palette.raised, 0.25f)
                     val includedTint = if (abs(level) < 0.001f && (day.future || !day.tracked))
-                        lerp(palette.card, palette.raised, if (day.future) 0.28f else 0.39f) else base
+                        lerp(palette.card, palette.raised, if (day.future) 0.47f else 0.76f) else base
                     val tint = lerp(neutral, includedTint, weight)
                     val color = lerp(tint, Color.Black, face.shade).copy(alpha = eased)
                     val shrink = 0.65f + 0.35f * eased
@@ -407,11 +410,14 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
             if (labelsAlpha > 0) {
                 val ink = palette.muted.copy(alpha = labelsAlpha)
                 var lastLabel = Float.NEGATIVE_INFINITY
-                for ((week, name) in months) {
-                    val x = scene.origin.x + week * scene.scale
-                    if (x >= 25.dp.toPx() && x < size.width - 17.dp.toPx() && x - lastLabel >= 23.dp.toPx()) {
+                for ((month, name) in months) {
+                    val position = scene.origin.x + month.column * scene.scale
+                    val x = minOf(position, size.width - 18.dp.toPx())
+                    if (x >= 25.dp.toPx() && position < size.width && x - lastLabel >= 23.dp.toPx()) {
                         val label = text.measure(name, style = F.caption2.semi.copy(fontSize = 9.sp, lineHeight = 10.sp), maxLines = 1)
-                        drawText(label, ink, Offset(x, 14.dp.toPx() - label.size.height))
+                        val contrast = if (page.focused) glide[month.date.withDayOfMonth(1) to "label"].coerceIn(0f, 1f) else 0f
+                        drawText(label, lerp(ink, palette.text.copy(alpha = labelsAlpha), contrast * 0.75f),
+                            Offset(x, 14.dp.toPx() - label.size.height))
                         lastLabel = x
                     }
                 }
@@ -429,7 +435,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
 }
 
 /** Same date mesh, projection and face order as iOS. */
-private class ActivityProjection(page: SpendingActivity.Page, size: Size, density: Float, p: Float, camera: ActivityCamera, levels: Gliding) {
+private class ActivityProjection(page: SpendingActivity.Page, size: Size, density: Float, p: Float, camera: ActivityCamera, levels: Gliding, slide: Float = 0f) {
     class Face(val index: Int, val points: List<Offset>, val shade: Float) {
         val center = points.reduce(Offset::plus) / 4f
         val bounds = Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
@@ -452,13 +458,13 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
         if (depth) return faces.asReversed().firstOrNull { it.bounds.contains(point) && it.contains(point) }?.index
         val x = floor((point.x - origin.x) / scale).toInt()
         val y = floor((point.y - origin.y) / rowStep).toInt()
-        return if (x in 0 until days.size / 7 && y in 0..6) x * 7 + y else null
+        val index = x * 7 + y
+        return if (x in 0 until days.size / 7 && y in 0..6 && !days[index].placeholder) index else null
     }
 
     init {
-        val ratio = tileRatio(size.width / density, page.columns)
         val halfWidth = page.columns / 2f
-        val halfHeight = 7 * ratio / 2
+        val halfHeight = 3.5f
         val yaw = camera.yaw * p; val pitch = camera.pitch * p
         val cy = cos(yaw); val sy = sin(yaw); val cp = cos(pitch); val sp = sin(pitch)
         val rise = ((p - 0.10f) / 0.90f).coerceIn(0f, 1f)
@@ -477,9 +483,9 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
         val room = (plot.height - 8 * density * p).coerceAtLeast(0f)
         val fit = minOf(width / (right - left), room / (bottom - top))
         scale = fit * camera.zoom
-        rowStep = scale * ratio
+        rowStep = scale
         val pan = maxOf(0f, (scale * (right - left) - width) / 2) * camera.focus
-        val centerX = plot.center.x - pan
+        val centerX = plot.center.x - pan + slide * scale * (1 - p)
         val centerY = plot.center.y - maxOf(0f, (scale * (bottom - top) - room) / 2) * camera.focusY
         origin = Offset(centerX - halfWidth * scale, centerY - halfHeight * scale)
         fun project(x: Float, y: Float, z: Float): Offset {
@@ -492,17 +498,18 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
         fun distanceToCell(index: Int): Float {
             val day = days[index]
             val dx = day.column + 0.5f - halfWidth - eyeX
-            val dy = (day.row + 0.5f) * ratio - halfHeight - eyeY
+            val dy = day.row + 0.5f - halfHeight - eyeY
             return dx * dx + dy * dy
         }
         val order = if (p < 0.001f) days.indices.toList() else days.indices.sortedByDescending(::distanceToCell)
         faces = buildList {
             for (i in order) {
                 val day = days[i]
+                if (day.placeholder) continue
                 val x = day.column + 0.5f - halfWidth
-                val y = (day.row + 0.5f) * ratio - halfHeight
+                val y = day.row + 0.5f - halfHeight
                 val dx = 0.44f
-                val dy = 0.44f * ratio
+                val dy = 0.44f
                 val corners = listOf(Offset(x - dx, y - dy), Offset(x + dx, y - dy), Offset(x + dx, y + dy), Offset(x - dx, y + dy))
                 val z = height * maxOf(0f, levels[day.date])
                 val roof = corners.map { project(it.x, it.y, z) }
