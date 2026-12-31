@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Appearance changes spread from the switch across More | Build 204, Android 0.18.40. Awaiting phone check. |
 | UI | Informational form notes use the shared caption size | Build 203, Android 0.18.39. Awaiting phone check. |
 | UI | Profile shows sign-in methods immediately and simplifies password actions | Build 202, Android 0.18.38. Awaiting phone check. |
 | UI | More gives Profile a larger avatar and stronger hierarchy above settings | Build 201, Android 0.18.37. Awaiting phone check. |
@@ -171,7 +172,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.18.39 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.18.40 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -325,7 +326,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 
 - **Icons.** Use the shared registry in `icons/registry.tsv` for app-owned symbols. It keeps saved symbol names as compatibility keys and generates Xcode templates and Android vector drawables from the same artwork. Run `python3 icons/generate.py --check` before shipping icon changes. Bank, merchant and app branding and system controls keep their own artwork. See [the icon workflow](icons/README.md).
 - **Accent colour (build 191, Android 0.18.24).** More → Preferences stores `trekk.accent` locally, independently of Appearance. Presets apply on tap and a custom hue on release. Keep category, account, brand and financial colours separate from the interface accent. Use `choiceBackground` for chips, with the shared selection fill in both appearances.
-- **Appearance.** Dark is the default. More → Appearance shows the active mode and switches between Dark and Light. RootView saves the preference locally under `trekk.appearance` and applies it to the window and sheets. Use the adaptive tokens in `Theme.swift` for surfaces, text, badges, charts, and status colors.
+- **Appearance.** Dark is the default. More → Appearance shows the active mode and switches between Dark and Light. The new appearance expands from the switch across the screen, with an immediate change when system motion is disabled. RootView saves the preference locally under `trekk.appearance` and applies it to the window and sheets. Use the adaptive tokens in `Theme.swift` for surfaces, text, badges, charts, and status colors.
 - **Appearance switch (build 115, Android 0.11.3).** `AppearanceSwitch` in More, after a recording the user sent: the knob takes the new look and picture at once, then slides over while the moon and the sun change places and the pill fades. The rest of the app changes without an animation, and the whole row is the button. On iPhone each picture needs `.animation(nil)` and `.geometryGroup()`, or the old one fades where it stood.
 - **Canvas (build 113, Android 0.11.1).** Every page has the same neutral canvas (`themedScroll()`, forms `themedForm()`): #181818 with #242424 cards in Dark, #F5F5F5 with white cards in Light. The user had the orange glow in the corner removed; never bring back an orange or other decorative background. Gradients stay only where they belong to a thing: account cards and charts.
 - **Card surfaces.** The shared `.card(radius:)` draws a flat, solid surface with a subtle hairline border. Native navigation controls keep their system glass treatment.

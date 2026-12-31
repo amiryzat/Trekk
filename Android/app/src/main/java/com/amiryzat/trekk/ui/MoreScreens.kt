@@ -5,11 +5,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import android.Manifest
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.animation.PathInterpolator
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -35,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
@@ -50,13 +66,77 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import kotlin.math.hypot
+import androidx.core.animation.doOnEnd
+
+/** A single still frame covers the old colours until the live theme is revealed. */
+private class AppearanceReveal(private val window: Window) {
+    private var pending = false
+    private var disposed = false
+    private var movement: ValueAnimator? = null
+
+    fun show(origin: Rect, change: () -> Unit) {
+        if (pending || movement != null) return
+        val host = window.decorView as? ViewGroup
+        if (!ValueAnimator.areAnimatorsEnabled() || origin.isEmpty || host == null || host.width == 0 || host.height == 0) {
+            change()
+            return
+        }
+        val before = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+        pending = true
+        try {
+            PixelCopy.request(window, before, { result ->
+                pending = false
+                if (!host.isAttachedToWindow) return@request
+                if (result != PixelCopy.SUCCESS || disposed || !host.hasWindowFocus() ||
+                    host.width != before.width || host.height != before.height) {
+                    change()
+                    return@request
+                }
+
+                val center = origin.center
+                var radius = hypot(origin.width, origin.height) / 2
+                val end = hypot(maxOf(center.x, host.width - center.x), maxOf(center.y, host.height - center.y)) + 1f
+                val picture = object : View(host.context) {
+                    private val hole = Path()
+                    override fun onDraw(canvas: Canvas) {
+                        hole.rewind()
+                        hole.addCircle(center.x, center.y, radius, Path.Direction.CW)
+                        val saved = canvas.save()
+                        canvas.clipOutPath(hole)
+                        canvas.drawBitmap(before, 0f, 0f, null)
+                        canvas.restoreToCount(saved)
+                    }
+                }
+                picture.layout(0, 0, host.width, host.height)
+                host.overlay.add(picture)
+                movement = ValueAnimator.ofFloat(radius, end).apply {
+                    duration = 360
+                    interpolator = PathInterpolator(0.25f, 0f, 0.25f, 1f)
+                    addUpdateListener { radius = it.animatedValue as Float; picture.invalidate() }
+                    doOnEnd { host.overlay.remove(picture); movement = null }
+                }
+                change()
+                movement?.start()
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: IllegalArgumentException) {
+            pending = false
+            change()
+        }
+    }
+
+    fun clear() {
+        disposed = true
+        movement?.cancel()
+    }
+}
 
 /** A moon and a sun that change places. The knob takes the new look at once, then slides over while the pill fades. The row around it is the button. */
 @Composable
-private fun AppearanceSwitch(dark: Boolean) {
+private fun AppearanceSwitch(dark: Boolean, modifier: Modifier = Modifier) {
     val at = animateFloatAsState(if (dark) 0f else 1f, springy(0.4f, 0.1f), label = "appearance")
     val (night, day) = remember { Palette(true) to Palette(false) }
-    Box(Modifier.padding(end = 14.dp).size(64.dp, 34.dp).drawBehind {
+    Box(Modifier.padding(end = 14.dp).size(64.dp, 34.dp).then(modifier).drawBehind {
         val round = CornerRadius(size.height / 2)
         val part = at.value.coerceIn(0f, 1f)
         drawRoundRect(lerp(night.background, day.background, part), cornerRadius = round)
@@ -73,7 +153,14 @@ private fun AppearanceSwitch(dark: Boolean) {
 @Composable
 fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
     val ui = LocalUi.current
-    val cloud by Sync.get(LocalContext.current).state.collectAsState()
+    val context = LocalContext.current
+    val cloud by Sync.get(context).state.collectAsState()
+    val reveal = remember(context) {
+        val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+        activity?.window?.let(::AppearanceReveal)
+    }
+    DisposableEffect(reveal) { onDispose { reveal?.clear() } }
+    var switchFrame by remember { mutableStateOf(Rect.Zero) }
     TabList(gap = 24.dp) {
         item { TabTitle("More") }
         item {
@@ -90,9 +177,11 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             }
         }
         group("Preferences") {
-            Row(Modifier.clickable(onClickLabel = if (dark) "Switch to Light" else "Switch to Dark") { setDark(!dark) }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clickable(onClickLabel = if (dark) "Switch to Light" else "Switch to Dark") {
+                if (reveal == null) setDark(!dark) else reveal.show(switchFrame) { setDark(!dark) }
+            }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 CardRow(R.drawable.ic_contrast, "Appearance", if (dark) "Dark" else "Light", Modifier.weight(1f), grouped = true)
-                AppearanceSwitch(dark)
+                AppearanceSwitch(dark, Modifier.onGloballyPositioned { switchFrame = it.boundsInWindow(clipBounds = false) })
             }
             Row(Modifier.clickable(role = Role.Button) { ui.push { AccentPage() } }.padding(end = 14.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

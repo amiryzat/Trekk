@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 203); Android 0.18.39
+- **Version:** 1.0 (build 204); Android 0.18.40
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 204) and Android 0.18.40, appearance animation
+
+- Dark and Light spread across More from the appearance switch while the moon and sun keep their existing motion. System reduced motion settings are respected.
 
 ### 1.0 (build 203) and Android 0.18.39, form notes
 
