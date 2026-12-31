@@ -15,9 +15,9 @@ struct Statistics {
 
     init(_ filter: TransactionFilter, transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now, showsActivity: Bool = false) {
         let found = filter.removing(.dates).apply(to: transactions, accounts: accounts, categories: categories, now: now)
-        activity = showsActivity ? SpendingActivity(filtered: found, all: transactions, now: now) : nil
         let known = filter.without(missingFrom: accounts, categories)
         report = Report(filter.reportPeriod(found, at: now), transactions: found, accounts: accounts, categories: categories, today: now)
+        activity = showsActivity ? SpendingActivity(report: report, filtered: found, all: transactions, now: now) : nil
         balance = BalanceHistory(accounts: BalanceHistory.accounts(accounts, chosen: known.accountIDs), transactions: transactions,
                                  days: report.bars.map(\.day), end: report.period.end, now: now)
         self.transactions = transactions
@@ -35,6 +35,7 @@ private struct SharedFile: Identifiable {
 /// The Statistics tab: a card for each figure, with its page behind it.
 struct StatisticsView: View {
     let repository: Repository
+    @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var filter = TransactionFilter.dates(.thisMonth)
     @State private var file: SharedFile?
     @Namespace private var cards
@@ -57,7 +58,11 @@ struct StatisticsView: View {
                 if figures.report.bars.count > 1, figures.report.bars.contains(where: { $0.amountSen != 0 }) {
                     ReportBars(report: figures.report, categories: figures.categories).id(figures.report.period)
                 }
-                if let activity = figures.activity { SpendingActivityCard(activity: activity) }
+                if let activity = figures.activity {
+                    SpendingActivityCard(activity: activity) { day in
+                        page?.transactions = filter.withDates(of: TransactionFilter(from: day, to: day))
+                    }
+                }
             } share: { type, figures in share(type, figures) }
             .themedScroll()
         }

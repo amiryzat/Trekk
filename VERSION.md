@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 207); Android 0.19.1
+- **Version:** 1.0 (build 208); Android 0.19.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 208) and Android 0.19.2, adaptive Spending Activity
+
+- Spending Activity follows the Statistics period and other filters. Short selections keep their month context, a calendar year uses a weekly overview, and longer ranges are explorable in sections. Filtered amounts, tiles and columns move to their new values.
 
 ### 1.0 (build 207) and Android 0.19.1, annual Spending Activity
 

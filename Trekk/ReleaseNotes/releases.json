@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "208",
+    "iosVersion": "1.0",
+    "androidBuild": 133,
+    "androidVersion": "0.19.2",
+    "improvements": ["Spending Activity follows your Statistics filters, with larger monthly tiles and gentler 3D rotation."]
+  },
+  {
     "iosBuild": "207",
     "iosVersion": "1.0",
     "androidBuild": 132,

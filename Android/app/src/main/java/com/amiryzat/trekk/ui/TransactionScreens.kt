@@ -43,12 +43,12 @@ import kotlin.math.roundToInt
 
 /** Every payment, on a page of its own without the tab bar. Opened from Home and More. */
 @Composable
-fun TransactionsPage() {
+fun TransactionsPage(initial: TransactionFilter = TransactionFilter(period = DatePeriod.THIS_MONTH)) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val today = Ledger.today()
     /** Everything the list is narrowed by, with the search, the dates and the order. */
-    var all by rememberSaveable(stateSaver = filterSaver) { mutableStateOf(TransactionFilter(period = DatePeriod.THIS_MONTH)) }
+    var all by rememberSaveable(stateSaver = filterSaver) { mutableStateOf(initial) }
     val filter = remember(all, book) { all.known(book) }
     val parts = filter.parts(book).filter { it.first != FilterPart.Query && it.first != FilterPart.Dates } // the search field and the panel show those
     val narrowed = filter.removing(FilterPart.Dates).isOn
