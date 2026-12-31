@@ -62,6 +62,7 @@ fun ProfilePage() {
     LaunchedEffect(Unit) { sync.checkOptions() }
     LaunchedEffect(state.email, state.connected, turn) {
         if (state.email == null) return@LaunchedEffect // the login expired: the page stays and offers Sign In
+        problem = null
         sync.loginInfo().fold({ info = it; problem = null }, { problem = (it as? CloudError)?.message ?: "Couldn't check your login. Please try again." })
     }
     val email = state.email.orEmpty()
@@ -89,8 +90,8 @@ fun ProfilePage() {
         group("Sign-in methods") {
             if (state.passwords != false) {
                 val has = info?.hasPassword
-                Method(R.drawable.ic_lock, if (has == false) "Create Password" else "Change Password", has?.let { if (it) "On" else "Off" },
-                    onRow = if (has == null) null else ({ ui.push(form = true) { PasswordForm(has) { turn++ } } }))
+                CardRow(R.drawable.ic_lock, has?.let { if (it) "Change Password" else "Create Password" } ?: "Password",
+                    grouped = true, onClick = has?.let { { ui.push(form = true) { PasswordForm(it) { turn++ } } } })
             }
             for ((provider, name, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { options.apple })) {
                 val on = info?.has(provider)
@@ -102,11 +103,13 @@ fun ProfilePage() {
                     Box(Modifier.padding(start = 62.dp, end = 10.dp)) { Mistake((refused ?: state.error).takeIf { changed == provider && !busy }, below = 14.dp) }
                 }
             }
-            if (options.emailCodes) Method(R.drawable.ic_mail, "Email code", if (email.isEmpty()) "Off" else "On")
+            if (info == null) problem?.let {
+                CardRow(R.drawable.ic_autorenew, "Try Again", it, grouped = true) { turn++ }
+            }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                (problem ?: state.error.takeIf { changed == null })?.let { Problem(it) }
+                (problem.takeIf { info != null } ?: state.error.takeIf { changed == null })?.let { Problem(it) }
                 // The same size, as the user asked. Colour tells them apart: deleting is grey, and asks twice more.
                 Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
                     BigButton("Delete Account", Modifier.weight(1f).fillMaxHeight(), enabled = !busy, fill = c.card, color = c.muted) { deleting = true }
@@ -145,7 +148,7 @@ private fun Method(icon: Int, name: String, status: String?, logo: Color? = null
         if (logo == null) IconBadge(icon) else Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.raised), Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(20.dp), logo) }
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
             Text(name, style = F.headline, color = c.text)
-            Text(status ?: "Checking…", style = F.caption, color = c.muted)
+            if (status != null) Text(status, style = F.caption, color = c.muted)
         }
         if (action != null) Box(contentAlignment = Alignment.Center) {
             TextButton(onClick, Modifier.alpha(if (waiting) 0f else 1f).semantics { contentDescription = "$action $name" }, enabled) { Text(action, style = F.subhead.semi, color = if (enabled) c.amber else c.muted) }

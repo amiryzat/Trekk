@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "202",
+    "iosVersion": "1.0",
+    "androidBuild": 127,
+    "androidVersion": "0.18.38",
+    "improvements": ["Profile shows sign-in methods while their status is checked, with simpler password actions and no read-only email code row."]
+  },
+  {
     "iosBuild": "201",
     "iosVersion": "1.0",
     "androidBuild": 126,
