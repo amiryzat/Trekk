@@ -446,7 +446,7 @@ private fun ChargeEditor(fee: BillCharge, bill: SharedBill, change: (SharedBill)
     }
     if (rate) {
         Amount("Rate", abs(fee.basisPoints.toLong()), percent = true) { update(fee.copy(basisPoints = direction * it.toInt())) }
-        FormText("Based on eligible item costs after earlier discounts.")
+        FormText("Based on eligible item costs after earlier discounts.", style = F.caption)
     } else Amount("Amount", abs(fee.amountSen)) { update(fee.copy(amountSen = direction * it)) }
     var advanced by remember { mutableStateOf(false) }
     FormDisclosureRow("More options", expanded = advanced) { advanced = !advanced }

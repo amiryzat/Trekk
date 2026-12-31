@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "203",
+    "iosVersion": "1.0",
+    "androidBuild": 128,
+    "androidVersion": "0.18.39",
+    "improvements": ["Notes below form fields use smaller, consistent text across the app."]
+  },
+  {
     "iosBuild": "202",
     "iosVersion": "1.0",
     "androidBuild": 127,

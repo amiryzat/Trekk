@@ -249,8 +249,8 @@ private fun CsvPage() {
                     if (preview.newAccounts.isNotEmpty()) FormText("New accounts: ${preview.newAccounts.joinToString()}", c.text)
                     if (preview.matchedAccounts.isNotEmpty()) FormText("Goes into: ${preview.matchedAccounts.joinToString()}", c.text)
                     if (preview.newCategories.isNotEmpty()) FormText("New categories: ${preview.newCategories.joinToString()}", c.text)
-                    FormText("Existing account and category names are matched automatically, and a bank's name goes to your account at that bank. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Payments from before you last set an account's balance don't change that balance.", style = F.footnote)
-                    FormText("Matching account, timestamp, type, amount, note and payee are treated as duplicates, including identical rows in this file. Review overlapping bank or manual records before importing.", style = F.footnote)
+                    FormText("Existing account and category names are matched automatically, and a bank's name goes to your account at that bank. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Payments from before you last set an account's balance don't change that balance.", style = F.caption)
+                    FormText("Matching account, timestamp, type, amount, note and payee are treated as duplicates, including identical rows in this file. Review overlapping bank or manual records before importing.", style = F.caption)
                     ActionRow("Import ${plural(preview.rows.size, "transaction")}", enabled = preview.rows.isNotEmpty() && !ui.busy) {
                         val chosen = rows.orEmpty()
                         ui.write("CSV", { done -> rows = null; ui.problem = "CSV" to "Imported ${plural(done.rows.size, "transaction")}. Skipped ${plural(done.skipped, "duplicate")}." }) { importCsv(chosen) }
@@ -317,7 +317,7 @@ private fun ReceiptPage() {
                 }
                 ActionRow("Import Receipt Image", icon = R.drawable.ic_image, enabled = !reading) { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 if (reading) FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading receipt…", style = F.subhead, color = c.muted) }
-                if (LocalBook.current.accounts.isEmpty()) FormText("Add an account before saving your scanned expense.")
+                if (LocalBook.current.accounts.isEmpty()) FormText("Add an account before saving your scanned expense.", style = F.caption)
             }
         }
     }

@@ -34,7 +34,7 @@ struct StatementImportView: View {
                 PhotosPicker(selection: $photos, matching: .images) { Label("Choose Photos or Screenshots", glyph: "photo.on.rectangle") }
                     .disabled(isReading)
                 if isReading { ProgressView("Reading statement…") }
-                if accounts.isEmpty { Text("Add an account before importing a statement.").foregroundStyle(Theme.muted) }
+                if accounts.isEmpty { FormFooterNote(text: "Add an account before importing a statement.") }
             }
             .listRowBackground(Theme.card)
 
@@ -59,14 +59,14 @@ struct StatementImportView: View {
                     }
                     .textCase(nil)
                 } footer: {
-                    Text("Tap an amount to switch between money in and money out.").foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "Tap an amount to switch between money in and money out.")
                 }
                 .listRowBackground(Theme.card)
 
                 Section {
                     Button("Save \(picked.count) transaction\(picked.count == 1 ? "" : "s")", action: save)
                         .disabled(picked.isEmpty || accountID == nil)
-                    if accountID == nil { Text("Choose the account first.").foregroundStyle(Theme.muted) }
+                    if accountID == nil { FormFooterNote(text: "Choose the account first.") }
                     Button("Start over", role: .cancel) { rows = [] }.foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)

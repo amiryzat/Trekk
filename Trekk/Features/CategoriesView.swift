@@ -311,7 +311,7 @@ private struct CategoryFormView: View {
                 } header: {
                     Text("Subcategories").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text(details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.").foregroundStyle(Theme.muted)
+                    FormFooterNote(text: details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.")
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }

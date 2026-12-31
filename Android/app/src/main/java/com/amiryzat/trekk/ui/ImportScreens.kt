@@ -125,7 +125,7 @@ fun StatementImportPage() {
                 ActionRow("Choose PDF", icon = R.drawable.ic_description, enabled = !reading) { file.launch(arrayOf("application/pdf")) }
                 ActionRow("Choose Photos or Screenshots", icon = R.drawable.ic_image, enabled = !reading) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 if (reading) FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading statement…", style = F.subhead, color = c.muted) }
-                if (accounts.isEmpty()) FormText("Add an account before importing a statement.")
+                if (accounts.isEmpty()) FormText("Add an account before importing a statement.", style = F.caption)
             }
         }
         if (rows.isNotEmpty()) {
@@ -170,7 +170,7 @@ fun StatementImportPage() {
                         val into = account ?: return@ActionRow
                         ui.write("Statement Import", { _: Unit -> rows = emptyList(); ui.problem = "Statement Import" to "Saved ${plural(chosen.size, "transaction")}." }) { importStatement(chosen, into) }
                     }
-                    if (account == null) FormText("Choose the account first.")
+                    if (account == null) FormText("Choose the account first.", style = F.caption)
                     ActionRow("Start over", c.muted) { rows = emptyList() }
                 }
             }

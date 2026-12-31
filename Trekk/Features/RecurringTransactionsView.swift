@@ -119,7 +119,7 @@ private struct RecurringFormView: View {
                 Section("Details") { ClearableTextField(title: "Name", text: $merchant); ClearableTextField(title: "Note (optional)", text: $note) }.listRowBackground(Theme.card)
                 if editing {
                     Section { Toggle("Paused", isOn: $paused).tint(Theme.controlAccent) } footer: {
-                        Text("Nothing is recorded while it is paused, or for that time afterwards.").foregroundStyle(Theme.muted)
+                        FormFooterNote(text: "Nothing is recorded while it is paused, or for that time afterwards.")
                     }.listRowBackground(Theme.card)
                 }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
