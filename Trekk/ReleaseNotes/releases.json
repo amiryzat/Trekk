@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "212",
+    "iosVersion": "1.0",
+    "androidBuild": 137,
+    "androidVersion": "0.19.6",
+    "fixes": ["Statistics filter changes no longer replay the Spending Activity entrance animation."]
+  },
+  {
     "iosBuild": "211",
     "iosVersion": "1.0",
     "androidBuild": 136,

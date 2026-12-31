@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 211); Android 0.19.5
+- **Version:** 1.0 (build 212); Android 0.19.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 212) and Android 0.19.6, Spending Activity rollback
+
+- Restore the previous heatmap animation. The entrance reveal plays when the heatmap enters view, and filter changes use the existing value transitions.
 
 ### 1.0 (build 211) and Android 0.19.5, Spending Activity filter reveal
 
