@@ -106,7 +106,7 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
     val window = LocalView.current
     val top = WindowInsets.statusBars.getTop(density)
     val bottom = WindowInsets.navigationBars.getBottom(density) + with(density) { (tabBarHeight + panelHeight).roundToPx() }
-    LaunchedEffect(visible, lifecycle, front) {
+    LaunchedEffect(wave, visible, lifecycle, front) {
         val from = wave.floatValue
         if (visible && front && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && from < 1f) {
             animate(from, 1f, animationSpec = tween((840 * (1 - from)).toInt(), easing = LinearEasing)) { p, _ -> wave.floatValue = p }
