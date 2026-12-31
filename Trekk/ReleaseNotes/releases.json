@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "209",
+    "iosVersion": "1.0",
+    "androidBuild": 134,
+    "androidVersion": "0.19.3",
+    "improvements": ["Spending Activity uses one heatmap across all periods, with neutral dates outside the range and drag-to-inspect controls."]
+  },
+  {
     "iosBuild": "208",
     "iosVersion": "1.0",
     "androidBuild": 133,

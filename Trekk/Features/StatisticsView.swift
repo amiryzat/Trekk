@@ -17,7 +17,7 @@ struct Statistics {
         let found = filter.removing(.dates).apply(to: transactions, accounts: accounts, categories: categories, now: now)
         let known = filter.without(missingFrom: accounts, categories)
         report = Report(filter.reportPeriod(found, at: now), transactions: found, accounts: accounts, categories: categories, today: now)
-        activity = showsActivity ? SpendingActivity(report: report, filtered: found, all: transactions, now: now) : nil
+        activity = showsActivity ? SpendingActivity(report: report, all: transactions, now: now) : nil
         balance = BalanceHistory(accounts: BalanceHistory.accounts(accounts, chosen: known.accountIDs), transactions: transactions,
                                  days: report.bars.map(\.day), end: report.period.end, now: now)
         self.transactions = transactions

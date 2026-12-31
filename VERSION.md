@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 208); Android 0.19.2
+- **Version:** 1.0 (build 209); Android 0.19.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 209) and Android 0.19.3, unified Spending Activity
+
+- Every period uses week columns with numberless tiles. Narrow annual views show two consecutive bands. Only selected dates contribute to the colour and height scales. Drag to inspect the overview or briefly hold before dragging in zoomed or 3D views.
 
 ### 1.0 (build 208) and Android 0.19.2, adaptive Spending Activity
 

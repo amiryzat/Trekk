@@ -56,7 +56,7 @@ private fun Filtered(chosen: MutableState<TransactionFilter>, showsActivity: Boo
     val figures = remember(filter, found, showsActivity, book, today) {
         val report = Report(filter.reportPeriod(found, today), found, book.accounts, book.categories, today)
         val accounts = BalanceHistory.accounts(book.accounts, filter.accountIds)
-        val activity = if (showsActivity) SpendingActivity(report, found, book.transactions, today) else null
+        val activity = if (showsActivity) SpendingActivity(report, book.transactions, today) else null
         Statistics(filter, report, accounts, report.balance(accounts, book), activity)
     }
     FilterPanel(filter, figures.report.rows.size, onChange = { chosen.value = it }) { content(figures) }
