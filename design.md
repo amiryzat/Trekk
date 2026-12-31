@@ -192,7 +192,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 
 - Spending previews three recipient groups and opens a searchable, sortable full ranking. Groups use report merchant keys and net spending, with the complete filtered spending total as the percentage denominator. Identical display names retain separate keys; generic initials do not imply a verified brand.
 
-- Statistics ends with Spending Activity. The total and selected day use the active Statistics filters. A day, week or short custom range keeps its surrounding month or two visible, with muted contextual dates and wide tiles. Longer spans use weekly columns and seven weekday rows, with up to twelve months per overview. Future dates have an outline and pre-tracking dates use a faint fill. The same cells reveal from right to left on entry, glide when their values or selection change, and tilt into 3D. Annual views can zoom and pan, and 3D orbit uses movement relative to the viewport. A selected day can open Transactions with the same filters and that day’s dates.
+- Statistics ends with Spending Activity. All periods use numberless week columns and seven weekday rows, with tile proportions derived from the available width. Narrow annual views show two consecutive bands in one card. Dates outside the Statistics range use the same neutral fill and flat geometry. Future dates within the selection use a quieter fill. The same cells reveal from right to left, animate period values and tilt into 3D. Drag across the overview to inspect days. When zoomed or in 3D, hold briefly before dragging to inspect. Normal dragging pans or orbits the graph. The selected day can open Transactions with the same filters and that day’s dates.
 
 ### Reusable interface patterns
 
