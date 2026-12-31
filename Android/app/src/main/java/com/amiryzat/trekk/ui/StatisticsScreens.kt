@@ -43,18 +43,23 @@ fun reportOf(filter: TransactionFilter, book: Book, today: LocalDate): Report {
 
 private fun Report.balance(accounts: List<Account>, book: Book) = BalanceHistory(accounts, book.transactions, bars.map { it.day }, period.end)
 
-private class Statistics(val filter: TransactionFilter, val report: Report, /** What the balance is made of. */ val accounts: List<Account>, val balance: BalanceHistory)
+private class Statistics(val filter: TransactionFilter, val report: Report, /** What the balance is made of. */ val accounts: List<Account>, val balance: BalanceHistory, val activity: SpendingActivity?)
 
 /** What the tab and the pages behind it have in common: the figures, and the panel at the bottom. They share one filter. */
 @Composable
-private fun Filtered(chosen: MutableState<TransactionFilter>, content: @Composable (Statistics) -> Unit) {
+private fun Filtered(chosen: MutableState<TransactionFilter>, showsActivity: Boolean = false, content: @Composable (Statistics) -> Unit) {
     val book = LocalBook.current
     val today = Ledger.today()
     val filter = remember(chosen.value, book) { chosen.value.known(book) }
-    val figures = remember(filter, book, today) {
-        val report = reportOf(filter, book, today)
+    val nonDate = filter.removing(FilterPart.Dates)
+    val found = remember(nonDate, book, today) { nonDate.apply(book, today) }
+    val activity = remember(showsActivity, found, book, today) {
+        if (showsActivity) SpendingActivity(found, book.transactions, today) else null
+    }
+    val figures = remember(filter, found, activity, book, today) {
+        val report = Report(filter.reportPeriod(found, today), found, book.accounts, book.categories, today)
         val accounts = BalanceHistory.accounts(book.accounts, filter.accountIds)
-        Statistics(filter, report, accounts, report.balance(accounts, book))
+        Statistics(filter, report, accounts, report.balance(accounts, book), activity)
     }
     FilterPanel(filter, figures.report.rows.size, onChange = { chosen.value = it }) { content(figures) }
 }
@@ -70,7 +75,8 @@ fun StatisticsTab() {
     val ui = LocalUi.current
     val book = LocalBook.current
     val chosen = rememberSaveable(stateSaver = filterSaver) { mutableStateOf(TransactionFilter(period = DatePeriod.THIS_MONTH)) }
-    Filtered(chosen) { figures ->
+    val activityWave = remember { mutableFloatStateOf(0f) }
+    Filtered(chosen, showsActivity = true) { figures ->
         val report = figures.report
         TabList(gap = 10.dp, room = panelHeight) {
             item("title") { TabTitle("Statistics") { ShareReport(report) } }
@@ -100,7 +106,7 @@ fun StatisticsTab() {
                 }
             }
             if (report.bars.size > 1 && report.bars.any { it.amountSen != 0L }) item("bars") { BarsCard(report) }
-            item("spending-activity") { SpendingActivityCard(remember(report) { SpendingActivity(report) }) }
+            figures.activity?.let { activity -> item("spending-activity") { SpendingActivityCard(activity, activityWave) } }
         }
     }
 }
