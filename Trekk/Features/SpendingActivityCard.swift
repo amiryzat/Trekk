@@ -6,6 +6,7 @@ private let activityRevealDuration = 0.84
 
 struct SpendingActivityCard: View {
     let activity: SpendingActivity
+    let filter: TransactionFilter
     let open: (Date) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -17,12 +18,15 @@ struct SpendingActivityCard: View {
     @State private var visible = false
     @State private var elapsed = 0.0
     @State private var began: Date?
+    @State private var revealedFilter: TransactionFilter?
+
+    private var canReveal: Bool { visible && tabRest == nil && scenePhase == .active && !reduceMotion }
 
     var body: some View {
         let index = pageStart.flatMap { activity.starts.firstIndex(of: $0) } ?? activity.starts.count - 1
         let page = activity.page(at: index)
         let day = page.days.first { $0.date == selected && $0.inspectable }
-        let identity = page.focused ? "focused" : "\(page.start.timeIntervalSinceReferenceDate):\(page.end.timeIntervalSinceReferenceDate)"
+        let pending = revealedFilter != filter
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack { title.fixedSize(); Spacer(minLength: 8); selector }
@@ -59,7 +63,8 @@ struct SpendingActivityCard: View {
                         ForEach(bands.indices, id: \.self) { index in
                             let band = bands[index]
                             ActivityGraph(page: band, neighbor: bands.first { $0.start != band.start }, period: activity.period, selected: day?.date, progress: depth ? 1 : 0, depth: depth,
-                                          camera: $camera, elapsed: reduceMotion ? activityRevealDuration : elapsed, began: began,
+                                          camera: $camera, elapsed: reduceMotion ? activityRevealDuration : pending ? 0 : elapsed,
+                                          began: pending ? nil : began,
                                           select: { if selected != $0 { selected = $0 } }, reset: { moveCamera(.home) })
                                 .frame(height: ActivityLayout.height(width: proxy.size.width, columns: band.columns))
                                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.34), value: band.days)
@@ -68,9 +73,10 @@ struct SpendingActivityCard: View {
                     }
                 }
             }
-            .id(identity)
-            .transition(.opacity)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: identity)
+            .transaction(value: filter) { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
             .onScrollVisibilityChange(threshold: 0.45) { visible = $0 }
 
             HStack(spacing: 4) {
@@ -97,15 +103,19 @@ struct SpendingActivityCard: View {
         }
         .padding(18)
         .card(radius: 22)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: identity)
-        .onChange(of: identity) { camera = .home }
+        .onChange(of: page.start) { camera = .home }
         .onChange(of: activity.period) {
             camera = .home
             pageStart = nil
             if let selected, !activity.period.contains(selected) { self.selected = nil }
         }
         .onDisappear { visible = false }
-        .onChange(of: visible && tabRest == nil && scenePhase == .active && !reduceMotion, initial: true) { _, running in
+        .onChange(of: filter, initial: true) {
+            revealedFilter = filter
+            elapsed = reduceMotion ? activityRevealDuration : 0
+            began = canReveal ? .now : nil
+        }
+        .onChange(of: canReveal) { _, running in
             if running, elapsed < activityRevealDuration { began = .now }
             else { pauseReveal() }
         }
@@ -253,8 +263,6 @@ private struct ActivityGraph: View, @MainActor Animatable {
     private var pose: ActivityCamera
     private var levels: Figures<Date>
     private var included: Figures<Date>
-    private var week: Double
-    private var targetWeek: Double { page.start.timeIntervalSinceReferenceDate / 604_800 }
 
     init(page: SpendingActivity.Page, neighbor: SpendingActivity.Page?, period: ReportPeriod, selected: Date?, progress: Double, depth: Bool, camera: Binding<ActivityCamera>,
          elapsed: Double, began: Date?, select: @escaping (Date) -> Void, reset: @escaping () -> Void) {
@@ -265,15 +273,13 @@ private struct ActivityGraph: View, @MainActor Animatable {
         let dayMask = page.days.map { ($0.date, $0.selected ? 1.0 : 0.0) }
         let months = page.labels.map { ($0.month.addingTimeInterval(1), $0.emphasized ? 1.0 : 0.0) }
         included = Figures(values: Dictionary(uniqueKeysWithValues: dayMask + months))
-        week = page.start.timeIntervalSinceReferenceDate / 604_800
     }
 
     typealias Pose = AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, Double>>>>>
-    var animatableData: AnimatablePair<AnimatablePair<Double, Pose>, AnimatablePair<Figures<Date>, Figures<Date>>> {
-        get { .init(.init(week, .init(progress, .init(pose.yaw, .init(pose.pitch, .init(pose.zoom, .init(pose.focus, pose.focusY)))))), .init(levels, included)) }
+    var animatableData: AnimatablePair<Pose, AnimatablePair<Figures<Date>, Figures<Date>>> {
+        get { .init(.init(progress, .init(pose.yaw, .init(pose.pitch, .init(pose.zoom, .init(pose.focus, pose.focusY))))), .init(levels, included)) }
         set {
-            week = newValue.first.first
-            let motion = newValue.first.second
+            let motion = newValue.first
             progress = motion.first
             pose = ActivityCamera(yaw: motion.second.first, pitch: motion.second.second.first,
                                   zoom: motion.second.second.second.first, focus: motion.second.second.second.second.first,
@@ -293,7 +299,7 @@ private struct ActivityGraph: View, @MainActor Animatable {
             let current = pose.moved(.zero, magnification: Double(pinch?.magnification ?? 1),
                                      anchor: pinch.map { CGPoint(x: $0.startAnchor.x * 2 - 1, y: $0.startAnchor.y * 2 - 1) },
                                      depth: depth, room: room, size: size)
-            let scene = ActivityProjection(page: page, size: size, progress: p, camera: current, levels: levels, slide: page.focused ? min(5, max(-5, targetWeek - week)) : 0)
+            let scene = ActivityProjection(page: page, size: size, progress: p, camera: current, levels: levels)
             let pickDay = { (point: CGPoint) -> SpendingActivity.Day? in
                 if let index = scene.pick(point, depth: depth) { return page.days[index] }
                 guard let neighbor else { return nil }
@@ -335,6 +341,12 @@ private struct ActivityGraph: View, @MainActor Animatable {
         var cells = context
         cells.clip(to: Path(scene.plot))
         let labelsAlpha = max(0, 1 - p / 0.42)
+        let neutral = Theme.card.mix(with: Theme.raised, by: 0.25)
+        if wave < 1 {
+            for floor in scene.floors where floor.bounds.intersects(scene.plot) {
+                cells.fill(floor.path(flat: p < 0.001), with: .color(neutral))
+            }
+        }
         for face in scene.faces {
             let day = page.days[face.index]
             guard face.bounds.intersects(scene.plot) else { continue }
@@ -345,10 +357,9 @@ private struct ActivityGraph: View, @MainActor Animatable {
             let t = min(1, max(0, (wave - start) / 0.25))
             guard t > 0 else { continue }
             let eased = 1 - (1 - t) * (1 - t) * (1 - t)
-            let weight = min(1, max(0, included[day.date]))
+            let weight = day.selected ? min(1, max(0, included[day.date])) : 0
             let level = levels[day.date]
             let base = level < 0 ? Theme.raised.mix(with: Theme.muted, by: min(0.35, -level)) : activityTint(level)
-            let neutral = Theme.card.mix(with: Theme.raised, by: 0.25)
             let includedTint = abs(level) < 0.001 && (day.future || !day.tracked)
                 ? Theme.card.mix(with: Theme.raised, by: day.future ? 0.47 : 0.76) : base
             let tint = neutral.mix(with: includedTint, by: weight)
@@ -414,6 +425,7 @@ private struct ActivityProjection {
     }
 
     let faces: [Face]
+    let floors: [Face]
     let scale: Double
     let origin: CGPoint
     let viewport: CGRect
@@ -436,7 +448,7 @@ private struct ActivityProjection {
         return days[index].placeholder ? nil : index
     }
 
-    init(page: SpendingActivity.Page, size: CGSize, progress p: Double, camera: ActivityCamera, levels: Figures<Date>, slide: Double = 0) {
+    init(page: SpendingActivity.Page, size: CGSize, progress p: Double, camera: ActivityCamera, levels: Figures<Date>) {
         days = page.days
         viewport = CGRect(origin: .zero, size: size)
         let margin = 26 * (1 - p)
@@ -461,7 +473,7 @@ private struct ActivityProjection {
         rowStep = scale
         let scale = self.scale
         let pan = max(0, (scale * (right - left) - width) / 2) * camera.focus
-        let centerX = plot.midX - pan + slide * scale * (1 - p)
+        let centerX = plot.midX - pan
         let centerY = plot.midY - max(0, (scale * (bottom - top) - room) / 2) * camera.focusY
         origin = CGPoint(x: centerX - halfWidth * scale, y: centerY - halfHeight * scale)
         func project(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
@@ -475,17 +487,18 @@ private struct ActivityProjection {
             return dx * dx + dy * dy
         }
         let order = p < 0.001 ? Array(page.days.indices) : page.days.indices.sorted { distanceToCell($0) > distanceToCell($1) }
-        var faces: [Face] = []
+        var faces: [Face] = [], floors: [Face] = []
         for i in order {
             let day = page.days[i]
             guard !day.placeholder else { continue }
             let x = Double(day.column) + 0.5 - halfWidth, y = Double(day.row) + 0.5 - halfHeight
             let dx = 0.44, dy = 0.44
             let corners = [(x - dx, y - dy), (x + dx, y - dy), (x + dx, y + dy), (x - dx, y + dy)]
-            let z = height * max(0, levels[day.date])
-            let roof = corners.map { project($0.0, $0.1, z) }
+            let z = day.selected ? height * max(0, levels[day.date]) : 0
+            let floor = corners.map { project($0.0, $0.1, 0) }
+            let roof = z > 0 ? corners.map { project($0.0, $0.1, z) } : floor
+            floors.append(Face(index: i, points: floor, shade: 0))
             if z > 0 {
-                let floor = corners.map { project($0.0, $0.1, 0) }
                 for a in 0..<4 {
                     let b = (a + 1) % 4
                     let u = floor[a], v = floor[b], w = roof[b]
@@ -497,6 +510,7 @@ private struct ActivityProjection {
             faces.append(Face(index: i, points: roof, shade: 0))
         }
         self.faces = faces
+        self.floors = floors
     }
 }
 

@@ -1,7 +1,6 @@
 package com.amiryzat.trekk.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.*
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
@@ -106,7 +105,7 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
     val window = LocalView.current
     val top = WindowInsets.statusBars.getTop(density)
     val bottom = WindowInsets.navigationBars.getBottom(density) + with(density) { (tabBarHeight + panelHeight).roundToPx() }
-    LaunchedEffect(visible, lifecycle, front) {
+    LaunchedEffect(wave, visible, lifecycle, front) {
         val from = wave.floatValue
         if (visible && front && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && from < 1f) {
             animate(from, 1f, animationSpec = tween((840 * (1 - from)).toInt(), easing = LinearEasing)) { p, _ -> wave.floatValue = p }
@@ -145,36 +144,32 @@ fun SpendingActivityCard(activity: SpendingActivity, wave: MutableFloatState, op
                 PageArrow(true, index < activity.starts.lastIndex) { pageStart = activity.starts[index + 1].toString(); selected = null }
             }
         }
-        AnimatedContent(page, Modifier.onGloballyPositioned {
+        BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned {
             val shown = it.boundsInWindow()
             visible = it.size.height > 0 && minOf(shown.bottom, window.height.toFloat() - bottom) -
                 maxOf(shown.top, top.toFloat()) >= it.size.height * 0.45f
-        }, transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
-            contentKey = { if (it.focused) "focused" else it.start to it.end }, label = "activity calendar") { shown ->
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val width = maxWidth
-                val bands = remember(shown, width) { shown.bands(width.value) }
-                val amounts = remember(shown) {
-                    buildMap<Any, Float> {
-                        for (day in shown.days) {
-                            put(day.date, day.level)
-                            put(day.date to true, if (day.selected) 1f else 0f)
-                        }
-                        for (label in shown.labels) put(label.date.withDayOfMonth(1) to "label", if (label.emphasized) 1f else 0f)
-                        put("week", shown.start.toEpochDay() / 7f)
+        }) {
+            val width = maxWidth
+            val bands = remember(page, width) { page.bands(width.value) }
+            val amounts = remember(page) {
+                buildMap<Any, Float> {
+                    for (day in page.days) {
+                        put(day.date, day.level)
+                        put(day.date to true, if (day.selected) 1f else 0f)
                     }
+                    for (label in page.labels) put(label.date.withDayOfMonth(1) to "label", if (label.emphasized) 1f else 0f)
                 }
-                val glide = remember { Gliding() }
-                remember(amounts) { glide.to(amounts, amounts) { _, _ -> 0f } }
-                val clock = glide.clock
-                LaunchedEffect(clock) { clock?.animateTo(1f, tween(340, easing = activityEasing)) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((index, band) in bands.withIndex()) key(index) {
-                        val chartHeight = 17.dp + (width - 26.dp).coerceAtLeast(0.dp) / band.columns * 7
-                        ActivityGraph(band, bands.firstOrNull { it.start != band.start }, activity.period, day?.date, chartHeight, depth, camera, wave, glide,
-                            select = { if (it != day?.date && it in activity.period) selected = it.toString() },
-                            reset = { moveCamera(ActivityCamera()) }, stopReset = ::stopReset)
-                    }
+            }
+            val glide = remember(wave) { Gliding() }
+            remember(glide, amounts) { glide.to(amounts, amounts) { _, _ -> 0f } }
+            val clock = glide.clock
+            LaunchedEffect(clock) { clock?.animateTo(1f, tween(340, easing = activityEasing)) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((index, band) in bands.withIndex()) key(index) {
+                    val chartHeight = 17.dp + (width - 26.dp).coerceAtLeast(0.dp) / band.columns * 7
+                    ActivityGraph(band, bands.firstOrNull { it.start != band.start }, activity.period, day?.date, chartHeight, depth, camera, wave, glide,
+                        select = { if (it != day?.date && it in activity.period) selected = it.toString() },
+                        reset = { moveCamera(ActivityCamera()) }, stopReset = ::stopReset)
                 }
             }
         }
@@ -256,7 +251,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
     val resetCamera by rememberUpdatedState(reset)
     val stop by rememberUpdatedState(stopReset)
     val modifier = Modifier.fillMaxWidth().height(height).clipToBounds()
-        .pointerInput(period, page.start, page.end, depth, density) {
+        .pointerInput(wave, period, page.start, page.end, depth, density) {
             var lastEmptyTap = Long.MIN_VALUE
             awaitEachGesture {
                 val first = awaitFirstDown()
@@ -264,8 +259,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                 val ready = if (depth) progress.value > 0.98f else progress.value < 0.02f
                 if (!ready) return@awaitEachGesture
                 val current = latestPage
-                val slide = if (current.focused) (current.start.toEpochDay() / 7f - glide["week"]).coerceIn(-5f, 5f) else 0f
-                val initial = ActivityProjection(current, viewport, density, progress.value, camera.value, glide, slide)
+                val initial = ActivityProjection(current, viewport, density, progress.value, camera.value, glide)
                 val adjacent = latestNeighbor
                 val other by lazy { adjacent?.let { ActivityProjection(it, viewport, density, progress.value, camera.value, glide) } }
                 val bandOffset = (viewport.height + 8 * density) * if (adjacent != null && adjacent.start > page.start) 1 else -1
@@ -359,15 +353,28 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
 
     Box(modifier.drawWithCache {
         val p = progress.value.coerceIn(0f, 1f)
-        val slide = if (page.focused) (page.start.toEpochDay() / 7f - glide["week"]).coerceIn(-5f, 5f) else 0f
-        val scene = ActivityProjection(page, size, density, p, camera.value, glide, slide)
+        val scene = ActivityProjection(page, size, density, p, camera.value, glide)
         val path = Path()
         val labelsAlpha = (1 - p / 0.42f).coerceAtLeast(0f)
         val later = if (neighbor != null && neighbor.start > page.start) neighbor.days.size / 7 else 0
         val weeks = (page.days.size + (neighbor?.days?.size ?: 0)) / 7
         onDrawBehind {
             val reveal = wave.floatValue
+            val neutral = lerp(palette.card, palette.raised, 0.25f)
             clipRect(scene.plot.left, scene.plot.top, scene.plot.right, scene.plot.bottom) {
+                if (reveal < 1f) for (floor in scene.floors) {
+                    if (!floor.bounds.overlaps(scene.plot)) continue
+                    if (p < 0.001f) {
+                        val radius = CornerRadius(minOf(4.dp.toPx(), floor.bounds.height * 0.16f))
+                        drawRoundRect(neutral, floor.bounds.topLeft, floor.bounds.size, radius)
+                    } else {
+                        path.reset()
+                        path.moveTo(floor.points[0].x, floor.points[0].y)
+                        for (point in floor.points.drop(1)) path.lineTo(point.x, point.y)
+                        path.close()
+                        drawPath(path, neutral)
+                    }
+                }
                 for (face in scene.faces) {
                     val day = page.days[face.index]
                     if (!face.bounds.overlaps(scene.plot)) continue
@@ -376,10 +383,9 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
                     if (t <= 0f) continue
                     val eased = 1 - (1 - t) * (1 - t) * (1 - t)
                     val level = glide[day.date]
-                    val weight = glide[day.date to true].coerceIn(0f, 1f)
+                    val weight = if (day.selected) glide[day.date to true].coerceIn(0f, 1f) else 0f
                     val base = if (level < 0) lerp(palette.raised, palette.muted, minOf(0.35f, -level))
                         else lerp(palette.raised, palette.controlAccent, level.coerceIn(0f, 1f) * 0.76f)
-                    val neutral = lerp(palette.card, palette.raised, 0.25f)
                     val includedTint = if (abs(level) < 0.001f && (day.future || !day.tracked))
                         lerp(palette.card, palette.raised, if (day.future) 0.47f else 0.76f) else base
                     val tint = lerp(neutral, includedTint, weight)
@@ -435,7 +441,7 @@ private fun ActivityGraph(page: SpendingActivity.Page, neighbor: SpendingActivit
 }
 
 /** Same date mesh, projection and face order as iOS. */
-private class ActivityProjection(page: SpendingActivity.Page, size: Size, density: Float, p: Float, camera: ActivityCamera, levels: Gliding, slide: Float = 0f) {
+private class ActivityProjection(page: SpendingActivity.Page, size: Size, density: Float, p: Float, camera: ActivityCamera, levels: Gliding) {
     class Face(val index: Int, val points: List<Offset>, val shade: Float) {
         val center = points.reduce(Offset::plus) / 4f
         val bounds = Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
@@ -447,6 +453,7 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
     }
 
     val faces: List<Face>
+    val floors: List<Face>
     val scale: Float
     val rowStep: Float
     val origin: Offset
@@ -485,7 +492,7 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
         scale = fit * camera.zoom
         rowStep = scale
         val pan = maxOf(0f, (scale * (right - left) - width) / 2) * camera.focus
-        val centerX = plot.center.x - pan + slide * scale * (1 - p)
+        val centerX = plot.center.x - pan
         val centerY = plot.center.y - maxOf(0f, (scale * (bottom - top) - room) / 2) * camera.focusY
         origin = Offset(centerX - halfWidth * scale, centerY - halfHeight * scale)
         fun project(x: Float, y: Float, z: Float): Offset {
@@ -502,6 +509,7 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
             return dx * dx + dy * dy
         }
         val order = if (p < 0.001f) days.indices.toList() else days.indices.sortedByDescending(::distanceToCell)
+        val baseFaces = mutableListOf<Face>()
         faces = buildList {
             for (i in order) {
                 val day = days[i]
@@ -511,10 +519,11 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
                 val dx = 0.44f
                 val dy = 0.44f
                 val corners = listOf(Offset(x - dx, y - dy), Offset(x + dx, y - dy), Offset(x + dx, y + dy), Offset(x - dx, y + dy))
-                val z = height * maxOf(0f, levels[day.date])
-                val roof = corners.map { project(it.x, it.y, z) }
+                val z = if (day.selected) height * maxOf(0f, levels[day.date]) else 0f
+                val floor = corners.map { project(it.x, it.y, 0f) }
+                val roof = if (z > 0f) corners.map { project(it.x, it.y, z) } else floor
+                baseFaces += Face(i, floor, 0f)
                 if (z > 0f) {
-                    val floor = corners.map { project(it.x, it.y, 0f) }
                     for (a in 0..3) {
                         val b = (a + 1) % 4
                         val u = floor[a]; val v = floor[b]; val w = roof[b]
@@ -525,6 +534,7 @@ private class ActivityProjection(page: SpendingActivity.Page, size: Size, densit
                 add(Face(i, roof, 0f))
             }
         }
+        floors = baseFaces
     }
 
     companion object {
