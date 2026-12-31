@@ -126,13 +126,16 @@ struct MoreView: View {
             let animation = CABasicAnimation(keyPath: "path")
             animation.fromValue = from
             animation.toValue = to
-            animation.duration = 0.36
-            animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0, 0.25, 1)
-            mask.add(animation, forKey: "appear")
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(360))
-                if reveal === snapshot { clearReveal() }
+            animation.duration = 0.62
+            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            CATransaction.begin()
+            CATransaction.setCompletionBlock {
+                Task { @MainActor in
+                    if reveal === snapshot { clearReveal() }
+                }
             }
+            mask.add(animation, forKey: "appear")
+            CATransaction.commit()
         }
         var transaction = SwiftUI.Transaction(animation: nil)
         transaction.disablesAnimations = true
