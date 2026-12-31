@@ -200,7 +200,7 @@ private fun SettlementForm(bill: SharedBill, due: BillDue, row: Transaction? = n
                 MoneyRow(amount, "Repayment") { amount = it }
                 MomentRow("Date", date) { date = it }
                 if (me == from || me == to) AccountPicker(if (me == from) "Paid from" else "Received in", book.payable, account) { account = it }
-                else FormText("Your accounts stay unchanged.")
+                else FormText("Your accounts stay unchanged.", style = F.caption)
             }
         }
         Section("After payment") { FormText(message ?: next.exceptionOrNull()?.message.orEmpty()) }

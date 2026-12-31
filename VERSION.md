@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 202); Android 0.18.38
+- **Version:** 1.0 (build 203); Android 0.18.39
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 203) and Android 0.18.39, form notes
+
+- Supporting notes below form controls and sections use the shared caption size.
 
 ### 1.0 (build 202) and Android 0.18.38, sign-in methods
 

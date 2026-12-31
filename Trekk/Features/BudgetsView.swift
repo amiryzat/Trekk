@@ -660,12 +660,12 @@ private struct BudgetFormView: View {
                     Picker("Period", selection: $period) { ForEach(BudgetExtra.periods, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                     if period == .daily { WeekdayRow(days: $days) }
                 } footer: {
-                    if period == .daily { Text("Only spending on these days counts.").font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+                    if period == .daily { FormFooterNote(text: "Only spending on these days counts.") }
                 }.listRowBackground(Theme.card)
                 Section {
                     Toggle("Budget alerts", isOn: $alerts).tint(Theme.controlAccent)
                 } footer: {
-                    Text("At 80%, at the limit and when you go over.").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "At 80%, at the limit and when you go over.")
                 }.listRowBackground(Theme.card)
                 if budget != nil {
                     Section {
@@ -784,7 +784,7 @@ private struct GoalFormView: View {
                     Toggle("Deadline", isOn: $hasDeadline).tint(Theme.controlAccent)
                     if hasDeadline { DatePicker("Reach it by", selection: $deadline, displayedComponents: .date) }
                 } footer: {
-                    if let hint { Text(hint).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+                    if let hint { FormFooterNote(text: hint) }
                 }.listRowBackground(Theme.card)
                 Section {
                     Toggle("Save automatically", isOn: $savesItself).tint(Theme.controlAccent)
@@ -795,8 +795,7 @@ private struct GoalFormView: View {
                     }
                 } footer: {
                     if savesItself {
-                        Text("Raises the saved amount until the target is reached. It moves no money and adds no transaction.")
-                            .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        FormFooterNote(text: "Raises the saved amount until the target is reached. It moves no money and adds no transaction.")
                     }
                 }.listRowBackground(Theme.card)
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }

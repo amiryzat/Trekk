@@ -276,7 +276,7 @@ struct AccountEditView: View {
         } header: {
             Text("Balance").foregroundStyle(Theme.muted)
         } footer: {
-            Text("Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.").foregroundStyle(Theme.muted)
+            FormFooterNote(text: "Changing the opening balance makes it the current balance right now; earlier history is kept but no longer counted. A recorded adjustment adds a dated entry to transaction history.")
         }
         .listRowBackground(Theme.card)
     }
@@ -295,7 +295,7 @@ struct AccountEditView: View {
         } header: {
             Text("Opening balance").foregroundStyle(Theme.muted)
         } footer: {
-            if canSplit, splits { Text("Move money from an existing account into this one. Your total balance stays the same.").foregroundStyle(Theme.muted) }
+            if canSplit, splits { FormFooterNote(text: "Move money from an existing account into this one. Your total balance stays the same.") }
         }
         .listRowBackground(Theme.card)
         .animation(reduceMotion ? nil : .snappy, value: canSplit)
@@ -380,7 +380,7 @@ private struct OpeningBalanceFormView: View {
                 } header: {
                     Text("Opening balance").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("This changes the baseline for the account. It does not add a transaction.").foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "This changes the baseline for the account. It does not add a transaction.")
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {
@@ -449,7 +449,7 @@ private struct BalanceAdjustmentFormView: View {
                 } header: {
                     Text("Note").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.").foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.")
                 }
                 .listRowBackground(Theme.card)
                 if let errorMessage {

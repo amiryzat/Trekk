@@ -30,7 +30,7 @@ struct ReceiptScanView: View {
                     Label("Import Receipt Image", glyph: "photo")
                 }.disabled(isReading)
                 if isReading { ProgressView("Reading receipt…") }
-                if accountModels.isEmpty { Text("Add an account before saving your scanned expense.").foregroundStyle(Theme.muted) }
+                if accountModels.isEmpty { FormFooterNote(text: "Add an account before saving your scanned expense.") }
             }.listRowBackground(Theme.card)
         }
         .themedScroll().navigationTitle("Scan Receipt")

@@ -318,7 +318,7 @@ struct TransactionFormView: View {
             if type == .expense || type == .refund || (type == .income && !lines.isEmpty) { items }
             Toggle(type == .income ? "Leave out of income" : "Leave out of spending", isOn: $leftOut)
         } footer: {
-            if let hint = itemsHint { Text(hint).foregroundStyle(Theme.muted) }
+            if let hint = itemsHint { FormFooterNote(text: hint) }
         }
         .listRowBackground(Theme.card)
     }

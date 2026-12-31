@@ -73,7 +73,7 @@ struct SplitReceiptScan: View {
                         }
                         if !pages.isEmpty { Button("Start Over", role: .destructive) { pages = []; self.result = nil; self.image = nil; raw = ""; message = "" } }
                     } footer: {
-                        Text("Add sections of one receipt in order. Images stay on this device and are discarded when you close the scan.").foregroundStyle(Theme.muted)
+                        FormFooterNote(text: "Add sections of one receipt in order. Images stay on this device and are discarded when you close the scan.")
                     }.listRowBackground(Theme.card)
                 }
             }
@@ -168,7 +168,7 @@ struct SplitReceiptScan: View {
             LabeledContent("Total", value: read.totalSen.map(Money.format) ?? "Check")
             if read.reconciled { Label("Items and total match", glyph: "checkmark.circle") }
             ForEach(read.warnings.indices, id: \.self) { Text(read.warnings[$0]).foregroundStyle(Theme.warning) }
-        } footer: { Text("Tap Use to edit items, charges and the amount before saving.").foregroundStyle(Theme.muted) }
+        } footer: { FormFooterNote(text: "Tap Use to edit items, charges and the amount before saving.") }
         .listRowBackground(Theme.card)
         Section {
             DisclosureGroup("Check scanned text") {

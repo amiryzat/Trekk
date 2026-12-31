@@ -30,8 +30,7 @@ struct CSVTransferView: View {
             Section {
                 Button("Choose Wallet CSV") { showImporter = true }
                     .disabled(busy)
-                Text("Semicolon-delimited MYR files. Dates use Kuala Lumpur time. Nothing is saved until you confirm the preview.")
-                    .foregroundStyle(Theme.muted)
+                FormFooterNote(text: "Semicolon-delimited MYR files. Dates use Kuala Lumpur time. Nothing is saved until you confirm the preview.")
                 if busy { ProgressView("Reading CSV…") }
             }
             if let preview {
@@ -50,10 +49,8 @@ struct CSVTransferView: View {
                     if !preview.newCategories.isEmpty {
                         Text("New categories: " + preview.newCategories.joined(separator: ", "))
                     }
-                    Text("Existing account and category names are matched automatically, and a bank's name goes to your account at that bank. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Payments from before you last set an account's balance don't change that balance.")
-                        .foregroundStyle(Theme.muted)
-                    Text("Matching account, timestamp, type, amount, note and payee are treated as duplicates, including identical rows in this file. Review overlapping bank or manual records before importing.")
-                        .foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "Existing account and category names are matched automatically, and a bank's name goes to your account at that bank. Missing accounts start at RM0.00. Wallet category names, notes and labels are preserved. Payments from before you last set an account's balance don't change that balance.")
+                    FormFooterNote(text: "Matching account, timestamp, type, amount, note and payee are treated as duplicates, including identical rows in this file. Review overlapping bank or manual records before importing.")
                     Button("Import \(preview.rows.count) transactions") { confirmImport() }
                         .disabled(preview.rows.isEmpty || busy)
                     Button("Cancel preview", role: .cancel) { self.preview = nil; rows = [] }
@@ -66,8 +63,7 @@ struct CSVTransferView: View {
                         showExporter = true
                     } catch { notice = csvMessage(error) }
                 }
-                Text("Exports all confirmed transactions with Wallet columns, signed MYR amounts and exact timestamps to the second. Extra Trekk columns preserve refunds, balance adjustments and transfer destinations. Review inbox text is excluded.")
-                    .foregroundStyle(Theme.muted)
+                FormFooterNote(text: "Exports all confirmed transactions with Wallet columns, signed MYR amounts and exact timestamps to the second. Extra Trekk columns preserve refunds, balance adjustments and transfer destinations. Review inbox text is excluded.")
             }
         }
         .font(Theme.font(.body))

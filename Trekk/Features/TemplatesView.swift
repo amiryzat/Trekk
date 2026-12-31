@@ -115,7 +115,7 @@ struct TemplateFormView: View {
                 } header: {
                     Text("Amount (optional)").foregroundStyle(Theme.muted)
                 } footer: {
-                    Text("Leave it empty if it changes every time.").foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "Leave it empty if it changes every time.")
                 }
                 .listRowBackground(Theme.card)
                 Section {

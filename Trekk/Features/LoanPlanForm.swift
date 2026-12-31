@@ -659,7 +659,7 @@ struct PayLaterPurchaseForm: View {
             if tracksInBills {
                 VStack(alignment: .leading, spacing: 10) {
                     SegmentedSelector("How is it paid?", selection: $paymentMode, options: kind == .plan ? SubscriptionPayment.allCases : [.onCheck, .reminder]) { $0.title }
-                    Text(paymentMode.note(hasAccount: paidFromID != nil || paymentMode != .automatic)).font(Theme.font(.footnote)).foregroundStyle(Theme.muted)
+                    FormFooterNote(text: paymentMode.note(hasAccount: paidFromID != nil || paymentMode != .automatic))
                 }
             }
         }

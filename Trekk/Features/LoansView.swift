@@ -17,8 +17,7 @@ struct RepaymentBudgetForm: View {
                 Section {
                     LabeledContent("Monthly repayment budget") { MoneyField(title: "0.00", text: $text) }
                 } footer: {
-                    Text("The most you want to spend on instalments each month.")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "The most you want to spend on instalments each month.")
                 }
                 .listRowBackground(Theme.card)
             }
@@ -214,8 +213,7 @@ struct PayLaterSettleForm: View {
                         if quote > remaining { return " The extra \(Money.format(quote - remaining)) is recorded as a fee correction." }
                         return ""
                     }()
-                    Text("\(Money.format(remaining)) is left on this plan. Enter the amount your lender quoted to pay it off now.\(note)")
-                        .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                    FormFooterNote(text: "\(Money.format(remaining)) is left on this plan. Enter the amount your lender quoted to pay it off now.\(note)")
                 }
                 .listRowBackground(Theme.card)
             }

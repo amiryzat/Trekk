@@ -15,11 +15,6 @@ func optionalSen(_ text: String) -> Int? {
 
 func moneyText(_ sen: Int?) -> String { sen.map { $0 == 0 ? "" : Money.plain($0) } ?? "" }
 
-struct FormFooterNote: View {
-    let text: String
-    var body: some View { Text(text).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
-}
-
 // MARK: - Account
 
 struct PayLaterAccountForm: View {

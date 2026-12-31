@@ -479,6 +479,12 @@ struct IconBadge: View {
     }
 }
 
+/// Supporting copy under a form control or section.
+struct FormFooterNote: View {
+    let text: String
+    var body: some View { Text(text).font(Theme.font(.caption)).foregroundStyle(Theme.muted) }
+}
+
 /// Badge, title and subtitle, with optional right-aligned amount and caption.
 struct CardRow: View {
     let symbol: String
