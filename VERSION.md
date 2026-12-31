@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 204); Android 0.18.40
+- **Version:** 1.0 (build 205); Android 0.18.41
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 205) and Android 0.18.41, appearance animation timing
+
+- The appearance reveal lasts 620 ms with gentler easing. iPhone clears the outgoing frame when the animation ends, and Android smooths the circle edge.
 
 ### 1.0 (build 204) and Android 0.18.40, appearance animation
 

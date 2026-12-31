@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "205",
+    "iosVersion": "1.0",
+    "androidBuild": 130,
+    "androidVersion": "0.18.41",
+    "improvements": ["Dark and Light spread across the screen more gradually, with a gentler start and finish."]
+  },
+  {
     "iosBuild": "204",
     "iosVersion": "1.0",
     "androidBuild": 129,

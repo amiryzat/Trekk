@@ -15,8 +15,11 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -98,21 +101,24 @@ private class AppearanceReveal(private val window: Window) {
                 var radius = hypot(origin.width, origin.height) / 2
                 val end = hypot(maxOf(center.x, host.width - center.x), maxOf(center.y, host.height - center.y)) + 1f
                 val picture = object : View(host.context) {
-                    private val hole = Path()
+                    private val cover = Path()
+                    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = BitmapShader(before, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    }
+
                     override fun onDraw(canvas: Canvas) {
-                        hole.rewind()
-                        hole.addCircle(center.x, center.y, radius, Path.Direction.CW)
-                        val saved = canvas.save()
-                        canvas.clipOutPath(hole)
-                        canvas.drawBitmap(before, 0f, 0f, null)
-                        canvas.restoreToCount(saved)
+                        cover.rewind()
+                        cover.fillType = Path.FillType.EVEN_ODD
+                        cover.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
+                        cover.addCircle(center.x, center.y, radius, Path.Direction.CW)
+                        canvas.drawPath(cover, paint)
                     }
                 }
                 picture.layout(0, 0, host.width, host.height)
                 host.overlay.add(picture)
                 movement = ValueAnimator.ofFloat(radius, end).apply {
-                    duration = 360
-                    interpolator = PathInterpolator(0.25f, 0f, 0.25f, 1f)
+                    duration = 620
+                    interpolator = PathInterpolator(0.42f, 0f, 0.58f, 1f)
                     addUpdateListener { radius = it.animatedValue as Float; picture.invalidate() }
                     doOnEnd { host.overlay.remove(picture); movement = null }
                 }
