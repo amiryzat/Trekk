@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 209); Android 0.19.3
+- **Version:** 1.0 (build 210); Android 0.19.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 210) and Android 0.19.4, focused Spending Activity
+
+- Short periods show square tiles in a five-month calendar context centred on the selected dates. Only elapsed dates within the selection can be inspected. Calendar-year padding stays blank and rolling years keep their cross-year labels.
 
 ### 1.0 (build 209) and Android 0.19.3, unified Spending Activity
 
