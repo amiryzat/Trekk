@@ -73,8 +73,8 @@ fun StatisticsTab() {
     val ui = LocalUi.current
     val book = LocalBook.current
     val chosen = rememberSaveable(stateSaver = filterSaver) { mutableStateOf(TransactionFilter(period = DatePeriod.THIS_MONTH)) }
+    val activityWave = remember { mutableFloatStateOf(0f) }
     Filtered(chosen, showsActivity = true) { figures ->
-        val activityWave = remember(chosen.value) { mutableFloatStateOf(0f) }
         val report = figures.report
         TabList(gap = 10.dp, room = panelHeight) {
             item("title") { TabTitle("Statistics") { ShareReport(report) } }
