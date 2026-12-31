@@ -35,21 +35,28 @@ struct ProfileRow: View {
     @Query private var profiles: [ProfileModel]
 
     var body: some View {
-        HStack(spacing: 12) {
-            ProfileAvatar(size: 40)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 14) {
+            ProfileAvatar(size: 68)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(profiles.first?.username ?? "Profile")
-                    .font(Theme.font(.headline, weight: .semibold))
+                    .font(Theme.font(.title2, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Text(SyncEngine.shared.account ?? "Signed out. Sign in again")
-                    .font(Theme.font(.caption))
+                    .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.muted)
             }
-            .lineLimit(2)
-            Spacer(minLength: 8)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.apricot)
+                .frame(width: 30, height: 30)
+                .background(Theme.amberWash, in: .circle)
+                .accessibilityHidden(true)
         }
-        .padding(14)
-        .card()
+        .padding(20)
+        .card(radius: 24)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("profile-setting")
