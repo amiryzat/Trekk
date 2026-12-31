@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 206); Android 0.19.0
+- **Version:** 1.0 (build 207); Android 0.19.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 207) and Android 0.19.1, annual Spending Activity
+
+- Spending Activity shows a rolling year regardless of the Statistics period. The cells reveal right to left on scroll, morph into the same 3D landscape, and support zoom and daily details.
 
 ### 1.0 (build 206) and Android 0.19.0, Spending Activity
 

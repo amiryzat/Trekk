@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "207",
+    "iosVersion": "1.0",
+    "androidBuild": 132,
+    "androidVersion": "0.19.1",
+    "improvements": ["Spending Activity now shows a rolling year in one compact heatmap or interactive 3D landscape."]
+  },
+  {
     "iosBuild": "206",
     "iosVersion": "1.0",
     "androidBuild": 131,

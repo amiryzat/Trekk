@@ -6,14 +6,16 @@ import SwiftUI
 struct Statistics {
     let report: Report
     let balance: BalanceHistory
+    let activity: SpendingActivity?
     let transactions: [Transaction]
     let accounts: [Account]
     let categories: [Category]
     /// The day of the last payment, with or without the filter.
     let latest: Date
 
-    init(_ filter: TransactionFilter, transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now) {
+    init(_ filter: TransactionFilter, transactions: [Transaction], accounts: [Account], categories: [Category], now: Date = .now, showsActivity: Bool = false) {
         let found = filter.removing(.dates).apply(to: transactions, accounts: accounts, categories: categories, now: now)
+        activity = showsActivity ? SpendingActivity(filtered: found, all: transactions, now: now) : nil
         let known = filter.without(missingFrom: accounts, categories)
         report = Report(filter.reportPeriod(found, at: now), transactions: found, accounts: accounts, categories: categories, today: now)
         balance = BalanceHistory(accounts: BalanceHistory.accounts(accounts, chosen: known.accountIDs), transactions: transactions,
@@ -40,7 +42,7 @@ struct StatisticsView: View {
 
     var body: some View {
         NavigationStack {
-            StatisticsPage(repository: repository, title: "Statistics", filter: $filter) { figures, _ in
+            StatisticsPage(repository: repository, title: "Statistics", filter: $filter, showsActivity: true) { figures, _ in
                 ForEach(StatisticsKind.allCases, id: \.self) { kind in
                     // The card opens into its page, and the page goes back into the card.
                     NavigationLink {
@@ -55,7 +57,7 @@ struct StatisticsView: View {
                 if figures.report.bars.count > 1, figures.report.bars.contains(where: { $0.amountSen != 0 }) {
                     ReportBars(report: figures.report, categories: figures.categories).id(figures.report.period)
                 }
-                SpendingActivityCard(activity: SpendingActivity(figures.report))
+                if let activity = figures.activity { SpendingActivityCard(activity: activity) }
             } share: { type, figures in share(type, figures) }
             .themedScroll()
         }
@@ -85,6 +87,7 @@ private struct StatisticsPage<Content: View>: View {
     let repository: Repository
     let title: String
     @Binding var filter: TransactionFilter
+    var showsActivity = false
     @ViewBuilder let content: (Statistics, _ edit: @escaping (Transaction) -> Void) -> Content
     var share: ((String, Statistics) -> Void)?
 
@@ -99,7 +102,7 @@ private struct StatisticsPage<Content: View>: View {
     var body: some View {
         let figures = resting.value(tabRest) {
             Statistics(filter, transactions: payments, accounts: accountModels.map(\.value).inOrder,
-                       categories: categoryModels.map(\.value).sorted { $0.name < $1.name })
+                       categories: categoryModels.map(\.value).sorted { $0.name < $1.name }, showsActivity: showsActivity)
         }
         let accounts = figures.accounts, categories = figures.categories
         let parts = filter.without(missingFrom: accounts, categories).parts(accounts: accounts, categories: categories).filter { $0.part != .dates && $0.part != .sort }

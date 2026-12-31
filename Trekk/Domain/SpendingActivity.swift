@@ -1,63 +1,61 @@
 import Foundation
 
-/// Calendar view of Statistics' already filtered report. Both render modes use these same signed amounts.
+/// A rolling year on Trekk's Monday-first Kuala Lumpur calendar, independent of the report period.
 struct SpendingActivity {
     struct Day {
         let date: Date
-        let number: Int
-        let inPeriod: Bool
-        let future: Bool
+        let inRange: Bool
+        let tracked: Bool
         let sen: Int
         let count: Int
-        /// Square-root scale against the largest positive day in the selected period.
         let level: Double
     }
 
-    let period: ReportPeriod
-    let total: Int
+    let start: Date
     let today: Date
-    private let daily: [Date: (sen: Int, count: Int)]
-    private let peak: Int
+    let total: Int
+    let days: [Day]
+    let highest: Day?
+    let months: [(week: Int, label: String)]
+    var weeks: Int { days.count / 7 }
 
-    init(_ report: Report, today: Date = .now) {
-        period = report.period
-        total = report.totals.spendingSen
-        let today = Ledger.calendar.startOfDay(for: today)
-        self.today = today
+    /// The same non-date filtered rows that feed Statistics. Tracking starts with the first confirmed dated entry in the book.
+    init(filtered: [Transaction], all: [Transaction], now: Date) {
+        let calendar = Ledger.calendar
+        let today = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: today)!
+        let start = calendar.date(byAdding: .year, value: -1, to: end)!
+        let first = calendar.dateInterval(of: .weekOfYear, for: start)!.start
+        let last = calendar.dateInterval(of: .weekOfYear, for: today)!.end
+        let tracking = all.lazy.filter { $0.status == .confirmed }.compactMap(\.occurredAt).min()
+            .map { calendar.startOfDay(for: $0) }
         var daily: [Date: (sen: Int, count: Int)] = [:]
-        for payment in report.rows {
-            let sen = payment.spendingSen
-            guard sen != 0, let date = payment.occurredAt else { continue }
-            let day = Ledger.calendar.startOfDay(for: date)
+        var total = 0
+        for entry in filtered {
+            let sen = entry.spendingSen
+            guard sen != 0, let date = entry.occurredAt, date >= start, date < end else { continue }
+            let day = calendar.startOfDay(for: date)
             daily[day, default: (0, 0)].sen += sen
             daily[day, default: (0, 0)].count += 1
+            total += sen
         }
-        self.daily = daily
-        peak = max(1, daily.lazy.filter { $0.key <= today }.map { $0.value.sen }.max() ?? 0)
-    }
-
-    var firstMonth: Date { Ledger.startOfMonth(containing: period.start) }
-    var lastMonth: Date { Ledger.startOfMonth(containing: period.lastDay) }
-    var defaultMonth: Date { Ledger.startOfMonth(containing: min(max(today, period.start), period.lastDay)) }
-
-    func month(_ date: Date, by step: Int) -> Date {
-        Ledger.calendar.date(byAdding: .month, value: step, to: date) ?? date
-    }
-
-    func days(in month: Date) -> [Day] {
-        let calendar = Ledger.calendar
-        guard let start = calendar.dateInterval(of: .weekOfYear, for: month)?.start,
-              let nextMonth = calendar.date(byAdding: .month, value: 1, to: month) else { return [] }
-        let last = calendar.date(byAdding: .day, value: -1, to: nextMonth) ?? month
-        let end = calendar.dateInterval(of: .weekOfYear, for: last)?.end ?? nextMonth
-        let count = calendar.dateComponents([.day], from: start, to: end).day ?? 0
-        return (0..<count).compactMap { offset in
-            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
-            let included = date >= month && date < nextMonth && period.contains(date)
-            let amounts = included ? daily[date] : nil
-            let sen = amounts?.sen ?? 0
-            return Day(date: date, number: calendar.component(.day, from: date), inPeriod: included, future: date > today,
-                       sen: sen, count: amounts?.count ?? 0, level: date > today ? 0 : sqrt(Double(max(0, sen)) / Double(peak)))
+        let peak = max(1, daily.values.map(\.sen).max() ?? 0)
+        var days: [Day] = [], months: [(Int, String)] = []
+        for offset in 0..<(calendar.dateComponents([.day], from: first, to: last).day ?? 0) {
+            let date = calendar.date(byAdding: .day, value: offset, to: first)!
+            let inRange = date >= start && date <= today
+            let sen = daily[date]?.sen ?? 0
+            if inRange, date == start || calendar.component(.day, from: date) == 1 {
+                months.append((offset / 7, ReportPeriod.text(date, "MMM")))
+            }
+            days.append(Day(date: date, inRange: inRange, tracked: inRange && (tracking.map { date >= $0 } ?? false),
+                            sen: sen, count: daily[date]?.count ?? 0, level: sqrt(Double(max(0, sen)) / Double(peak))))
         }
+        self.start = start
+        self.today = today
+        self.total = total
+        self.days = days
+        self.months = months
+        highest = days.filter { $0.sen > 0 }.max { $0.sen < $1.sen }
     }
 }

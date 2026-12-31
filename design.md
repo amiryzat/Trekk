@@ -192,7 +192,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 
 - Spending previews three recipient groups and opens a searchable, sortable full ranking. Groups use report merchant keys and net spending, with the complete filtered spending total as the percentage denominator. Identical display names retain separate keys; generic initials do not imply a verified brand.
 
-- Statistics ends with Spending Activity. The calendar shows one Monday-to-Sunday month at a time, with the report total and a detail strip for the selected day. Neutral cells show no net spending, subdued cells sit outside the shown month or selected range, and dashed outlines mark future days. A net refund stays flat with an outline. The square-root scale compares positive days across the whole selected period and keeps monetary amounts exact in the detail strip. The 3D graph reserves more room and responds to drag and pinch. Reset view and previous/next day controls provide alternatives to gestures.
+- Statistics ends with Spending Activity. A fixed-height chart shows the rolling year in weekly columns from left to right and weekdays from top to bottom. The period selector affects the other Statistics cards. Non-date filters affect the heatmap too. Neutral cells show no net spending, faint cells mark dates before the first confirmed entry and partial weeks end at today. Only cells scale and fade during the right-to-left entrance, which pauses offscreen. The same mesh tilts and extrudes using a square-root scale. Pinch to zoom, pan the flat view when zoomed, and drag to orbit the 3D view. A compact footer shows the highest spending day or the selected date and its exact amount and transaction count.
 
 ### Reusable interface patterns
 
