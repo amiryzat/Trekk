@@ -33,20 +33,14 @@ struct AccountSection: View {
                 emailRow
             }
             SettingsGroup("Sign-in methods") {
-                if let info {
-                    Button { note = nil; settingPassword = true } label: {
-                        row("lock", info.hasPassword ? "Change Password" : "Create Password", info.hasPassword ? "On" : "Off")
-                    }
-                    .disabled(engine.passwordLoginIsOn == false)
-                    provider("google", "Google", "globe", info)
-                    if engine.options.apple { provider("apple", "Apple", "apple.logo", info) }
-                    if engine.options.emailCodes, engine.email?.isEmpty == false { row("envelope.badge", "Email code", "On") }
-                } else if hasFailed {
-                    Button { Task { await load() } } label: { row("arrow.clockwise", "Try Again", "Couldn't reach the server") }
-                } else {
-                    // As tall as the rows that come, so the buttons below never move under a finger.
-                    let rows = [true, true, engine.options.apple, engine.options.emailCodes && engine.email?.isEmpty == false].filter(\.self).count
-                    ProgressView().frame(maxWidth: .infinity, minHeight: CGFloat(rows * 69 - 1))
+                Button { note = nil; settingPassword = true } label: {
+                    row("lock", info.map { $0.hasPassword ? "Change Password" : "Create Password" } ?? "Password")
+                }
+                .disabled(info == nil || engine.passwordLoginIsOn == false)
+                provider("google", "Google", "globe", info)
+                if engine.options.apple { provider("apple", "Apple", "apple.logo", info) }
+                if hasFailed {
+                    Button { Task { await load() } } label: { row("arrow.clockwise", "Try Again", "Couldn't check your sign-in methods") }
                 }
             }
             leaving
@@ -151,15 +145,16 @@ struct AccountSection: View {
             .overlay { if isWorking { ProgressView().padding(.trailing, 14) } }
     }
 
-    @ViewBuilder private func provider(_ id: String, _ name: String, _ symbol: String, _ info: LoginInfo) -> some View {
-        let isConnected = info.has(id)
-        let canChange = engine.options.linking && (!isConnected || info.canDisconnect(id, emailCodes: engine.options.emailCodes))
+    @ViewBuilder private func provider(_ id: String, _ name: String, _ symbol: String, _ info: LoginInfo?) -> some View {
+        let isConnected = info?.has(id)
+        let canChange = engine.options.linking && (info.map { !$0.has(id) || $0.canDisconnect(id, emailCodes: engine.options.emailCodes) } ?? false)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                row(symbol, logo: id == "google" ? .googleG : nil, name, isConnected ? "Connected" : "Not connected")
+                row(symbol, logo: id == "google" ? .googleG : nil, name, isConnected.map { $0 ? "Connected" : "Not connected" })
                 if canChange {
-                    action(isConnected ? "Disconnect" : "Connect", "\(isConnected ? "Disconnect" : "Connect") \(name)", isWorking: changing == id) {
-                        if isConnected { disconnecting = id } else {
+                    let title = isConnected == true ? "Disconnect" : "Connect"
+                    action(title, "\(title) \(name)", isWorking: changing == id) {
+                        if isConnected == true { disconnecting = id } else {
                             change(id, "connect it") {
                                 try await engine.connect(id) { url in
                                     try await browser.authenticate(using: url, callback: .customScheme(CloudConfig.scheme), additionalHeaderFields: [:])
@@ -173,7 +168,7 @@ struct AccountSection: View {
         }
     }
 
-    private func row(_ symbol: String, logo: ImageResource? = nil, _ title: String, _ value: String) -> some View {
+    private func row(_ symbol: String, logo: ImageResource? = nil, _ title: String, _ value: String? = nil) -> some View {
         CardRow(symbol: symbol, logo: logo, title: title, subtitle: value, subtitleLines: 2, drawsCard: false)
     }
 
@@ -183,8 +178,9 @@ struct AccountSection: View {
 
     private func load() async {
         hasFailed = false
+        async let freshInfo = engine.loginInfo()
         await engine.checkLoginOptions()
-        do { info = try await engine.loginInfo() } catch { hasFailed = info == nil }
+        do { info = try await freshInfo } catch { hasFailed = info == nil }
     }
 
     private func change(_ provider: String, _ what: String, _ work: @escaping () async throws -> Void) {

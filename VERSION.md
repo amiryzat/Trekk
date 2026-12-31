@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 201); Android 0.18.37
+- **Version:** 1.0 (build 202); Android 0.18.38
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 202) and Android 0.18.38, sign-in methods
+
+- Profile shows the sign-in methods while it checks their status. Password actions have no On or Off subtitle, and the read-only Email code row is removed.
 
 ### 1.0 (build 201) and Android 0.18.37, profile card
 
