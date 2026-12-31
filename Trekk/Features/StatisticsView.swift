@@ -59,7 +59,7 @@ struct StatisticsView: View {
                     ReportBars(report: figures.report, categories: figures.categories).id(figures.report.period)
                 }
                 if let activity = figures.activity {
-                    SpendingActivityCard(activity: activity) { day in
+                    SpendingActivityCard(activity: activity, filter: filter) { day in
                         page?.transactions = filter.withDates(of: TransactionFilter(from: day, to: day))
                     }
                 }

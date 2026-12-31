@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 210); Android 0.19.4
+- **Version:** 1.0 (build 211); Android 0.19.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 211) and Android 0.19.5, Spending Activity filter reveal
+
+- The heatmap replays its tile reveal when the Statistics filter changes. If the graph is offscreen, the animation waits until it comes into view.
 
 ### 1.0 (build 210) and Android 0.19.4, focused Spending Activity
 

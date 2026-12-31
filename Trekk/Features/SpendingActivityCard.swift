@@ -6,6 +6,7 @@ private let activityRevealDuration = 0.84
 
 struct SpendingActivityCard: View {
     let activity: SpendingActivity
+    let filter: TransactionFilter
     let open: (Date) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -17,6 +18,10 @@ struct SpendingActivityCard: View {
     @State private var visible = false
     @State private var elapsed = 0.0
     @State private var began: Date?
+
+    private var canReveal: Bool {
+        visible && tabRest == nil && scenePhase == .active && !reduceMotion
+    }
 
     var body: some View {
         let index = pageStart.flatMap { activity.starts.firstIndex(of: $0) } ?? activity.starts.count - 1
@@ -105,7 +110,11 @@ struct SpendingActivityCard: View {
             if let selected, !activity.period.contains(selected) { self.selected = nil }
         }
         .onDisappear { visible = false }
-        .onChange(of: visible && tabRest == nil && scenePhase == .active && !reduceMotion, initial: true) { _, running in
+        .onChange(of: filter) {
+            elapsed = 0
+            began = canReveal ? .now : nil
+        }
+        .onChange(of: canReveal, initial: true) { _, running in
             if running, elapsed < activityRevealDuration { began = .now }
             else { pauseReveal() }
         }

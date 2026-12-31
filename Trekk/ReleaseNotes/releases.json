@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "211",
+    "iosVersion": "1.0",
+    "androidBuild": 136,
+    "androidVersion": "0.19.5",
+    "improvements": ["Spending Activity replays its tile reveal when you change Statistics filters."]
+  },
+  {
     "iosBuild": "210",
     "iosVersion": "1.0",
     "androidBuild": 135,
