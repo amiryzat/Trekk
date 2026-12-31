@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "206",
+    "iosVersion": "1.0",
+    "androidBuild": 131,
+    "androidVersion": "0.19.0",
+    "improvements": ["Statistics shows daily Spending Activity in an interactive calendar that tilts and rises into 3D."]
+  },
+  {
     "iosBuild": "205",
     "iosVersion": "1.0",
     "androidBuild": 130,

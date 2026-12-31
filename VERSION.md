@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 205); Android 0.18.41
+- **Version:** 1.0 (build 206); Android 0.19.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 206) and Android 0.19.0, Spending Activity
+
+- Statistics adds a month-by-month spending calendar that morphs into an interactive 3D view. Both modes follow the selected report period and filters.
 
 ### 1.0 (build 205) and Android 0.18.41, appearance animation timing
 

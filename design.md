@@ -192,6 +192,8 @@ The brief above is the original direction. What shipped differs in these ways; `
 
 - Spending previews three recipient groups and opens a searchable, sortable full ranking. Groups use report merchant keys and net spending, with the complete filtered spending total as the percentage denominator. Identical display names retain separate keys; generic initials do not imply a verified brand.
 
+- Statistics ends with Spending Activity. The calendar shows one Monday-to-Sunday month at a time, with the report total and a detail strip for the selected day. Neutral cells show no net spending, subdued cells sit outside the shown month or selected range, and dashed outlines mark future days. A net refund stays flat with an outline. The square-root scale compares positive days across the whole selected period and keeps monetary amounts exact in the detail strip. The 3D graph reserves more room and responds to drag and pinch. Reset view and previous/next day controls provide alternatives to gestures.
+
 ### Reusable interface patterns
 
 - Before adding a control, search both apps for an equivalent component and its consumers. Keep equivalent screens consistent across platforms while preserving platform-specific interaction and accessibility.

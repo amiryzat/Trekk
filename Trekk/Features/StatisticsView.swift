@@ -55,6 +55,7 @@ struct StatisticsView: View {
                 if figures.report.bars.count > 1, figures.report.bars.contains(where: { $0.amountSen != 0 }) {
                     ReportBars(report: figures.report, categories: figures.categories).id(figures.report.period)
                 }
+                SpendingActivityCard(activity: SpendingActivity(figures.report))
             } share: { type, figures in share(type, figures) }
             .themedScroll()
         }
