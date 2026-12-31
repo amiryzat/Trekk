@@ -53,12 +53,10 @@ private fun Filtered(chosen: MutableState<TransactionFilter>, showsActivity: Boo
     val filter = remember(chosen.value, book) { chosen.value.known(book) }
     val nonDate = filter.removing(FilterPart.Dates)
     val found = remember(nonDate, book, today) { nonDate.apply(book, today) }
-    val activity = remember(showsActivity, found, book, today) {
-        if (showsActivity) SpendingActivity(found, book.transactions, today) else null
-    }
-    val figures = remember(filter, found, activity, book, today) {
+    val figures = remember(filter, found, showsActivity, book, today) {
         val report = Report(filter.reportPeriod(found, today), found, book.accounts, book.categories, today)
         val accounts = BalanceHistory.accounts(book.accounts, filter.accountIds)
+        val activity = if (showsActivity) SpendingActivity(report, found, book.transactions, today) else null
         Statistics(filter, report, accounts, report.balance(accounts, book), activity)
     }
     FilterPanel(filter, figures.report.rows.size, onChange = { chosen.value = it }) { content(figures) }
@@ -106,7 +104,9 @@ fun StatisticsTab() {
                 }
             }
             if (report.bars.size > 1 && report.bars.any { it.amountSen != 0L }) item("bars") { BarsCard(report) }
-            figures.activity?.let { activity -> item("spending-activity") { SpendingActivityCard(activity, activityWave) } }
+            figures.activity?.let { activity -> item("spending-activity") { SpendingActivityCard(activity, activityWave) { day ->
+                ui.push { TransactionsPage(figures.filter.withDates(TransactionFilter(from = day, to = day))) }
+            } } }
         }
     }
 }
