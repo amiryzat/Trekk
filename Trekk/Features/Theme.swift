@@ -789,15 +789,17 @@ struct SegmentedSelector<Option: Hashable>: View {
     /// Directly on the page instead of in a card.
     let onPage: Bool
     let title: (Option) -> String
+    let symbol: ((Option) -> String)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
 
-    init(_ name: String, selection: Binding<Option>, options: [Option], onPage: Bool = false, title: @escaping (Option) -> String) {
+    init(_ name: String, selection: Binding<Option>, options: [Option], onPage: Bool = false, symbol: ((Option) -> String)? = nil, title: @escaping (Option) -> String) {
         self.name = name
         _selection = selection
         self.options = options
         self.onPage = onPage
+        self.symbol = symbol
         self.title = title
     }
 
@@ -807,11 +809,16 @@ struct SegmentedSelector<Option: Hashable>: View {
         let isTight = options.count * (options.map { title($0).count }.max() ?? 0) > 36
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         let word = { (option: Option) in
-            Text(title(option))
+            let text = Text(title(option))
                 .font(Theme.font(isTight ? .footnote : .subheadline, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.6)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, minHeight: 40)
+            return Group {
+                if let symbol {
+                    HStack(spacing: 4) { TrekkGlyph(symbol(option), size: 14).accessibilityHidden(true); text }
+                } else { text }
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 40)
         }
         layout {
             ForEach(options, id: \.self) { option in

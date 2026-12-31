@@ -100,6 +100,7 @@ fun StatisticsTab() {
                 }
             }
             if (report.bars.size > 1 && report.bars.any { it.amountSen != 0L }) item("bars") { BarsCard(report) }
+            item("spending-activity") { SpendingActivityCard(remember(report) { SpendingActivity(report) }) }
         }
     }
 }

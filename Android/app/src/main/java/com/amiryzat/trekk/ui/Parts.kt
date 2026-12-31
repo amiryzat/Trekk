@@ -605,7 +605,7 @@ internal fun Modifier.choiceBackground(on: Boolean, shape: androidx.compose.ui.g
 /** One of a few things side by side, the only such control in the app. The chosen one slides to its place. [inCard]: on a card instead of directly on the page.
  *  [at]: where it is, kept by a page that is made anew when the choice changes. */
 @Composable
-fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, inCard: Boolean = false, at: State<Float> = chosenPlace(options.indexOf(selected)), onSelect: (T) -> Unit) {
+fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: Modifier = Modifier, inCard: Boolean = false, at: State<Float> = chosenPlace(options.indexOf(selected)), icon: ((T) -> Int)? = null, onSelect: (T) -> Unit) {
     val stacked = LocalDensity.current.fontScale >= 1.5f && options.size > 2
     // One size for all of them: long or many words take the smaller one.
     val font = if (options.size * options.maxOf { title(it).length } > 36) F.footnote.semi else F.subhead.semi
@@ -615,7 +615,11 @@ fun <T> Segments(options: List<T>, selected: T, title: (T) -> String, modifier: 
         // As much in the other colour as the orange one covers it, so they always fit together.
         val ink = lerp(c.text, c.onSelected, if (selected in options) (1 - abs(at.value - options.indexOf(item))).coerceIn(0f, 1f) else 0f)
         Box(place.heightIn(min = 42.dp).clip(shape).clickable(role = Role.RadioButton) { onSelect(item) }.semantics { this.selected = item == selected }.padding(4.dp, 6.dp), Alignment.Center) {
-            Fit(title(item), font, ink, least = 0.6f)
+            if (icon == null) Fit(title(item), font, ink, least = 0.6f)
+            else Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(icon(item)), null, Modifier.size(14.dp), ink)
+                Fit(title(item), font, ink, least = 0.6f)
+            }
         }
     }
     val bar = modifier.fillMaxWidth().then(if (inCard) Modifier.clip(RoundedCornerShape(13.dp)).background(c.raised) else Modifier.card(13.dp)).padding(4.dp).drawBehind {
