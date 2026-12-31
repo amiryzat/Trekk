@@ -1,11 +1,16 @@
 import AppIntents
 import SwiftUI
+import UIKit
 
 struct MoreView: View {
     let repository: Repository
     @Binding var appearance: AppAppearance
     @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var switchFrame = CGRect.zero
+    @State private var reveal: UIView?
 
     var body: some View {
         NavigationStack {
@@ -16,19 +21,14 @@ struct MoreView: View {
                         .buttonStyle(.press)
 
                     SettingsGroup("Preferences") {
-                        Button {
-                            var transaction = SwiftUI.Transaction(animation: nil)
-                            transaction.disablesAnimations = true
-                            withTransaction(transaction) {
-                                appearance = appearance == .dark ? .light : .dark
-                            }
-                        } label: {
+                        Button(action: toggleAppearance) {
                             let large = textSize.isAccessibilitySize
                             let layout = large ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
                             layout {
                                 CardRow(symbol: "circle.lefthalf.filled", title: "Appearance", subtitle: appearance.title, drawsCard: false)
                                     .contentTransition(.identity)
                                 AppearanceSwitch(isLight: appearance == .light)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { switchFrame = $0 }
                                     .padding(.trailing, 14)
                                     .padding(.bottom, large ? 14 : 0)
                             }
@@ -88,7 +88,60 @@ struct MoreView: View {
             }
             .navigationTitle("More")
             .themedScroll()
+            .onDisappear(perform: clearReveal)
+            .onChange(of: scenePhase) { if scenePhase != .active { clearReveal() } }
         }
+    }
+
+    private func toggleAppearance() {
+        guard reveal == nil else { return }
+        if !reduceMotion, scenePhase == .active, !switchFrame.isEmpty,
+           let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+           let window = scene.keyWindow, let snapshot = window.snapshotView(afterScreenUpdates: false) {
+            snapshot.frame = window.bounds
+            snapshot.isUserInteractionEnabled = false
+            snapshot.accessibilityElementsHidden = true
+            let center = CGPoint(x: switchFrame.midX, y: switchFrame.midY)
+            let bounds = snapshot.bounds
+            let start = hypot(switchFrame.width, switchFrame.height) / 2
+            let end = hypot(max(center.x - bounds.minX, bounds.maxX - center.x),
+                            max(center.y - bounds.minY, bounds.maxY - center.y)) + 1
+            func covered(_ radius: CGFloat) -> CGPath {
+                let path = CGMutablePath()
+                path.addRect(bounds)
+                path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+                return path
+            }
+
+            // The still image holds the old colours outside the circle. The live switch is already visible inside it.
+            let mask = CAShapeLayer()
+            mask.frame = bounds
+            mask.fillRule = .evenOdd
+            let from = covered(start), to = covered(end)
+            mask.path = to
+            snapshot.layer.mask = mask
+            reveal = snapshot
+            window.addSubview(snapshot)
+
+            let animation = CABasicAnimation(keyPath: "path")
+            animation.fromValue = from
+            animation.toValue = to
+            animation.duration = 0.36
+            animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0, 0.25, 1)
+            mask.add(animation, forKey: "appear")
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(360))
+                if reveal === snapshot { clearReveal() }
+            }
+        }
+        var transaction = SwiftUI.Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { appearance = appearance == .dark ? .light : .dark }
+    }
+
+    private func clearReveal() {
+        reveal?.removeFromSuperview()
+        reveal = nil
     }
 
     private func row(_ title: String, _ subtitle: String, _ symbol: String, highlighted: Bool = false, @ViewBuilder page: @escaping () -> some View) -> some View {
@@ -266,7 +319,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 /// A moon and a sun that change places. The knob takes the new look at once, then slides over while the pill fades. The row around it is the button.
 private struct AppearanceSwitch: View {
     let isLight: Bool
-    /// Where the knob is. It follows by itself, because the rest of the app changes without an animation.
+    /// Where the knob is. It has its own spring, separate from the page reveal.
     @State private var isRight: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

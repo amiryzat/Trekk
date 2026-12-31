@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "204",
+    "iosVersion": "1.0",
+    "androidBuild": 129,
+    "androidVersion": "0.18.40",
+    "improvements": ["Switching appearance reveals the new colours in a circle that expands from the switch."]
+  },
+  {
     "iosBuild": "203",
     "iosVersion": "1.0",
     "androidBuild": 128,
