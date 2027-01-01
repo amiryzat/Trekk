@@ -262,6 +262,7 @@ struct FoldCard<Content: View>: View {
     var opensByItself = false
     /// Where the page remembers what was tapped, when the card itself can go away.
     var kept: Binding<Bool?>?
+    /// Without a bounce, for cards that stand close over each other.
     var foldsInPlace = false
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -286,7 +287,7 @@ struct FoldCard<Content: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-            if isOpen { content.padding(.bottom, 8).transition(foldsInPlace ? AnyTransition(FoldInPlace()) : .opacity) }
+            if isOpen { content.padding(.bottom, 8).transition(.opacity) }
         }
         .padding(.horizontal, 16)
         .rowsCard(radius: 20, edge: 16)

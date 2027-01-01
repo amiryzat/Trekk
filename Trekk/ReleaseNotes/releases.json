@@ -1,5 +1,13 @@
 [
   {
+    "iosBuild": "242",
+    "iosVersion": "1.0",
+    "fixes": [
+      "Months in the repayment schedule open and close more smoothly.",
+      "Closing a month after Show all no longer makes the months below lie over each other."
+    ]
+  },
+  {
     "iosBuild": "241",
     "iosVersion": "1.0",
     "androidBuild": 163,
