@@ -3,6 +3,9 @@ package com.amiryzat.trekk.ui
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +32,7 @@ import com.amiryzat.trekk.domain.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -91,8 +95,43 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
 
     val plan = remember(d, today) { d.plan(editing, today) }
     val worked = remember(d) { d.worked(editing) }
+    // A lender's total decides what is paid each month.
+    val shown = if (d.total.isBlank()) worked else plan.takeIf { it.problem == null }
     var listing by remember { mutableStateOf(false) }
     val chooser = rememberPictureChooser(CropUse.LOGO) { d = d.copy(logo = it) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope() // ends with the form
+    var reading by remember { mutableStateOf(false) }
+    /** What came of the screenshots, and whether that is a problem. */
+    var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    /** More than one plan was found, so the user says which one. */
+    var found by remember { mutableStateOf(emptyList<TikTokPlan>()) }
+    fun fill(plan: TikTokPlan) {
+        // Other is no answer: the category stays as it is.
+        val pick = plan.name?.let { AlertPipeline.suggestCategory(it, book.transactions, book.categories) }
+            ?.takeIf { pick -> book.category(pick.categoryId)?.let { CategoryRules.categoryKey(it.name) != CategoryRules.categoryKey(CategoryRules.other) } == true }
+        val (new, check) = d.filled(plan, pick, today) { bought, tenure -> LoanDraft.firstDue(PayLaterProvider.TIKTOK, bought, tenure, book.payLaterAccounts, accountId) }
+        d = new
+        note = "Filled in. Check: ${check.joinToString(", ")}." to false
+    }
+    val screenshots = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { chosen ->
+        if (chosen.isNotEmpty() && !reading) {
+            reading = true; note = null
+            scope.launch {
+                // The cap is for the older picker, which ignores it.
+                val result = try { TikTokParser.read(chosen.take(10).map { ReceiptOcr.text(context, it) }) } catch (_: IOException) { null }
+                reading = false
+                // The user went on to a running balance meanwhile.
+                if (!d.running) when {
+                    result == null -> note = "An image couldn't be opened. Try again." to true
+                    result.problem != null -> note = result.problem.text to true
+                    result.plans.size == 1 -> fill(result.plans.single())
+                    else -> found = result.plans
+                }
+            }
+        }
+    }
 
     fun save() {
         fun no(text: String) { ui.problem = "Couldn't save" to text }
@@ -130,9 +169,17 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             if (!d.running && plan.problem == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
-                    Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.financialHighlight)
+                    // A lender's total may have its fee inside.
+                    if (charges > 0 || d.total.isBlank()) Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.financialHighlight)
                 }
                 if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
+            }
+        }
+        if (editing == null && !d.running) Section {
+            ActionRow("Fill in from TikTok screenshots", icon = symbolIcon("photo.on.rectangle"), enabled = !reading) { screenshots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                if (reading) FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading screenshots…", style = F.subhead, color = c.muted) }
+                note?.let { (text, isProblem) -> FormText(text, if (isProblem) c.warning else c.muted) }
             }
         }
         Section("Provider") {
@@ -182,8 +229,8 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     }
                 } else Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = worked?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.copy(monthly = it) } }
-                        if (d.isLender || d.first.isNotEmpty()) Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = worked?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
+                        Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = shown?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.withMonthly(it) } }
+                        if (d.isLender || d.first.isNotEmpty()) Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = shown?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
                     }
                 }
                 Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
@@ -213,6 +260,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             if (d.tracks) PaymentChoice(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, d.payer != null || d.payment != BillPayment.AUTOMATIC) { d = d.copy(payment = it) }
         }
     }
+    if (found.isNotEmpty()) Choose("Which plan?", "", found.map { plan -> Triple("${plan.name ?: PayLaterProvider.TIKTOK.title} · ${Money.format(plan.totalSen)}", c.amber) { fill(plan) } }) { found = emptyList() }
     if (discarding) Ask(if (editing == null) "Discard this plan?" else "Discard your changes?", "What you typed isn't saved yet.", "Discard", close = { discarding = false }) {
         prefs.edit().remove(draftKey(editing?.id)).apply()
         ui.close(screen)

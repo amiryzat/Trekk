@@ -35,7 +35,7 @@ enum EmailAddress {
     }
 
     /// One letter missing, extra or different, or two neighbours swapped.
-    private static func isOneSlip(_ a: [Character], _ b: [Character]) -> Bool {
+    static func isOneSlip(_ a: [Character], _ b: [Character]) -> Bool {
         guard a != b, abs(a.count - b.count) < 2 else { return false }
         let start = zip(a, b).prefix { $0 == $1 }.count
         let restA = a[start...], restB = b[start...]

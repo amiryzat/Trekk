@@ -32,7 +32,7 @@ object EmailAddress {
     }
 
     /** One letter missing, extra or different, or two neighbours swapped. */
-    private fun isOneSlip(a: String, b: String): Boolean {
+    fun isOneSlip(a: String, b: String): Boolean {
         if (a == b || abs(a.length - b.length) > 1) return false
         val start = a.commonPrefixWith(b).length
         val restA = a.drop(start); val restB = b.drop(start)

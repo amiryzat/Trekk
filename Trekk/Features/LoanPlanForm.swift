@@ -173,6 +173,39 @@ struct LoanFormDraft: Codable, Equatable {
     static func clear(editing: UUID?, defaults: UserDefaults) {
         defaults.removeObject(forKey: key(editing: editing))
     }
+
+    /// The form with what the screenshots showed, and what the user should check. Everything else keeps its value.
+    /// `firstDue`: when the first instalment usually falls, for a purchase date and tenure.
+    func filled(with plan: TikTokPlan, category suggested: CategoryPick?, today: Date = .now, firstDue: (Date, Int) -> Date) -> (draft: LoanFormDraft, check: [String]) {
+        var draft = self, check: [String] = []
+        draft.kind = .plan
+        draft.provider = .tiktok
+        if let name = plan.name { draft.item = name }
+        if plan.name == nil || plan.nameIsCut { check.append("name") }
+        if let bought = plan.purchased { draft.purchaseDate = bought } else { check.append("purchase date") }
+        if let suggested { draft.category = suggested }
+        draft.tenure = plan.tenure
+        // The lender's own figures, so no rate of Trekk's on top.
+        draft.chargeMode = .none
+        draft.rateText = ""
+        draft.ownCharges = true
+        draft.amountText = Money.plain(plan.totalSen)
+        draft.totalText = draft.amountText
+        draft.monthlyText = ""
+        draft.firstText = ""
+        if plan.amountsAreUnproven { check.append("amounts") }
+        if let first = plan.schedule.first { draft.firstDue = first.dueDate } else {
+            draft.firstDue = firstDue(draft.purchaseDate, plan.tenure)
+            check.append("first payment date")
+        }
+        draft.eachMonth = !plan.isRegular
+        draft.rows = plan.isRegular ? [] : plan.schedule.map { Row(date: $0.dueDate, amountText: Money.plain($0.amountSen)) }
+        let dates = plan.schedule.isEmpty ? PayLaterMath.monthlyDates(from: draft.firstDue, count: plan.tenure) : plan.schedule.map(\.dueDate)
+        let paid = dates.count { $0 < Ledger.calendar.startOfDay(for: today) }
+        draft.paidBeforeText = paid > 0 ? String(paid) : ""
+        check.append("instalments already paid")
+        return (draft, check)
+    }
 }
 
 /// "Loans & BNPL" add sheet (Instalment plan or Running balance) and the Edit plan form.
@@ -221,6 +254,14 @@ struct PayLaterPurchaseForm: View {
     @State private var logo: Data?
     @State private var chooser = PictureChooser(.logo)
     @State private var errorMessage: String?
+    @State private var picksScreenshots = false
+    /// Being read while there are any.
+    @State private var screenshots: [PhotosPickerItem] = []
+    @State private var screenshotNote: (text: String, isProblem: Bool)?
+    /// More than one plan was found, so the user says which one.
+    @State private var foundPlans: [TikTokPlan] = []
+    /// What the screenshots filled in. While the form is still that, fields don't change each other.
+    @State private var filledIn: LoanFormDraft?
 
     init(repository: Repository, snapshot: PayLaterSnapshot, categories: [Category], editing: PayLaterPurchase?,
          accountID preferredAccount: UUID? = nil, kind: LoanKind = .plan) {
@@ -429,6 +470,7 @@ struct PayLaterPurchaseForm: View {
                     KindSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance]) { $0 == .plan ? "Instalment plan" : "Running balance" }
                 }
                 heroSection
+                if editing == nil, kind == .plan { screenshotSection }
                 providerSection
                 if kind == .plan {
                     purchaseSection
@@ -466,31 +508,57 @@ struct PayLaterPurchaseForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
                 ToolbarItem(placement: .confirmationAction) { Button(editing == nil ? "Add" : "Save", action: save) }
             }
-            .onChange(of: provider) { _, new in providerChanged(new) }
-            .onChange(of: purchaseDate) { suggestFirstDue() }
+            .onChange(of: provider) { _, new in if !isAsFilledIn { providerChanged(new) } }
+            .onChange(of: purchaseDate) { if !isAsFilledIn { suggestFirstDue() } }
             .onChange(of: tenure) { old, _ in
+                if isAsFilledIn { return }
                 useUsualCharges()
                 // Grab takes the first of several instalments at once, but not a plan of one.
                 if editing == nil, Ledger.calendar.isDate(firstDue, inSameDayAs: suggested(tenure: old)) { suggestFirstDue() }
                 syncRows(resetDates: false)
             }
-            .onChange(of: firstDue) { syncRows(resetDates: true) }
-            .onChange(of: eachMonth) { _, on in if on { fillRowsFromPlan() } }
+            .onChange(of: firstDue) { if !isAsFilledIn { syncRows(resetDates: true) } }
+            .onChange(of: eachMonth) { _, on in if on, !isAsFilledIn { fillRowsFromPlan() } }
             .onChange(of: kind) { _, new in
                 if new == .runningBalance, paymentMode == .automatic { paymentMode = .onCheck }
                 if new == .runningBalance, item.isEmpty { item = provider.title }
             }
             .crops(chooser) { logo = $0 }
-            .onChange(of: draft) { _, value in storeDraft(value) }
+            .onChange(of: draft) { _, value in
+                if value != filledIn { filledIn = nil }
+                storeDraft(value)
+            }
+            .photosPicker(isPresented: $picksScreenshots, selection: $screenshots, maxSelectionCount: 10, matching: .images)
+            .confirmationDialog("Which plan?", isPresented: Binding(get: { !foundPlans.isEmpty }, set: { if !$0 { foundPlans = [] } }),
+                                titleVisibility: .visible, presenting: foundPlans) { plans in
+                ForEach(plans.indices, id: \.self) { index in
+                    Button("\(plans[index].name ?? PayLaterProvider.tiktok.title) · \(Money.format(plans[index].totalSen))") { fill(with: plans[index]) }
+                }
+            }
             // Typed figures aren't lost to an accidental swipe; Cancel still closes it.
             .interactiveDismissDisabled(!amountText.isEmpty || !item.isEmpty)
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
         }
+        // Ends with the form.
+        .task(id: screenshots) { await readScreenshots() }
     }
 
     // MARK: Sections
+
+    private var screenshotSection: some View {
+        Section {
+            Button { picksScreenshots = true } label: { Label("Fill in from TikTok screenshots", glyph: "photo.on.rectangle") }
+                .disabled(!screenshots.isEmpty)
+            if !screenshots.isEmpty {
+                ProgressView("Reading screenshots…")
+            } else if let note = screenshotNote {
+                Text(note.text).font(Theme.font(.subheadline)).foregroundStyle(note.isProblem ? Theme.warning : Theme.muted)
+            }
+        }
+        .listRowBackground(Theme.card)
+    }
 
     private var heroSection: some View {
         Section {
@@ -507,11 +575,14 @@ struct PayLaterPurchaseForm: View {
                         Text("\(Money.format(monthly)) a month · \(plan.schedule.count) month\(plan.schedule.count == 1 ? "" : "s")")
                             .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                             .lineLimit(1).minimumScaleFactor(0.75)
-                        Text(charges == 0 ? "No charges" : "\(Money.format(charges)) charges")
-                            .font(Theme.font(.caption, weight: .semibold))
-                            .foregroundStyle(charges == 0 ? Theme.income : Theme.financialHighlight)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Theme.tint(charges == 0 ? Theme.income : Theme.financialHighlight), in: .capsule)
+                        // A lender's total may have its fee inside.
+                        if charges > 0 || totalText.isEmpty {
+                            Text(charges == 0 ? "No charges" : "\(Money.format(charges)) charges")
+                                .font(Theme.font(.caption, weight: .semibold))
+                                .foregroundStyle(charges == 0 ? Theme.income : Theme.financialHighlight)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Theme.tint(charges == 0 ? Theme.income : Theme.financialHighlight), in: .capsule)
+                        }
                     }
                     if plan.method.isEstimate && charges > 0 { AmountKindTag(kind: .estimate) }
                 }
@@ -592,8 +663,9 @@ struct PayLaterPurchaseForm: View {
     }
 
     private var scheduleSection: some View {
-        let worked = workedOut
-        let workedMonthly = worked?.schedule.dropFirst().first?.amountSen ?? worked?.schedule.first?.amountSen
+        // A lender's total decides what is paid each month.
+        let worked = totalText.isEmpty ? workedOut?.schedule : (try? plan.get())?.schedule
+        let workedMonthly = worked?.dropFirst().first?.amountSen ?? worked?.first?.amountSen
         return Section {
             if eachMonth {
                 ForEach($rows) { $row in
@@ -608,12 +680,16 @@ struct PayLaterPurchaseForm: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Monthly payment").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        MoneyField(title: workedMonthly.map(Money.plain) ?? "0.00", text: $monthlyText)
+                        MoneyField(title: workedMonthly.map(Money.plain) ?? "0.00", text: Binding { monthlyText } set: {
+                            // The total would win over a monthly payment.
+                            if $0 != monthlyText, !$0.isEmpty { totalText = "" }
+                            monthlyText = $0
+                        })
                             .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))
                     }
                     if isLender || !firstText.isEmpty { VStack(alignment: .leading, spacing: 6) {
                         Text("First payment").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                        MoneyField(title: (worked?.schedule.first?.amountSen).map(Money.plain) ?? "0.00", text: $firstText)
+                        MoneyField(title: (worked?.first?.amountSen).map(Money.plain) ?? "0.00", text: $firstText)
                             .padding(10).background(Theme.raised, in: .rect(cornerRadius: 12))
                     } }
                 }
@@ -667,6 +743,67 @@ struct PayLaterPurchaseForm: View {
     }
 
     // MARK: Actions
+
+    private var isAsFilledIn: Bool { filledIn != nil && draft == filledIn }
+
+    private func readScreenshots() async {
+        guard !screenshots.isEmpty else { return }
+        screenshotNote = nil
+        var result: Result<[TikTokPlan], TikTokProblem>?
+        do {
+            var pages: [String] = []
+            for photo in screenshots {
+                guard let data = try await photo.loadTransferable(type: Data.self) else { throw ReceiptOCRError.unreadable }
+                pages.append(try await Task.detached(priority: .userInitiated) { try ReceiptOCR.text(in: data) }.value)
+                try Task.checkCancellation()
+            }
+            result = TikTokParser.read(pages)
+        } catch { if Task.isCancelled { return } }
+        // The user went on to a running balance meanwhile.
+        if kind == .plan {
+            switch result {
+            case .success(let plans) where plans.count == 1: fill(with: plans[0])
+            case .success(let plans): foundPlans = plans
+            case .failure(let problem): say(problem.rawValue, isProblem: true)
+            case nil: say("An image couldn't be opened. Try again.", isProblem: true)
+            }
+        }
+        screenshots = []
+    }
+
+    /// All fields at once: one by one, each would change the others.
+    private func fill(with plan: TikTokPlan) {
+        // Other is no answer: the category stays as it is.
+        let pick = plan.name.flatMap { try? repository.suggestedCategory(for: $0, type: .expense) }
+        let isOther = categories.first { $0.id == pick?.categoryID }.map { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(CategoryRules.other) } ?? true
+        let (new, check) = draft.filled(with: plan, category: isOther ? nil : pick) {
+            Self.suggestedFirstDue(provider: .tiktok, purchase: $0, tenure: $1, profiles: profileModels.map(\.value), preferred: preferredAccount)
+        }
+        filledIn = new
+        kind = new.kind
+        provider = new.provider
+        item = new.item
+        purchaseDate = new.purchaseDate
+        if let pick = new.category { category = pick }
+        amountText = new.amountText
+        tenure = new.tenure
+        firstDue = new.firstDue
+        chargeMode = new.chargeMode
+        rateText = new.rateText
+        ownCharges = new.ownCharges ?? true
+        monthlyText = new.monthlyText
+        firstText = new.firstText
+        totalText = new.totalText
+        eachMonth = new.eachMonth
+        rows = new.rows.map { Row(date: $0.date, amountText: $0.amountText) }
+        paidBeforeText = new.paidBeforeText
+        say("Filled in. Check: \(check.joined(separator: ", ")).", isProblem: false)
+    }
+
+    private func say(_ text: String, isProblem: Bool) {
+        screenshotNote = (text, isProblem)
+        AccessibilityNotification.Announcement(text).post()
+    }
 
     private func providerChanged(_ new: PayLaterProvider) {
         if editing == nil { tenure = new.offered(tenure) }

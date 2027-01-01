@@ -34,7 +34,7 @@ fun RowScope.Figure(title: String, sen: Long, color: Color = c.text) = Column(Mo
 @Composable
 fun Choose(title: String, text: String, choices: List<Triple<String, Color, () -> Unit>>, showCancel: Boolean = true, close: () -> Unit) = AlertDialog(close, {}, title = { Text(title, style = F.title3) }, containerColor = c.card, text = {
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        Text(text, Modifier.padding(bottom = 8.dp), style = F.subhead, color = c.muted)
+        if (text.isNotEmpty()) Text(text, Modifier.padding(bottom = 8.dp), style = F.subhead, color = c.muted)
         for ((label, color, action) in choices) Text(label, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { close(); action() }.padding(vertical = 14.dp), style = F.body.semi, color = color)
         if (showCancel) Text("Cancel", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = close).padding(vertical = 14.dp), style = F.body, color = c.muted)
     }

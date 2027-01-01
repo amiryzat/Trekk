@@ -1,5 +1,13 @@
 [
   {
+    "iosBuild": "214",
+    "iosVersion": "1.0",
+    "androidBuild": 139,
+    "androidVersion": "0.20.0",
+    "features": ["Fill in a new instalment plan from TikTok PayLater screenshots. They are read on your phone, and you check everything before adding."],
+    "improvements": ["With a lender's total filled in, the plan form shows its real monthly amount."]
+  },
+  {
     "iosBuild": "213",
     "iosVersion": "1.0",
     "androidBuild": 138,
