@@ -237,7 +237,7 @@ private struct DetailLine: Identifiable, Codable, Equatable {
 private struct CategoryFormView: View {
     let repository: Repository
     let category: Category?
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var name: String
     @Kept private var symbol: String
@@ -255,7 +255,7 @@ private struct CategoryFormView: View {
     init(repository: Repository, category: Category?) {
         self.repository = repository; self.category = category
         let draft = FormDraft("category", category?.id.uuidString, of: category, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _name = Kept(category?.name ?? "", "name", draft)
         _symbol = Kept(category?.symbolName ?? "tag", "symbol", draft)
         _colorHex = Kept(category?.displayColor ?? 0xFF7938, "colorHex", draft)
@@ -322,7 +322,7 @@ private struct CategoryFormView: View {
             .navigationTitle(category == nil ? "New category" : "Edit category")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
             .sheet(item: $choosing) { line in

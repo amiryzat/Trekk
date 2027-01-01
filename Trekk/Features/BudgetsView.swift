@@ -629,7 +629,7 @@ private struct BudgetFormView: View {
     /// The id it has now: a budget for another category is another budget.
     private let saved: (Budget.ID) -> Void
     private let deleted: () -> Void
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var categoryID: UUID?
     @Kept private var amountText: String
@@ -642,7 +642,7 @@ private struct BudgetFormView: View {
     init(repository: Repository, categories: [Category], budget: Budget?, saved: @escaping (Budget.ID) -> Void = { _ in }, deleted: @escaping () -> Void = {}) {
         self.repository = repository; self.categories = categories; self.budget = budget; self.saved = saved; self.deleted = deleted
         let draft = FormDraft("budget", budget?.id.uuidString, of: budget, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _categoryID = Kept(budget?.categoryID, "categoryID", draft)
         _amountText = Kept(budget.map { Money.plain($0.limitSen) } ?? "", "amountText", draft)
         _period = Kept(budget?.extra.period ?? .monthly, "period", draft)
@@ -688,7 +688,7 @@ private struct BudgetFormView: View {
             .themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }
@@ -737,7 +737,7 @@ struct WeekdayRow: View {
 private struct GoalFormView: View {
     let repository: Repository
     let goal: SavingsGoal?
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var name: String
     @Kept private var targetText: String
@@ -753,7 +753,7 @@ private struct GoalFormView: View {
     init(repository: Repository, goal: SavingsGoal?) {
         self.repository = repository; self.goal = goal
         let draft = FormDraft("goal", goal?.id.uuidString, of: goal, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _name = Kept(goal?.name ?? "", "name", draft)
         _targetText = Kept(goal.map { Money.plain($0.targetSen) } ?? "", "targetText", draft)
         _savedText = Kept(goal.map { Money.plain($0.savedSen) } ?? "", "savedText", draft)
@@ -803,7 +803,7 @@ private struct GoalFormView: View {
                 .themedForm().tint(Theme.amber).navigationTitle(goal == nil ? "New goal" : "Edit goal")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }

@@ -90,7 +90,13 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
             payer = it.payer?.takeIf { id -> book.account(id) != null }, downFrom = it.downFrom?.takeIf { id -> book.account(id) != null }) } ?: start)
     }
     val typed = if (editing == null) d.amount.isNotBlank() || (d.item.isNotBlank() && d.item != start.item) else d != start
-    LaunchedEffect(d) { prefs.edit().apply { if (typed) putString(draftKey(editing?.id), d.json()) else remove(draftKey(editing?.id)) }.apply() }
+    val key = draftKey(editing?.id)
+    SideEffect { screen?.endDraft = { prefs.edit().remove(key).apply() } }
+    LaunchedEffect(d) {
+        if (screen?.closing != true) {
+            prefs.edit().apply { if (typed) putString(key, d.json()) else remove(key) }.apply()
+        }
+    }
     var discarding by remember { mutableStateOf(false) }
     val close = { if (typed) discarding = true else ui.close(screen) }
     BackHandler(typed && ui.stack.lastOrNull() === screen, close)
@@ -171,7 +177,7 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
         fun no(spot: Spot, text: String) { asking.ask(spot, text) }
         val sen = d.financedSen ?: return no(Spot.AMOUNT, if (d.running) "Enter this month's bill." else "Enter the amount financed.")
         if (d.tracks && d.payment == BillPayment.AUTOMATIC && d.payer == null) return no(Spot.ACCOUNT, PayLaterProblem.NEEDS_PAYER)
-        val done = { _: Any? -> prefs.edit().remove(draftKey(editing?.id)).apply(); ui.close(screen) }
+        val done = { _: Any? -> ui.close(screen) }
         if (d.running) return ui.write(then = done) { createRunningBalance(d.item.ifBlank { d.provider.title }, d.provider, sen, d.firstDue, d.payer, d.tracks, d.payment, d.logo) }
         val off = optionalSen(d.discount)
         val down = optionalSen(d.down)
@@ -315,7 +321,6 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
     }
     if (found.isNotEmpty()) Choose("Which plan?", "", found.map { plan -> Triple("${plan.name ?: PayLaterProvider.TIKTOK.title} · ${Money.format(plan.totalSen)}", c.amber) { fill(plan) } }) { found = emptyList() }
     if (discarding) Ask(if (editing == null) "Discard this plan?" else "Discard your changes?", "What you typed isn't saved yet.", "Discard", close = { discarding = false }) {
-        prefs.edit().remove(draftKey(editing?.id)).apply()
         ui.close(screen)
     }
 }

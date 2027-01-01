@@ -327,6 +327,7 @@ struct PayLaterPurchaseForm: View {
     @State private var foundPlans: [TikTokPlan] = []
     /// What the screenshots filled in. While the form is still that, fields don't change each other.
     @State private var filledIn: LoanFormDraft?
+    @State private var ended = false
 
     init(repository: Repository, snapshot: PayLaterSnapshot, categories: [Category], editing: PayLaterPurchase?,
          accountID preferredAccount: UUID? = nil, kind: LoanKind = .plan) {
@@ -427,6 +428,7 @@ struct PayLaterPurchaseForm: View {
 
     /// Keeps the draft in step with the form. An untouched new form keeps no draft.
     private func storeDraft(_ value: LoanFormDraft) {
+        guard !ended else { return }
         if editing == nil && value.amountText.isEmpty && value.item.isEmpty {
             LoanFormDraft.clear(editing: nil, defaults: repository.defaults)
         } else {
@@ -434,8 +436,14 @@ struct PayLaterPurchaseForm: View {
         }
     }
 
-    private func close() {
+    private func endDraft() {
+        guard !ended else { return }
+        ended = true
         LoanFormDraft.clear(editing: editing?.id, defaults: repository.defaults)
+    }
+
+    private func close() {
+        endDraft()
         dismiss()
     }
 
@@ -620,6 +628,7 @@ struct PayLaterPurchaseForm: View {
         }
         // Ends with the form.
         .task(id: screenshots) { await readScreenshots() }
+        .onDisappear(perform: endDraft)
     }
 
     // MARK: Sections
@@ -1061,7 +1070,7 @@ struct PayLaterStatementForm: View {
     let previous: PayLaterPurchase?
     let editing: PayLaterPurchase?
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Query private var accountModels: [AccountModel]
     @Kept private var amountText: String
@@ -1075,7 +1084,7 @@ struct PayLaterStatementForm: View {
         self.previous = previous
         self.editing = editing
         let draft = FormDraft("statement", (editing?.id ?? accountID).uuidString, of: editing, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _amountText = Kept(editing.map { Money.plain($0.agreedTotalSen) } ?? "", "amountText", draft)
         if let editing, let due = editing.schedule.first?.dueDate {
             _dueDate = Kept(due, "dueDate", draft)
@@ -1116,7 +1125,7 @@ struct PayLaterStatementForm: View {
             .navigationTitle(editing == nil ? "Add this month's bill" : "Edit bill")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editing == nil ? "Add" : "Save") {
                         switch Money.parse(amountText) {

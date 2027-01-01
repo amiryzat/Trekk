@@ -14,7 +14,7 @@ struct AccountEditView: View {
 
     private enum Unfolded { case logo, design, icon }
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var accountModels: [AccountModel]
@@ -40,7 +40,7 @@ struct AccountEditView: View {
         self.repository = repository
         self.account = account
         let draft = FormDraft("account", account?.id.uuidString, of: account, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _pickedProvider = Kept(false, "pickedProvider", draft)
         _filledName = Kept("", "filledName", draft)
         _balanceText = Kept("", "balanceText", draft)
@@ -92,7 +92,7 @@ struct AccountEditView: View {
             .navigationTitle(account == nil ? "New account" : "Edit account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
             .sheet(item: $balanceAction) { action in

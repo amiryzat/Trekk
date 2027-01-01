@@ -119,7 +119,7 @@ private struct NetWorthLine: View {
 private struct AssetForm: View {
     let repository: Repository
     let isNew: Bool
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var asset: Asset
     @Kept private var amount: String
@@ -131,7 +131,7 @@ private struct AssetForm: View {
     init(repository: Repository, asset: Asset, isNew: Bool) {
         self.repository = repository; self.isNew = isNew
         let draft = FormDraft("asset", isNew ? nil : asset.id.uuidString, of: isNew ? nil : asset, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _amount = Kept("", "amount", draft)
         _day = Kept(.now, "day", draft)
         _asset = Kept(asset, "asset", draft)
@@ -177,7 +177,7 @@ private struct AssetForm: View {
             .navigationTitle(isNew ? "New item" : "Edit item")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
             .alert("Delete \(asset.name)?", isPresented: $confirmsDelete) {

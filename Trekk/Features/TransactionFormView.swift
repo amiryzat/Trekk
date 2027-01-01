@@ -16,7 +16,7 @@ struct TransactionFormView: View {
     let editing: Transaction?
     private let captureDraft: TransactionDraft?
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var type: TransactionType
     @Kept private var amountText: String
@@ -53,7 +53,7 @@ struct TransactionFormView: View {
         self.editing = editing
         self.captureDraft = captureDraft
         let draft = captureDraft == nil && template == nil ? FormDraft("transaction", editing?.id.uuidString, of: editing, in: repository.defaults) : nil
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _manuallyPickedCategory = Kept(false, "manuallyPickedCategory", draft)
         _type = Kept(editing?.type ?? captureDraft?.type ?? type, "type", draft)
         _amountText = Kept((editing?.amountSen ?? captureDraft?.amountSen).map(Money.plain) ?? "", "amountText", draft)
@@ -165,7 +165,7 @@ struct TransactionFormView: View {
                     TemplatePicker(templates: templates, accounts: accounts, categories: categories, use: use)
                 }
                 .sheet(isPresented: $splitting) {
-                    if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() } }
+                    if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss.discarding(draft) } }
                 }
                 .sheet(item: $newTemplate) {
                     TemplateFormView(repository: repository, accounts: accounts, categories: categories, template: $0, isNew: true)
@@ -196,7 +196,7 @@ struct TransactionFormView: View {
             .navigationTitle(editing == nil ? "New transaction" : "Edit transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
             .alert("Delete Transaction", isPresented: $showDeleteConfirm) {
