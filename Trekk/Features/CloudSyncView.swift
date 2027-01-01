@@ -20,7 +20,7 @@ struct CloudSyncView: View {
                         HStack {
                             Text("Sync Now")
                             Spacer()
-                            if engine.status == .syncing { ProgressView() }
+                            if engine.status == .syncing { LoadingDots() }
                         }
                     }
                     .disabled(engine.status == .syncing)
@@ -69,7 +69,7 @@ struct SignOutButton: View {
     var body: some View {
         Button { isAsking = true } label: {
             HStack(spacing: 8) {
-                if isLeaving { ProgressView() }
+                if isLeaving { LoadingDots() }
                 Text(isLeaving ? "Backing up…" : "Sign Out")
             }
             .besideButton(Theme.apricot, fill: Theme.amberWash)

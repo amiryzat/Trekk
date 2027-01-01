@@ -178,6 +178,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The full schedule is a list of folded cards with the title and what is left to pay. The next month is open. After six cards a centred Show all follows.
 - The "Loans & BNPL" add sheet has an Instalment plan / Running balance switch, the amount, provider chips with logos, then Purchase, Tenure, Charges, Schedule, Paid from and Payment. The chosen chip and tile are always scrolled into sight.
 - A new instalment plan has one row under the amount, "Fill in from TikTok screenshots". Its result is one line under the row, muted when the form was filled in and in the warning colour for a problem. With more than one plan in the images a dialog lists each name and total.
+- Work without a known end shows the shared dot loader, beside its words. Form cards filled in by Trekk arrive one after another from the top.
 - A payment for a plan uses the plan's picture in place of the category symbol. The instalments listed in the plan form look like those on the plan's page, with a green tick when paid.
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.
 - Bills & Debt uses the solid secondary canvas with shared cards. An estimate says "Estimate" beside its date. A possible late charge is a card of its own with a Charged button, and is in no total until then.

@@ -471,7 +471,7 @@ struct WelcomeView: View {
     private var main: some View {
         Button(action: submit) {
             HStack(spacing: 10) {
-                if isBusy, !isWithProvider, ![.checking, .right].contains(codeStage) { ProgressView().tint(Theme.onAction) }
+                if isBusy, !isWithProvider, ![.checking, .right].contains(codeStage) { LoadingDots(color: Theme.onAction) }
                 Text(mainTitle).contentTransition(.opacity).monospacedDigit()
             }
             .signInButton()

@@ -33,7 +33,7 @@ struct StatementImportView: View {
                 Button { choosesFile = true } label: { Label("Choose PDF", glyph: "doc") }.disabled(isReading)
                 PhotosPicker(selection: $photos, matching: .images) { Label("Choose Photos or Screenshots", glyph: "photo.on.rectangle") }
                     .disabled(isReading)
-                if isReading { ProgressView("Reading statement…") }
+                if isReading { LoadingLabel("Reading statement…") }
                 if accounts.isEmpty { FormFooterNote(text: "Add an account before importing a statement.") }
             }
             .listRowBackground(Theme.card)

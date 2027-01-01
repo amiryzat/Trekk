@@ -28,7 +28,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.alpha
-import androidx.compose.material3.CircularProgressIndicator
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.EmailAddress
@@ -152,7 +151,7 @@ private fun Method(icon: Int, name: String, status: String?, logo: Color? = null
         }
         if (action != null) Box(contentAlignment = Alignment.Center) {
             TextButton(onClick, Modifier.alpha(if (waiting) 0f else 1f).semantics { contentDescription = "$action $name" }, enabled) { Text(action, style = F.subhead.semi, color = if (enabled) c.amber else c.muted) }
-            if (waiting) CircularProgressIndicator(Modifier.size(18.dp), c.amber, 2.dp)
+            if (waiting) LoadingDots(size = 18.dp)
         }
     }
 

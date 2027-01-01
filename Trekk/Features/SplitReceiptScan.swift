@@ -57,7 +57,7 @@ struct SplitReceiptScan: View {
             Form {
                 if let job {
                     Section {
-                        ProgressView("Reading receipt…")
+                        LoadingLabel("Reading receipt…")
                         Button("Stop") { job.cancel() }
                     }.listRowBackground(Theme.card)
                 } else {

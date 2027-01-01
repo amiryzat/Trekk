@@ -44,7 +44,7 @@ struct AIExplanationCard: View {
                     Text(text).font(Theme.font(.subheadline))
                     Text("AI wording. Check it against the figures above.").font(Theme.font(.caption2)).foregroundStyle(Theme.muted)
                 } else if loading {
-                    ProgressView().frame(maxWidth: .infinity)
+                    LoadingDots().frame(maxWidth: .infinity)
                 } else {
                     Button("Explain") { explain() }.font(Theme.font(.subheadline, weight: .semibold))
                     if failed {

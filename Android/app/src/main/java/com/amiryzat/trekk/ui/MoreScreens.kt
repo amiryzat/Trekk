@@ -333,7 +333,8 @@ private fun CsvPage() {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                 Section(footer = "Semicolon-delimited MYR files. Dates use Kuala Lumpur time. Nothing is saved until you confirm the preview.") {
-                    ActionRow(if (reading) "Reading CSV…" else "Choose Wallet CSV", icon = R.drawable.ic_csv, enabled = !reading && !ui.busy) { open.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
+                    ActionRow("Choose Wallet CSV", icon = R.drawable.ic_csv, enabled = !reading && !ui.busy) { open.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }
+                    if (reading) LoadingRow("Reading CSV…")
                 }
                 if (preview != null) Section("Import preview") {
                     ValueRow("New transactions", "${preview.rows.size}")
@@ -411,7 +412,7 @@ private fun ReceiptPage() {
                     try { camera.launch(photo) } catch (_: ActivityNotFoundException) { ui.problem = "Couldn't open the camera" to "Import an image instead." }
                 }
                 ActionRow("Import Receipt Image", icon = R.drawable.ic_image, enabled = !reading) { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                if (reading) FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading receipt…", style = F.subhead, color = c.muted) }
+                if (reading) LoadingRow("Reading receipt…")
                 if (LocalBook.current.accounts.isEmpty()) FormText("Add an account before saving your scanned expense.", style = F.caption)
             }
         }

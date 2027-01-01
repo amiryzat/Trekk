@@ -31,6 +31,7 @@ import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.LocalDate
@@ -107,12 +108,17 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     /** More than one plan was found, so the user says which one. */
     var found by remember { mutableStateOf(emptyList<TikTokPlan>()) }
+    /** Above 0 while the cards arrive after screenshots filled the form in. */
+    var fills by remember { mutableIntStateOf(0) }
+    // Back to 0, or a card that leaves and returns would arrive again.
+    LaunchedEffect(fills) { if (fills > 0) { delay(1500); fills = 0 } }
     fun fill(plan: TikTokPlan) {
         // Other is no answer: the category stays as it is.
         val pick = plan.name?.let { AlertPipeline.suggestCategory(it, book.transactions, book.categories) }
             ?.takeIf { pick -> book.category(pick.categoryId)?.let { CategoryRules.categoryKey(it.name) != CategoryRules.categoryKey(CategoryRules.other) } == true }
         val (new, check) = d.filled(plan, pick, today) { bought, tenure -> LoanDraft.firstDue(PayLaterProvider.TIKTOK, bought, tenure, book.payLaterAccounts, accountId) }
         d = new
+        fills++
         note = "Filled in. Check: ${check.joinToString(", ")}." to false
     }
     val screenshots = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { chosen ->
@@ -165,32 +171,36 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
 
     FormPage(if (editing == null) "Loans & BNPL" else "Edit plan", if (editing == null) "Add" else "Save", ::save, close = close) {
         if (editing == null) Segments(listOf(false, true), d.running, { if (it) "Running balance" else "Instalment plan" }) { d = d.withRunning(it) }
-        HeroAmount(if (d.running) "Bill amount" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
-            val charges = plan.charges.totalSen
-            if (!d.running && plan.problem == null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
-                    // A lender's total may have its fee inside.
-                    if (charges > 0 || d.total.isBlank()) Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.financialHighlight)
+        Arriving(fills, 0) {
+            HeroAmount(if (d.running) "Bill amount" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
+                val charges = plan.charges.totalSen
+                if (!d.running && plan.problem == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
+                        // A lender's total may have its fee inside.
+                        if (charges > 0 || d.total.isBlank()) Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.financialHighlight)
+                    }
+                    if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
                 }
-                if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
             }
         }
         if (editing == null && !d.running) Section {
             ActionRow("Fill in from TikTok screenshots", icon = symbolIcon("photo.on.rectangle"), enabled = !reading) { screenshots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (reading) FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading screenshots…", style = F.subhead, color = c.muted) }
+                if (reading) LoadingRow("Reading screenshots…")
                 note?.let { (text, isProblem) -> FormText(text, if (isProblem) c.warning else c.muted) }
             }
         }
-        Section("Provider") {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
-                for (p in PayLaterProvider.entries) {
-                    val on = p == d.provider
-                    Row(Modifier.inSight(on).choiceBackground(on, CircleShape, c.raised).clickable(role = Role.RadioButton) { if (!on) d = d.withProvider(p, editing).dated() }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-                        Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        ProviderBadge(p, size = 28.dp, selected = on)
-                        Text(p.title, style = F.subhead.semi, color = if (on) c.onSelected else c.text)
+        Arriving(fills, 1) {
+            Section("Provider") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp).semantics { selectableGroup() }, Arrangement.spacedBy(8.dp)) {
+                    for (p in PayLaterProvider.entries) {
+                        val on = p == d.provider
+                        Row(Modifier.inSight(on).choiceBackground(on, CircleShape, c.raised).clickable(role = Role.RadioButton) { if (!on) d = d.withProvider(p, editing).dated() }.semantics { selected = on }.heightIn(min = 44.dp).padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            ProviderBadge(p, size = 28.dp, selected = on)
+                            Text(p.title, style = F.subhead.semi, color = if (on) c.onSelected else c.text)
+                        }
                     }
                 }
             }
@@ -198,20 +208,26 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
         if (d.running) Section("Name") { NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. Grab PayLater") { d = d.copy(item = it) } }
         if (d.running) Section("Bill", "Add a new bill each month. It counts as spending when you pay it.") { DateRow("Due date", d.firstDue) { d = d.withFirstDue(it, editing) } }
         else {
-            Section("Purchase") {
-                NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. iPhone 15") { d = d.copy(item = it) }
-                if (!d.provider.isOwnShop || d.merchant.isNotEmpty()) InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
-                CategoryPicker(d.category) { d = d.copy(category = it) }
-                DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
-                if (d.isLender || d.discount.isNotEmpty()) LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
-                if (d.isLender || d.down.isNotEmpty()) LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
-                if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }
+            Arriving(fills, 2) {
+                Section("Purchase") {
+                    NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. iPhone 15") { d = d.copy(item = it) }
+                    if (!d.provider.isOwnShop || d.merchant.isNotEmpty()) InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
+                    CategoryPicker(d.category) { d = d.copy(category = it) }
+                    DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
+                    if (d.isLender || d.discount.isNotEmpty()) LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
+                    if (d.isLender || d.down.isNotEmpty()) LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
+                    if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }
+                }
             }
-            Section("Tenure") {
-                // Grab takes the first of several instalments at once, but not a plan of one.
-                Tenures(d) { n -> d = (d.firstDue == d.suggested()).let { follows -> d.withTenure(n, editing).let { if (follows) it.dated() else it } } }
+            Arriving(fills, 3) {
+                Section("Tenure") {
+                    // Grab takes the first of several instalments at once, but not a plan of one.
+                    Tenures(d) { n -> d = (d.firstDue == d.suggested()).let { follows -> d.withTenure(n, editing).let { if (follows) it.dated() else it } } }
+                }
             }
-            Charges(d, worked, d.taxBasisPoints(editing)) { d = it }
+            Arriving(fills, 4) {
+                Charges(d, worked, d.taxBasisPoints(editing)) { d = it }
+            }
             if (editing != null) Section("Saved cost") {
                 ValueRow("Price", Money.format(editing.originalPriceSen))
                 if (editing.discountSen > 0) ValueRow("Discount", Money.format(-editing.discountSen))
@@ -221,46 +237,48 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 ValueRow("Total to repay", Money.format(editing.totalRepaymentSen))
                 Note(methodNote(editing), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-            Section("Schedule") {
-                if (d.eachMonth) d.rows.forEachIndexed { i, (day, text) ->
-                    fun set(row: Pair<LocalDate, String>) { d = d.copy(rows = d.rows.toMutableList().also { it[i] = row }) }
-                    FormRow {
-                        DateButton(day) { set(it to text) }
-                        MoneyInput(text, Modifier.weight(1f), label = "Instalment ${i + 1}") { set(day to it) }
-                    }
-                } else Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = shown?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.withMonthly(it) } }
-                        if (d.isLender || d.first.isNotEmpty()) Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = shown?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
-                    }
-                }
-                Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Boxed("Instalments already paid") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Input(d.paidBefore, "0", Modifier.weight(1f), KeyboardType.Number, label = "Instalments already paid") { d = d.copy(paidBefore = Money.wholeNumber(it).take(2)) }
-                            Text("of ${d.tenure}", Modifier.padding(start = 8.dp), style = F.body, color = c.muted)
+            Arriving(fills, 5) {
+                Section("Schedule") {
+                    if (d.eachMonth) d.rows.forEachIndexed { i, (day, text) ->
+                        fun set(row: Pair<LocalDate, String>) { d = d.copy(rows = d.rows.toMutableList().also { it[i] = row }) }
+                        FormRow {
+                            DateButton(day) { set(it to text) }
+                            MoneyInput(text, Modifier.weight(1f), label = "Instalment ${i + 1}") { set(day to it) }
+                        }
+                    } else Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = shown?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.withMonthly(it) } }
+                            if (d.isLender || d.first.isNotEmpty()) Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = shown?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
                         }
                     }
-                    if (d.paidCount > 0) Note("No past transactions are created.")
-                }
-                DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it, editing) }
-                SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) }
-                if (!d.eachMonth && (d.isLender || d.total.isNotEmpty())) LabelRow("Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
-                if (plan.problem == null) {
-                    ValueRow("Total payable", Money.format(plan.totalSen))
-                    val last = plan.schedule.last()
-                    if (plan.schedule.size > 1 && last.amountSen != plan.schedule[plan.schedule.size - 2].amountSen) ValueRow("Last one", Money.format(last.amountSen))
-                    Expander("All ${plural(plan.schedule.size, "instalment")}", listing) { listing = !listing }
-                    if (listing) {
-                        // Paid or ticked after tracking began.
-                        val settled = editing?.let { saved -> book.ledger.lines(saved.id).filter { it.remainingSen == 0L && it.number > saved.paidBeforeCount }.map { it.number } }.orEmpty()
-                        for (line in plan.schedule) {
-                            val paid = line.number <= d.paidCount || line.number in settled
-                            DueRow(null, "Instalment ${line.number}", line.due.short + if (!paid && editing != null && line.due < today) " · billed" else "", false,
-                                Money.format(line.amountSen), Modifier.padding(horizontal = 16.dp), quiet = paid, paid = "Paid".takeIf { paid })
+                    Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+                        Boxed("Instalments already paid") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Input(d.paidBefore, "0", Modifier.weight(1f), KeyboardType.Number, label = "Instalments already paid") { d = d.copy(paidBefore = Money.wholeNumber(it).take(2)) }
+                                Text("of ${d.tenure}", Modifier.padding(start = 8.dp), style = F.body, color = c.muted)
+                            }
                         }
+                        if (d.paidCount > 0) Note("No past transactions are created.")
                     }
-                } else if (d.financedSen != null) FormText(plan.problem, c.warning)
+                    DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it, editing) }
+                    SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) }
+                    if (!d.eachMonth && (d.isLender || d.total.isNotEmpty())) LabelRow("Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
+                    if (plan.problem == null) {
+                        ValueRow("Total payable", Money.format(plan.totalSen))
+                        val last = plan.schedule.last()
+                        if (plan.schedule.size > 1 && last.amountSen != plan.schedule[plan.schedule.size - 2].amountSen) ValueRow("Last one", Money.format(last.amountSen))
+                        Expander("All ${plural(plan.schedule.size, "instalment")}", listing) { listing = !listing }
+                        if (listing) {
+                            // Paid or ticked after tracking began.
+                            val settled = editing?.let { saved -> book.ledger.lines(saved.id).filter { it.remainingSen == 0L && it.number > saved.paidBeforeCount }.map { it.number } }.orEmpty()
+                            for (line in plan.schedule) {
+                                val paid = line.number <= d.paidCount || line.number in settled
+                                DueRow(null, "Instalment ${line.number}", line.due.short + if (!paid && editing != null && line.due < today) " · billed" else "", false,
+                                    Money.format(line.amountSen), Modifier.padding(horizontal = 16.dp), quiet = paid, paid = "Paid".takeIf { paid })
+                            }
+                        }
+                    } else if (d.financedSen != null) FormText(plan.problem, c.warning)
+                }
             }
         }
         Section("Paid from") { AccountChips(book.payable, d.payer) { d = d.copy(payer = it) } }
@@ -378,7 +396,8 @@ fun ExplainCard(facts: List<String>) {
         if (shown != null) { Text(shown, style = F.subhead, color = c.text); Note("AI wording. Check it against the figures above.") }
         else {
             Note("Runs on this phone. It only rewords the figures above.")
-            BigButton(if (busy) "Reading…" else "Explain", enabled = !busy, fill = c.raised, color = c.text) {
+            if (busy) Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { LoadingDots() }
+            else BigButton("Explain", fill = c.raised, color = c.text) {
                 busy = true; failed = false
                 scope.launch { text = LocalAi.explain(facts); failed = text == null; busy = false }
             }

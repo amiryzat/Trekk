@@ -142,7 +142,7 @@ struct AccountSection: View {
             .padding(.trailing, 14)
             .accessibilityLabel(label)
             .opacity(isWorking ? 0 : 1)
-            .overlay { if isWorking { ProgressView().padding(.trailing, 14) } }
+            .overlay { if isWorking { LoadingDots().padding(.trailing, 14) } }
     }
 
     @ViewBuilder private func provider(_ id: String, _ name: String, _ symbol: String, _ info: LoginInfo?) -> some View {
@@ -247,7 +247,7 @@ private struct EditUsernameView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if isSaving { ProgressView() } else { Button("Save", action: save).disabled(draft == nil || draft == stored) }
+                if isSaving { LoadingDots() } else { Button("Save", action: save).disabled(draft == nil || draft == stored) }
             }
         }
     }
@@ -295,7 +295,7 @@ struct NewPasswordView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else { Button("Save") { Task { await save() } } }
+                    if saving { LoadingDots() } else { Button("Save") { Task { await save() } } }
                 }
             }
             .interactiveDismissDisabled(saving)
@@ -364,7 +364,7 @@ private struct ChangeEmailView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isWorking { ProgressView() } else { Button(isSent ? "Save" : "Send Code", action: next).disabled(!isReady) }
+                    if isWorking { LoadingDots() } else { Button(isSent ? "Save" : "Send Code", action: next).disabled(!isReady) }
                 }
             }
             .interactiveDismissDisabled(isWorking)

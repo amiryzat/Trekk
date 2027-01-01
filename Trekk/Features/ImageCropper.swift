@@ -135,7 +135,7 @@ struct LogoButton: View {
     var body: some View {
         PictureButton(chooser: chooser, picture: logo, remove: { logo = nil }) {
             SubscriptionLogo(data: logo, empty: "photo")
-                .overlay { if chooser.isLoading { ProgressView() } }
+                .overlay { if chooser.isLoading { LoadingDots() } }
                 .frame(width: 56, height: 56)
                 .clipShape(.rect(cornerRadius: 12))
                 .overlay(alignment: .bottomTrailing) {

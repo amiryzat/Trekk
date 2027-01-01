@@ -124,7 +124,7 @@ fun StatementImportPage() {
                 FormText("Trekk looks for a date, a description and an amount on each line. It doesn't know any bank's own layout, so check every row before you save. The file is read on this phone and isn't kept.")
                 ActionRow("Choose PDF", icon = R.drawable.ic_description, enabled = !reading) { file.launch(arrayOf("application/pdf")) }
                 ActionRow("Choose Photos or Screenshots", icon = R.drawable.ic_image, enabled = !reading) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                if (reading) FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading statement…", style = F.subhead, color = c.muted) }
+                if (reading) LoadingRow("Reading statement…")
                 if (accounts.isEmpty()) FormText("Add an account before importing a statement.", style = F.caption)
             }
         }
