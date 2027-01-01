@@ -748,7 +748,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
-- Build 214, Android 0.20.0: waiting for the user: filling in a plan from their real TikTok screenshots on both phones. VoiceOver and TalkBack weren't listened to.
+- Build 214, Android 0.20.0: on `main`, not installed on either phone yet, because the user was out (1 January 2027). Run `./install-iphone.sh` and `Android/install.sh`, then remove this sentence. Waiting for the user: filling in a plan from their real TikTok screenshots on both phones. VoiceOver and TalkBack weren't listened to.
 
 - Build 166, Android 0.18.4: check icon weight on the iPhone and saved account order in Edit Plan → Paid from on both phones. VoiceOver and TalkBack listening checks are pending.
 
