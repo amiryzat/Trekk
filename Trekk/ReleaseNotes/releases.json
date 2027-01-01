@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "217",
+    "iosVersion": "1.0",
+    "androidBuild": 142,
+    "androidVersion": "0.20.3",
+    "improvements": [
+      "Names read from TikTok screenshots are written with even capitals, and abbreviations like EDP stay."
+    ],
+    "fixes": [
+      "Upcoming payments have their details on a third line, away from the amount."
+    ]
+  },
+  {
     "iosBuild": "216",
     "iosVersion": "1.0",
     "androidBuild": 141,

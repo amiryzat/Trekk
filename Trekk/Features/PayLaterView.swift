@@ -376,14 +376,15 @@ struct PayLaterView: View {
         let single = lines.count == 1 && profile?.isRunningBalance != true ? lines.first : nil
         let title = single?.item ?? snapshot.name(bill.accountID)
         let logo = single.flatMap { line in snapshot.purchases.first { $0.id == line.purchaseID }?.logo } ?? profile?.logo
-        let status = [PayLaterFormat.due(bill.dueDate), lines.count > 1 ? "\(lines.count)\u{00A0}instalments" : nil,
+        // On a line of its own, or it runs into the amount.
+        let detail = [lines.count > 1 ? "\(lines.count)\u{00A0}instalments" : nil,
                       bill.paidSen > 0 && lines.count == 1 ? "\(Money.format(bill.paidSen)) paid" : nil, bill.hasEstimate ? "Estimate" : nil]
             .compactMap { $0 }.joined(separator: " · ")
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             Button { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) } label: {
-                DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: status,
-                        warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen))
+                DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: PayLaterFormat.due(bill.dueDate),
+                        warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen), detail: detail.isEmpty ? nil : detail)
             }
             .buttonStyle(.press)
             .accessibilityIdentifier("paylater-bill")
@@ -485,16 +486,19 @@ struct DebtRow: View {
     var paid: String?
     let amount: String?
     var quiet = false
+    /// A third line, under the status.
+    var detail: String?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let texts = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        let texts = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
             if let provider { ProviderBadge(provider: provider, logo: logo, size: 46) }
             texts {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text).lineLimit(2)
                     DueText(status, warns: warns, paid: paid)
+                    if let detail { RollingText(detail, font: Theme.font(.caption), color: Theme.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let amount {

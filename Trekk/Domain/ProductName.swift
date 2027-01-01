@@ -7,7 +7,14 @@ enum ProductName {
     private static let units: Set = ["ml", "l", "g", "kg", "mg", "oz", "pcs", "gb", "tb"]
     private static let dangling: Set = ["for", "with", "and", "&", "+", "-", "x", "/", "|"]
 
-    /// Without tags, sizes and sales words, at most 5 words. Only ever leaves things out.
+    /// Written only one way: abbreviations that would pass for words, and names with capitals of their own.
+    private static let spellings = Dictionary(uniqueKeysWithValues: [
+        "EDP", "EDT", "EDC", "USB", "LED", "OLED", "AMOLED", "UHD", "UV", "PU", "ABS", "AC", "AI", "AHA", "BHA", "PHA", "PA", "TXA", "SE", "FE",
+        "ASUS", "IKEA", "COSRX", "iPhone", "iPad", "iMac", "MacBook", "AirPods", "eSIM",
+    ].map { ($0.lowercased(), $0) })
+    private static let smallWords: Set = ["of", "and", "the", "by", "at", "in", "on", "to", "for", "with", "or", "dan", "untuk"]
+
+    /// Without tags, sizes and sales words, at most 5 words, in even capitals. Never adds a word.
     static func short(_ title: String) -> String {
         var text = title.replacing(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/, with: " ")
         if let cut = text.firstMatch(of: /\||\s-\s|,\s/), text[..<cut.range.lowerBound].split(whereSeparator: \.isWhitespace).count > 1 {
@@ -25,7 +32,28 @@ enum ProductName {
         kept = Array(kept.prefix(5))
         while let last = kept.last, dangling.contains(last.lowercased()) { kept.removeLast() }
         let result = kept.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,-"))
-        return result.isEmpty ? title.trimmingCharacters(in: .whitespaces) : result
+        return cased(result.isEmpty ? title.trimmingCharacters(in: .whitespaces) : result)
+    }
+
+    /// "DUBAI CHEWY cookie" → "Dubai Chewy Cookie". Abbreviations, model numbers and words like "McDonald" stay.
+    private static func cased(_ name: String) -> String {
+        name.split(separator: " ").enumerated().map { index, word in
+            // Each side of a hyphen or slash is a word of its own: "T-SHIRT".
+            String(word).replacing(/[^-\/]+/) { cased(part: String($0.output), opens: index == 0) }
+        }.joined(separator: " ")
+    }
+
+    private static func cased(part word: String, opens: Bool) -> String {
+        let key = word.lowercased().filter { $0.isLetter || $0.isNumber }
+        if let spelling = spellings[key] { return word.lowercased().replacing(key, with: spelling) }
+        if word.contains(where: \.isNumber) || word.contains(where: \.isLowercase) && word.dropFirst().contains(where: \.isUppercase) { return word }
+        if !opens && smallWords.contains(key) { return word.lowercased() }
+        if key.count == 1 { return key == "x" ? word : word.uppercased() }
+        // A short word without a vowel is an abbreviation: SPF, XL, TV.
+        if key.count <= 4, key.allSatisfy({ $0.isASCII && !"aeiouy".contains($0) }) { return word.uppercased() }
+        var result = word.lowercased()
+        if let first = result.firstIndex(where: \.isLetter) { result.replaceSubrange(first...first, with: result[first].uppercased()) }
+        return result
     }
 
     /// The on-device model's answer, only when it is 2 to 4 words of the title in their order, so it can't invent any.

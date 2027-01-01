@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 216); Android 0.20.2
+- **Version:** 1.0 (build 217); Android 0.20.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 217) and Android 0.20.3, even capitals and roomier Upcoming rows
+
+- Names read from TikTok screenshots are written with even capitals. Abbreviations, model numbers and words like iPhone stay.
+- Upcoming payments show the number of instalments, or what was paid, on a third line.
 
 ### 1.0 (build 216) and Android 0.20.2, loading animation
 

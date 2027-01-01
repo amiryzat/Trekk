@@ -137,9 +137,11 @@ fun DebtHalf(switch: @Composable () -> Unit) {
                     val pay = { ui.push(form = true) { PaymentForm(bill.id.accountId, bill.remainingSen) } }
                     val row = @Composable { modifier: Modifier ->
                         DueRow({ ProviderBadge(profile?.provider, single?.let { book[Kinds.purchases][it.purchaseId]?.logo } ?: profile?.logo) }, title,
-                            listOfNotNull(bill.due.dueText(today), "${lines.size}\u00a0instalments".takeIf { lines.size > 1 }, "${Money.format(bill.paidSen)} paid".takeIf { bill.paidSen > 0 && lines.size == 1 },
-                                "Estimate".takeIf { bill.hasEstimate }).joinToString(" · "), bill.status(today) == BillStatus.OVERDUE, Money.format(bill.remainingSen),
-                            modifier.clickable { ui.push { if (single != null && bill.lines.size == 1 && !single.isCharge) PlanPage(single.purchaseId) else BillPage(bill.id) } })
+                            bill.due.dueText(today), bill.status(today) == BillStatus.OVERDUE, Money.format(bill.remainingSen),
+                            modifier.clickable { ui.push { if (single != null && bill.lines.size == 1 && !single.isCharge) PlanPage(single.purchaseId) else BillPage(bill.id) } },
+                            // On a line of its own, or it runs into the amount.
+                            detail = listOfNotNull("${lines.size}\u00a0instalments".takeIf { lines.size > 1 }, "${Money.format(bill.paidSen)} paid".takeIf { bill.paidSen > 0 && lines.size == 1 },
+                                "Estimate".takeIf { bill.hasEstimate }).joinToString(" · ").ifEmpty { null })
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val stacked = maxWidth / LocalDensity.current.fontScale < 300.dp
