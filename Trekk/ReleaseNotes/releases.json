@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "236",
+    "iosVersion": "1.0",
+    "androidBuild": 160,
+    "androidVersion": "0.25.6",
+    "improvements": [
+      "Upcoming takes less room, and its corners follow the logos."
+    ]
+  },
+  {
     "iosBuild": "235",
     "iosVersion": "1.0",
     "androidBuild": 159,

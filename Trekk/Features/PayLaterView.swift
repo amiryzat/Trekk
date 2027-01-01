@@ -242,18 +242,20 @@ struct PayLaterView: View {
                 }
                 if !upcoming.isEmpty {
                     header("Upcoming") { MoreLink("Full schedule") { route = .schedule } }
-                    // Drawn as the Loans & BNPL card in Goals: the same rows and room, and no button in them.
-                    VStack(spacing: 4) {
+                    // The rows of the Loans & BNPL card in Goals, with no button in them. The logos stand 14 from every edge,
+                    // and the card's corner runs round theirs: 14 and a logo's 13.
+                    VStack(spacing: 0) {
                         ForEach(upcoming) { bill in
-                            VStack(spacing: 4) {
+                            VStack(spacing: 0) {
                                 if bill.id != upcoming.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 58) }
                                 upcomingRow(bill, snapshot)
                             }
                             .transition(.opacity)
                         }
                     }
-                    .padding(16)
-                    .card(radius: 22)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)  // and the row's own 10
+                    .card(radius: 27)
                     .cardListRow()
                 }
                 if !active.isEmpty {
