@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "234",
+    "iosVersion": "1.0",
+    "androidBuild": 158,
+    "androidVersion": "0.25.4",
+    "improvements": [
+      "Upcoming shows each amount under its name, with Record beside it, and one short line about when it is due."
+    ]
+  },
+  {
     "iosBuild": "233",
     "iosVersion": "1.0",
     "androidBuild": 157,
