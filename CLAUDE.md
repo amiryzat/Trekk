@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | Edit plan corrects a TikTok plan from screenshots; paid instalments keep their amount in every edit | Build 227, Android 0.23.0. Only built, at the user's request. |
 | Debt | Trekk says which instalments it ticked by itself, with Undo | Build 226, Android 0.22.0. Only built, at the user's request. |
 | UI | Added pictures are kept at 512 px, so they stay sharp in Adjust | Build 225, Android 0.21.2. Only built, at the user's request. |
 | UI | An i read from a picture as "¡" is an i again | Build 224, Android 0.21.1. Only built, at the user's request. |
@@ -194,7 +195,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.22.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.23.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -502,6 +503,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Guards.** Purchase expenses, down payments and adjustment transactions can only change through Bills & Debt (`RepositoryError.linkedToPayLater`). An account with PayLater purchases can't be deleted. An identical payment within 2 minutes is rejected (`duplicatePayment`).
 - **Possible late charges** are warnings only until the user taps Charged, which adds a one-instalment charge to that bill, once however often it is tapped.
 - **Editing keeps the split (build 221).** While the billed instalments are as `split` gives them, `rebuild` keeps the rest that way, so the leftover sen stay on the last one. Before, editing shared them out (1.61 and 1.63 became 1.62 and 1.62).
+- **Paid instalments keep their amount (build 227).** `rebuild` and the form take the `settled` instalments as well as the billed ones. A payment is aimed at one instalment with an exact share: made smaller, the rest would run into another month; made larger, a few sen would be overdue. So an edit changes only what is still unpaid, and only rows the user types themselves under Different amount each month can differ.
 - **Settle in full (build 153)** saves the correction and the payment together: if one is refused, neither stays.
 - **Forecast** uses bank, cash and e-wallet balances only (never PayLater or credit limits), recurring income and expenses, subscriptions, unpaid instalments and the user's essential spending and buffer (`trekk.cashBufferSen`, `trekk.essentialMonthlySen`).
 - **AI** is optional (`trekk.aiExplanations`), on-device `SystemLanguageModel` only, never Private Cloud Compute. It only rewords the figures of Monthly Report. Can I afford it? and Spending insights were removed in build 144, as the user asked: don't bring them back.
@@ -518,6 +520,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **The form fits the provider (build 154, Android 0.17.0).** The user wants to fill in only what that provider has. The six PayLater providers take no down payment, discount, lender's total or first payment, and offer only their own tenures and 0% or % per month; Other lender keeps everything. A field that an older plan has filled in still shows. A field left out never deletes what was recorded.
 - **TikTok screenshots (build 214, Android 0.20.0).** "Fill in from TikTok screenshots" on a new Instalment plan. `TikTokParser` (Domain/TikTokPlan.swift, ported to Kotlin) turns the text of up to 10 images into plans; `LoanFormDraft.filled` (Kotlin `LoanDraft.filled`) puts one into the form. Nothing is saved without Add, and no image, text or order number is kept.
   - **Only arithmetic proves a figure.** Blurred amounts were read wrongly with full confidence. All rows must add up to the total, or the visible rows must be what `PayLaterMath.split` gives. Otherwise nothing is filled in. A monthly statement is recognised and never read for figures.
+  - **Edit plan (build 227, Android 0.23.0).** "Update from TikTok screenshots", while the provider is TikTok. `LoanFormDraft.corrected` (Kotlin `LoanDraft.corrected`) takes the lender's amounts and dates and leaves the name, category, picture, quantity, payment settings and Instalments already paid alone: counting those again would pay instalments twice that a payment already covers. The note names each change before Save. The form uses the total when it works out the same, else Different amount each month. Screenshots that share neither length, total nor purchase date with the plan are refused (`mayBe`).
   - **Only English pages are known:** Installment details, the same page scrolled, Order details and the monthly statement. Don't add Malay or other providers without real samples.
   - **The plan's total is both the amount and the lender's total,** at 0%, because the screens show no fee. So the green "No charges" tag hides while a lender's total is filled in, and the Monthly payment placeholder follows that total. A typed monthly payment clears the total, which would win otherwise.
   - **iPhone trap.** The form's `onChange` handlers change other fields. `fill(with:)` sets everything at once and remembers it in `filledIn`; the handlers do nothing while the form still equals that.
@@ -785,6 +788,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 227, Android 0.23.0: waiting for the user: correcting their real plan from screenshots on a phone, with the ticks unchanged afterwards. Only built.
 
 - Build 226, Android 0.22.0: waiting for the user: the "Marked as paid" message with their January ticks on both phones, and Undo. Only built.
 

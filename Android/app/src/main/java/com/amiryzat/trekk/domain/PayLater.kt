@@ -248,19 +248,19 @@ object PayLaterMath {
     }
 
     /**
-     * After an edit: instalments due before [today] were billed and stay as they were; the rest of [total] is spread over
-     * the others. Null when every instalment is billed but the totals differ.
+     * After an edit: instalments due before [today] were billed, and a payment covers exactly the [settled] ones, so both stay
+     * as they were; the rest of [total] is spread over the others. Null when none is left but the totals differ.
      */
-    fun rebuild(existing: List<Instalment>, total: Long, count: Int, firstDue: LocalDate, today: LocalDate, every: Int? = null): List<Instalment>? {
-        val kept = existing.sortedBy { it.number }.takeWhile { it.due < today && it.number <= count }
+    fun rebuild(existing: List<Instalment>, total: Long, count: Int, firstDue: LocalDate, today: LocalDate, every: Int? = null, settled: Set<Int> = emptySet()): List<Instalment>? {
+        val dates = dueDates(firstDue, count, every)
+        val kept = existing.filter { it.number <= count && (it.due < today || it.number in settled) }
         val keptSum = kept.sumOf { it.amountSen }
-        val remaining = count - kept.size
-        if (remaining == 0) return kept.takeIf { keptSum == total }
-        // While the billed ones are as the total splits, so are the rest: the leftover sen stay on the last, as the lender has it.
+        val open = (1..count) - kept.map { it.number }.toSet()
+        if (open.isEmpty()) return kept.sortedBy { it.number }.takeIf { keptSum == total }
+        // While the kept ones are as the total splits, so are the rest: the leftover sen stay on the last, as the lender has it.
         val whole = split(total, count)
-        val parts = if (kept.map { it.amountSen } == whole.take(kept.size)) whole.drop(kept.size) else split(total - keptSum, remaining)
-        return kept + dueDates(firstDue, count, every).drop(kept.size).zip(parts)
-            .mapIndexed { i, (date, sen) -> Instalment(kept.size + i + 1, date, sen) }
+        val parts = if (kept.all { whole[it.number - 1] == it.amountSen }) open.map { whole[it - 1] } else split(total - keptSum, open.size)
+        return (kept + open.zip(parts).map { (number, sen) -> Instalment(number, dates[number - 1], sen) }).sortedBy { it.number }
     }
 
     /**

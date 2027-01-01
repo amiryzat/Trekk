@@ -22,6 +22,12 @@ struct TikTokPlan: Equatable, Sendable {
         guard let first = schedule.first else { return true }
         return schedule == PayLaterMath.schedule(total: totalSen, count: tenure, firstDue: first.dueDate)
     }
+
+    /// Whether these can be the screenshots of a saved plan whose figures may be wrong.
+    func mayBe(_ saved: PayLaterPurchase) -> Bool {
+        tenure == saved.schedule.count || totalSen == saved.agreedTotalSen
+            || purchased.map { Ledger.calendar.isDate($0, inSameDayAs: saved.purchaseDate) } == true
+    }
 }
 
 enum TikTokProblem: String, Error, CaseIterable {
@@ -31,6 +37,7 @@ enum TikTokProblem: String, Error, CaseIterable {
     case noTop = "Choose the screenshots again, with the top of the plan's page."
     case amounts = "The amounts don't add up. Add screenshots of every instalment."
     case dates = "The due dates don't fit together. Add screenshots of every instalment."
+    case otherPlan = "These screenshots are of another plan."
     case twoPlans = "One screenshot could belong to two plans. Choose the screenshots of one plan."
 }
 

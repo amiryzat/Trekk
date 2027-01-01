@@ -98,7 +98,9 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
     fun LoanDraft.suggested() = LoanDraft.firstDue(provider, purchased, tenure, book.payLaterAccounts, accountId)
     fun LoanDraft.dated() = if (editing != null) this else withFirstDue(suggested())
 
-    val plan = remember(d, today) { d.plan(editing, today) }
+    /** Instalments of the saved plan that were paid or ticked after tracking began. */
+    val settled = remember(book, editing) { editing?.let { old -> book.ledger.lines(old.id).filter { it.remainingSen == 0L && it.number > old.paidBeforeCount }.map { it.number } }.orEmpty().toSet() }
+    val plan = remember(d, today, settled) { d.plan(editing, today, settled) }
     val worked = remember(d) { d.worked(editing) }
     // A lender's total decides what is paid each month.
     val shown = if (d.total.isBlank()) worked else plan.takeIf { it.problem == null }
@@ -131,6 +133,11 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
     // Back to 0, or a card that leaves and returns would arrive again.
     LaunchedEffect(fills) { if (fills > 0) { delay(1500); fills = 0 } }
     fun fill(plan: TikTokPlan) {
+        if (editing != null) {
+            val (new, text) = d.corrected(plan, editing, settled, today)
+            d = new; note = text to false; fills++
+            return
+        }
         val pick = plan.name?.let(::known)
         val (new, check) = d.filled(plan, pick, today) { bought, tenure -> LoanDraft.firstDue(PayLaterProvider.TIKTOK, bought, tenure, book.payLaterAccounts, accountId) }
         d = new
@@ -147,6 +154,7 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                 var result = try { TikTokParser.read(chosen.take(10).map { ReceiptOcr.text(context, it) }) } catch (_: IOException) { null }
                 result = result?.let { r -> r.copy(plans = r.plans.map { plan -> plan.copy(shortName = plan.name?.let { LocalAi.productName(it) }) }) }
                 reading = false
+                if (editing != null) result = result?.let { r -> if (r.problem != null) r else r.plans.filter { it.mayBe(editing) }.let { its -> if (its.isEmpty()) TikTokParser.Result(problem = TikTokProblem.OTHER_PLAN) else r.copy(plans = its) } }
                 // The user went on to a running balance meanwhile.
                 if (!d.running) when {
                     result == null -> note = "An image couldn't be opened. Try again." to true
@@ -202,8 +210,8 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                 }
             }
         }
-        if (editing == null && !d.running) Section {
-            ActionRow("Fill in from TikTok screenshots", icon = symbolIcon("photo.on.rectangle"), enabled = !reading) { screenshots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        if (!d.running && (editing == null || d.provider == PayLaterProvider.TIKTOK)) Section {
+            ActionRow(if (editing == null) "Fill in from TikTok screenshots" else "Update from TikTok screenshots", icon = symbolIcon("photo.on.rectangle"), enabled = !reading) { screenshots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                 if (reading) LoadingRow("Reading screenshots…")
                 note?.let { (text, isProblem) -> FormText(text, if (isProblem) c.warning else c.muted) }
@@ -288,8 +296,6 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                         if (plan.schedule.size > 1 && last.amountSen != plan.schedule[plan.schedule.size - 2].amountSen) ValueRow("Last one", Money.format(last.amountSen * d.quantity))
                         Expander("All ${plural(plan.schedule.size, "instalment")}", listing) { listing = !listing }
                         if (listing) {
-                            // Paid or ticked after tracking began.
-                            val settled = editing?.let { saved -> book.ledger.lines(saved.id).filter { it.remainingSen == 0L && it.number > saved.paidBeforeCount }.map { it.number } }.orEmpty()
                             for (line in plan.schedule) {
                                 val paid = line.number <= d.paidCount || line.number in settled
                                 DueRow(null, "Instalment ${line.number}", line.due.short + if (!paid && editing != null && line.due < today) " · billed" else "", false,
