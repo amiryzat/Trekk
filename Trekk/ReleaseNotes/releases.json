@@ -1,5 +1,15 @@
 [
   {
+    "iosBuild": "231",
+    "iosVersion": "1.0",
+    "androidBuild": 155,
+    "androidVersion": "0.25.1",
+    "improvements": [
+      "The amount of a transaction stands big in the middle, as in Loans & BNPL.",
+      "In Subscription and Bill forms, Account and Paid with are right below Category."
+    ]
+  },
+  {
     "iosBuild": "230",
     "iosVersion": "1.0",
     "androidBuild": 154,

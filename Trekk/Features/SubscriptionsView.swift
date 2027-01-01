@@ -192,6 +192,11 @@ struct SubscriptionForm: View {
                     }))
                     .tint(Theme.controlAccent)
                     CategoryPicker(categories: categories, selection: .pick($subscription.categoryID, $subscription.extra))
+                    if subscription.showsInBills {
+                        AccountPicker(accounts: accounts, selection: $subscription.accountID, none: "None")
+                            .formField(.account, $issue, subscription.accountID)
+                        PaymentMethodPicker(title: "Paid with", selection: $subscription.paymentMethod)
+                    }
                 }
                 .listRowBackground(Theme.card)
 
@@ -219,9 +224,6 @@ struct SubscriptionForm: View {
                                 .font(Theme.font(.footnote))
                                 .foregroundStyle(Theme.muted)
                         }
-                        AccountPicker(accounts: accounts, selection: $subscription.accountID, none: "None")
-                            .formField(.account, $issue, subscription.accountID)
-                        PaymentMethodPicker(title: "Paid with", selection: $subscription.paymentMethod)
                     }
                 }
                 .listRowBackground(Theme.card)
