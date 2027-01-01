@@ -61,9 +61,10 @@ struct AccountSection: View {
         .navigationDestination(isPresented: $verifying) {
             VerifyEmailView(engine: engine) { Task { await load() } }
         }
-        .confirmationDialog("Disconnect \(disconnecting == "apple" ? "Apple" : "Google")?", isPresented: Binding(
-            get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { provider in
+        .alert("Disconnect \(disconnecting == "apple" ? "Apple" : "Google")?", isPresented: Binding(
+            get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), presenting: disconnecting) { provider in
             Button("Disconnect", role: .destructive) { change(provider, "disconnect it") { if let info { try await engine.disconnect(provider, from: info) } } }
+            Button("Cancel", role: .cancel) {}
         } message: { provider in
             Text("If it uses the same email address as this account, signing in with it connects it again.")
         }
@@ -77,10 +78,11 @@ struct AccountSection: View {
             Button { confirmingDelete = true } label: {
                 Text("Delete Account").besideButton(Theme.muted)
             }
-            .confirmationDialog("Delete your account and cloud data?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            .alert("Delete your account and cloud data?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {
                     Task { if await ownerConfirmed("delete your Trekk account") { await engine.deleteAccount() } }
                 }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This removes everything Trekk stored online and can't be undone. Your phones keep their data, and your next account can take it over.")
             }

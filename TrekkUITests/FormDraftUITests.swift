@@ -63,7 +63,7 @@ final class FormDraftUITests: XCTestCase {
         let delete = app.buttons["Delete Subscription"].firstMatch
         for _ in 0..<5 where !delete.isHittable { app.swipeUp() }
         delete.tap()
-        app.sheets.buttons["Delete Subscription"].firstMatch.tap()
+        app.alerts.buttons["Delete Subscription"].firstMatch.tap()
         XCTAssertTrue(saved.firstMatch.waitForNonExistence(timeout: 5))
     }
 

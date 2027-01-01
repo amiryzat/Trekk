@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 217); Android 0.20.3
+- **Version:** 1.0 (build 218); Android 0.20.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 218), delete alerts
+
+- On iPhone, deleting or disconnecting asks in a centred alert with Cancel, instead of a bubble over the page.
 
 ### 1.0 (build 217) and Android 0.20.3, even capitals and roomier Upcoming rows
 

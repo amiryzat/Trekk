@@ -272,7 +272,7 @@ struct SubscriptionForm: View {
                 }
             }
             .crops(chooser) { subscription.logo = $0 }
-            .confirmationDialog("Delete \(noun)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            .alert("Delete \(noun)?", isPresented: $confirmingDelete) {
                 Button("Delete \(noun)", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) {}
             } message: {

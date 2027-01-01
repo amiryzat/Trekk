@@ -807,10 +807,11 @@ struct PayLaterPurchaseDetailView: View {
         .emptyPage(plan == nil, "Plan not found", glyph: "bag")
         .safeAreaInset(edge: .bottom) { if plan != nil, left > 0 { BottomButton("Record payment") { sheet = .pay } } }
         .debtPages($route, repository: repository)
-        .confirmationDialog("Delete \(plan?.item ?? "plan")?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .alert("Delete \(plan?.item ?? "plan")?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) {
                 do { try repository.deletePayLaterPurchase(id: purchaseID); dismiss() } catch { errorMessage = userMessage(for: error) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Its payments stay in Transactions.") }
         .sheet(item: $sheet) { sheet in if let plan { form(sheet, plan: plan, snapshot: snapshot) } }
         .navigationTitle(plan?.item ?? "Plan")

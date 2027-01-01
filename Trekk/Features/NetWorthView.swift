@@ -181,8 +181,9 @@ private struct AssetForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
-            .confirmationDialog("Delete \(asset.name)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            .alert("Delete \(asset.name)?", isPresented: $confirmsDelete) {
                 Button("Delete", role: .destructive) { write { try repository.deleteItem(asset.id) } }
+                Button("Cancel", role: .cancel) {}
             } message: { Text("It and its values are removed from your net worth.") }
         }
         .ends(draft)

@@ -126,12 +126,13 @@ struct PayLaterAccountForm: View {
                 }
             }
             .onAppear { if name.isEmpty { name = provider.title } }
-            .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            .alert("Delete \(name)?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {
                     guard let account else { return }
                     do { try repository.deleteAccount(id: account.id); dismiss() }
                     catch { errorMessage = userMessage(for: error) }
                 }
+                Button("Cancel", role: .cancel) {}
             } message: { Text("Purchases and payments must be deleted first.") }
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

@@ -154,8 +154,8 @@ private struct PersonView: View {
                 TransactionFormView(repository: repository, accounts: accountModels.map(\.value), categories: categoryModels.map(\.value), editing: row)
             }
         }
-        .confirmationDialog("Delete this debt?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { debt in
+        .alert("Delete this debt?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { debt in
             let rows = ledger.history([debt]).filter { $0.transaction != nil }.count
             if rows > 0 {
                 Button("Delete debt, keep transactions") { delete(debt, false) }
@@ -163,6 +163,7 @@ private struct PersonView: View {
             } else {
                 Button("Delete debt", role: .destructive) { delete(debt, false) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: { debt in
             let rows = ledger.history([debt]).filter { $0.transaction != nil }.count
             Text(rows == 0 ? "It has no transactions, so no balance changes."
