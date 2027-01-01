@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 214); Android 0.20.0
+- **Version:** 1.0 (build 215); Android 0.20.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 215) and Android 0.20.1, clearer PayLater payments
+
+- A PayLater payment shows its plan's picture and is titled with what was bought, everywhere payments are listed.
+- Names filled in from TikTok screenshots lose sizes and sales words, and the on-device model picks the key words where it can.
+- An item in a PayLater bill opens its plan. Edit plan marks paid instalments with a green tick. The TikTok logo has more room around it.
 
 ### 1.0 (build 214) and Android 0.20.0, plans from TikTok screenshots
 

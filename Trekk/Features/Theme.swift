@@ -510,6 +510,8 @@ struct CardRow: View {
     /// A bar under the subtitle, as long as this part of the longest one in the list.
     var share: Double?
     var shareColor = Theme.controlAccent
+    /// The plan a PayLater payment is for: its picture stands instead of the symbol.
+    var plan: PlanLook?
     /// Every small row keeps this much room for the amount, so titles and amounts line up from row to row.
     @ScaledMetric(relativeTo: .caption2) var amountColumn: CGFloat = 80
     @Environment(\.dynamicTypeSize) private var textSize
@@ -518,7 +520,9 @@ struct CardRow: View {
         // With very large text the amount goes under the title: beside it, only two letters of a shop would be left.
         let stacked = textSize.isAccessibilitySize
         HStack(spacing: smallText ? 10 : 12) {
-            if let accountStyle {
+            if let plan {
+                ProviderBadge(provider: plan.provider, logo: plan.logo, size: 40)
+            } else if let accountStyle {
                 AccountLogo(style: accountStyle)
             } else {
                 IconBadge(symbol: symbol, highlighted: highlighted, color: iconColor, logo: logo)
@@ -604,8 +608,19 @@ struct PaymentMethodPicker: View {
     }
 }
 
+/// What the row of a PayLater payment takes from its plan.
+struct PlanLook: Equatable {
+    let provider: PayLaterProvider
+    let logo: Data?
+    /// The note Trekk gives a payment by itself. It says less than the name of what was bought.
+    let defaultNote: String
+}
+
+extension EnvironmentValues { @Entry var planLooks: [UUID: PlanLook] = [:] }
+
 /// Shared transaction list row used on Home and Transactions.
 struct TransactionRow: View {
+    @Environment(\.planLooks) private var planLooks
     let transaction: Transaction
     let accounts: [Account]
     let categories: [Category]
@@ -623,7 +638,10 @@ struct TransactionRow: View {
         let isAdjustment = transaction.type?.isBalanceAdjustment == true
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
         let isTransfer = transaction.type == .transfer
-        let title = isTransfer ? "\(account) → \(destination ?? "Unknown account")" : transaction.rowTitle(categoryName: category)
+        let plan = transaction.payLaterPurchaseID.flatMap { planLooks[$0] }
+        var named = transaction
+        if named.note == plan?.defaultNote { named.note = nil }
+        let title = isTransfer ? "\(account) → \(destination ?? "Unknown account")" : named.rowTitle(categoryName: category)
         let time = transaction.occurredAt.map { date -> String in
             let zone = Date.FormatStyle(timeZone: Ledger.timeZone)
             if compact {
@@ -649,7 +667,8 @@ struct TransactionRow: View {
             drawsCard: !grouped,
             compact: compact,
             smallText: smallText,
-            titleScale: isTransfer ? 0.8 : 1
+            titleScale: isTransfer ? 0.8 : 1,
+            plan: plan
         )
     }
 

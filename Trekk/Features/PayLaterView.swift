@@ -615,6 +615,7 @@ struct PayLaterBillDetailView: View {
     @Query(sort: \CategoryModel.name) private var categoryModels: [CategoryModel]
     @State private var paying = false
     @State private var editing: Transaction?
+    @State private var route: PayLaterRoute?
 
     var body: some View {
         let snapshot = debts
@@ -639,7 +640,10 @@ struct PayLaterBillDetailView: View {
                         if line.id != bill.lines.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5) }
                         let purchase = snapshot.purchases.first { $0.id == line.purchaseID }
                         let profile = snapshot.profile(line.accountID)
-                        ScheduleRow(provider: profile?.provider ?? .custom, logo: purchase?.logo ?? profile?.logo, title: line.item, line: line)
+                        Button { route = .purchase(line.purchaseID) } label: {
+                            ScheduleRow(provider: profile?.provider ?? .custom, logo: purchase?.logo ?? profile?.logo, title: line.item, line: line)
+                        }
+                        .buttonStyle(.press)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -653,6 +657,7 @@ struct PayLaterBillDetailView: View {
         }
         .themedScroll()
         .emptyPage(bill == nil, "Bill not found", glyph: "calendar")
+        .debtPages($route, repository: repository)
         .navigationTitle(bill.map { "\(snapshot.name($0.accountID)) · \(PayLaterFormat.month($0.month))" } ?? "Bill")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { if let bill, bill.remainingSen > 0 { BottomButton("Record payment") { paying = true } } }

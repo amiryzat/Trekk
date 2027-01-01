@@ -11,7 +11,8 @@ import java.time.YearMonth
 data class TikTokPlan(
     val name: String?, /** The screen or Trekk's own limit cut the name short. */ val nameIsCut: Boolean = false, val purchased: LocalDate?, val tenure: Int, val totalSen: Long,
     /** Empty when no due date was shown. */ val schedule: List<Instalment> = emptyList(),
-    /** All instalments were seen, without a total to compare them with, and they aren't even. */ val amountsAreUnproven: Boolean = false) {
+    /** All instalments were seen, without a total to compare them with, and they aren't even. */ val amountsAreUnproven: Boolean = false,
+    /** What the on-device model calls the purchase, when it can. The form falls back on [ProductName.short]. */ val shortName: String? = null) {
     /** Equal amounts and monthly dates, which the form works out by itself. */
     val isRegular get() = schedule.isEmpty() || schedule == PayLaterMath.schedule(totalSen, tenure, schedule.first().due)
 }

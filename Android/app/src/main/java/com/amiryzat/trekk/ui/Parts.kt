@@ -297,7 +297,7 @@ fun IconBadge(icon: Int, highlighted: Boolean = false, color: Color = c.accentIc
  *  [grouped] rows are as large as a card and sit together in one. [aligned] rows are always two lines and keep the same room for the amount, so they line up. [shrink] lets a long title get smaller. [rolls]: its numbers follow a filter, so they roll to their new values. [share]: a bar under the subtitle, as long as this part of the longest one in the list. */
 @Composable
 fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifier = Modifier, highlighted: Boolean = false, iconColor: Color = c.accentIcon, amount: String? = null,
-    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, share: Float? = null, shareColor: Color = c.controlAccent, titleLines: Int = 1, onClick: (() -> Unit)? = null) =
+    amountColor: Color = c.text, caption: String? = null, small: Boolean = false, aligned: Boolean = false, shrink: Boolean = false, card: Boolean = !small, grouped: Boolean = false, accountStyle: CardStyle? = null, rolls: Boolean = false, share: Float? = null, shareColor: Color = c.controlAccent, titleLines: Int = 1, /** Stands instead of the icon. */ badge: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) =
     Row((if (card && !grouped) modifier.card() else modifier).fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(if (card) PaddingValues(14.dp) else PaddingValues(vertical = if (small) 7.dp else 8.dp)).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (small) 10.dp else 12.dp), Alignment.CenterVertically) {
@@ -311,7 +311,8 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
                 if (caption != null) Text(caption, if (stacked) Modifier else Modifier.widthIn(max = if (aligned) room else 130.dp), style = if (small) F.caption2 else F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (accountStyle != null) CardLogo(accountStyle, tile = c.badge, ink = c.accentIcon)
+        if (badge != null) badge()
+        else if (accountStyle != null) CardLogo(accountStyle, tile = c.badge, ink = c.accentIcon)
         else IconBadge(icon, highlighted, iconColor)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             val style = if (small) F.subhead.semi else F.headline
@@ -338,7 +339,10 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
     val account = book.account(t.accountId)?.name ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account"
     val category = book.category(t.categoryId)
     val transfer = t.type == TransactionType.TRANSFER
-    val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else t.title(category?.label(t.extra))
+    // A PayLater payment shows its plan's picture, and what was bought rather than the note Trekk gave it.
+    val plan = t.payLaterPurchaseId?.let { book[Kinds.purchases][it] }
+    val named = if (plan != null && t.note == "${book.account(plan.accountId)?.name} instalment") t.copy(note = null) else t
+    val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else named.title(category?.label(t.extra))
     val detail = when {
         t.extra.groupId != null && t.extra.personalSen == null -> "Bill repayment"
         t.extra.personalSen != null -> if (hidden) "Bill split" else "Your share ${Money.format(t.extra.personalSen)}"
@@ -363,7 +367,8 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             if (showDate) "${Ledger.day(t.occurredAt).dayText} · ${clock(t.occurredAt)}" else clock(t.occurredAt)).joinToString(" · "),
             iconColor = category?.let { c.category(it.color) } ?: c.financialHighlight,
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
-            amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer)
+            amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer,
+            badge = plan?.let { { book[Kinds.payLaterAccounts][it.accountId].let { profile -> ProviderBadge(profile?.provider, it.logo ?: profile?.logo) } } })
     } }
     if (deletes) SwipeDelete(title, { gone() }, inside) { row() } else SwipeDelete(title, { gone() }, inside, "Reverse", R.drawable.ic_undo) { row() }
 }

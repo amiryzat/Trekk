@@ -334,7 +334,7 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
     }
     val label = "${book.account(accountId)?.name} instalment"
     for ((plan, part) in parts) {
-        val t = Transaction(stableName?.let { freeId(it) } ?: newId(), TransactionType.EXPENSE, part, at, payer, categoryId = plan.categoryId, merchant = plan.merchant ?: plan.item,
+        val t = Transaction(stableName?.let { freeId(it) } ?: newId(), TransactionType.EXPENSE, part, at, payer, categoryId = plan.categoryId, merchant = plan.item,
             note = note.clean() ?: label, autoCategory = plan.categoryId?.let { false }, createdAt = now, updatedAt = now, payLaterPurchaseId = plan.id, payLaterInstalment = instalment).with(plan.pick)
         check(t)
         put(Kinds.transactions, t)

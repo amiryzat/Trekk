@@ -180,7 +180,7 @@ struct LoanFormDraft: Codable, Equatable {
         var draft = self, check: [String] = []
         draft.kind = .plan
         draft.provider = .tiktok
-        if let name = plan.name { draft.item = name }
+        if let name = plan.name { draft.item = plan.shortName ?? ProductName.short(name) }
         if plan.name == nil || plan.nameIsCut { check.append("name") }
         if let bought = plan.purchased { draft.purchaseDate = bought } else { check.append("purchase date") }
         if let suggested { draft.category = suggested }
@@ -249,6 +249,8 @@ struct PayLaterPurchaseForm: View {
     @State private var eachMonth: Bool
     @State private var rows: [Row]
     @State private var paidBeforeText: String
+    /// Instalments of the saved plan that were paid or ticked after tracking began.
+    private let settled: Set<Int>
     @State private var tracksInBills: Bool
     @State private var paymentMode: SubscriptionPayment
     @State private var logo: Data?
@@ -305,6 +307,9 @@ struct PayLaterPurchaseForm: View {
         }
         if let editing, editing.method == .confirmedTotal { _totalText = State(initialValue: Money.plain(editing.agreedTotalSen)) }
         _paidBeforeText = State(initialValue: (editing?.paidBeforeCount ?? 0) > 0 ? String(editing?.paidBeforeCount ?? 0) : "")
+        settled = Set(editing.map { plan in
+            snapshot.ledger.lines(for: plan.id).filter { $0.remainingSen == 0 && $0.number > plan.paidBeforeCount }.map(\.number)
+        } ?? [])
         _tracksInBills = State(initialValue: editing?.tracksInBills ?? true)
         _paymentMode = State(initialValue: editing?.paymentMode ?? .onCheck)
         _logo = State(initialValue: editing?.logo)
@@ -718,8 +723,10 @@ struct PayLaterPurchaseForm: View {
                 DisclosureGroup("All \(plan.schedule.count) instalments") {
                     ForEach(plan.schedule) { line in
                         let billed = editing != nil && line.dueDate < Ledger.calendar.startOfDay(for: .now)
-                        LabeledContent("\(line.number). \(PayLaterFormat.dayYear(line.dueDate))\(line.number <= paidBefore ? " · paid" : billed ? " · billed" : "")",
-                                       value: Money.format(line.amountSen))
+                        let paid = line.number <= paidBefore || settled.contains(line.number)
+                        DebtRow(provider: nil, title: "Instalment \(line.number)",
+                                status: PayLaterFormat.dayYear(line.dueDate) + (billed && !paid ? " · billed" : ""), warns: false,
+                                paid: paid ? "Paid" : nil, amount: Money.format(line.amountSen), quiet: paid)
                     }
                 }
             } else if case .failure(let error) = plan, financedSen != nil {
@@ -758,6 +765,13 @@ struct PayLaterPurchaseForm: View {
                 try Task.checkCancellation()
             }
             result = TikTokParser.read(pages)
+            if case .success(var plans) = result {
+                for index in plans.indices {
+                    if let name = plans[index].name { plans[index].shortName = await AICategorizer.productName(name) }
+                }
+                try Task.checkCancellation()
+                result = .success(plans)
+            }
         } catch { if Task.isCancelled { return } }
         // The user went on to a running balance meanwhile.
         if kind == .plan {

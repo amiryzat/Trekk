@@ -14,6 +14,8 @@ struct TikTokPlan: Equatable, Sendable {
     var schedule: [PayLaterInstalment] = []
     /// All instalments were seen, without a total to compare them with, and they aren't even.
     var amountsAreUnproven = false
+    /// What the on-device model calls the purchase, when it can. The form falls back on `ProductName.short`.
+    var shortName: String?
 
     /// Equal amounts and monthly dates, which the form works out by itself.
     var isRegular: Bool {
