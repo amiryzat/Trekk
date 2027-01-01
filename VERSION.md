@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 233); Android 0.25.3
+- **Version:** 1.0 (build 234); Android 0.25.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 234) and Android 0.25.4, Upcoming rows
+
+- Upcoming: name, amount under it, then one line with the due date and the number of instalments. Record stands beside them, in the middle.
+- "Estimate" left the list. The plan's and the bill's page still show it.
 
 ### 1.0 (build 233) and Android 0.25.3, heading gaps and large amounts
 
