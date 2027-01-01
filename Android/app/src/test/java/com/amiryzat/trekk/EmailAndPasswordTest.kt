@@ -15,13 +15,6 @@ class EmailAndPasswordTest {
         assertEquals("A@Example.com", EmailAddress.clean(" A@Example.com ")); assertEquals("a@example.com", EmailAddress.key(" A@Example.com "))
     }
 
-    @Test fun oneSlipInACommonDomainIsOffered() {
-        for ((typed, meant) in mapOf("gmial.com" to "gmail.com", "gmal.com" to "gmail.com", "gmaill.com" to "gmail.com", "gmail.co" to "gmail.com", "gmail.con" to "gmail.com",
-            "yaho.com" to "yahoo.com", "hotmial.com" to "hotmail.com", "outlok.com" to "outlook.com", "GMIAL.com" to "gmail.com")) assertEquals("Synthetic+a@$meant", EmailAddress.suggestion(" Synthetic+a@$typed"))
-        for (fine in listOf("mail.com", "ymail.com", "me.com", "company.my", "gmail.com", "Gmail.com", "", "gm")) assertNull(fine, EmailAddress.suggestion("a@$fine"))
-        for (none in listOf("", "gmial.com", "@gmial.com")) assertNull(none, EmailAddress.suggestion(none))
-    }
-
     @Test fun newPasswordsHaveEightCharactersAndAreNotObvious() {
         fun problem(password: String, again: String = password) = PasswordRules.problem(password, again, "Synthetic.Person", "synthetic.shopper@example.com")
         for (good in listOf("zz-pass8", "four random words", " spaces stay put ", "correct horse battery", "é".repeat(7) + "synthetic", "😀🍎🚗🌧📎🎲🧦🪁🐙🌵🎷🧊🛶🪴🔑")) assertNull(good, problem(good))

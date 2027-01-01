@@ -354,7 +354,6 @@ private struct ChangeEmailView: View {
                 } else {
                     Section {
                         ClearableTextField(title: "New email", text: $new).usernameKeyboard(.emailAddress).textContentType(.emailAddress)
-                        if let meant = EmailAddress.suggestion(new) { Button("Did you mean \(meant)?") { new = meant } }
                         if let problem { Text(problem).foregroundStyle(Theme.error) }
                     }
                     .listRowBackground(Theme.card)
@@ -450,9 +449,6 @@ private struct VerifyEmailView: View {
                 CodePage(address: address, problem: problem, code: $code, stage: $stage, onFull: check)
                     .focused($isTyping)
                     .allowsHitTesting(!isWorking)
-                Button(action: check) { Text("Verify Email").signInButton() }
-                    .buttonStyle(.press)
-                    .disabled(code.count < WaitingCode.length || isWorking)
                 TimelineView(.periodic(from: .now, by: 1)) { time in
                     ResendLine(secondsLeft: engine.verifyCodeSentAt.map { WaitingCode.secondsLeft(since: $0, at: time.date) } ?? 0) {
                         run { try await engine.sendVerifyCode() }

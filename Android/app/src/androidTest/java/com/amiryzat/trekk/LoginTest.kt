@@ -41,18 +41,30 @@ class LoginTest : PretendPhone() {
         assertEquals("new.person", shown); assertEquals(user.id, data.userId); assertTrue(state.registered)
     }
 
-    @Test fun someoneKnownIsSignedInByTheCode() {
-        val user = server.add("known@example.com", username = "known_one")
-        assertNull(send("known@example.com")); assertNull(verify("known@example.com"))
-        assertNull(sync.unfinished); assertEquals("known@example.com", state.email); assertEquals("known_one", shown); assertEquals(user.id, data.userId)
+    /** No code goes out to an address that has an account, and the reason says how that one signs in. */
+    @Test fun signUpStopsAtAnAddressThatHasAnAccount() {
+        server.add("known@example.com", password, "known_one"); server.add("google@example.com", null, "google_one", "google")
+        assertEquals(CloudError.explain("email_exists"), send("Known@example.com")); assertEquals(CloudError.explain("google_email"), send("google@example.com"))
+        assertFalse("POST auth/v1/otp" in server.asked); assertNull(sync.sentCode)
+        for (name in listOf("google@example.com", "google_one")) { sync.logIn(name, password); assertEquals(CloudError.explain("google_no_password"), settle().error) }
+        assertNull(state.email)
     }
 
-    /** A code opens an account that exists, whatever it lacks. Only someone new gets "Almost done". */
-    @Test fun aCodeForAKnownLoginWithoutAUsernameSignsIn() {
-        for (user in listOf(server.add("google@example.com", null, null, "google", "email"), server.add("worded@example.com", password))) {
-            assertNull(send(user.email)); assertNull(verify(user.email))
-            assertNull(sync.unfinished); assertEquals(user.email, state.email); assertEquals(Sync.Asking(null), state.asking); signOut()
+    /** The account was made after the code went out. The code must not open it. */
+    @Test fun aSignUpCodeNeverOpensAnAccount() {
+        for ((address, provider) in listOf("first@example.com" to "google", "second@example.com" to "email")) {
+            assertNull(send(address)); val user = server.user(address)
+            if (provider == "google") user.providers += provider else { user.username = "named_one"; user.marked = true }
+            assertEquals(CloudError.explain(if (provider == "google") "google_email" else "email_exists"), verify(address))
+            assertNull(sync.unfinished); assertNull(state.email); assertNull(sync.sentCode); assertEquals("POST auth/v1/logout", server.asked.last())
         }
+    }
+
+    /** Someone who only ever used Google gets a first password by email, and keeps Google. */
+    @Test fun aGoogleAccountGetsAPasswordByEmail() {
+        val user = server.add("google@example.com", null, "google_one", "google")
+        assertNull(send("google@example.com", recovering = true)); assertNull(verify("google@example.com", recovering = true)); assertFalse(sync.unfinished!!.hasPassword)
+        chooseNewPassword(user); assertTrue("google" in user.providers); assertEquals(user.id, data.userId)
     }
 
     /** Google doesn't give one. The question stays, also after a restart, until there is a name or "Not now". */
@@ -149,7 +161,7 @@ class LoginTest : PretendPhone() {
     /** What sign-up is while no email can be sent. */
     @Test fun anEmailAndAUsernameMakeAnAccount() {
         server.add("used@example.com", password, "someone")
-        val taken = "That email already has a Trekk account. Sign in with it instead."
+        val taken = "This email already has an account. Sign in instead."
         assertEquals(taken, run { sync.checkIsFree(" Used@example.com ") }); assertNull(run { sync.checkIsFree("mine@example.com") })
         sync.signUp("mine_one", password, "used@example.com"); assertEquals(taken, settle().error); assertNull(state.email)
         sync.signUp("mine_one", password, " Mine@example.com "); settle()
@@ -171,7 +183,7 @@ class LoginTest : PretendPhone() {
         server.add("used@example.com", password, "someone")
         sync.logIn("only_name", password); assertEquals("", settle().email)
         assertNull(run { sync.changeEmail("used@example.com") })
-        assertEquals("That email already has a Trekk account. Sign in with it instead.", run { sync.addEmail("used@example.com", PretendServer.code) }); assertEquals("", state.email)
+        assertEquals("This email already has an account. Sign in instead.", run { sync.addEmail("used@example.com", PretendServer.code) }); assertEquals("", state.email)
         assertNull(run { sync.changeEmail("Mine@example.com") })
         assertEquals("That code is wrong or has expired.", run { sync.addEmail("Mine@example.com", "000000") })
         assertNull(run { sync.addEmail("Mine@example.com", PretendServer.code) })

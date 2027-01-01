@@ -17,23 +17,6 @@ enum EmailAddress {
             && parts.last!.count > 1 && parts.last!.allSatisfy(\.isLetter)
     }
 
-    /// Real domains, so they are never "corrected", even where two look alike (mail.com and gmail.com).
-    private static let known: Set<String> = [
-        "gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.my", "ymail.com", "hotmail.com", "outlook.com", "outlook.my", "live.com",
-        "live.com.my", "msn.com", "icloud.com", "me.com", "mac.com", "mail.com", "proton.me", "protonmail.com", "aol.com", "gmx.com", "zoho.com",
-    ]
-    private static let common = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "live.com", "proton.me", "protonmail.com"]
-
-    /// The whole address with the domain that was probably meant, one typing slip away. Only offered, never filled in.
-    static func suggestion(_ text: String) -> String? {
-        let text = clean(text)
-        guard let at = text.lastIndex(of: "@"), at != text.startIndex else { return nil }
-        let domain = text[text.index(after: at)...].lowercased()
-        guard !known.contains(domain) else { return nil }
-        let close = common.filter { isOneSlip(Array(domain), Array($0)) }
-        return close.count == 1 ? text[...at] + close[0] : nil
-    }
-
     /// One letter missing, extra or different, or two neighbours swapped.
     static func isOneSlip(_ a: [Character], _ b: [Character]) -> Bool {
         guard a != b, abs(a.count - b.count) < 2 else { return false }

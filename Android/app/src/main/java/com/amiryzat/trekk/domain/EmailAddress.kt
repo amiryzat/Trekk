@@ -17,20 +17,6 @@ object EmailAddress {
         return text.substring(0, at).toByteArray().size <= 64 && parts.size > 1 && parts.none(String::isEmpty) && parts.last().run { length > 1 && all(Char::isLetter) }
     }
 
-    /** Real domains, so they are never "corrected", even where two look alike (mail.com and gmail.com). */
-    private val known = setOf("gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.my", "ymail.com", "hotmail.com", "outlook.com", "outlook.my", "live.com",
-        "live.com.my", "msn.com", "icloud.com", "me.com", "mac.com", "mail.com", "proton.me", "protonmail.com", "aol.com", "gmx.com", "zoho.com")
-    private val common = listOf("gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "live.com", "proton.me", "protonmail.com")
-
-    /** The whole address with the domain that was probably meant, one typing slip away. Only offered, never filled in. */
-    fun suggestion(typed: String): String? {
-        val text = clean(typed)
-        val at = text.lastIndexOf('@')
-        val domain = text.substring(at + 1).lowercase()
-        if (at < 1 || domain in known) return null
-        return common.filter { isOneSlip(domain, it) }.singleOrNull()?.let { text.substring(0, at + 1) + it }
-    }
-
     /** One letter missing, extra or different, or two neighbours swapped. */
     fun isOneSlip(a: String, b: String): Boolean {
         if (a == b || abs(a.length - b.length) > 1) return false

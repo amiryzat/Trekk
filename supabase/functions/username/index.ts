@@ -2,8 +2,9 @@
 // someone's email from their username, so that step happens here. Answers with the same session as Supabase's own login.
 //   login  {username, password}          `username` can also be an email.
 //   signup {username, password, email?}  Older apps send no email.
-//   email  {email}                       {"free": true or false}, before someone goes on to choose a username.
+//   email  {email}                       {"free": true or false}, before a code goes out to make an account with it.
 //   reset  {email}                       {}, or why a reset email can't reach that address. The apps then ask Supabase for it.
+// With "google": true beside "free": false or a refused login, the account signs in with Google and has no password yet.
 // An email typed here isn't proven, so it is only kept in `usernames.email` and never becomes the login's own address:
 // Supabase would open that login for whoever really owns the address and comes with Google, next to its maker.
 // The secret key is put here by Supabase. It is never in this repository or in an app.
@@ -44,6 +45,9 @@ const ownerOfEmail = async (email: string): Promise<string | undefined> =>
 const isTaken = async (email: string): Promise<boolean> =>
   await json(await ask("POST", "rest/v1/rpc/trekk_email_taken", { address: email }));
 
+const isGoogleOnly = async (email: string): Promise<boolean> =>
+  await json(await ask("POST", "rest/v1/rpc/trekk_google_only", { address: email }));
+
 const isEmail = (text: string) => text.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) && !text.toLowerCase().endsWith(noEmail);
 
 /** The auth server's own answer, unless it is in trouble. */
@@ -64,10 +68,17 @@ async function logIn(username: string, password: string, ip: string) {
     const answer = await session(name, password);
     if (answer.status !== 400) return answer;
   }
+  let address = isAddress ? name : undefined;
   const id = isAddress ? await ownerOfEmail(name) : await owner(name);
-  if (!id) return no("invalid_credentials");
-  const user = await json(await ask("GET", `auth/v1/admin/users/${id}`));
-  return await session(user.email, password);
+  if (id) {
+    const user = await json(await ask("GET", `auth/v1/admin/users/${id}`));
+    const answer = await session(user.email, password);
+    if (answer.status !== 400) return answer;
+    address ??= user.email;
+  }
+  // Any password is wrong for an account that never had one, and only this tells its owner why.
+  const google = address !== undefined && await isGoogleOnly(address);
+  return reply(400, { error_code: "invalid_credentials", ...(google && { google }) });
 }
 
 async function signUp(username: string, password: string, typed: string | undefined, ip: string) {
@@ -94,7 +105,8 @@ async function signUp(username: string, password: string, typed: string | undefi
 
 async function checkEmail(email: string, ip: string) {
   if (!await mayTry({ [`email ${ip}`]: 20 })) return no("too_many_tries");
-  return reply(200, { free: !await isTaken(email) });
+  if (!await isTaken(email)) return reply(200, { free: true });
+  return reply(200, { free: false, google: await isGoogleOnly(email) });
 }
 
 async function checkReset(email: string, ip: string) {

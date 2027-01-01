@@ -20,15 +20,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.CloudError
 import com.amiryzat.trekk.Sync
-import com.amiryzat.trekk.domain.EmailAddress
 import com.amiryzat.trekk.domain.PasswordRules
 import com.amiryzat.trekk.domain.Username
 import kotlinx.coroutines.delay
@@ -52,7 +47,6 @@ private fun rememberFirstField() = remember { FocusRequester() }.also { Launched
 @Composable
 fun EmailStep(title: String, address: String, setAddress: (String) -> Unit, send: () -> Unit, wrong: String?) = StepPage(title) {
     Field("Email", address, "you@example.com", KeyboardType.Email, ContentType.EmailAddress, Modifier.focusRequester(rememberFirstField()), wrong, onDone = send, onChange = setAddress)
-    MeantAddress(address, setAddress)
 }
 
 /** Three parts, filled up to the page that is open. */
@@ -64,17 +58,6 @@ fun SignUpProgress(part: Int) = Row(Modifier.fillMaxWidth().clearAndSetSemantics
         val fill = c.actionFill
         Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).drawBehind { drawRect(track); drawRect(fill, size = Size(size.width * filled, size.height)) })
     }
-}
-
-/** Offered, never filled in by itself. */
-@Composable
-fun MeantAddress(address: String, use: (String) -> Unit) {
-    val meant = EmailAddress.suggestion(address) ?: return
-    Link(buildAnnotatedString {
-        withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal)) { append("Did you mean ") }
-        append(meant)
-        withStyle(SpanStyle(c.muted, fontWeight = FontWeight.Normal)) { append("?") }
-    }, true, 44.dp) { use(meant) }
 }
 
 const val codeLength = 6

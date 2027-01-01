@@ -117,9 +117,7 @@ import UIKit
         do { try await accept(try await client.usernameSession("signup", username, password, email: EmailAddress.clean(email))) } catch { fail(error) }
     }
 
-    func checkIsFree(email: String) async throws {
-        guard try await client.isFree(email: EmailAddress.clean(email)) else { throw CloudError.password(.emailTaken) }
-    }
+    func checkIsFree(email: String) async throws { try await client.checkIsFree(email: EmailAddress.clean(email)) }
 
     /// Nil when it was saved, otherwise what to tell the user. Logged in, the name is reserved before this phone shows it.
     func saveUsername(_ name: String) async -> String? {
@@ -208,6 +206,12 @@ import UIKit
 
     func sendCode(to email: String) async throws { try await client.sendCode(to: EmailAddress.key(email)) }
 
+    /// The code for a new account. Supabase's code would also open an account that exists, so that is asked first.
+    func startSignUp(email: String) async throws {
+        try await checkIsFree(email: email)
+        try await sendCode(to: email)
+    }
+
     /// Returns what the link in the email needs to work on this phone.
     func sendReset(to email: String) async throws -> String { try await client.sendReset(to: EmailAddress.key(email)) }
 
@@ -222,18 +226,20 @@ import UIKit
         await client.end(login)
     }
 
-    /// Nil when the code signed someone in. Otherwise a login that is kept nowhere yet: someone new, who still chooses a
-    /// username, or someone who forgot their password (`resetPassword`). `finish` keeps it.
-    func verify(_ code: String, for email: String, recovering: Bool = false) async throws -> CloudSession? {
+    /// A login that is kept nowhere yet: someone new, who still chooses a password and a username, or someone who forgot
+    /// their password (`resetPassword`). `finish` keeps it. Signing up never opens an account that exists: the address was
+    /// checked before the code went out, but the account can have been made meanwhile.
+    func verify(_ code: String, for email: String, recovering: Bool = false) async throws -> CloudSession {
         let session = try await client.verify(code, for: EmailAddress.key(email), recovering: recovering)
         if recovering { return session }
-        if try await client.username(of: session) == nil {
-            // Someone new, or someone with a login from before usernames: they are only asked for the name.
-            let info = try await client.info(of: session)
-            if !info.hasPassword, info.identities.allSatisfy({ $0.provider == "email" }) { return session }
+        // Someone who left sign-up after the code is still new. The server's `trekk_email_taken` asks the same.
+        let isNamed = try await client.username(of: session) != nil
+        let info = try await client.info(of: session)
+        guard !isNamed, !info.hasPassword, info.identities.allSatisfy({ $0.provider == "email" }) else {
+            await client.end(session)
+            throw CloudError.password(info.has("google") && !info.hasPassword ? .emailIsGoogles : .emailTaken)
         }
-        try await accept(session)
-        return nil
+        return session
     }
 
     func isFree(_ username: String, for login: CloudSession? = nil) async -> Bool? { await client.isFree(username, for: login) }
