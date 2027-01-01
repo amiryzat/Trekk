@@ -1,5 +1,7 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,50 +13,72 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.*
 
 /** The form row that chooses a category or one of its subcategories. Tapping opens the main ones as icons. [none] is what no category is called. With [income], the ones for money in come first. */
 @Composable
-fun CategoryPicker(selected: CategoryPick, label: String = "Category", none: String = "None", income: Boolean = false, onSelect: (CategoryPick) -> Unit) = PickerRow(selected, label, none, income, false, onSelect)
+fun CategoryPicker(selected: CategoryPick, label: String = "Category", none: String = "None", income: Boolean = false, note: String? = null, onSelect: (CategoryPick) -> Unit) =
+    PickerRow(selected, label, none, income, false, note, onSelect)
 
 /** For what counts per main category, such as a budget. */
 @Composable
-fun MainCategoryPicker(selected: String?, label: String = "Category", none: String = "None", onSelect: (String?) -> Unit) = PickerRow(CategoryPick(selected), label, none, false, true) { onSelect(it.categoryId) }
+fun MainCategoryPicker(selected: String?, label: String = "Category", none: String = "None", onSelect: (String?) -> Unit) = PickerRow(CategoryPick(selected), label, none, false, true, null) { onSelect(it.categoryId) }
 
 @Composable
-private fun PickerRow(selected: CategoryPick, label: String, none: String, income: Boolean, onlyMain: Boolean, onSelect: (CategoryPick) -> Unit) {
+private fun PickerRow(selected: CategoryPick, label: String, none: String, income: Boolean, onlyMain: Boolean, note: String?, onSelect: (CategoryPick) -> Unit) {
     val ui = LocalUi.current
     val focus = LocalFocusManager.current
-    val category = LocalBook.current.category(selected.categoryId)
-    val detail = category?.subcategory(selected)
     val choose by rememberUpdatedState(onSelect)
     FormRow(Modifier.clickable(onClickLabel = "Change", role = Role.Button) {
         focus.clearFocus()
         ui.push(form = true) { CategoryChoice(label, selected, none, income, onlyMain) { choose(it); ui.back() } }
     }.semantics(mergeDescendants = true) {}) {
-        Text(label, Modifier.weight(1f), style = F.body, color = c.text)
-        Row(Modifier.widthIn(max = 230.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Column(Modifier.weight(1f, false), horizontalAlignment = Alignment.End) {
-                Text(detail?.name ?: category?.name ?: none, style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail != null) Text(category.name, style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Room for two lines whatever is shown, so a suggestion that arrives while the user types moves nothing.
+        Box(Modifier.weight(1f), Alignment.CenterStart) {
+            Column(Modifier.alpha(0f).clearAndSetSemantics {}) { Text(" ", style = F.body); Text(" ", style = F.caption) }
+            Column {
+                Text(label, style = F.body, color = c.text)
+                AnimatedVisibility(note != null, enter = fadeIn(snappy()) + expandVertically(snappy(IntSize.VisibilityThreshold)),
+                    exit = fadeOut(snappy()) + shrinkVertically(snappy(IntSize.VisibilityThreshold))) { Text(note.orEmpty(), style = F.caption, color = c.muted) }
             }
-            // As it looks on the page that chooses it. One size, so the words always end at the same place.
-            if (category != null) Box(Modifier.size(32.dp).background(Color(0xFF000000 or category.color.toLong()), CircleShape), Alignment.Center) {
-                Icon(painterResource(symbolIcon(category.symbol(selected))), null, Modifier.size(18.dp), c.onSwatch)
+        }
+        Row(Modifier.widthIn(max = 230.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            // The new category drops into the old one's place.
+            AnimatedContent(selected, Modifier.weight(1f, false), transitionSpec = {
+                (fadeIn(snappy()) + slideInVertically(snappy(IntOffset.VisibilityThreshold)) { -it / 3 } + scaleIn(snappy(), 0.85f, TransformOrigin(1f, 0.5f)))
+                    .togetherWith(fadeOut(snappy())).using(SizeTransform(clip = false))
+            }, contentAlignment = Alignment.CenterEnd, label = "category") { pick ->
+                val category = LocalBook.current.category(pick.categoryId)
+                val detail = category?.subcategory(pick)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f, false), horizontalAlignment = Alignment.End) {
+                        Text(detail?.name ?: category?.name ?: none, style = F.body, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (detail != null) Text(category.name, style = F.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    // As it looks on the page that chooses it. One size, so the words always end at the same place.
+                    if (category != null) Box(Modifier.size(32.dp).background(Color(0xFF000000 or category.color.toLong()), CircleShape), Alignment.Center) {
+                        Icon(painterResource(symbolIcon(category.symbol(pick))), null, Modifier.size(18.dp), c.onSwatch)
+                    }
+                }
             }
             Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
         }

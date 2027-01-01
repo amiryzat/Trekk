@@ -180,6 +180,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - A new instalment plan has one row under the amount, "Fill in from TikTok screenshots". Its result is one line under the row, muted when the form was filled in and in the warning colour for a problem. With more than one plan in the images a dialog lists each name and total.
 - An item's picture shows the item alone on white, with room around it. The crop page's White background switch keeps the original instead.
 - Loans & BNPL in Goals: a plan's name has one line and ends with a whole word, without "…". Logos there are 46 on both platforms.
+- What is filled in while someone types never changes a row's height: the Category row holds two lines, and a suggestion drops into it with "Auto" under the title.
 - A plan's header keeps clear of the bar's buttons: a name too long for one line takes two, in the lender's place.
 - Deleting or disconnecting asks in a centred alert with Cancel, never in a bubble on the control.
 - An Upcoming row has its title, when it is due, and on a third line the number of instalments or what was paid, so nothing runs into the amount.

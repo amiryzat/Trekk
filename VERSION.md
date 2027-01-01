@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 221); Android 0.20.6
+- **Version:** 1.0 (build 222); Android 0.20.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 222) and Android 0.20.7, a still category row
+
+- A suggested category slides into its row, and nothing else moves.
+- "Auto" stands under Category instead of on a row of its own.
+- A Category row with nothing chosen has the same room as a filled one.
 
 ### 1.0 (build 221) and Android 0.20.6, categories that learn more
 
