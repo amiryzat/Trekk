@@ -63,6 +63,9 @@ fun JSONObject.texts(key: String): List<String>? = optJSONArray(key)?.list()?.ma
 fun linesJson(lines: List<ReceiptLine>) = JSONArray(lines.map { JSONObject().put("name", it.name).put("amountSen", it.amountSen).putOpt("quantity", it.quantity) })
 fun JSONObject.lines(key: String): List<ReceiptLine>? = optJSONArray(key)?.list()?.map { it as JSONObject; ReceiptLine(it.getString("name"), it.getLong("amountSen"), it.int("quantity")) }
 
+private fun plansJson(parts: List<PlanPart>) = JSONArray(parts.map { JSONObject().putId("purchaseID", it.purchaseId).put("instalment", it.instalment).put("amountSen", it.amountSen) })
+private fun JSONObject.plans(key: String) = optJSONArray(key)?.list()?.map { it as JSONObject; PlanPart(it.id("purchaseID")!!, it.getInt("instalment"), it.getLong("amountSen")) }
+
 private fun subsJson(all: List<Subcategory>) = JSONArray(all.map { JSONObject().putId("id", it.id).put("name", it.name).putOpt("symbol", it.symbol).putOpt("archived", it.archived) })
 private fun JSONObject.subs(key: String) = optJSONArray(key)?.list()?.map { it as JSONObject; Subcategory(it.id("id")!!, it.getString("name"), it.text("symbol"), it.bool("archived")) }
 private fun JSONObject.putPick(it: Subcategorised) = putOpt("detail", it.detail).putId("subcategoryID", it.subcategoryId)
@@ -116,7 +119,7 @@ object Kinds {
         set("is_charge", it.isCharge); set("charge_mode", it.chargeMode.wire); set("paid_from_account_id", it.paidFromAccountId); set("paid_before_count", it.paidBeforeCount)
         set("tracks_in_bills", it.tracksInBills); set("payment_mode", it.paymentMode.wire); set("reminder_paid_numbers", JSONArray(it.reminderPaidNumbers))
         set("auto_processed_through", it.autoProcessedThrough?.wire); set("logo", it.logo); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
-        extra { putPick(it) }
+        extra { putPick(it); putOpt("quantity", it.quantity) }
     }, {
         val created = ms("created_at") ?: 0
         val pick = optJSONObject("extra")
@@ -129,7 +132,7 @@ object Kinds {
             case("method", AmountMethod.CONFIRMED_TOTAL), text("rule_id"), int("monthly_rate_basis_points"), int("tax_basis_points"), schedule, adjustments,
             text("category_id"), text("expense_transaction_id"), text("down_payment_transaction_id"), bool("is_charge") ?: false, case("charge_mode", ChargeMode.PER_MONTH),
             text("paid_from_account_id"), int("paid_before_count") ?: 0, bool("tracks_in_bills") ?: false, case("payment_mode", BillPayment.ON_CHECK),
-            optJSONArray("reminder_paid_numbers").list().map { (it as Number).toInt() }, day("auto_processed_through"), text("logo"), created, ms("edited_at") ?: created, pick?.text("detail"), pick?.id("subcategoryID"))
+            optJSONArray("reminder_paid_numbers").list().map { (it as Number).toInt() }, day("auto_processed_through"), text("logo"), created, ms("edited_at") ?: created, pick?.text("detail"), pick?.id("subcategoryID"), pick?.int("quantity"))
     })
 
     val subscriptions = Kind<Subscription>("subscriptions", {
@@ -186,7 +189,7 @@ object Kinds {
         set("pay_later_purchase_id", it.payLaterPurchaseId); set("pay_later_instalment", it.payLaterInstalment)
         set("logged_by", it.loggedBy); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
         extra { putOpt("leftOut", it.extra.leftOut); putPick(it.extra); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment)
-            putId("groupID", it.extra.groupId); putOpt("personalSen", it.extra.personalSen); putOpt("detected", it.extra.detected); putOpt("renamed", it.extra.renamed); putOpt("matchedSubscription", it.extra.matchedSubscription) }
+            putId("groupID", it.extra.groupId); putOpt("personalSen", it.extra.personalSen); putOpt("detected", it.extra.detected); putOpt("renamed", it.extra.renamed); putOpt("matchedSubscription", it.extra.matchedSubscription); putOpt("plans", it.extra.plans?.let(::plansJson)) }
     }, {
         val created = ms("created_at") ?: 0
         val billed = day("subscription_billing_date")
@@ -196,7 +199,7 @@ object Kinds {
             text("linked_transaction_id"), text("logged_by"), text("provider_reference"), text("csv_metadata"), text("csv_import_key"),
             text("subscription_id")?.let { id -> billed?.let { SubscriptionLink(id, it, text("previous_subscription_payment_id"), bool("automatic_subscription_payment") ?: false) } },
             text("pay_later_purchase_id"), int("pay_later_instalment"),
-            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen"), text("detected"), bool("renamed"), id("subcategoryID"), bool("matchedSubscription")) })
+            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen"), text("detected"), bool("renamed"), id("subcategoryID"), bool("matchedSubscription"), plans("plans")) })
     })
 
     val settings = Kind<MoneySetting>("money_settings", { set("setting", it.name); set("value_sen", it.sen); set("edited_at", time(it.updatedAt)) },

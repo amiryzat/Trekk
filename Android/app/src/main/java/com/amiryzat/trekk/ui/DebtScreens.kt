@@ -59,7 +59,7 @@ fun Book.debts(): List<OpenDebt> {
         val profile = profile(p.accountId)
         val next = ledger.nextLine(p.id)
         val lines = ledger.lines(p.id)
-        OpenDebt(p.id, profile?.provider, p.logo ?: profile?.logo, p.item, nameOf(p.accountId), ledger.remainingSen(p.id), next, (ledger.paidCount(p.id) to lines.size).takeIf { lines.size > 1 }) { ui ->
+        OpenDebt(p.id, profile?.provider, p.logo ?: profile?.logo, p.title, nameOf(p.accountId), ledger.remainingSen(p.id), next, (ledger.paidCount(p.id) to lines.size).takeIf { lines.size > 1 }) { ui ->
             ui.push { if (p.isCharge && next != null) BillPage(BillId(p.accountId, YearMonth.from(next.due))) else PlanPage(p.id) }
         }
     }
@@ -178,7 +178,7 @@ fun DebtHalf(switch: @Composable () -> Unit) {
         if (done.isNotEmpty() || idle.isNotEmpty()) item("completed") {
             FoldCard(if (done.isEmpty()) "Nothing owed" else "Completed", "${done.size + idle.size}", Modifier.padding(top = 10.dp)) {
                 Column {
-                    for (p in done) DueRow({ ProviderBadge(book.profile(p.accountId)?.provider, p.logo ?: book.profile(p.accountId)?.logo) }, p.item, "${p.endTitle} · ${book.nameOf(p.accountId)}", false,
+                    for (p in done) DueRow({ ProviderBadge(book.profile(p.accountId)?.provider, p.logo ?: book.profile(p.accountId)?.logo) }, p.title, "${p.endTitle} · ${book.nameOf(p.accountId)}", false,
                         Money.format(p.totalRepaymentSen), Modifier.clickable { ui.push { PlanPage(p.id) } }, quiet = true)
                     for (a in idle) DueRow({ ProviderBadge(book.profile(a.id)?.provider, book.profile(a.id)?.logo) }, a.name, "Nothing owed", false, null, Modifier.clickable { ui.push { ProviderPage(a.id) } }, quiet = true)
                 }
@@ -229,13 +229,13 @@ private fun DebtCard(debt: OpenDebt, today: LocalDate) {
 /** Payments for a provider's plans, and transfers into it from old builds. */
 private fun Book.payments(accountId: String): List<Transaction> {
     val plans = purchases.filter { it.accountId == accountId }.map { it.id }.toSet()
-    return confirmed.filter { it.payLaterPurchaseId in plans || (it.type == TransactionType.TRANSFER && it.destinationId == accountId) }
+    return confirmed.filter { it.payLaterPurchaseId in plans || it.planParts.any { part -> part.purchaseId in plans } || (it.type == TransactionType.TRANSFER && it.destinationId == accountId) }
 }
 
 @Composable
-private fun PaymentsCard(title: String, rows: List<Transaction>) = FoldCard(title, "${rows.size}") {
+private fun PaymentsCard(title: String, rows: List<Transaction>, plan: String? = null) = FoldCard(title, "${rows.size}") {
     if (rows.isEmpty()) Text("No payments recorded", Modifier.padding(vertical = 8.dp), style = F.subhead, color = c.muted)
-    else MovingRows(rows, { it.id }) { TransactionRow(it, showDate = true, remove = "Reverse payment", inside = 16.dp) }
+    else MovingRows(rows, { it.id }) { TransactionRow(it, showDate = true, remove = "Reverse payment", inside = 16.dp, of = plan) }
 }
 
 /** One instalment in a schedule or a bill: what it is, when it is due and how it stands. */
@@ -327,7 +327,7 @@ fun PlanPage(id: String) {
     val next = ledger.nextLine(id)
     val adjust = { kind: AdjustmentKind -> ui.push(form = true) { AdjustmentForm(p, kind) } }
 
-    Page(p.item, { PlanTitle(profile?.provider, p.logo ?: profile?.logo, p.item, book.nameOf(p.accountId)) }, {
+    Page(p.title, { PlanTitle(profile?.provider, p.logo ?: profile?.logo, p.title, book.nameOf(p.accountId)) }, {
         MenuButton(R.drawable.ic_more_vert, "Manage plan", listOfNotNull(
             MenuItem(if (running) "Edit bill" else "Edit plan", R.drawable.ic_edit_square) { ui.push(form = true) { if (running) StatementForm(p.accountId, p) else LoanForm(p) } }.takeIf { !p.isCharge && (!running || p.schedule.size == 1) },
             MenuItem("Settle in full", R.drawable.ic_verified) { ui.push(form = true) { SettleForm(p) } }.takeIf { !p.isCharge && left > 0 },
@@ -409,7 +409,7 @@ fun PlanPage(id: String) {
                 }
             }
         }
-        item("payments") { PaymentsCard("Payments", book.confirmed.filter { it.payLaterPurchaseId == id }) }
+        item("payments") { PaymentsCard("Payments", book.confirmed.filter { it.pays(id) }, id) }
         if (p.adjustments.isNotEmpty()) item("changes") {
             FoldCard("Changes", "${p.adjustments.size}") {
                 MovingRows(p.adjustments.sortedByDescending { it.at }, { it.id }, inset = 0.dp) { a ->
@@ -421,7 +421,7 @@ fun PlanPage(id: String) {
         }
 
     }
-    if (deleting) Ask("Delete ${p.item}?", "Its payments stay in Transactions.", "Delete", close = { deleting = false }) { ui.write("Couldn't update") { deletePurchase(id) } }
+    if (deleting) Ask("Delete ${p.title}?", "Its payments stay in Transactions.", "Delete", close = { deleting = false }) { ui.write("Couldn't update") { deletePurchase(id) } }
 }
 
 /** One provider: what is due, each plan in that bill, and the payment button. */
@@ -474,7 +474,7 @@ fun ProviderPage(id: String) {
                 Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) {
                     for (p in some) key(p.id) {
                         val left = ledger.remainingSen(p.id)
-                        DueRow(null, p.item, if (left > 0) "${ledger.paidCount(p.id)} of ${ledger.lines(p.id).size} paid" else p.endTitle, false, Money.format(if (left > 0) left else p.totalRepaymentSen),
+                        DueRow(null, p.title, if (left > 0) "${ledger.paidCount(p.id)} of ${ledger.lines(p.id).size} paid" else p.endTitle, false, Money.format(if (left > 0) left else p.totalRepaymentSen),
                             Modifier.clickable { ui.push { PlanPage(p.id) } }, quiet = left <= 0)
                     }
                 }
@@ -699,7 +699,7 @@ private fun PaymentForm(accountId: String, suggested: Long?, /** Only this plan 
         Section {
             val owed = if (plan != null) book.ledger.remainingSen(plan.id) else book.ledger.outstandingSen(account)
             MoneyRow(amount, large = true) { amount = it }
-            if (plan != null) ValueRow("Plan", plan.item) else AccountPicker("PayLater account", book.payLater, account) { if (it != null) account = it }
+            if (plan != null) ValueRow("Plan", plan.title) else AccountPicker("PayLater account", book.payLater, account) { if (it != null) account = it }
             ValueRow("Remaining", Money.format(owed))
             if (sen != null && sen > owed) FormText("${Money.format(sen - owed)} more than is left", c.financialHighlight, F.caption)
         }

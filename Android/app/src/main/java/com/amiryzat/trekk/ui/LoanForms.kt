@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.R
@@ -45,7 +46,7 @@ private fun draftKey(id: String?) = "trekk.loanFormDraft." + (id ?: "new")
 private fun LoanDraft.json() = JSONObject().put("running", running).put("provider", provider.name).put("item", item).put("merchant", merchant).put("purchased", purchased.toString())
     .putOpt("category", category.categoryId).putOpt("subcategory", category.subcategoryId).putOpt("detail", category.detail).put("amount", amount).put("discount", discount).put("down", down).putOpt("downFrom", downFrom).putOpt("payer", payer).put("tenure", tenure).put("firstDue", firstDue.toString())
     .put("mode", mode.name).put("rate", rate).put("ownCharges", ownCharges).put("monthly", monthly).put("first", first).put("total", total)
-    .put("eachMonth", eachMonth).put("rows", JSONArray(rows.map { JSONArray(listOf(it.first.toString(), it.second)) })).put("paidBefore", paidBefore).put("tracks", tracks).put("payment", payment.name).putOpt("logo", logo).toString()
+    .put("eachMonth", eachMonth).put("rows", JSONArray(rows.map { JSONArray(listOf(it.first.toString(), it.second)) })).put("paidBefore", paidBefore).put("tracks", tracks).put("payment", payment.name).putOpt("logo", logo).put("quantity", quantity).toString()
 
 private fun SharedPreferences.loanDraft(id: String?): LoanDraft? = getString(draftKey(id), null)?.let { text ->
     try {
@@ -56,16 +57,18 @@ private fun SharedPreferences.loanDraft(id: String?): LoanDraft? = getString(dra
                 getString("discount"), getString("down"), id("downFrom"), id("payer"), getInt("tenure"), day("firstDue"), ChargeMode.valueOf(getString("mode")), getString("rate"), optBoolean("ownCharges", true),
                 getString("monthly"), getString("first"), getString("total"), getBoolean("eachMonth"),
                 getJSONArray("rows").let { rows -> List(rows.length()) { i -> rows.getJSONArray(i).let { LocalDate.parse(it.getString(0)) to it.getString(1) } } },
-                getString("paidBefore"), getBoolean("tracks"), BillPayment.valueOf(getString("payment")), id("logo"))
+                getString("paidBefore"), getBoolean("tracks"), BillPayment.valueOf(getString("payment")), id("logo"), quantity = optInt("quantity", 1))
         }
     } catch (_: Exception) { null } // written by another version: start fresh
 }
 
 // MARK: The form
 
-/** "Loans & BNPL": a new plan or running balance, or a change to [editing]. [accountId] is the provider it was opened from. */
+/** "Loans & BNPL": a new plan or running balance, or a change to [saved]. [accountId] is the provider it was opened from. */
 @Composable
-fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Boolean = false) {
+fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolean = false) {
+    // One order of the plan, as it is typed in. [saved] is all of them.
+    val editing = remember { saved?.single }
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val book = LocalBook.current
@@ -73,7 +76,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     val prefs = ui.settings
     val original = remember { editing?.let { book[Kinds.payLaterAccounts][it.accountId]?.provider ?: PayLaterProvider.CUSTOM } }
     val start = remember {
-        if (editing != null) LoanDraft.editing(editing, original!!)
+        if (editing != null) LoanDraft.editing(editing, original!!).copy(quantity = saved!!.count)
         else {
             val provider = accountId?.let { book[Kinds.payLaterAccounts][it]?.provider } ?: PayLaterProvider.SPAYLATER
             val tenure = provider.offered(3)
@@ -179,7 +182,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 // Kept with typed amounts too, so that the form opens again as it was saved.
                 ruleId = d.rule?.id.takeIf { plan.method == AmountMethod.ESTIMATE && d.mode != ChargeMode.NONE && d.isUsual }, monthlyRateBasisPoints = d.rateBasisPoints.takeIf { d.mode != ChargeMode.NONE },
                 taxBasisPoints = d.taxBasisPoints(editing).takeIf { d.mode != ChargeMode.NONE },
-                paidFromAccountId = d.payer, paidBeforeCount = minOf(d.paidCount, plan.schedule.size), tracksInBills = d.tracks, paymentMode = d.payment, logo = d.logo).with(d.category))
+                paidFromAccountId = d.payer, paidBeforeCount = minOf(d.paidCount, plan.schedule.size), tracksInBills = d.tracks, paymentMode = d.payment, logo = d.logo).with(d.category).times(d.quantity))
             if (d.tracks && d.payment == BillPayment.AUTOMATIC) payDueInstalments()
         }
     }
@@ -187,11 +190,11 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     FormPage(if (editing == null) "Loans & BNPL" else "Edit plan", if (editing == null) "Add" else "Save", ::save, close = close) {
         if (editing == null) Segments(listOf(false, true), d.running, { if (it) "Running balance" else "Instalment plan" }) { d = d.withRunning(it) }
         Arriving(fills, 0) {
-            HeroAmount(if (d.running) "Bill amount" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
-                val charges = plan.charges.totalSen
+            HeroAmount(if (d.running) "Bill amount" else if (d.quantity > 1) "Amount per order" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
+                val charges = plan.charges.totalSen * d.quantity
                 if (!d.running && plan.problem == null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Fit("${Money.format(plan.monthlySen)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
+                        Fit("${Money.format(plan.monthlySen * d.quantity)} a month · ${plural(plan.schedule.size, "month")}", F.subhead, c.muted, Modifier.weight(1f, false))
                         // A lender's total may have its fee inside.
                         if (charges > 0 || d.total.isBlank()) Tag(if (charges == 0L) "No charges" else "${Money.format(charges)} charges", if (charges == 0L) c.income else c.financialHighlight)
                     }
@@ -226,6 +229,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             Arriving(fills, 2) {
                 Section("Purchase") {
                     NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. iPhone 15") { d = d.copy(item = it) }
+                    QuantityRow(d.quantity) { d = d.copy(quantity = it) }
                     if (!d.provider.isOwnShop || d.merchant.isNotEmpty()) InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
                     CategoryPicker(d.category) { d = d.copy(category = it); ownCategory = true }
                     DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
@@ -243,14 +247,14 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             Arriving(fills, 4) {
                 Charges(d, worked, d.taxBasisPoints(editing)) { d = it }
             }
-            if (editing != null) Section("Saved cost") {
-                ValueRow("Price", Money.format(editing.originalPriceSen))
-                if (editing.discountSen > 0) ValueRow("Discount", Money.format(-editing.discountSen))
-                if (editing.downPaymentSen > 0) ValueRow("Deposit", Money.format(-editing.downPaymentSen))
-                if (editing.financedSen != editing.originalPriceSen) ValueRow("Financed", Money.format(editing.financedSen))
-                if (editing.extraCostSen != 0L) ValueRow(if (editing.isEstimate) "Estimated fees" else "Fees", Money.format(editing.extraCostSen))
-                ValueRow("Total to repay", Money.format(editing.totalRepaymentSen))
-                Note(methodNote(editing), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (saved != null) Section("Saved cost") {
+                ValueRow("Price", Money.format(saved.originalPriceSen))
+                if (saved.discountSen > 0) ValueRow("Discount", Money.format(-saved.discountSen))
+                if (saved.downPaymentSen > 0) ValueRow("Deposit", Money.format(-saved.downPaymentSen))
+                if (saved.financedSen != saved.originalPriceSen) ValueRow("Financed", Money.format(saved.financedSen))
+                if (saved.extraCostSen != 0L) ValueRow(if (saved.isEstimate) "Estimated fees" else "Fees", Money.format(saved.extraCostSen))
+                ValueRow("Total to repay", Money.format(saved.totalRepaymentSen))
+                Note(methodNote(saved), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
             Arriving(fills, 5) {
                 Section("Schedule") {
@@ -262,7 +266,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                         }
                     } else Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Boxed("Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = shown?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.withMonthly(it) } }
+                            Boxed(if (d.quantity > 1) "Monthly payment per order" else "Monthly payment", Modifier.weight(1f)) { MoneyInput(d.monthly, hint = shown?.let { Money.plain(it.monthlySen) } ?: "0.00", label = "Monthly payment") { d = d.withMonthly(it) } }
                             if (d.isLender || d.first.isNotEmpty()) Boxed("First payment", Modifier.weight(1f)) { MoneyInput(d.first, hint = shown?.schedule?.firstOrNull()?.let { Money.plain(it.amountSen) } ?: "0.00", label = "First payment") { d = d.copy(first = it) } }
                         }
                     }
@@ -277,11 +281,11 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     }
                     DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it, editing) }
                     SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) }
-                    if (!d.eachMonth && (d.isLender || d.total.isNotEmpty())) LabelRow("Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
+                    if (!d.eachMonth && (d.isLender || d.total.isNotEmpty())) LabelRow(if (d.quantity > 1) "Lender's total per order" else "Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
                     if (plan.problem == null) {
-                        ValueRow("Total payable", Money.format(plan.totalSen))
+                        ValueRow("Total payable", Money.format(plan.totalSen * d.quantity))
                         val last = plan.schedule.last()
-                        if (plan.schedule.size > 1 && last.amountSen != plan.schedule[plan.schedule.size - 2].amountSen) ValueRow("Last one", Money.format(last.amountSen))
+                        if (plan.schedule.size > 1 && last.amountSen != plan.schedule[plan.schedule.size - 2].amountSen) ValueRow("Last one", Money.format(last.amountSen * d.quantity))
                         Expander("All ${plural(plan.schedule.size, "instalment")}", listing) { listing = !listing }
                         if (listing) {
                             // Paid or ticked after tracking began.
@@ -289,7 +293,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                             for (line in plan.schedule) {
                                 val paid = line.number <= d.paidCount || line.number in settled
                                 DueRow(null, "Instalment ${line.number}", line.due.short + if (!paid && editing != null && line.due < today) " · billed" else "", false,
-                                    Money.format(line.amountSen), Modifier.padding(horizontal = 16.dp), quiet = paid, paid = "Paid".takeIf { paid })
+                                    Money.format(line.amountSen * d.quantity), Modifier.padding(horizontal = 16.dp), quiet = paid, paid = "Paid".takeIf { paid })
                             }
                         }
                     } else if (d.financedSen != null) FormText(plan.problem, c.warning)
@@ -307,6 +311,17 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
         prefs.edit().remove(draftKey(editing?.id)).apply()
         ui.close(screen)
     }
+}
+
+@Composable
+private fun QuantityRow(value: Int, set: (Int) -> Unit) = FormRow {
+    Text("Quantity", Modifier.weight(1f), style = F.body, color = c.text)
+    @Composable fun Step(label: String, icon: Int, to: Int) = IconButton({ set(to) }, enabled = to in 1..99) {
+        Icon(painterResource(icon), label, Modifier.size(20.dp), if (to in 1..99) c.text else c.muted.copy(alpha = 0.4f))
+    }
+    Step("One less", symbolIcon("minus.circle"), value - 1)
+    Text("$value", Modifier.widthIn(min = 24.dp).semantics { contentDescription = "Quantity $value"; liveRegion = LiveRegionMode.Polite }, style = F.body, color = c.muted, textAlign = TextAlign.Center)
+    Step("One more", symbolIcon("plus.circle"), value + 1)
 }
 
 /** Scrolls a strip of choices to the chosen one. */
@@ -364,7 +379,7 @@ private fun Charges(d: LoanDraft, worked: LoanDraft.Plan?, tax: Int, set: (LoanD
     if (d.mode != ChargeMode.NONE) {
         LabelRow(if (d.mode == ChargeMode.PER_MONTH) "Rate per month (%)" else "Rate per year (%)") { Input(d.rate, "0.00", keyboard = KeyboardType.Decimal, label = "Rate") { set(d.withRate(Money.limitDecimals(it))) } }
         if (tax > 0) ValueRow("Tax on the fee", Money.plain(tax.toLong()) + "%")
-        if (worked != null && worked.charges.totalSen > 0) ValueRow("Charges", Money.format(worked.charges.totalSen))
+        if (worked != null && worked.charges.totalSen > 0) ValueRow("Charges", Money.format(worked.charges.totalSen * d.quantity))
     }
 }
 

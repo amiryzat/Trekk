@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | One payment to TikTok ticks every instalment it covers and replaces earlier ticks; Quantity for identical orders | Build 223, Android 0.21.0. Unit, store and UI tests in both apps, Quantity looked at on simulators, not yet confirmed by the user. |
 | UI | A suggested category slides into a row that keeps its height, with Auto under Category | Build 222, Android 0.20.7. Only built, at the user's request. |
 | 2 | Subcategories from words, categories from notes and plan items, pictures read on the phone, the last instalment kept, long plan names in the header | Build 221, Android 0.20.6. Only built, at the user's request. |
 | UI | Plans in Goals: one line for each name, with whole words and no "…"; Android's logos there as large as the iPhone's | Build 220, Android 0.20.5. Only built, at the user's request. |
@@ -190,7 +191,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.20.7 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.21.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -200,7 +201,7 @@ Version 0.20.7 has the iPhone app's screens and features, sized for the user's X
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano, subject segmentation for pictures, which is a beta that Google Play downloads once), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** The source of 0.20.1 has 166 unit tests and 129 emulator tests, among them SharedBillTest and SplitReceiptTest. Emulator tests (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `SpacesTest`, `LoginTest` and `LoginPagesTest` (accounts and the sign-in pages, with `PretendServer`), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
+- **Tests.** The source of 0.21.0 has 166 unit tests and 140 emulator tests, among them SharedBillTest and SplitReceiptTest. Emulator tests (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `SpacesTest`, `LoginTest` and `LoginPagesTest` (accounts and the sign-in pages, with `PretendServer`), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
 - **Emulator tests never touch the phone.** `connectedDebugAndroidTest` runs on every connected device and uninstalls Trekk afterwards. Run `adb disconnect` first and set `ANDROID_SERIAL=emulator-5554`.
 - **The phone gets a release build (since 0.9.12).** `install.sh` installs `assembleRelease` and has Android compile it at once, because a debug build made the cards lag. It is signed with the same key as the debug build, so either updates the other and keeps the data; never change that key. No code shrinking, because logos are found by name. The emulator tests still use the debug build.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
@@ -262,7 +263,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Statement Import** reads PDFs or screenshots without any bank's format. Every row is checked before saving, likely repeats start unticked, and the file isn't kept. Android below 15 can't open a password-protected PDF.
 - **Reports** export CSV and PDF. The health score uses only the parts that have data.
 - **App Lock** is local to each phone. Payments are still logged while locked. Android blocks screenshots while it is on and hides the widget's amounts.
-- **Instalments already logged.** Ticking or recording an instalment offers a logged expense of the same account and amount within 7 days. Undo unlinks it (`extra.matchedPayment`). `Duplicate` must clear that field.
+- **Instalments already logged.** Ticking or recording an instalment offers a logged expense of the same account and amount within 7 days. Undo unlinks it (`extra.matchedPayment`). `Duplicate` must clear that field and `extra.plans`. For one payment that covers several instalments see "One payment, several instalments".
 - **Repeated iPhone alerts can still log twice.** Dropping them could hide a real second payment.
 
 ### Backup & Sync (iPhone build 69, Android 0.2 and later)
@@ -295,7 +296,7 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 | 3 | Refund linking to original expense | Confirmed refunds already reduce spending. The data model supports a link, and the app still needs a way to select the original expense. |
 | 4 | Receipt/screenshot scanning (VisionKit + Vision) | Implemented; receipt accuracy and phone verification pending |
 | 4 | AI extraction (Foundation Models) | Not started |
-| BNPL | Instalment payments from bank alerts | Trekk asks, it never links by itself. A payment split over several plans, or one whose logged amount differs, is not offered. Automatic plans still record their own payment, so a bank alert for it logs a second one: use When I tick it or Reminder only there. |
+| BNPL | Instalment payments from bank alerts | Linked without asking only when the bank names the lender and the amount is exactly what was due (build 223). A bank that writes another name, an Other lender, or a payment that includes something not in Trekk is offered on ticking or stays apart. |
 | Plans | iPhone widget | Android has one. The iPhone's needs an App Group, so a signing change: ask first. |
 | Plans | Left out on purpose | Tax, business mode, shared household, other currencies. |
 | BNPL | Provider rates | Every provider has a rule with its source (build 154), but only from its own pages or articles about it: none was compared with a real checkout. Atome's rate and Lazada's come from others' articles, because their own pages don't say or couldn't be read. |
@@ -486,6 +487,14 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Single source of truth.** `PayLaterLedger` (Domain/PayLater.swift) applies payments to each account's oldest unpaid instalment first. No allocation is stored, so editing or deleting a payment or purchase always recomputes bills. Bills group instalments per account per KL month.
 - **Schedules.** `schedule` is the agreed plan; adjustments are applied on top by `PayLaterMath.apply` and never written into it. Editing keeps instalments already due (`PayLaterMath.rebuild`). Splits are integer sen; the last instalment carries the leftover sen.
 - **Rules.** `PayLaterRule` holds versioned defaults with source URL and date, none compared with a real checkout: SPayLater 1.5% a month, 1 and 3 months free; TikTok 1.5% + 8% SST on the fee; Atome 1.5%, 3 months free; Grab 1.5%, 1 month free, else 4, 8 or 12 months; Lazada 1.5%; Boost 2.5% and RM5 (under RM100) or RM10. Late charges: `possibleLateCharge`. Atome takes the first payment the day after the purchase and then every 30 days, Grab the first of several at once (`firstDue`, `dueDates`); a plan saved before keeps its months (`daysApart`). Estimate purchases copy the rate they used. Checkout or statement figures always override estimates.
+- **One payment, several instalments (build 223, Android 0.21.0).** TikTok takes one amount for everything due and never says what each item cost, so the bank's row stays the only transaction. `extra.plans` lists its parts (plan, instalment, share); the ledger counts each part, totals count the row once. `PlanPayments` (Domain, ported to Kotlin) has the rules, `combinePlanPayments` runs them after every alert and sync, on opening and when a plan is saved.
+  - **The proof** is the lender's name in what the bank wrote plus the exact amount: overdue bills oldest first, else the bill or due date closest to the payment within 35 days. Never loosen it to "about the same": a wrong tick is worse than none.
+  - **Ticks made before** (own expenses from Bills & Debt, same account, within 7 days) are deleted in favour of the bank's row, only when they paid nothing else and nothing of the user's hangs on them.
+  - **`plans` empty and nil differ.** Nil was never touched. Empty means the user undid it or chose to record another, so Trekk never links it by itself again. Both apps must store the empty list.
+  - **Larger payments** are offered on ticking ("It's part of this payment") while they have room (`freeSen`).
+  - Ask `paysPlan`, never `payLaterPurchaseID == nil`, whether a row is taken. A payment for exactly one instalment still uses `payLaterPurchaseID` and `matchedPayment`.
+  - The row has one category: the largest plan's, unless the user chose one.
+- **Quantity (build 223, Android 0.21.0).** TikTok bills two identical orders as two plans with the same figures. `extra.quantity` makes them one plan whose stored amounts are for all of them. The form works on one order (`single`) and saves `times(quantity)`, so each instalment is multiplied and the sen stay right. Show `title`, not `item`; a payment's merchant stays `item`.
 - **Guards.** Purchase expenses, down payments and adjustment transactions can only change through Bills & Debt (`RepositoryError.linkedToPayLater`). An account with PayLater purchases can't be deleted. An identical payment within 2 minutes is rejected (`duplicatePayment`).
 - **Possible late charges** are warnings only until the user taps Charged, which adds a one-instalment charge to that bill, once however often it is tapped.
 - **Editing keeps the split (build 221).** While the billed instalments are as `split` gives them, `rebuild` keeps the rest that way, so the leftover sen stay on the last one. Before, editing shared them out (1.61 and 1.63 became 1.62 and 1.62).
@@ -599,6 +608,7 @@ Trekk/
     FuelHold.swift                — Setel's final price replaces the amount the bank had on hold
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
     PayLater.swift                — PayLater providers, versioned rules, instalment maths, adjustments, bills and payment allocation
+    PlanPayments.swift            — which instalments one payment to a lender covered, and identical orders in one plan
     TikTokPlan.swift              — TikTok PayLater plans read from screenshots: joining images, checking the sums, the years of due dates
     CashForecast.swift            — day-by-day cash forecast
     ProductName.swift             — a shop listing's title cut down to what was bought
@@ -694,6 +704,7 @@ TrekkTests/
   TransferMatchingTests.swift     — two-sided notification transfer matching and ambiguity rules
   BillsOverviewTests.swift        — a month's bills with loans, overdue ones from earlier months, and coverage; Android has the same cases
   PayLaterTests.swift             — PayLater maths, payment allocation, cash forecast and repository flows (synthetic)
+  PlanPaymentsTests.swift         — one payment for several instalments, undoing it, two phones, and Quantity; Android has the same cases
   TikTokPlanTests.swift           — made-up TikTok pages in every combination, and the filled-in form; Android has the same cases
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
@@ -758,7 +769,7 @@ TrekkUITests/
 
 UI tests start on Home with `-trekk.tests.home YES`, which only works in a simulator and acts like an expired login.
 
-The source of build 215 has 476 tests in `TrekkTests`. At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of the period panel, filters, transaction details, Bills, account cards, planning and Appearance. On build 107 so did the UI tests of Appearance, Bills, account cards, Backup & Sync, planning, loans, form drafts and the sign-in pages, each on a fresh install. The Welcome test switches codes off for itself, because the live server would email a real one. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The source of build 223 has 489 tests in `TrekkTests`; all passed there. At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of the period panel, filters, transaction details, Bills, account cards, planning and Appearance. On build 107 so did the UI tests of Appearance, Bills, account cards, Backup & Sync, planning, loans, form drafts and the sign-in pages, each on a fresh install. The Welcome test switches codes off for itself, because the live server would email a real one. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
@@ -770,6 +781,10 @@ The source of build 215 has 476 tests in `TrekkTests`. At build 119 the iPhone t
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Two Android UI tests are out of date since earlier changes (seen on 1 January 2027): `BudgetCardsTest#movesExpandedBudgetIntoPreviewAndRestoresOrder` looks for an Edit Budget button, and `SwipeDeleteTest#aSwipeStopsAtDeleteAndTheTapDeletesOnlyThatPayment` expects a drag to close the keyboard.
+
+- Build 223, Android 0.21.0: waiting for the user: the next real TikTok payment ticking its instalments on the phone. Only lenders' names as their own brands are known, so what a bank really writes for the others is a guess. Both phones must have this version. VoiceOver, TalkBack and large text weren't tried.
 
 - Build 222, Android 0.20.7: waiting for the user: the Category row's spacing and how a suggestion arrives on both phones. Neither was looked at on a screen. VoiceOver, TalkBack and large text weren't tried.
 

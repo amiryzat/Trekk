@@ -85,9 +85,9 @@ The system notice for a new build opens Trekk normally. At the first available v
 
 **PayLater account** (same id as an `Account` with provider `paylater`): `provider` (SPayLater, TikTok PayLater, Atome, Grab PayLater, Lazada PayLater, Boost PayFlex, other lender), optional `creditLimitSen` and `availableLimitSen` with `limitsUpdatedAt` (entered by the user, never live), `billingDay`, `dueDay`, reminder settings, `isRunningBalance` (postpaid line whose bill changes monthly), optional cover image.
 
-**PayLater plan:** `id: UUID`, `accountID`, `item`, optional `merchant`, `purchaseDate`, `originalPriceSen`, `discountSen`, `downPaymentSen` (+ paying account), `tenure`, fees and tax, amount method (exact instalments, lender's confirmed total, or estimate), the rule id and rates used for an estimate (kept even if the rule changes), the agreed `schedule` (number, due date, amount), `adjustments` (refund, cancellation, fee correction), `paidFromAccountID`, `paidBeforeCount` (paid before tracking, no transactions), `tracksInBills`, payment mode (automatically, when ticked, reminder only), reminder-only ticks, optional cover image. A running balance's monthly bill is a one-instalment plan.
+**PayLater plan:** `id: UUID`, `accountID`, `item`, optional `merchant`, `purchaseDate`, `originalPriceSen`, `discountSen`, `downPaymentSen` (+ paying account), `tenure`, fees and tax, amount method (exact instalments, lender's confirmed total, or estimate), the rule id and rates used for an estimate (kept even if the rule changes), the agreed `schedule` (number, due date, amount), `adjustments` (refund, cancellation, fee correction), `paidFromAccountID`, `paidBeforeCount` (paid before tracking, no transactions), optional `quantity` of identical orders (all amounts are for all of them), `tracksInBills`, payment mode (automatically, when ticked, reminder only), reminder-only ticks, optional cover image. A running balance's monthly bill is a one-instalment plan.
 
-**Transaction (addition):** optional `payLaterPurchaseID` and `payLaterInstalment` mark a payment made for a plan.
+**Transaction (addition):** optional `payLaterPurchaseID` and `payLaterInstalment` mark a payment made for a plan. `extra.plans` lists the instalments (plan, number, share) that one payment to a lender covered; an empty list means the user said it isn't for them.
 
 **Transaction:**
 
@@ -125,6 +125,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Months use the Asia/Kuala_Lumpur time zone.
 - Money is never stored or calculated as `Float` or `Double`. Reducing-balance estimates use Decimal and round half up to the sen; instalments always sum to the plan total (the last instalment carries leftover sen).
 - **BNPL is counted when paid.** Adding a PayLater plan is not spending. Each instalment payment is an expense from the paying account in the plan's category; a down payment is an expense on the purchase date. Refunds, cancellations and fee corrections change what is owed, not past spending.
+- One payment to a lender for several instalments stays one expense and clears each of them for its share. It is linked without asking only when the bank's text names the lender and the amount is exactly what was due; expenses recorded by earlier ticks of those instalments are then removed.
 - PayLater debt = unpaid instalments. Payments clear the instalment they were made for, then the oldest unpaid instalment on that provider. Possible late charges are warnings until the user confirms them.
 - Credit and PayLater limits are never treated as money the user has.
 
@@ -228,6 +229,8 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A new plan can be filled in from screenshots of TikTok PayLater's English pages, read on the phone. Figures are used only when they add up, what should be checked is named, and the user still taps Add. Images and their text aren't kept. A long product title is shortened to words from that title, written with even capitals.
 - Trekk suggests a category, with its subcategory except for food, from what the user chose before and from the words of the shop, note or item. For a plan it can also read the item's picture, on the phone.
 - A picture added for an item is cut out and put on white on the phone, and the user can keep the original instead.
+- Identical orders are one plan with a quantity. The form is for one order; each instalment is multiplied, never split again.
+- Ticking an instalment offers a logged payment to that lender that is larger, as the one it is part of.
 - A payment for a plan is listed under what was bought, with the plan's picture. An item in a bill opens its plan.
 - A plan has a category and an optional subcategory, which its payments carry.
 - Goals shows what is owed and the plans due next, and adds a plan.
@@ -345,6 +348,5 @@ TestFlight requires the paid Apple Developer Program.
 - Final app name.
 - TikTok PayLater's buyer fee is read as 1.5% per month of tenure plus 8% SST on the fee; the source table was unreadable. Check against a real checkout.
 - Atome, Grab PayLater, Lazada PayLater and Boost PayFlex have defaults from published pages and articles. None has been checked against a real checkout.
-- Instalment payments logged by a bank notification and by a Bills tick would count twice; should Trekk match them automatically?
 
 Bills and subscriptions without a picture display their selected category or subcategory icon.

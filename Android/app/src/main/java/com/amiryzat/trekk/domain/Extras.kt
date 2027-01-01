@@ -32,6 +32,8 @@ data class TransactionExtra(
     val renamed: Boolean? = null,
     override val subcategoryId: String? = null,
     val matchedSubscription: Boolean? = null,
+    /** Several instalments this one payment covered ([PlanPayments]). Empty: the user said it isn't for them, so it is never linked by itself. */
+    val plans: List<PlanPart>? = null,
 ) : Subcategorised
 
 /**

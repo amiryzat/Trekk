@@ -191,6 +191,7 @@ class Store internal constructor(context: Context, /** Null keeps it in memory, 
             val pair = pairOwnTransfers().find { it.keep == result.id || it.remove == result.id }
             if (result.status == Status.NEEDS_REVIEW && pair == null) readReview(only = result.id)
             val fuel = settleFuelHolds().find { it.payment == result.id || it.alert == result.id }
+            combinePlanPayments()
             book[Kinds.transactions][pair?.keep ?: fuel?.payment ?: result.id]
         }
     }

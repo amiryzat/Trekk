@@ -639,6 +639,8 @@ struct TransactionRow: View {
         let typeName = transaction.type?.rawValue.capitalized ?? "Transaction"
         let isTransfer = transaction.type == .transfer
         let plan = transaction.payLaterPurchaseID.flatMap { planLooks[$0] }
+            // One payment for several instalments looks like the lender's.
+            ?? transaction.planParts.lazy.compactMap { planLooks[$0.purchaseID] }.first.map { PlanLook(provider: $0.provider, logo: nil, defaultNote: $0.defaultNote) }
         var named = transaction
         if named.note == plan?.defaultNote { named.note = nil }
         let title = isTransfer ? "\(account) → \(destination ?? "Unknown account")" : named.rowTitle(categoryName: category)

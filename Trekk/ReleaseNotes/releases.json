@@ -1,5 +1,22 @@
 [
   {
+    "iosBuild": "223",
+    "iosVersion": "1.0",
+    "androidBuild": 147,
+    "androidVersion": "0.21.0",
+    "features": [
+      "One payment to TikTok or another PayLater provider ticks every instalment it covers, when the amount is exactly what was due.",
+      "Quantity on a plan, for identical orders. Each instalment is multiplied and ticked once."
+    ],
+    "improvements": [
+      "When a payment holds more than the instalment you tick, Trekk asks whether it is part of it.",
+      "Undoing an instalment leaves the bank's payment in Transactions."
+    ],
+    "fixes": [
+      "Instalments you ticked no longer count twice when the bank's payment for all of them is logged too."
+    ]
+  },
+  {
     "iosBuild": "222",
     "iosVersion": "1.0",
     "androidBuild": 146,

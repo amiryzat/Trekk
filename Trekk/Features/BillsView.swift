@@ -251,7 +251,7 @@ struct BillsView: View {
         let paid = line.remainingSen == 0
         let missing = !paid && purchase.paymentMode != .reminder && purchase.paidFromAccountID == nil
         // A running balance's bill is shown under its line's name.
-        let title = running ? debts.name(purchase.accountID) : purchase.item
+        let title = running ? debts.name(purchase.accountID) : purchase.title
         let status = [running ? purchase.item : line.count > 1 ? "\(line.number) of \(line.count)" : nil,
                       !paid && line.paidSen > 0 ? "\(Money.format(line.paidSen)) paid" : nil,
                       paid ? "Paid" : PayLaterFormat.due(line.dueDate),
@@ -277,7 +277,7 @@ struct BillsView: View {
                 paidCount += 1
             }
         } catch let found as LoggedPaymentFound {
-            question = LoggedPaymentQuestion(payments: found.payments) { togglePlan(purchase, line, logged: $0) }
+            question = LoggedPaymentQuestion(found) { togglePlan(purchase, line, logged: $0) }
         } catch {
             errorMessage = userMessage(for: error)
         }
@@ -321,7 +321,7 @@ struct BillsView: View {
             try repository.tickSubscriptionBill(id: bill.subscription.id, billingDate: bill.date, amountSen: amount, logged: logged)
             paidCount += 1
         } catch let found as LoggedPaymentFound {
-            question = LoggedPaymentQuestion(payments: found.payments) { record(bill, amount: amount, logged: $0) }
+            question = LoggedPaymentQuestion(found) { record(bill, amount: amount, logged: $0) }
         } catch {
             errorMessage = userMessage(for: error)
         }

@@ -37,7 +37,7 @@ enum DeclinedPayment {
                 }
                 let payment = transactions.filter {
                     $0.status == .confirmed && $0.extra.groupID == nil && $0.type == .expense && $0.source == .wallet && $0.paymentMethod != .card && $0.amountSen == sen
-                        && $0.payLaterPurchaseID == nil && $0.subscriptionPayment == nil && gap($0) <= window && !used.contains($0.id)
+                        && !$0.paysPlan && $0.subscriptionPayment == nil && gap($0) <= window && !used.contains($0.id)
                 }.min { ($0.occurredAt!, $0.id.uuidString) < ($1.occurredAt!, $1.id.uuidString) }
                 guard let payment else { return nil }
                 used.insert(payment.id)

@@ -301,6 +301,7 @@ class SyncStore(private val store: Store) {
         }
         pairOwnTransfers()
         settleFuelHolds()
+        combinePlanPayments()
     }
 }
 

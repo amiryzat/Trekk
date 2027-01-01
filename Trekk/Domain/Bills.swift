@@ -125,7 +125,7 @@ enum BillItem: Identifiable {
     var name: String {
         switch self {
         case .bill(let bill): bill.subscription.name
-        case .instalment(let purchase, _): purchase.item
+        case .instalment(let purchase, _): purchase.title
         }
     }
 }

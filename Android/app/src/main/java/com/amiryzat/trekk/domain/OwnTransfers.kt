@@ -54,7 +54,7 @@ object OwnTransfers {
 
     /** One side of a bank transfer, or null. For an unread alert, what its text says. */
     private fun leg(t: Transaction, names: Set<String>): Transaction? {
-        if (t.source != Source.NOTIFICATION || t.accountId.isEmpty() || t.destinationId != null || t.payLaterPurchaseId != null || t.subscription != null) return null
+        if (t.source != Source.NOTIFICATION || t.accountId.isEmpty() || t.destinationId != null || t.paysPlan || t.subscription != null) return null
         if (t.status == Status.CONFIRMED) return t.takeIf { it.extra.groupId == null && isMove(it.type, it.method, it.detectedName, names) && it.amountSen != null && (it.type == TransactionType.EXPENSE || it.type == TransactionType.INCOME) }
         val text = t.rawText ?: return null
         if (t.status != Status.NEEDS_REVIEW || (t.reviewReason?.startsWith("Unrecognised") != true && t.reviewReason != AiReading.reason) || !AiReading.mayHoldPayment(text)) return null

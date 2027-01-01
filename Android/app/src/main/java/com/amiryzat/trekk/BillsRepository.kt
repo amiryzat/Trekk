@@ -245,6 +245,8 @@ fun Edit.savePurchase(input: Purchase): Purchase {
         if (moved != t) put(Kinds.transactions, moved.copy(updatedAt = now))
     }
     put(Kinds.purchases, p)
+    // The plan may be what was missing to explain a payment that is already there.
+    combinePlanPayments()
     return p
 }
 
@@ -253,6 +255,7 @@ fun Edit.deletePurchase(id: String) {
     val p = book[Kinds.purchases][id] ?: throw Problem(gone)
     for (t in p.adjustments.mapNotNull { it.transactionId } + listOfNotNull(p.expenseTransactionId)) if (t in book[Kinds.transactions]) remove(Kinds.transactions, t)
     for (t in book.transactions) if (t.payLaterPurchaseId == id) put(Kinds.transactions, t.copy(payLaterPurchaseId = null, payLaterInstalment = null, updatedAt = now))
+        else if (t.pays(id)) put(Kinds.transactions, without(t, id))
     remove(Kinds.purchases, id)
 }
 
@@ -289,12 +292,12 @@ const val ANOTHER_PAYMENT = ""
 /**
  * A repayment is an expense from the paying account, in the plan's category: that is when the purchase counts as
  * spending, once. Without [purchaseId] the payment is for the whole bill and is split per plan, oldest first.
- * Throws [LoggedPaymentFound] when the payment may already be in Transactions, until [Edit.loggedPayment] has the user's
- * answer. A row can pay one plan only, so a payment split over several plans is never matched.
+ * Throws [LoggedPaymentFound] when the payment may already be in Transactions, by itself or as part of one payment to the
+ * lender for several instalments ([PlanPayments]), until [Edit.loggedPayment] has the user's answer.
  */
 fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, note: String?, purchaseId: String? = null, instalment: Int? = null,
     checkRepeat: Boolean = true, stableName: String? = null) {
-    if (accountId !in book[Kinds.payLaterAccounts]) throw Problem(PayLaterProblem.NOT_PAY_LATER)
+    val provider = book[Kinds.payLaterAccounts][accountId]?.provider ?: throw Problem(PayLaterProblem.NOT_PAY_LATER)
     checkPayer(payer)
     if (sen <= 0 || sen > Money.maxSen) throw Problem("Amount must be above RM0.00.")
     val plans = book.purchases.filter { it.accountId == accountId }
@@ -320,12 +323,21 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
     // An older app version counts a matched payment towards the plan's first unpaid instalment. On an automatic plan it
     // would then pay a later one again by itself.
     fun canMatch(plan: Purchase) = plan.paymentMode != BillPayment.AUTOMATIC || instalment == null || book.ledger.lines(plan.id).find { it.remainingSen > 0 }?.number == instalment
-    if (checkRepeat && parts.size == 1 && canMatch(parts.keys.single())) {
+    if (checkRepeat) {
         val answer = loggedPayment
-        val found = LoggedPaymentFound.candidates(sen, payer, at, book.confirmed).filter { !book.isPlanRecord(it.id) }
-        if (answer == null && found.isNotEmpty()) throw LoggedPaymentFound(found.take(3))
+        val same = if (parts.size > 1 || canMatch(parts.keys.single())) LoggedPaymentFound.candidates(sen, payer, at, book.confirmed) else emptyList()
+        val shared = PlanPayments.offers(sen, provider, payer, at, book.confirmed).filter { it.freeSen != sen || it.planParts.isNotEmpty() }
+        val found = (same + shared).filter { !book.isPlanRecord(it.id) }
+        if (answer == null && found.isNotEmpty()) throw LoggedPaymentFound(found.take(3), sen)
+        // The user said that none of these is it, so Trekk must not put it there by itself either.
+        if (answer == ANOTHER_PAYMENT) for (t in PlanPayments.offers(sen, provider, payer, at, book.confirmed)) if (t.extra.plans == null)
+            put(Kinds.transactions, t.copy(extra = t.extra.copy(plans = emptyList()), updatedAt = now))
         if (answer != null && answer != ANOTHER_PAYMENT) {
             val t = found.find { it.id == answer } ?: throw Problem(gone)
+            if (parts.size > 1 || same.none { it.id == t.id }) {
+                val covered = PlanPayments.parts(sen, purchaseId, instalment, book.ledger.lines.filter { it.accountId == accountId }).ifEmpty { throw Problem(gone) }
+                return put(Kinds.transactions, PlanPayments.link(t, covered, book.purchases).copy(updatedAt = now))
+            }
             val plan = parts.keys.single()
             return put(Kinds.transactions, // One already in the plan's category keeps the subcategory it has.
                 (if (plan.categoryId == null || plan.categoryId == t.categoryId && plan.detail == null) t else t.with(plan.pick)).let { it.copy(payLaterPurchaseId = plan.id,
@@ -341,12 +353,25 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
     }
 }
 
-/** Takes a payment back. One that was already in Transactions when it was linked stays there. */
-fun Edit.reversePayment(id: String) {
-    val t = book[Kinds.transactions][id] ?: throw Problem(gone)
-    if (t.extra.matchedPayment != null) put(Kinds.transactions, t.copy(payLaterPurchaseId = null, extra = t.extra.copy(matchedPayment = null), updatedAt = now))
-    else deleteTransaction(id)
+/** Ticks the instalments that a payment from the bank covered. See [PlanPayments]. Runs after every alert and sync, when Trekk opens and when a plan is saved, because either can come last. */
+fun Edit.combinePlanPayments(): List<PlanPayments.Match> = if (book.purchases.isEmpty()) emptyList() else PlanPayments.find(book.transactions, book.purchases, book.payLaterAccounts).onEach { match ->
+    put(Kinds.transactions, PlanPayments.link(book[Kinds.transactions].getValue(match.payment), match.parts, book.purchases).copy(updatedAt = now))
+    match.replaced.forEach { remove(Kinds.transactions, it) }
 }
+
+/** Takes a payment back. One that was already in Transactions when it was linked stays there. With a [plan], a payment for several instalments only loses that plan's. */
+fun Edit.reversePayment(id: String, plan: String? = null) {
+    val t = book[Kinds.transactions][id] ?: throw Problem(gone)
+    if (t.planParts.isNotEmpty()) put(Kinds.transactions, without(t, plan))
+    else if (t.extra.matchedPayment != null) {
+        val provider = book[Kinds.payLaterAccounts][book[Kinds.purchases][t.payLaterPurchaseId]?.accountId]?.provider
+        // Without a list, Trekk would put it back by itself.
+        put(Kinds.transactions, t.copy(payLaterPurchaseId = null, extra = t.extra.copy(matchedPayment = null, plans = if (provider?.isNamed(t.detectedName) == true) emptyList() else t.extra.plans), updatedAt = now))
+    } else deleteTransaction(id)
+}
+
+private fun Edit.without(t: Transaction, plan: String?, number: Int? = null) =
+    t.copy(extra = t.extra.copy(plans = t.planParts.filterNot { (plan == null || it.purchaseId == plan) && (number == null || it.instalment == number) }), updatedAt = now)
 
 /** Reminder-only plans mark it paid; others record what is left of it from the plan's paying account. */
 fun Edit.tickInstalment(purchaseId: String, number: Int, at: Long = now) {
@@ -365,9 +390,9 @@ fun Edit.untickInstalment(purchaseId: String, number: Int) {
     val p = book[Kinds.purchases][purchaseId] ?: throw Problem(gone)
     if (number in p.reminderPaidNumbers) return put(Kinds.purchases, p.copy(reminderPaidNumbers = p.reminderPaidNumbers - number, updatedAt = now))
     if (number <= p.paidBeforeCount) throw Problem(PayLaterProblem.PAID_BEFORE_TRACKING)
-    val payments = book.confirmed.filter { it.payLaterPurchaseId == purchaseId && it.paidInstalment == number }
+    val payments = book.confirmed.filter { (it.payLaterPurchaseId == purchaseId && it.paidInstalment == number) || it.planParts.any { part -> part.purchaseId == purchaseId && part.instalment == number } }
     if (payments.isEmpty()) throw Problem(PayLaterProblem.PAID_ELSEWHERE)
-    payments.forEach { if (it.extra.matchedPayment != null) reversePayment(it.id) else remove(Kinds.transactions, it.id) }
+    payments.forEach { if (it.planParts.isNotEmpty()) put(Kinds.transactions, without(it, purchaseId, number)) else if (it.extra.matchedPayment != null) reversePayment(it.id) else remove(Kinds.transactions, it.id) }
 }
 
 /** Automatic plans: instalments due from the day the plan was added up to today, once each. */

@@ -83,7 +83,7 @@ enum OwnTransfers {
     /// One side of a bank transfer, or nil. For an unread alert, what its text says.
     private static func leg(_ t: Transaction, _ names: Set<String>) -> Transaction? {
         guard t.extra.groupID == nil, t.source == .notification, t.accountID != nil, t.occurredAt != nil, t.destinationAccountID == nil,
-              t.payLaterPurchaseID == nil, t.subscriptionPayment == nil else { return nil }
+              !t.paysPlan, t.subscriptionPayment == nil else { return nil }
         if t.status == .confirmed {
             return isMove(t.type, t.paymentMethod, t.detectedName, names) && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil
         }

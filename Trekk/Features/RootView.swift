@@ -345,6 +345,7 @@ struct RootView: View {
             _ = try? repository.pairOwnTransfers()  // tried again after the next alert or sync
             _ = try? repository.settleFuelHolds()
             _ = try? repository.readReview()
+            _ = try? repository.combinePlanPayments()
             try? repository.filterReview()
             _ = try? repository.removeDeclinedPayments()
             try? repository.tidyNames()

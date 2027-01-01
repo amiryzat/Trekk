@@ -50,7 +50,7 @@ object AlertPipeline {
         val candidates = transactions.filter {
             it.status == Status.CONFIRMED && it.extra.groupId == null && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.detectedName, names) &&
                 (if (p.type == TransactionType.EXPENSE) OwnTransfers.fits(p.method, it.detectedName, names) else OwnTransfers.fits(it.method, p.merchant, names)) &&
-                it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId && it.payLaterPurchaseId == null &&
+                it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId && !it.paysPlan &&
                 abs(it.occurredAt - at) <= transferWindowMs
         }
         if (candidates.isEmpty()) return null

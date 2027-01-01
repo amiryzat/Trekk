@@ -158,6 +158,8 @@ struct LoanFormDraft: Codable, Equatable {
     var tracksInBills: Bool
     var paymentModeRaw: String
     var logo: Data?
+    /// Nil is one.
+    var quantity: Int? = nil
 
     static let prefix = "trekk.loanFormDraft."
     static func key(editing: UUID?) -> String { prefix + (editing?.uuidString ?? "new") }
@@ -219,7 +221,9 @@ struct PayLaterPurchaseForm: View {
     let repository: Repository
     let snapshot: PayLaterSnapshot
     let categories: [Category]
+    /// The plan as it is typed in: one order of it. `saved` is all of them.
     let editing: PayLaterPurchase?
+    private let saved: PayLaterPurchase?
     private let preferredAccount: UUID?
     private let originalProvider: PayLaterProvider?
 
@@ -231,6 +235,8 @@ struct PayLaterPurchaseForm: View {
     @State private var item: String
     @State private var merchant: String
     @State private var purchaseDate: Date
+    /// Identical orders. Everything else on the form is for one of them.
+    @State private var quantity: Int
     @State private var category: CategoryPick
     /// The user chose the category, or the plan has one, so what is typed or shown doesn't change it.
     @State private var ownCategory: Bool
@@ -277,6 +283,8 @@ struct PayLaterPurchaseForm: View {
         self.repository = repository
         self.snapshot = snapshot
         self.categories = categories
+        saved = editing
+        let editing = editing?.single
         self.editing = editing
         self.preferredAccount = preferredAccount
         let accountID = editing?.accountID ?? preferredAccount
@@ -289,6 +297,7 @@ struct PayLaterPurchaseForm: View {
         _item = State(initialValue: editing?.item ?? "")
         _merchant = State(initialValue: editing?.merchant ?? "")
         _purchaseDate = State(initialValue: date)
+        _quantity = State(initialValue: saved?.quantity ?? 1)
         let shopping = CategoryPick(main: categories.first { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey("Shopping") }?.id)
         _category = State(initialValue: editing?.pick ?? shopping)
         _ownCategory = State(initialValue: editing != nil)
@@ -331,6 +340,7 @@ struct PayLaterPurchaseForm: View {
             _item = State(initialValue: draft.item)
             _merchant = State(initialValue: draft.merchant)
             _purchaseDate = State(initialValue: draft.purchaseDate)
+            _quantity = State(initialValue: draft.quantity ?? 1)
             _category = State(initialValue: draft.category ?? _category.wrappedValue)
             _ownCategory = State(initialValue: editing != nil || draft.category.map { $0 != shopping } ?? false)
             _amountText = State(initialValue: draft.amountText)
@@ -362,7 +372,7 @@ struct PayLaterPurchaseForm: View {
                       chargeMode: chargeMode, rateText: rateText, ownCharges: ownCharges, monthlyText: monthlyText, firstText: firstText, totalText: totalText,
                       eachMonth: eachMonth, rows: rows.map { LoanFormDraft.Row(date: $0.date, amountText: $0.amountText) },
                       paidBeforeText: paidBeforeText, tracksInBills: tracksInBills, paymentModeRaw: paymentMode.rawValue,
-                      logo: logo)
+                      logo: logo, quantity: quantity > 1 ? quantity : nil)
     }
 
     /// Keeps the draft in step with the form. An untouched new form keeps no draft.
@@ -493,7 +503,7 @@ struct PayLaterPurchaseForm: View {
                     tenureSection.arrives(veiled, 3)
                     chargesSection.arrives(veiled, 4)
                     scheduleSection.arrives(veiled, 5)
-                    if let editing {
+                    if let editing = saved {
                         Section("Saved cost") {
                             LabeledContent("Price", value: Money.format(editing.originalPriceSen))
                             if editing.discountSen > 0 { LabeledContent("Discount", value: Money.format(-editing.discountSen)) }
@@ -583,14 +593,14 @@ struct PayLaterPurchaseForm: View {
     private var heroSection: some View {
         Section {
             VStack(spacing: 10) {
-                Text(kind == .plan ? "AMOUNT FINANCED" : "BILL AMOUNT")
+                Text(kind != .plan ? "BILL AMOUNT" : quantity > 1 ? "AMOUNT PER ORDER" : "AMOUNT FINANCED")
                     .font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
                 MoneyField(text: $amountText, large: true)
                     .fixedSize()
                     .accessibilityLabel(kind == .plan ? "Amount financed" : "Bill amount")
                 if kind == .plan, case .success(let plan) = plan {
-                    let monthly = plan.schedule.dropFirst().first?.amountSen ?? plan.schedule.first?.amountSen ?? 0
-                    let charges = plan.feeSen + plan.taxSen
+                    let monthly = (plan.schedule.dropFirst().first?.amountSen ?? plan.schedule.first?.amountSen ?? 0) * quantity
+                    let charges = (plan.feeSen + plan.taxSen) * quantity
                     HStack(spacing: 8) {
                         Text("\(Money.format(monthly)) a month · \(plan.schedule.count) month\(plan.schedule.count == 1 ? "" : "s")")
                             .font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
@@ -632,6 +642,7 @@ struct PayLaterPurchaseForm: View {
     private var purchaseSection: some View {
         Section("Purchase") {
             nameRow
+            Stepper(value: $quantity, in: 1...99) { LabeledContent("Quantity", value: "\(quantity)") }
             if !provider.isOwnShop || !merchant.isEmpty { ClearableTextField(title: "Merchant (optional)", text: $merchant) }
             CategoryPicker(categories: categories, selection: Binding { category } set: { category = $0; ownCategory = true })
             DatePicker("Purchase date", selection: $purchaseDate, displayedComponents: .date)
@@ -675,7 +686,7 @@ struct PayLaterPurchaseForm: View {
                 }
                 if taxBasisPoints > 0 { LabeledContent("Tax on the fee", value: "\(Money.plain(taxBasisPoints))%") }
                 if let worked = workedOut, worked.feeSen + worked.taxSen > 0 {
-                    LabeledContent("Charges", value: Money.format(worked.feeSen + worked.taxSen))
+                    LabeledContent("Charges", value: Money.format((worked.feeSen + worked.taxSen) * quantity))
                 }
             }
         }
@@ -699,7 +710,7 @@ struct PayLaterPurchaseForm: View {
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Monthly payment").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        Text(quantity > 1 ? "Monthly payment per order" : "Monthly payment").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
                         MoneyField(title: workedMonthly.map(Money.plain) ?? "0.00", text: Binding { monthlyText } set: {
                             // The total would win over a monthly payment.
                             if $0 != monthlyText, !$0.isEmpty { totalText = "" }
@@ -727,13 +738,13 @@ struct PayLaterPurchaseForm: View {
                 .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
             Toggle("Different amount each month", isOn: $eachMonth).tint(Theme.controlAccent)
             if !eachMonth, isLender || !totalText.isEmpty {
-                LabeledContent("Lender's total") { MoneyField(title: "Optional", text: $totalText) }
+                LabeledContent(quantity > 1 ? "Lender's total per order" : "Lender's total") { MoneyField(title: "Optional", text: $totalText) }
             }
             if case .success(let plan) = plan {
                 let total = plan.schedule.reduce(0) { $0 + $1.amountSen }
-                LabeledContent("Total payable", value: Money.format(total))
+                LabeledContent("Total payable", value: Money.format(total * quantity))
                 if let last = plan.schedule.last, plan.schedule.count > 1, last.amountSen != plan.schedule[plan.schedule.count - 2].amountSen {
-                    LabeledContent("Last one", value: Money.format(last.amountSen))
+                    LabeledContent("Last one", value: Money.format(last.amountSen * quantity))
                 }
                 DisclosureGroup("All \(plan.schedule.count) instalments") {
                     ForEach(plan.schedule) { line in
@@ -741,7 +752,7 @@ struct PayLaterPurchaseForm: View {
                         let paid = line.number <= paidBefore || settled.contains(line.number)
                         DebtRow(provider: nil, title: "Instalment \(line.number)",
                                 status: PayLaterFormat.dayYear(line.dueDate) + (billed && !paid ? " · billed" : ""), warns: false,
-                                paid: paid ? "Paid" : nil, amount: Money.format(line.amountSen), quiet: paid)
+                                paid: paid ? "Paid" : nil, amount: Money.format(line.amountSen * quantity), quiet: paid)
                     }
                 }
             } else if case .failure(let error) = plan, financedSen != nil {
@@ -970,7 +981,7 @@ struct PayLaterPurchaseForm: View {
             purchase.tracksInBills = tracksInBills
             purchase.paymentMode = paymentMode
             purchase.logo = logo
-            try repository.savePayLaterPurchase(purchase)
+            try repository.savePayLaterPurchase(purchase.times(quantity))
             if tracksInBills && paymentMode == .automatic { try repository.generateDuePayLaterPayments() }
             close()
         } catch { errorMessage = userMessage(for: error) }

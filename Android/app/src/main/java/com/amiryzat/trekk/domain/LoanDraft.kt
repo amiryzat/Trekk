@@ -12,7 +12,8 @@ data class LoanDraft(
     val tenure: Int = 3, val firstDue: LocalDate, val mode: ChargeMode = ChargeMode.PER_MONTH, val rate: String = "", /** The user chose the charges, so another length doesn't change them. */ val ownCharges: Boolean = false,
     val monthly: String = "", val first: String = "", val total: String = "", val eachMonth: Boolean = false, val rows: List<Pair<LocalDate, String>> = emptyList(),
     val paidBefore: String = "", val tracks: Boolean = true, val payment: BillPayment = BillPayment.ON_CHECK, val logo: String? = null,
-    /** Of the plan being edited. */ val original: PayLaterProvider? = null) {
+    /** Of the plan being edited. */ val original: PayLaterProvider? = null,
+    /** Identical orders. Everything else in the form is for one of them. */ val quantity: Int = 1) {
 
     /** [problem] says what is missing; the rest only counts when it is null. */
     class Plan(val schedule: List<Instalment>, val method: AmountMethod, val charges: Charges, val problem: String? = null) {

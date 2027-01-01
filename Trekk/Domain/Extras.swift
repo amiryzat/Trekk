@@ -41,6 +41,8 @@ struct TransactionExtra: Extra, Subcategorised {
     /// paid, or 0 for the plan as a whole. It isn't in `payLaterInstalment`, because app versions before this delete
     /// a payment with an instalment there when that instalment is undone.
     var matchedPayment: Int?
+    /// Several instalments this one payment covered (`PlanPayments`). Empty: the user said it isn't for them, so it is never linked by itself.
+    var plans: [PlanPart]?
     /// Unticking a subscription that linked an existing expense keeps the expense.
     var matchedSubscription: Bool?
     /// The merchant or person as the bank, Apple Pay or a file wrote it. `merchant` is what Trekk shows (`SmartName`). Nil on rows typed in.
@@ -120,6 +122,8 @@ struct SubscriptionExtra: Extra, Subcategorised {
 struct PayLaterExtra: Extra, Subcategorised {
     var detail: String?
     var subcategoryID: UUID?
+    /// Identical orders in this one plan. Nil is one.
+    var quantity: Int?
 }
 
 /// How often something repeats. Raw values are stored.

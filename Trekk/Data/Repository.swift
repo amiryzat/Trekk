@@ -124,7 +124,7 @@ final class Repository {
         let names = Dictionary(uniqueKeysWithValues: try categories().map { ($0.id, $0.name) })
         return try transactions().filter { t in
             guard t.status == .confirmed, t.type == .expense, t.source == .notification || t.source == .wallet,
-                  t.merchant != nil, t.extra.groupID == nil, t.payLaterPurchaseID == nil, t.subscriptionPayment == nil,
+                  t.merchant != nil, t.extra.groupID == nil, !t.paysPlan, t.subscriptionPayment == nil,
                   t.updatedAt == t.createdAt else { return false }
             guard let id = t.categoryID else { return true }
             return t.categoryIsAutomatic == true && names[id].map(CategoryRules.categoryKey) == otherKey
@@ -1201,6 +1201,13 @@ final class Repository {
             if draft.categoryID == nil { extra.take(nil) }
             (extra.detected, extra.renamed) = (model.details.detected, model.details.renamed)
             extra.matchedSubscription = model.details.matchedSubscription
+            extra.plans = model.details.plans
+            model.extraData = extra.stored
+        }
+        // It no longer covers what it paid, so those instalments open again.
+        if !model.value.planParts.isEmpty, draft.type != .expense || model.value.freeSen < 0 {
+            var extra = model.details
+            extra.plans = []
             model.extraData = extra.stored
         }
         let hasLearned = try rename(model, to: draft.merchant)

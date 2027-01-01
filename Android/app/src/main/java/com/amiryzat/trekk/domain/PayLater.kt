@@ -165,6 +165,8 @@ data class Purchase(
     val updatedAt: Long,
     override val detail: String? = null,
     override val subcategoryId: String? = null,
+    /** Identical orders in this one plan. Null is one. Read [count]. */
+    val quantity: Int? = null,
 ) : Record, Subcategorised {
     /** The category with its subcategory, for the plan and every payment made for it. */
     val pick get() = CategoryPick.of(categoryId, this)
@@ -395,7 +397,7 @@ class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>)
                 val outside = p.reminderPaidNumbers.toSet() + (1..p.paidBeforeCount)
                 instalments.map {
                     val paid = it.number in outside
-                    PayLaterLine(p.id, accountId, if (p.isCharge) "Late charge" else p.item, it.number, instalments.size, it.due, it.amountSen,
+                    PayLaterLine(p.id, accountId, if (p.isCharge) "Late charge" else p.title, it.number, instalments.size, it.due, it.amountSen,
                         p.isEstimate, p.isCharge, if (paid) it.amountSen else 0, if (paid) it.due else null, paid)
                 }
             }.filter { it.amountSen > 0 }.sortedWith(compareBy({ it.due }, { it.purchaseId }, { it.number })).toMutableList()
@@ -468,14 +470,17 @@ class PayLaterLedger(purchases: List<Purchase>, payments: List<PayLaterPayment>)
         /** Repayments are expenses recorded for a plan, plus transfers into a PayLater account from iPhone builds before 65. */
         fun payments(transactions: Collection<Transaction>, purchases: List<Purchase>, accountIds: Set<String>): List<PayLaterPayment> {
             val accountOf = purchases.associate { it.id to it.accountId }
-            return transactions.mapNotNull { t ->
-                if (t.status != Status.CONFIRMED || t.amountSen == null) return@mapNotNull null
+            return transactions.flatMap { t ->
+                if (t.status != Status.CONFIRMED || t.amountSen == null) return@flatMap emptyList()
+                // One payment for several instalments counts for each of them.
+                if (t.type == TransactionType.EXPENSE && t.planParts.isNotEmpty())
+                    return@flatMap t.planParts.mapNotNull { part -> accountOf[part.purchaseId]?.let { PayLaterPayment(t.id, it, t.occurredAt, part.amountSen, part.purchaseId, part.instalment) } }
                 val account = when (t.type) {
                     TransactionType.EXPENSE -> accountOf[t.payLaterPurchaseId]
                     TransactionType.TRANSFER -> t.destinationId?.takeIf { it in accountIds }
                     else -> null
-                } ?: return@mapNotNull null
-                PayLaterPayment(t.id, account, t.occurredAt, t.amountSen, t.payLaterPurchaseId, t.paidInstalment)
+                } ?: return@flatMap emptyList()
+                listOf(PayLaterPayment(t.id, account, t.occurredAt, t.amountSen, t.payLaterPurchaseId, t.paidInstalment))
             }
         }
     }
@@ -498,14 +503,14 @@ data class RepaymentLoad(val dueSen: Long, /** Recurring income a month, or last
 val Transaction.paidInstalment get() = payLaterInstalment ?: extra.matchedPayment?.takeIf { it > 0 }
 
 /**
- * A bank alert may have logged an instalment's payment before it is recorded here. Trekk only asks which row it is; it
- * never links by itself. Port of `LoggedPaymentFound` in PayLater.swift; change both. [payments]: closest to the date first.
+ * A bank alert may have logged an instalment's payment before it is recorded here. Trekk only asks which row it is; what
+ * it links by itself is in [PlanPayments]. Port of `LoggedPaymentFound` in PayLater.swift; change both. [payments]: closest to the date first.
  */
-class LoggedPaymentFound(val payments: List<Transaction>) : Problem("This payment is already in Transactions.") {
+class LoggedPaymentFound(val payments: List<Transaction>, /** What was ticked or typed. A payment of more than that covers other instalments too. */ val sen: Long? = null) : Problem("This payment is already in Transactions.") {
     companion object {
         fun candidates(sen: Long, payer: String, at: Long, transactions: Collection<Transaction>) = transactions.filter {
             it.status == Status.CONFIRMED && it.type == TransactionType.EXPENSE && it.amountSen == sen && it.accountId == payer &&
-                it.payLaterPurchaseId == null && it.subscription == null && it.extra.debtId == null && it.extra.groupId == null && kotlin.math.abs(it.occurredAt - at) <= 7 * 86_400_000L
+                !it.paysPlan && it.subscription == null && it.extra.debtId == null && it.extra.groupId == null && kotlin.math.abs(it.occurredAt - at) <= 7 * 86_400_000L
         }.sortedWith(compareBy({ kotlin.math.abs(it.occurredAt - at) }, { it.id }))
     }
 }

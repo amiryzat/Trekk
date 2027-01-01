@@ -6,7 +6,7 @@ extension Transaction {
         status == .confirmed && accountID != nil && (amountSen ?? 0) > 0 && occurredAt != nil &&
         (type == .expense || type == .income) && extra.groupID == nil && extra.splitID == nil &&
         extra.debtID == nil && extra.matchedPayment == nil && extra.leftOut != true &&
-        payLaterPurchaseID == nil && subscriptionPayment == nil && linkedTransactionID == nil
+        !paysPlan && subscriptionPayment == nil && linkedTransactionID == nil
     }
 
     static func billMatches(_ rows: [Transaction], type: TransactionType, sen: Int, date: Date,

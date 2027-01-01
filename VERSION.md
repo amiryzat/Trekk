@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 222); Android 0.20.7
+- **Version:** 1.0 (build 223); Android 0.21.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 223) and Android 0.21.0, one payment for several instalments
+
+- A bank payment to a PayLater provider ticks the instalments it covers when its amount is exactly what was due. It stays one transaction.
+- Expenses from earlier ticks of those instalments are replaced by it, so nothing counts twice.
+- A payment with more in it is offered when an instalment is ticked. Undo takes only that instalment off it.
+- A plan can stand for several identical orders (Quantity).
+- Both phones need this version: an older one drops these fields from a record it edits.
 
 ### 1.0 (build 222) and Android 0.20.7, a still category row
 
