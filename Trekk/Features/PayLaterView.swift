@@ -488,6 +488,8 @@ struct DebtRow: View {
     var quiet = false
     /// A third line, under the status.
     var detail: String?
+    /// The name stays on one line, with as many of its words as fit, so that rows are equally high.
+    var oneLine = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -496,7 +498,11 @@ struct DebtRow: View {
             if let provider { ProviderBadge(provider: provider, logo: logo, size: 46) }
             texts {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text).lineLimit(2)
+                    Group {
+                        // At very large text one line would hold a single word.
+                        if oneLine && !textSize.isAccessibilitySize { WholeWords(text: title) } else { Text(title).lineLimit(2) }
+                    }
+                    .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text)
                     DueText(status, warns: warns, paid: paid)
                     if let detail { RollingText(detail, font: Theme.font(.caption), color: Theme.muted) }
                 }
@@ -512,6 +518,22 @@ struct DebtRow: View {
         .padding(.vertical, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A name on one line with the words that fit, and no "…". The plan's page has the whole name.
+private struct WholeWords: View {
+    let text: String
+
+    var body: some View {
+        let words = text.split(separator: " ")
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array((1...max(words.count, 1)).reversed()), id: \.self) { count in
+                // A first word too long by itself wraps.
+                Text(words.prefix(count).joined(separator: " ")).lineLimit(count == 1 ? 2 : 1)
+            }
+        }
+        .accessibilityLabel(text)
     }
 }
 

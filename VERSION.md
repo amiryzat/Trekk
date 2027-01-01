@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 219); Android 0.20.4
+- **Version:** 1.0 (build 220); Android 0.20.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 220) and Android 0.20.5, one-line plan names
+
+- Loans & BNPL in Goals shows each plan's name on one line with whole words, so the rows are equally high.
+- Android's logos in that card are as large as the iPhone's.
 
 ### 1.0 (build 219) and Android 0.20.4, items on white
 

@@ -451,7 +451,7 @@ private struct PlansCard: View {
             }
             ForEach(shown) { debt in
                 VStack(spacing: 4) {
-                    if debt.id != shown.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
+                    if debt.id != shown.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 58) }
                     Button { tap(debt) } label: { row(debt) }.buttonStyle(.press)
                 }
                 .transition(.opacity)
@@ -467,7 +467,7 @@ private struct PlansCard: View {
         return DebtRow(provider: debt.provider, logo: debt.logo, title: debt.title,
                        status: [next.map { PayLaterFormat.due($0.dueDate) }, debt.paid.map { "\($0.count) of \($0.of) paid" }, next == nil ? debt.lender : nil]
                            .compactMap { $0 }.joined(separator: " · "),
-                       warns: next?.status(today: .now) == .overdue, amount: next.map { Money.format($0.remainingSen) })
+                       warns: next?.status(today: .now) == .overdue, amount: next.map { Money.format($0.remainingSen) }, oneLine: true)
     }
 
     private func tap(_ debt: DebtCard) {
