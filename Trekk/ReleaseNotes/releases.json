@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "235",
+    "iosVersion": "1.0",
+    "androidBuild": 159,
+    "androidVersion": "0.25.5",
+    "improvements": [
+      "Upcoming looks like the Loans & BNPL list. To record a payment, open the row, or hold it."
+    ]
+  },
+  {
     "iosBuild": "234",
     "iosVersion": "1.0",
     "androidBuild": 158,

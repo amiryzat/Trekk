@@ -242,16 +242,17 @@ struct PayLaterView: View {
                 }
                 if !upcoming.isEmpty {
                     header("Upcoming") { MoreLink("Full schedule") { route = .schedule } }
-                    VStack(spacing: 0) {
+                    // Drawn as the Loans & BNPL card in Goals: the same rows and room, and no button in them.
+                    VStack(spacing: 4) {
                         ForEach(upcoming) { bill in
-                            VStack(spacing: 0) {
-                                if bill.id != upcoming.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52) }
+                            VStack(spacing: 4) {
+                                if bill.id != upcoming.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 58) }
                                 upcomingRow(bill, snapshot)
                             }
                             .transition(.opacity)
                         }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(16)
                     .card(radius: 22)
                     .cardListRow()
                 }
@@ -380,19 +381,16 @@ struct PayLaterView: View {
         let status = [PayLaterFormat.due(bill.dueDate), lines.count > 1 ? "\(lines.count)\u{00A0}instalments" : nil,
                       bill.paidSen > 0 && lines.count == 1 ? "\(Money.format(bill.paidSen)) paid" : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Button { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) } label: {
-                DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: status,
-                        warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen), amountBelow: true)
-                    // A line each, or the rows grow with what they hold.
-                    .lineLimit(textSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.75)
-            }
-            .buttonStyle(.press)
-            .accessibilityIdentifier("paylater-bill")
-            Pill("Record") { sheet = .payment(accountID: bill.accountID, amountSen: bill.remainingSen) }
-                .accessibilityLabel("Record payment for \(title)")
+        // Its page has the Record payment button; holding the row is the short way.
+        return Button { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) } label: {
+            DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: status,
+                    warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen), oneLine: true)
         }
+        .buttonStyle(.press)
+        .contextMenu {
+            Button("Record payment", glyph: "checkmark.circle") { sheet = .payment(accountID: bill.accountID, amountSen: bill.remainingSen) }
+        }
+        .accessibilityIdentifier("paylater-bill")
     }
 
     private func repaymentsCard(_ snapshot: PayLaterSnapshot, today: Date) -> some View {
@@ -492,8 +490,6 @@ struct DebtRow: View {
     var detail: String?
     /// The name stays on one line, with as many of its words as fit, so that rows are equally high.
     var oneLine = false
-    /// The amount stands under the name, where it has the row's width: for a row with a button beside it.
-    var amountBelow = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -507,15 +503,11 @@ struct DebtRow: View {
                         if oneLine && !textSize.isAccessibilitySize { WholeWords(text: title) } else { Text(title).lineLimit(2) }
                     }
                     .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text)
-                    if amountBelow, let amount {
-                        RollingText(amount, font: Theme.font(.headline, weight: .bold), color: quiet ? Theme.muted : Theme.text)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                    }
                     DueText(status, warns: warns, paid: paid)
                     if let detail { RollingText(detail, font: Theme.font(.caption), color: Theme.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let amount, !amountBelow {
+                if let amount {
                     RollingText(amount, font: Theme.font(.subheadline, weight: .semibold), color: quiet ? Theme.muted : Theme.text)
                         .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 }

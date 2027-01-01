@@ -816,8 +816,7 @@ fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, b
 /** A logo, a name, one line about it and an amount. [quiet]: nothing left to do. */
 @Composable
 fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warns: Boolean, amount: String?, modifier: Modifier = Modifier, quiet: Boolean = false, paid: String? = null, /** A third line, under the status. */ detail: String? = null,
-    /** The name stays on one line, with as many of its words as fit and no "…", so that rows are equally high. */ oneLine: Boolean = false,
-    /** The amount stands under the name, where it has the row's width: for a row with a button beside it. */ amountBelow: Boolean = false) =
+    /** The name stays on one line, with as many of its words as fit and no "…", so that rows are equally high. */ oneLine: Boolean = false) =
     Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val stacked = LocalDensity.current.fontScale >= 1.5f
         val ink = if (quiet) c.muted else c.text
@@ -826,12 +825,11 @@ fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warn
             // Cut off after one line, the text ends with a whole word. At very large text that line would hold a single word.
             val whole = oneLine && !stacked
             Text(title, style = F.subhead.semi, color = ink, maxLines = if (whole) 1 else 2, overflow = if (whole) TextOverflow.Clip else TextOverflow.Ellipsis)
-            if (amountBelow && amount != null) RollingText(amount, F.headline, ink, maxLines = 1)
             DueText(status, warns, paid = paid)
             if (detail != null) RollingText(detail, F.caption, c.muted)
-            if (stacked && !amountBelow && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
+            if (stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
         }
-        if (!stacked && !amountBelow && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
+        if (!stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
     }
 
 /** When something is due. What needs attention has a sign beside its colour. */

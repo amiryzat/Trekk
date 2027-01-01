@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 234); Android 0.25.4
+- **Version:** 1.0 (build 235); Android 0.25.5
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 235) and Android 0.25.5, Upcoming like Loans & BNPL
+
+- Upcoming rows are the rows of the Loans & BNPL card in Goals: same logo, text, room, and the amount on the right.
+- The Record button left the rows. A payment is recorded from the row's page, or by holding the row.
 
 ### 1.0 (build 234) and Android 0.25.4, Upcoming rows
 
