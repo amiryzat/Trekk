@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 242); Android 0.26.0
+- **Version:** 1.0 (build 243); Android 0.27.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 243) and Android 0.27.0, reminders on both phones
+
+- **Payments.** A PayLater bill reminds at 9:00 on the provider's chosen day before it (3 unless changed), the day before and on the due date. Before, only the first. Money borrowed in Who Owes Who with a due date reminds 3 days before, the day before and on the day.
+- **The iPhone's end.** Reminders come 3 days and 1 day before Trekk on the iPhone stops opening, on both phones. The iPhone saves the date as a synced item of kind `renewal`. The Mac now renews from 4 days before, so they only come when that failed.
+- Android syncs before it shows a reminder, so what the other phone did meanwhile counts.
+- Tests: none were run, at the user's request. The renewal reminder's test was rewritten for the two days and compiles.
 
 ### 1.0 (build 242), smoother schedule cards on iPhone
 

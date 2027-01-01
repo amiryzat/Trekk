@@ -8,14 +8,18 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.amiryzat.trekk.domain.DebtLedger
+import com.amiryzat.trekk.domain.Direction
 import com.amiryzat.trekk.domain.Ledger
 import com.amiryzat.trekk.domain.Money
-import com.amiryzat.trekk.domain.PayLaterBill
 import com.amiryzat.trekk.ui.dayText
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.Executors
 
 /**
- * PayLater due dates at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
+ * PayLater due dates, money the user borrowed, and the end of the iPhone's 7 days, at 09:00 Kuala Lumpur time. One alarm waits for the next reminder; when it goes off, the
  * records are read again, so a bill paid meanwhile stays quiet. The alarm is inexact (no extra permission) and may be some minutes late.
  */
 class Reminders : BroadcastReceiver() {
@@ -27,6 +31,8 @@ class Reminders : BroadcastReceiver() {
         worker.execute {
             try {
                 val store = Store.get(context)
+                // An alarm: the other phone may have said something since Trekk was last open, such as a new end date.
+                if (intent.action == null) Sync.get(context).nowAndWait()
                 if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) lookBack(context, store)
                 store.book().let { book -> show(context, book); schedule(context, book) }
             } finally { pending.finish() }
@@ -45,20 +51,48 @@ class Reminders : BroadcastReceiver() {
             if (read.isNotEmpty()) { BudgetAlerts.check(context, store); Sync.get(context).again() }
         } catch (e: Exception) { android.util.Log.e("Trekk", "Alerts not read again: ${e.javaClass.simpleName}") } } // Trekk tries again when it opens
 
-        private class Alert(val at: Long, val id: Int, val title: String, val text: String)
+        private class Alert(val at: Long, val id: Int, val title: String, val text: String, val open: String?)
 
-        /** The next alert after [from] of each unpaid bill. */
-        private fun after(from: Long, book: Book): List<Alert> = bills(book).filter { it.first > from }.map { (at, bill) ->
-            Alert(at, "bill ${bill.id}".hashCode(), "PayLater bill due",
-                "${book.account(bill.id.accountId)?.name ?: "PayLater"} · ${bill.due.dayText} · ${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.")
+        /** Android never stops opening. It says when the iPhone will, on the same days as the iPhone (`RenewReminder.swift`). */
+        private fun iPhone(book: Book): List<Alert> {
+            val ends = book[Kinds.items].values.firstOrNull { it.kind == "renewal" }
+                ?.let { runCatching { JSONObject(it.data).appleMs("expiry") }.getOrNull() } ?: return emptyList()
+            return listOf(3L, 1L).map { days ->
+                val at = Ledger.day(ends).minusDays(days).atTime(9, 0).atZone(Ledger.zone).toInstant().toEpochMilli()
+                Alert(at, "renew".hashCode(), "Trekk on your iPhone stops opening ${inDays(Ledger.day(ends))}",
+                    "It works until ${Ledger.day(ends).dayText}. Open your Mac on the same Wi-Fi and unlock the iPhone, and it renews itself within an hour.", null)
+            }
         }
 
-        /** Every unpaid bill with reminders on, and when to remind. */
-        private fun bills(book: Book): List<Pair<Long, PayLaterBill>> {
+        /** Said from today, so that an alert that comes late, after the phone was off, is still right. */
+        private fun inDays(date: LocalDate) = ChronoUnit.DAYS.between(Ledger.today(), date).let { if (it == 1L) "tomorrow" else if (it > 1) "in $it days" else "today" }
+
+        /** Every alert still to come after [from]: unpaid bills, money borrowed and the iPhone's end. */
+        private fun after(from: Long, book: Book): List<Alert> = (iPhone(book) + bills(book) + owed(book)).filter { it.at > from }
+
+        /** [first] days before the due date, on the day before and on the day itself, as on the iPhone (`PayLaterReminders`). One id,
+         *  so the later one takes the earlier one's place. */
+        private fun due(date: LocalDate, first: Int, id: String, text: String, open: String?) = setOf(first, minOf(first, 1), 0).map { days ->
+            Alert(date.minusDays(days.toLong()).atTime(9, 0).atZone(Ledger.zone).toInstant().toEpochMilli(), id.hashCode(),
+                if (date.isBefore(Ledger.today())) "Payment overdue" else "Payment due ${inDays(date)}", text, open)
+        }
+
+        /** Every unpaid bill with reminders on. */
+        private fun bills(book: Book): List<Alert> {
             val settings = book.payLaterAccounts.associateBy { it.id }
-            return book.ledger.bills.mapNotNull { bill ->
-                val account = settings[bill.id.accountId]?.takeIf { it.remindersOn && bill.remainingSen > 0 } ?: return@mapNotNull null
-                bill.due.minusDays(account.reminderDaysBefore.toLong()).atTime(9, 0).atZone(Ledger.zone).toInstant().toEpochMilli() to bill
+            return book.ledger.bills.flatMap { bill ->
+                val account = settings[bill.id.accountId]?.takeIf { it.remindersOn && bill.remainingSen > 0 } ?: return@flatMap emptyList()
+                due(bill.due, account.reminderDaysBefore, "bill ${bill.id}",
+                    "${book.account(bill.id.accountId)?.name ?: "PayLater"} · ${bill.due.dayText} · ${Money.format(bill.remainingSen)} left to pay${if (bill.hasEstimate) ", including an estimate" else ""}.", "debt")
+            }
+        }
+
+        /** Money borrowed in Who Owes Who, with a date to pay it back by. */
+        private fun owed(book: Book): List<Alert> {
+            val ledger = DebtLedger(book.items(DebtType), book.confirmed)
+            return ledger.debts.flatMap { debt ->
+                val date = debt.due?.takeIf { debt.direction == Direction.BORROWED && ledger.leftSen(debt) > 0 } ?: return@flatMap emptyList()
+                due(date, 3, "owed ${debt.id}", "${debt.person} · ${date.dayText} · ${Money.format(ledger.leftSen(debt))} left to pay.", null)
             }
         }
 
@@ -72,6 +106,9 @@ class Reminders : BroadcastReceiver() {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
         }
 
+        private fun opens(context: Context, page: String?) = PendingIntent.getActivity(context, page.hashCode(),
+            Intent(context, MainActivity::class.java).setAction("com.amiryzat.trekk.OPEN_${page.orEmpty()}").putExtra("open", page), PendingIntent.FLAG_IMMUTABLE)
+
         private fun show(context: Context, book: Book) {
             val now = System.currentTimeMillis()
             val prefs = context.getSharedPreferences("trekk", Context.MODE_PRIVATE)
@@ -79,13 +116,11 @@ class Reminders : BroadcastReceiver() {
             prefs.edit().putLong(lastKey, now).apply()
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction("com.amiryzat.trekk.OPEN_DEBT")
-                .putExtra("open", "debt"), PendingIntent.FLAG_IMMUTABLE)
             if (Sync.isSignedOut(context)) return
             for (alert in after(from, book)) if (alert.at <= now) manager.notify(alert.id, Notification.Builder(context, "reminders").setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(alert.title).setContentText(alert.text)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setStyle(Notification.BigTextStyle().bigText(alert.text))
-                .setContentIntent(open).setAutoCancel(true).build())
+                .setContentIntent(opens(context, alert.open)).setAutoCancel(true).build())
         }
     }
 }

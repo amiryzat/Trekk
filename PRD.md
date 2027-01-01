@@ -113,7 +113,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 
 **Extra fields:** accounts, categories, budgets, goals, recurring items, subscriptions and transactions carry an optional JSON `extra` (card order, subcategories, budget length, goal deadline, repeat cycle, item lines, left out of spending).
 
-**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, asset, budget order. Older stores may still hold trip and reminder items, which are not read.
+**Item:** `id: UUID`, `kind` and JSON `data`. Kinds: template, saved filter, debt, legacy split, sharedBill, billPayment, asset, budget order, renewal (when the iPhone app stops opening). Older stores may still hold trip and reminder items, which are not read.
 
 ## 7. Calculation rules
 
@@ -235,6 +235,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A payment for a plan is listed under what was bought, with the plan's picture. An item in a bill opens its plan.
 - A plan has a category and an optional subcategory, which its payments carry.
 - Goals shows what is owed and the plans due next, and adds a plan.
+- Each unpaid bill is reminded on the provider's chosen day before it, the day before and on the due date, on both phones.
 - Bills & Debt is one page, opened from Home or More, with a Bills and a Debt half. Bills shows what is left to pay in a month, overdue bills first (also those from earlier months), and folds away what is paid.
 - Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
 - Provider page (its next bill, plans, Record payment) and plan page (what remains, progress, next and last payment, total, schedule, payments, cost, how the provider works, Settle in full, edit, cancel, delete).
@@ -283,7 +284,8 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Budgets can be daily, weekly, fortnightly, monthly or yearly, with alerts at 80, 95 and 100%. Compact cards show spending and a short status. Budget details and editing show the configured limit.
 - Savings goals can have a deadline, which shows the amount needed each month, and automatic saving.
 - Recurring items can repeat daily to yearly and can be transfers. Bills can have a changing amount and an end date.
-- While the iPhone app is signed with a free Apple account, the user's Mac renews it by itself over Wi-Fi. If that fails, the app says so the day before it stops opening.
+- While the iPhone app is signed with a free Apple account, the user's Mac renews it by itself over Wi-Fi. If that fails, both phones say so 3 days and 1 day before it stops opening.
+- Money borrowed with a due date is reminded 3 days before, the day before and on the day.
 - A notification on the phone says when a new version has been installed.
 
 ### FR14: People

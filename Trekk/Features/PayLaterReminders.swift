@@ -51,9 +51,32 @@ import UserNotifications
     }
 }
 
-/// Local due-date reminders for unpaid PayLater bills, rebuilt whenever bills or settings change.
+/// Local due-date reminders for unpaid PayLater bills and for money the user borrowed, rebuilt whenever they change.
+/// Android reminds on the same days (`Reminders.kt`).
 enum PayLaterReminders {
     static let prefix = "trekk.paylater."
+    static let owedPrefix = "trekk.owed."
+
+    /// 9:00 on `first` days before the due date, on the day before and on the day itself.
+    private static func alerts(id: String, due: Date, first: Int, body: String, now: Date) -> [PlannedAlerts.Alert] {
+        Set([first, min(first, 1), 0]).compactMap { days in
+            guard let day = Ledger.calendar.date(byAdding: .day, value: -days, to: due),
+                  let fire = Ledger.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { return nil }
+            let when = days == 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days"
+            return PlannedAlerts.Alert(id: id + "." + String(days), title: "Payment due \(when)", body: body, fire: fire)
+        }
+    }
+
+    /// Money borrowed in Who Owes Who, with a date to pay it back by.
+    @MainActor static func planOwed(_ repository: Repository, now: Date = .now) {
+        let debts = ((try? repository.items(Debt.self)) ?? []).filter { $0.direction == .borrowed && $0.dueDate != nil }
+        let ledger = DebtLedger(debts, transactions: debts.isEmpty ? [] : (try? repository.transactions()) ?? [])
+        PlannedAlerts.set(debts.flatMap { debt -> [PlannedAlerts.Alert] in
+            guard let due = debt.dueDate, ledger.leftSen(debt) > 0 else { return [] }
+            return alerts(id: owedPrefix + debt.id.uuidString, due: due, first: 3,
+                          body: "\(debt.person) · \(PayLaterFormat.day(due)) · \(Money.format(ledger.leftSen(debt))) left to pay.", now: now)
+        }, for: owedPrefix)
+    }
 
     static func key(bills: [PayLaterBill], profiles: [PayLaterAccount], names: [UUID: String]) -> String {
         let billKey = bills.map { "\($0.accountID)|\($0.dueDate.timeIntervalSince1970)|\($0.remainingSen)" }
@@ -63,14 +86,12 @@ enum PayLaterReminders {
 
     @MainActor static func schedule(bills: [PayLaterBill], profiles: [PayLaterAccount], names: [UUID: String], now: Date) {
         let settings = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        PlannedAlerts.set(bills.filter { $0.remainingSen > 0 }.compactMap { bill in
-            guard let profile = settings[bill.accountID], profile.remindersOn,
-                  let day = Ledger.calendar.date(byAdding: .day, value: -profile.reminderDaysBefore, to: bill.dueDate),
-                  let fire = Ledger.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { return nil }
-            return PlannedAlerts.Alert(
+        PlannedAlerts.set(bills.filter { $0.remainingSen > 0 }.flatMap { bill -> [PlannedAlerts.Alert] in
+            guard let profile = settings[bill.accountID], profile.remindersOn else { return [] }
+            return alerts(
                 id: prefix + bill.accountID.uuidString + "." + String(Int(bill.dueDate.timeIntervalSince1970)),
-                title: "PayLater bill due",
-                body: "\(names[bill.accountID] ?? "PayLater") · \(PayLaterFormat.day(bill.dueDate)) · \(Money.format(bill.remainingSen)) left to pay\(bill.hasEstimate ? ", including an estimate" : "").", fire: fire)
+                due: bill.dueDate, first: profile.reminderDaysBefore,
+                body: "\(names[bill.accountID] ?? "PayLater") · \(PayLaterFormat.day(bill.dueDate)) · \(Money.format(bill.remainingSen)) left to pay\(bill.hasEstimate ? ", including an estimate" : "").", now: now)
         }, for: prefix)
     }
 }
