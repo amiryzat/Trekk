@@ -191,7 +191,7 @@ Version 0.19.7 has the iPhone app's screens and features, sized for the user's X
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
 - **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
-- **Tests.** 109 unit tests at 0.11.7, plus SharedBillTest and SplitReceiptTest, and emulator tests (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `SpacesTest`, `LoginTest` and `LoginPagesTest` (accounts and the sign-in pages, with `PretendServer`), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
+- **Tests.** The source of 0.19.7 has 152 unit tests and 128 emulator tests, among them SharedBillTest and SplitReceiptTest. Emulator tests (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `SpacesTest`, `LoginTest` and `LoginPagesTest` (accounts and the sign-in pages, with `PretendServer`), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
 - **Emulator tests never touch the phone.** `connectedDebugAndroidTest` runs on every connected device and uninstalls Trekk afterwards. Run `adb disconnect` first and set `ANDROID_SERIAL=emulator-5554`.
 - **The phone gets a release build (since 0.9.12).** `install.sh` installs `assembleRelease` and has Android compile it at once, because a debug build made the cards lag. It is signed with the same key as the debug build, so either updates the other and keeps the data; never change that key. No code shrinking, because logos are found by name. The emulator tests still use the debug build.
 - **Installing without a cable.** `cd Android && ./install.sh` builds and installs over Wi-Fi (tested on the Xiaomi 15T: about 20 s). The phone needs the same Wi-Fi and Wireless debugging on, which a restart switches off. Running it once with the cable switches it on again and saves the phone's address in `.phone` (git-ignored).
@@ -416,6 +416,11 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Transactions search:** a custom glass search bar (placeholder "Search") as wide as the page. No `.searchable`. Calendar and Sort stay in the toolbar.
 - **One Bills & Debt page (build 80, Android 0.9.7).** The user didn't want two similar cards. Home has one card and More one row; both open `BillsAndDebtView` (Kotlin `BillsPage`), with a Bills / Debt switch at the top. Bills opens first. The chosen month stays while looking at Debt. Don't add a second entry for either half.
 - **Plans in Goals (build 154, Android 0.17.0).** The user wants to add, look at and edit plans there. `PlansCard`, under Subscriptions: what is owed, Add, and the three plans due next. The way to Bills & Debt, which opens on Debt, stands on the right of the heading (build 159): in the middle under the plans the user found it ugly. It lists `DebtCard.all` (Kotlin `book.debts()`), the same as Active debts. It is a short way in, never a second set of pages.
+- **Spending Activity (builds 206–213, Android 0.19.0–0.19.7).** The last card on the Statistics tab: a heatmap of spending by day, in `SpendingActivityCard` with its rules in `SpendingActivity` (Domain, ported to Kotlin).
+  - **Data.** It takes the report of the Statistics filter, so amounts match the other cards. Colour and 3D height are the square root of the day's share of the highest day; a day with more refunds than spending is grey. Only dates in the selection that have come can be inspected. A day before the first recorded payment says "No tracked history".
+  - **Layout.** Week columns, Monday to Sunday, numberless square tiles. Up to 122 days, the selection sits in about five months of context. Longer than 54 weeks pages with arrows. When there are more than 32 columns and a tile would be under 9 pt, it splits into two bands.
+  - **Touch.** 2D / 3D switch. In the overview a tap or sideways drag picks a day and a vertical drag scrolls the page. Zoomed or in 3D, a drag moves or turns the graph and a 200 ms hold starts picking. Pinch zooms. A double tap on empty space in 3D resets. The picked day opens Transactions with the same filters.
+  - **Movement.** Neutral tiles fill with colour from right to left (0.84 s) when the card is first seen and after a filter change. The grid and labels stay put: never slide or cross-fade an old grid into a new one. With Reduce Motion it is there at once.
 - **A budget opens (build 154, Android 0.17.0).** Tapping its card grows it into `BudgetPage`, as a Statistics card does: the budget, Edit Budget and Delete Budget side by side, and the payments it counts by day (`BudgetPlan.payments`, whose sum is the amount spent). The form has no Delete of its own any more. On iPhone a deleted budget goes only once the page has closed into its card.
 - **Bills & Debt redesign (build 153, Android 0.16.0).** The user found the page a financial report: too much at once, amounts repeated, headers that stayed over the rows. Each half now answers one question first and keeps the rest behind a tap. Keep it so: no amount twice on a page, no explanation that nobody asked for.
   - **Bills:** the month with what is left, To pay (overdue first, also from earlier months), Paid folded. Details opens the month by account. `BillsOverview` (Domain, ported to Kotlin) makes these figures for Home too: never add up bills in a view.
@@ -540,6 +545,7 @@ Trekk/
     CloudClient.swift             — Supabase login (PKCE), token refresh, table requests, Keychain
     NamesRepository.swift         — learned names, renaming a row, and `tidyNames` (Repository extension)
     PeopleRepository.swift        — debts and bill splits (Repository extension)
+    SharedBillRepository.swift    — saving shared bills and their repayments, and matching them to bank rows
     PayLaterRepository.swift      — PayLater accounts, purchases, adjustments, late charges and payments (Repository extension)
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
     Models.swift                  — value types: Account, Category, Transaction, TransactionDraft, enums (TransactionType, Provider, TransactionSource, TransactionStatus, PaymentMethod)
@@ -580,6 +586,9 @@ Trekk/
     BudgetPlan, NetWorth, Reports, People, Template, TransactionFilter,
     StatementParsing — one file per feature, each ported to Kotlin under the same name
     CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
+    SharedBill.swift              — Bill Splits: people, items, charges, methods and repayments
+    SplitReceipt.swift            — a scanned receipt's lines and totals for a bill split
+    SpendingActivity.swift        — the days, pages and labels of the Statistics heatmap
     WalletCSV.swift               — Wallet CSV parsing, import preview, duplicate keys, export
   Features/
     RootView.swift                — `AppView` (sign-in page or Home) and the tab bar: Home, Statistics, +, Goals, More
@@ -603,6 +612,14 @@ Trekk/
     SwipeToDelete.swift           — the one swipe to delete, and the card around rows that have it (`rowsCard`)
     LearnedNamesView.swift        — More → Learned Names
     LoggedBar.swift               — the bar that says what was logged, and the page behind Review
+    SharedBillEditor.swift        — the Bill Split form
+    SharedBillView.swift          — a split bill's card, sharing preview and settlement
+    SplitReceiptScan.swift        — receipt photos and assignment suggestions for a bill split
+    SpendingActivityCard.swift    — the Statistics heatmap in 2D and 3D, and its touch
+    ReleaseNotesView.swift        — What's New and its history
+    Accent.swift                  — the accent colour's tones and More → Accent colour
+    SharedIconNames.swift         — generated: saved symbol names to bundled icons (see icons/README.md)
+    TrekkGlyph.swift              — draws those icons in labels, buttons and menus
     LoansView.swift               — provider page, Settle in full, repayment budget
     SyncEngine.swift              — when and in which order to sync, account switching, errors
     WelcomeView.swift             — the sign-in page with sign-up and password reset, its moving logo, and `TrekkMark` (the logo's shape)
@@ -649,6 +666,8 @@ TrekkTests/
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
   MoneyTests.swift                — parsing, formatting edge cases
   ValidationTests.swift           — draft validation rules
+  SharedBillTests, SharedBillRepositoryTests, SplitReceiptTests — bill split sums, ledger links and receipt reading
+  CardPaymentDuplicateTests, ReleaseNotesTests, SharedIconTests — one suite per feature named in the file
   CardStyleTests, AccountCardTests — looks and their pictures, the split opening balance, the figures on a card, the wallet stack
   PagerMathTests.swift            — pager tap/scrub position to page index, and how the account cards settle and change
   PastDetailsTests.swift          — which past merchants and notes are offered, and in which order
@@ -694,6 +713,10 @@ TrekkUITests/
   AccountCardsUITests.swift       — an account from its logo to its deletion, through the deck, the stack, the list and hidden balances
   WelcomeUITests.swift            — every sign-in page, the password field key by key, and a real account from sign-up to deletion (TEST_RUNNER_TREKK_LIVE_SIGNUP=1)
   TransactionFilterUITests.swift  — filters chosen together, taken off one by one, saved, dates, the ring's legend and the search
+  AccountCardDeckUITests.swift    — swiping the Home cards and See All
+  IconSizingUITests.swift         — tab icons at different text sizes
+  ReleaseNotesUITests.swift       — What's New stays acknowledged after a relaunch
+  SplitUITests.swift              — opening the bill split scanner and manual editor
   SwipeDeleteUITests.swift        — a payment swiped away on Home, in an opened account and in Transactions, the keyboard closing, and the end of the transaction form
   TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
   CloudSyncUITests.swift          — an expired login opens the sign-in page from Backup & Sync and Profile, and goes back
@@ -703,7 +726,7 @@ TrekkUITests/
 
 UI tests start on Home with `-trekk.tests.home YES`, which only works in a simulator and acts like an expired login.
 
-At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of the period panel, filters, transaction details, Bills, account cards, planning and Appearance. On build 107 so did the UI tests of Appearance, Bills, account cards, Backup & Sync, planning, loans, form drafts and the sign-in pages, each on a fresh install. The Welcome test switches codes off for itself, because the live server would email a real one. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The source of build 213 has 462 tests in `TrekkTests`. At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of the period panel, filters, transaction details, Bills, account cards, planning and Appearance. On build 107 so did the UI tests of Appearance, Bills, account cards, Backup & Sync, planning, loans, form drafts and the sign-in pages, each on a fresh install. The Welcome test switches codes off for itself, because the live server would email a real one. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 
