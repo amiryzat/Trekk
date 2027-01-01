@@ -2,13 +2,17 @@ package com.amiryzat.trekk.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -793,4 +797,21 @@ private fun RepaymentForm() {
     }) {
         Section(footer = "The most you want to spend on instalments each month.") { LabelRow("Monthly repayment budget") { MoneyInput(amount, label = "Monthly repayment budget") { amount = it } } }
     }
+}
+
+/** Says which instalments Trekk ticked by itself, once no form is open. */
+@Composable
+fun PlanTickNotice(store: Store, book: Book) {
+    val ui = LocalUi.current
+    var payments by remember(store) { mutableStateOf(emptyList<Transaction>()) }
+    LaunchedEffect(book) { payments = withContext(Dispatchers.IO) { store.writableDatabase.untoldPlanPayments(book) } }
+    if (payments.isEmpty() || ui.stack.any { it.form }) return
+    val ids = payments.map { it.id }
+    fun close(block: Edit.() -> Unit) { payments = emptyList(); ui.write { block() } }
+    AlertDialog({ close { toldPlanPayments(ids) } },
+        { TextButton({ close { toldPlanPayments(ids) } }) { Text("OK", color = c.amber) } },
+        dismissButton = { TextButton({ close { undoPlanTicks(ids) } }) { Text("Undo", color = c.amber) } },
+        title = { Text("Marked as paid", style = F.title3) },
+        text = { Text(PlanPayments.report(payments, book.purchases), Modifier.verticalScroll(rememberScrollState()), style = F.subhead, color = c.muted) },
+        containerColor = c.card)
 }

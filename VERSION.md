@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 225); Android 0.21.2
+- **Version:** 1.0 (build 226); Android 0.22.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 226) and Android 0.22.0, ticks are said
+
+- After Trekk ticks instalments by itself, "Marked as paid" lists the payment and what it covered, with OK and Undo.
+- The first start also lists what was ticked before this.
+- The notification of a logged payment says how many instalments it marked paid.
 
 ### 1.0 (build 225) and Android 0.21.2, sharper pictures
 

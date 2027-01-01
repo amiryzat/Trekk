@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             AnimatedVisibility(closed, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) { Welcome(reveal) { reveal.built = false; signingIn = false } }
+                            if (!closed && initialized && !AppLock.locked) key(store) { PlanTickNotice(store, current) }
                             // The first sync only worked after the page was left.
                             if (!closed && sync.email != null && sync.offering) GuestQuestion {}
                         }

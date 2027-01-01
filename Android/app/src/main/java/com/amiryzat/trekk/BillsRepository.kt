@@ -1,5 +1,6 @@
 package com.amiryzat.trekk
 
+import android.database.sqlite.SQLiteDatabase
 import com.amiryzat.trekk.domain.*
 import java.time.LocalDate
 import java.time.YearMonth
@@ -354,9 +355,35 @@ fun Edit.recordPayment(accountId: String, payer: String, sen: Long, at: Long, no
 }
 
 /** Ticks the instalments that a payment from the bank covered. See [PlanPayments]. Runs after every alert and sync, when Trekk opens and when a plan is saved, because either can come last. */
-fun Edit.combinePlanPayments(): List<PlanPayments.Match> = if (book.purchases.isEmpty()) emptyList() else PlanPayments.find(book.transactions, book.purchases, book.payLaterAccounts).onEach { match ->
-    put(Kinds.transactions, PlanPayments.link(book[Kinds.transactions].getValue(match.payment), match.parts, book.purchases).copy(updatedAt = now))
-    match.replaced.forEach { remove(Kinds.transactions, it) }
+fun Edit.combinePlanPayments(): List<PlanPayments.Match> {
+    val matches = if (book.purchases.isEmpty()) emptyList() else PlanPayments.find(book.transactions, book.purchases, book.payLaterAccounts)
+    if (matches.isEmpty()) return matches
+    val untold = db.untoldPlanPayments(book).map { it.id }  // before they change
+    matches.forEach { match ->
+        put(Kinds.transactions, PlanPayments.link(book[Kinds.transactions].getValue(match.payment), match.parts, book.purchases).copy(updatedAt = now))
+        match.replaced.forEach { remove(Kinds.transactions, it) }
+    }
+    db.setMeta(untoldKey, (untold + matches.map { it.payment }).joinToString(","))
+    return matches
+}
+
+private const val untoldKey = "plans.untold"
+
+/** Payments whose instalments Trekk ticked by itself, until this phone has told the user. */
+fun SQLiteDatabase.untoldPlanPayments(book: Book): List<Transaction> {
+    // The first time: what was ticked before Trekk said so.
+    val ids = meta(untoldKey)?.split(",")?.toSet() ?: book.transactions.filter { it.planParts.isNotEmpty() }.map { it.id }.toSet()
+    setMeta(untoldKey, ids.joinToString(","))
+    return book.transactions.filter { it.id in ids && (it.planParts.isNotEmpty() || it.extra.matchedPayment != null) }
+}
+
+fun Edit.toldPlanPayments(ids: List<String>) = db.setMeta(untoldKey, db.meta(untoldKey).orEmpty().split(",").filter { it !in ids }.joinToString(","))
+
+/** Takes the instalments off again. The payments stay, and Trekk doesn't tick by them again. */
+fun Edit.undoPlanTicks(ids: List<String>) {
+    // One that no longer covers anything would be deleted instead.
+    ids.mapNotNull { book[Kinds.transactions][it] }.filter { it.planParts.isNotEmpty() || it.extra.matchedPayment != null }.forEach { reversePayment(it.id) }
+    toldPlanPayments(ids)
 }
 
 /** Takes a payment back. One that was already in Transactions when it was linked stays there. With a [plan], a payment for several instalments only loses that plan's. */

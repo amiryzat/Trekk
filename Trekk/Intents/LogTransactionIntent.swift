@@ -91,8 +91,7 @@ enum LogTransactionHandler {
             if let transfer = pairedTransfer(item.id, repository) { return transfer }
             if let read = try? repository.readReview(only: item.id).first {
                 if let settled = settledFuel(read.id, repository) { return settled }
-                _ = try? repository.combinePlanPayments()
-                return confirm(read, account.name)
+                return confirm(read, account.name, ticked: tick(read.id, repository))
             }
             return "Logged for review (\(provider.displayName))"
 
@@ -110,14 +109,18 @@ enum LogTransactionHandler {
             if transaction.type == .transfer { return confirmTransfer(transaction, repository) }
             if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
             if let settled = settledFuel(transaction.id, repository) { return settled }
-            _ = try? repository.combinePlanPayments()
-            return confirm(transaction, account.name, provider)
+            return confirm(transaction, account.name, provider, ticked: tick(transaction.id, repository))
         }
     }
 
-    private static func confirm(_ payment: Transaction, _ account: String, _ provider: Provider? = nil) -> String {
+    /// Ticks what the payment covered, and says how many instalments that was.
+    private static func tick(_ id: UUID, _ repository: Repository) -> Int {
+        (try? repository.combinePlanPayments())?.first { $0.payment == id }?.parts.count ?? 0
+    }
+
+    private static func confirm(_ payment: Transaction, _ account: String, _ provider: Provider? = nil, ticked: Int = 0) -> String {
         let who = payment.merchant ?? provider?.displayName ?? account
-        TrekkNotification.post(amountSen: payment.amountSen ?? 0, counterparty: who, accountName: account)
+        TrekkNotification.post(amountSen: payment.amountSen ?? 0, counterparty: who, accountName: account, ticked: ticked)
         return "Logged \(Money.format(payment.amountSen ?? 0)) — \(who)"
     }
 
@@ -187,8 +190,9 @@ enum LogTransactionHandler {
 }
 
 enum TrekkNotification {
-    static func post(amountSen: Int, counterparty: String, accountName: String) {
-        post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)")
+    static func post(amountSen: Int, counterparty: String, accountName: String, ticked: Int = 0) {
+        let paid = ticked == 0 ? "" : " · \(ticked) instalment\(ticked == 1 ? "" : "s") marked paid"
+        post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)\(paid)")
     }
 
     static func post(title: String, body: String, identifier: String = UUID().uuidString) {
