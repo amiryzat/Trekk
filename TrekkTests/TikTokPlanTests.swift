@@ -53,6 +53,17 @@ struct TikTokPlanTests {
         #expect(problem(a.replacing("1,234.00", with: "1,Z34.00")) == .amounts)
     }
 
+    /// A listing's title is cut down, and the model may only leave words out.
+    @Test func shortNames() {
+        let full = "SKIN1004 Madagascar Centella Ampoule Foam 125ml"
+        #expect(ProductName.short(full) == "SKIN1004 Madagascar Centella Ampoule Foam")
+        #expect(ProductName.short("[Promo] Sample Serum 30 ml x2") == "Sample Serum")
+        #expect(ProductName.short("Samsung Galaxy A55 5G 8GB 256GB") == "Samsung Galaxy A55 5G")
+        #expect(ProductName.accepted("SKIN1004 Centella Foam", from: full) == "SKIN1004 Centella Foam")
+        #expect(ProductName.accepted("SKIN1004 Face Cleanser", from: full) == nil)
+        #expect(ProductName.accepted("Foam Centella", from: full) == nil)
+    }
+
     @Test func scrolledPageJoinsInAnyOrder() throws {
         let a = top(rows(1...7)), b = "Installment details\n" + rows(3...12)
         let alone = try plan(a)

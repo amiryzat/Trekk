@@ -262,7 +262,7 @@ fun BillPage(id: BillId) {
             }
         }
         item { Heading("In this bill") }
-        item { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) { for (line in bill.lines) key(line.key) { ScheduleRow(line.item, line, badge = {
+        item { Rows(Modifier.card(20.dp).padding(horizontal = 14.dp), inset = 0.dp) { for (line in bill.lines) key(line.key) { ScheduleRow(line.item, line, onClick = { ui.push { PlanPage(line.purchaseId) } }, badge = {
             val purchase = book[Kinds.purchases][line.purchaseId]
             val profile = book.profile(line.accountId)
             ProviderBadge(profile?.provider, purchase?.logo ?: profile?.logo)

@@ -1,6 +1,7 @@
 package com.amiryzat.trekk
 
 import android.content.Context
+import com.amiryzat.trekk.domain.ProductName
 import com.amiryzat.trekk.domain.*
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -68,6 +69,10 @@ object LocalAi {
         } finally { turn.unlock() }
         return null
     }
+
+    /** A few words of a shop listing's title that say what was bought. Null when the model can't be used or adds words. */
+    suspend fun productName(title: String): String? =
+        if (ProductName.short(title).split(' ').size <= 3) null else receipt(ProductName.prompt(title))?.let { ProductName.accepted(it, title) }
 
     /** Rewords figures Trekk worked out. Null when the model is busy or its wording can't be trusted. */
     suspend fun explain(facts: List<String>): String? = turn.withLock {

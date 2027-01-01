@@ -1,5 +1,18 @@
 [
   {
+    "iosBuild": "215",
+    "iosVersion": "1.0",
+    "androidBuild": 140,
+    "androidVersion": "0.20.1",
+    "improvements": [
+      "A PayLater payment is titled with what you bought and shows that plan's picture.",
+      "Names filled in from TikTok screenshots are shorter.",
+      "Tap an item in a PayLater bill to open its plan.",
+      "Paid instalments have a green tick in Edit plan.",
+      "The TikTok logo has more room around it."
+    ]
+  },
+  {
     "iosBuild": "214",
     "iosVersion": "1.0",
     "androidBuild": 139,

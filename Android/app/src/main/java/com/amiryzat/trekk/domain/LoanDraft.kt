@@ -101,7 +101,7 @@ data class LoanDraft(
         val total = Money.plain(plan.totalSen)
         val paid = plan.schedule.map { it.due }.ifEmpty { PayLaterMath.monthlyDates(first, plan.tenure) }.count { it < today }
         // The lender's own figures, so no rate of Trekk's on top.
-        return copy(running = false, provider = PayLaterProvider.TIKTOK, item = plan.name ?: item, purchased = bought, category = suggested ?: category, tenure = plan.tenure, firstDue = first,
+        return copy(running = false, provider = PayLaterProvider.TIKTOK, item = plan.name?.let { plan.shortName ?: ProductName.short(it) } ?: item, purchased = bought, category = suggested ?: category, tenure = plan.tenure, firstDue = first,
             mode = ChargeMode.NONE, rate = "", ownCharges = true, amount = total, total = total, monthly = "", first = "", eachMonth = !plan.isRegular,
             rows = if (plan.isRegular) emptyList() else plan.schedule.map { it.due to Money.plain(it.amountSen) }, paidBefore = if (paid > 0) "$paid" else "") to
             listOfNotNull("name".takeIf { plan.name == null || plan.nameIsCut }, "purchase date".takeIf { plan.purchased == null }, "amounts".takeIf { plan.amountsAreUnproven },

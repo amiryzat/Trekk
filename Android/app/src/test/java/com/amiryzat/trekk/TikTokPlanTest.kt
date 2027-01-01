@@ -43,6 +43,17 @@ class TikTokPlanTest {
         assertEquals(TikTokProblem.AMOUNTS, problem(a.replace("1,234.00", "1,Z34.00")))
     }
 
+    /** A listing's title is cut down, and the model may only leave words out. */
+    @Test fun shortNames() {
+        val full = "SKIN1004 Madagascar Centella Ampoule Foam 125ml"
+        assertEquals("SKIN1004 Madagascar Centella Ampoule Foam", ProductName.short(full))
+        assertEquals("Sample Serum", ProductName.short("[Promo] Sample Serum 30 ml x2"))
+        assertEquals("Samsung Galaxy A55 5G", ProductName.short("Samsung Galaxy A55 5G 8GB 256GB"))
+        assertEquals("SKIN1004 Centella Foam", ProductName.accepted("SKIN1004 Centella Foam", full))
+        assertEquals(null, ProductName.accepted("SKIN1004 Face Cleanser", full))
+        assertEquals(null, ProductName.accepted("Foam Centella", full))
+    }
+
     @Test fun scrolledPageJoinsInAnyOrder() {
         val a = top(rows(1..7))
         val b = "Installment details\n" + rows(3..12)

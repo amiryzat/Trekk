@@ -120,7 +120,8 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
             reading = true; note = null
             scope.launch {
                 // The cap is for the older picker, which ignores it.
-                val result = try { TikTokParser.read(chosen.take(10).map { ReceiptOcr.text(context, it) }) } catch (_: IOException) { null }
+                var result = try { TikTokParser.read(chosen.take(10).map { ReceiptOcr.text(context, it) }) } catch (_: IOException) { null }
+                result = result?.let { r -> r.copy(plans = r.plans.map { plan -> plan.copy(shortName = plan.name?.let { LocalAi.productName(it) }) }) }
                 reading = false
                 // The user went on to a running balance meanwhile.
                 if (!d.running) when {
@@ -250,7 +251,15 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                     val last = plan.schedule.last()
                     if (plan.schedule.size > 1 && last.amountSen != plan.schedule[plan.schedule.size - 2].amountSen) ValueRow("Last one", Money.format(last.amountSen))
                     Expander("All ${plural(plan.schedule.size, "instalment")}", listing) { listing = !listing }
-                    if (listing) for (line in plan.schedule) ValueRow("${line.number}. ${line.due.short}" + if (line.number <= d.paidCount) " · paid" else if (editing != null && line.due < today) " · billed" else "", Money.format(line.amountSen))
+                    if (listing) {
+                        // Paid or ticked after tracking began.
+                        val settled = editing?.let { saved -> book.ledger.lines(saved.id).filter { it.remainingSen == 0L && it.number > saved.paidBeforeCount }.map { it.number } }.orEmpty()
+                        for (line in plan.schedule) {
+                            val paid = line.number <= d.paidCount || line.number in settled
+                            DueRow(null, "Instalment ${line.number}", line.due.short + if (!paid && editing != null && line.due < today) " · billed" else "", false,
+                                Money.format(line.amountSen), Modifier.padding(horizontal = 16.dp), quiet = paid, paid = "Paid".takeIf { paid })
+                        }
+                    }
                 } else if (d.financedSen != null) FormText(plan.problem, c.warning)
             }
         }

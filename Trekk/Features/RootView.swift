@@ -163,6 +163,8 @@ struct RootView: View {
     var canShowUpdate = true
     @Query private var accountModels: [AccountModel]
     @Query private var categoryModels: [CategoryModel]
+    @Query private var planModels: [PayLaterPurchaseModel]
+    @Query private var payLaterModels: [PayLaterAccountModel]
     @State private var selection: AppTab = .home
     /// How far up the tab bar reaches, as the pages see it.
     @State private var tabBar: CGFloat = 0
@@ -183,6 +185,17 @@ struct RootView: View {
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
+
+    /// For the rows of PayLater payments, wherever they are listed.
+    private var planLooks: [UUID: PlanLook] {
+        let profiles = Dictionary(payLaterModels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let names = Dictionary(accountModels.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return Dictionary(planModels.map { plan in
+            let profile = profiles[plan.accountID]
+            return (plan.id, PlanLook(provider: profile.flatMap { PayLaterProvider(rawValue: $0.providerRaw) } ?? .custom,
+                                      logo: plan.logo ?? profile?.logo, defaultNote: "\(names[plan.accountID] ?? "") instalment"))
+        }, uniquingKeysWith: { a, _ in a })
+    }
 
     private var readyForUpdate: Bool {
         initialized && canShowUpdate && scenePhase == .active && !AppLock.shared.isLocked &&
@@ -350,5 +363,7 @@ struct RootView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        // Outside the sheets, so that rows in them get the plans too.
+        .environment(\.planLooks, planLooks)
     }
 }

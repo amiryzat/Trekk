@@ -460,7 +460,7 @@ extension Repository {
             for part in parts {
                 let draft = TransactionDraft(type: .expense, amountSen: part.sen, occurredAt: date, accountID: fromAccountID,
                                              categoryID: part.purchase.categoryID,
-                                             merchant: part.purchase.merchant ?? part.purchase.item,
+                                             merchant: part.purchase.item,
                                              note: clean(note) ?? accountName.map { "\($0) instalment" })
                 try checkDraft(draft)
                 let transaction = Transaction(

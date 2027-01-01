@@ -88,4 +88,11 @@ enum AICategorizer {
         guard kind != unclear, CategoryRules.isClue(clue, in: merchant) else { return nil }
         return choices.first { $0.name == name }
     }
+
+    /// A few words of a shop listing's title that say what was bought. Nil when the model can't be used or adds words.
+    static func productName(_ title: String) async -> String? {
+        guard ProductName.short(title).split(separator: " ").count > 3, SystemLanguageModel.default.isAvailable else { return nil }
+        let answer = try? await LanguageModelSession().respond(to: ProductName.prompt(title), options: GenerationOptions(samplingMode: .greedy)).content
+        return answer.flatMap { ProductName.accepted($0, from: title) }
+    }
 }
