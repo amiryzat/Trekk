@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | The digits of the big amount slide in as typed; Android gives it more room above and below | Build 232, Android 0.25.2. Only built, at the user's request. |
 | UI | The transaction amount big in the middle, as in Loans & BNPL; Account and Paid with below Category in Subscription and Bill forms | Build 231, Android 0.25.1. Only built, at the user's request. |
 | 2 | About 1,400 everyday words, mostly food, for categories; Other never teaches; saved payments in Other follow their text; the on-device model reads what is typed | Build 230, Android 0.25.0. Only built, at the user's request. |
 | UI | A closed form can't write its draft any more, and one older than an hour isn't brought back | Same |
@@ -200,7 +201,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.25.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.25.2 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -390,7 +391,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - A gradient for each digit in each frame was slow, so digits below 16 fade as a whole. `Category.subcategories` is worked out once (Kotlin).
   - iPhone: `glidesWithPayments` ends in a `.geometryGroup()`. Without it the ring was in its new place at once while its mask, its amount and the card still glided, and it looked cut off.
 - **Category ring (build 125, Android 0.12.5).** The user asked for charts in the categories' colours and to touch them. `CategoryRing` (both apps) is the only ring; `RingMath` (Domain, ported to Kotlin) says which part is under a finger and how dark a colour must be on white. `RingChoice` holds the picked name and only the ring and `ReportBars` (Kotlin `BarsCard`) read it, so the page isn't rebuilt. A tap picks, tapping again lets go. On iPhone a finger has to rest 0.18 s before it goes from part to part, on Android it moves sideways, so that swiping up still scrolls. The legend on Transactions still filters. The bars are drawn in a `Canvas` over invisible marks, which keep the scale, the touch and VoiceOver. A part that stands for several categories is grey. `Theme.categoryIcon` (Kotlin `category`) is the one colour for icons and charts: never `chartColors` for a category.
-- **A form's amount (build 231, Android 0.25.1).** The transaction form and the loan forms show it big in the middle under its name, on the page itself (`HeroAmount`, both apps). The user likes it that way. Subscription and Bill keep theirs as a row in the top card.
+- **A form's amount (build 231, Android 0.25.1).** The transaction form and the loan forms show it big in the middle under its name, on the page itself (`HeroAmount`, both apps). The user likes it that way. Subscription and Bill keep theirs as a row in the top card. Since build 232 (Android 0.25.2) its digits slide in as they are typed (`MoneyField(slides:)`; Kotlin `SlidingDigits`), drawn over the real field whose own text is invisible, so typing, pasting and the cursor stay the system's. The bill split's total doesn't. On Android `HeroAmount` has 20 dp above and below, because it has no card.
 - **Big figures (build 115, Android 0.11.3).** The top card of a Statistics page has the label, the big amount under it and then the note, all on the left (`FigureRow(large:)`). Smaller rows keep the label left and the amount right. The user found big amounts on the right confusing.
 - **Android page header (build 115, 0.11.3).** A page has a round back button and a centred title, as on the iPhone (`Bar` in Parts.kt). Forms keep theirs.
 - **Swipe to delete (build 144, Android 0.14.0).** The user wants it the same on both phones and on every list of payments: a swipe to the left shows Delete and stops there, however far it goes, and only a tap on it deletes. Nothing asks again. `swipeToDelete` (SwipeToDelete.swift) and `SwipeDelete.kt` are the only ways. On iPhone it is our own since build 144, because the system's `.swipeActions` draws a capsule and swipes the whole card where the card is one row of a `List` (Home). Its pan begins only sideways, and to the right only on an open row, so scrolling and the swipe back still work. One row is open at a time; a touch elsewhere closes it, a tap on the row only closes it. In a card (`inCard:`, Kotlin `inside`) the row stays inside it and fades towards its edge (`rowsCard`), and a deleted one is gone (0.12 s) before the row below comes up. If a delete is refused, the row slides back and an alert says why. Never bring back Material's `SwipeToDismissBox`, `.swipeActions` or a question after the swipe.
@@ -803,6 +804,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 232, Android 0.25.2: waiting for the user: how the digits move on both phones, above all that no digit shows twice, and the new space on Android. Only built.
 
 - Build 231, Android 0.25.1: waiting for the user: the centred amount and Account under Category on both phones. Only built.
 
