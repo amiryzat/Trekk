@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 235); Android 0.25.5
+- **Version:** 1.0 (build 236); Android 0.25.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 236) and Android 0.25.6, a tighter Upcoming card
+
+- The logos stand 14 pt from every edge of the card, where it was 26 above and below, and the card's corner runs round theirs.
 
 ### 1.0 (build 235) and Android 0.25.5, Upcoming like Loans & BNPL
 

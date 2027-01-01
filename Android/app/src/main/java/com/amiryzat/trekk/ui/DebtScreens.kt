@@ -133,8 +133,9 @@ fun DebtHalf(switch: @Composable () -> Unit) {
         if (upcoming.isNotEmpty()) {
             item("upcoming title") { Heading("Upcoming") { MoreLink("Full schedule") { ui.push { SchedulePage() } } } }
             item("upcoming") {
-                // Drawn as the Loans & BNPL card in Goals: the same rows and room, and no button in them.
-                MovingRows(upcoming, { it.id }, Modifier.movingCard(22.dp).padding(16.dp), inset = 58.dp) { bill ->
+                // The rows of the Loans & BNPL card in Goals, with no button in them. The logos stand 14 from every edge (4 and the row's 10),
+                // and the card's corner runs round theirs: 14 and a logo's 13.
+                MovingRows(upcoming, { it.id }, Modifier.movingCard(27.dp).padding(horizontal = 14.dp, vertical = 4.dp), inset = 58.dp) { bill ->
                     val profile = book.profile(bill.id.accountId)
                     val lines = bill.lines.filter { it.remainingSen > 0 }
                     val single = lines.singleOrNull()?.takeIf { profile?.isRunningBalance != true }
