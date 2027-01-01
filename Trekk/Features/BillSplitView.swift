@@ -268,7 +268,7 @@ private struct SplitForm: View {
     @State private var taxText: String
     @State private var discountText: String
     @State private var picking = false
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, split: BillSplit?, expense: Transaction?) {
         self.repository = repository
@@ -289,7 +289,7 @@ private struct SplitForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     Button { picking = true } label: {
                         LabeledContent("Expense") { Text(expense.map { $0.rowTitle(categoryName: nil) } ?? "None").foregroundStyle(Theme.apricot).lineLimit(1) }
@@ -299,7 +299,7 @@ private struct SplitForm: View {
                         LabeledContent("Total", value: Money.format(expense?.amountSen ?? 0))
                         Button("Use another total") { expense = nil }
                     } else {
-                        MoneyField(title: "Total", text: $totalText)
+                        MoneyField(title: "Total", text: $totalText).formField(.amount, $issue, totalText)
                     }
                     ClearableTextField(title: "Title (optional)", text: $title)
                 } footer: {
@@ -313,7 +313,6 @@ private struct SplitForm: View {
                 peopleSection
                 if method == .items { itemSections }
                 Section { result }.listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm()
             .tint(Theme.amber)
@@ -353,6 +352,7 @@ private struct SplitForm: View {
                 for i in lines.indices { lines[i].people.subtract(gone) }
             }
             Button("Add person", glyph: "plus") { people.append(Person()) }
+                .formField(.people, $issue, people.map(\.name))
         }
         .listRowBackground(Theme.card)
     }
@@ -409,13 +409,14 @@ private struct SplitForm: View {
                     .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
             }
         case .failure(let problem):
-            Text(problem.message).font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
+            Text(problem.message).font(Theme.font(.subheadline)).foregroundStyle(issue?.at == .summary ? Theme.error : Theme.muted)
+                .id(FormSpot.summary)
         }
     }
 
     private func pick(_ row: Transaction) {
         expense = row
-        errorMessage = nil
+        issue = nil
         // The receipt's items, unless some were typed already. A discount line becomes the discount.
         guard lines.isEmpty, let receipt = row.extra.items, !receipt.isEmpty else { return }
         lines = receipt.filter { $0.amountSen > 0 }.map { Item(name: $0.name, amount: Money.plain($0.amountSen)) }
@@ -445,9 +446,15 @@ private struct SplitForm: View {
 
     private func save() {
         do {
+            if expense == nil, (optionalSen(totalText) ?? 0) <= 0 { return issue = FormIssue(.amount, "Enter the total.") }
             try repository.saveSplit(draft().get())
             dismiss()
-        } catch { errorMessage = userMessage(for: error) }
+        } catch {
+            let message = userMessage(for: error)
+            if case .invalidName = error as? RepositoryError { issue = FormIssue(.people, "Enter a name for each person.") }
+            else if case .failure = draft().flatMap({ $0.sharedOut() }) { issue = FormIssue(.summary, message) }
+            else { issue = FormIssue(.form, message) }
+        }
     }
 }
 

@@ -220,6 +220,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     val lines = draft.keepList("lines") { (seed?.extra?.items ?: scan?.items).orEmpty().map { ItemLine(it.name, Money.plain(it.amountSen), it.quantity ?: 1) } }
     var showItems by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    val asking = rememberAsking()
     val transfer = type == TransactionType.TRANSFER
 
     /** The account filled in by default can't also be where the money goes. */
@@ -270,8 +271,10 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     FormPage(if (editing == null) "New transaction" else "Edit transaction", onSave = {
         val sen = Money.parse(amount)
         val items = lines.receipt()
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
-        else if (items == null) ui.problem = "Couldn't save" to "Check the amounts of the items."
+        if (sen == null) asking.ask(Spot.AMOUNT, Money.problem(amount))
+        else if (account == null) asking.ask(Spot.ACCOUNT, "Choose an account.")
+        else if (transfer && destination == null) asking.ask(Spot.DESTINATION, "Choose the account the money goes to.")
+        else if (items == null) { showItems = true; asking.ask(Spot.ITEMS, "Check the amounts of the items.") }
         else ui.save {
             val base = seed ?: Transaction(newId(), type, sen, at, "", source = source, createdAt = now, updatedAt = now)
             // Read again: another phone may have changed the row while the form was open.
@@ -292,19 +295,25 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         }
     }) {
         val templates = remember(book) { book.items(TemplateType).sortedBy { it.name.lowercase() } }
-        if (seed == null && scan == null && templates.isNotEmpty()) Section { Picker("Use a template", templates, null, { it?.name ?: "Choose…" }) { it?.let(::use) } }
+        if (seed == null && scan == null && templates.isNotEmpty()) Section {
+            FormRow(Modifier.clickable(role = Role.Button) { focus.clearFocus(); ui.push { TemplatePicker { use(it); ui.back() } } }.semantics(mergeDescendants = true) {}) {
+                Icon(painterResource(R.drawable.ic_list_alt), null, Modifier.size(22.dp), c.amber)
+                Text("Use a template", Modifier.weight(1f), style = F.body, color = c.text)
+                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+            }
+        }
         if (scan != null) Section { FormText("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save." +
             if (scan.day == null) "\n\nNo receipt date was recognised. The date below defaults to today; change it if needed." else "") }
         Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.REFUND), type, { it.label }) { type = it }
         Section("Amount") {
-            MoneyRow(amount, large = true) { amount = it }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, large = true) { amount = it } }
             // Quiet while a decimal is still being typed.
-            if (amount.isNotEmpty() && !amount.endsWith(".") && Money.parse(amount) == null) FormText(Money.problem(amount), c.error, F.caption)
+            if (asking.at != Spot.AMOUNT && amount.isNotEmpty() && !amount.endsWith(".") && Money.parse(amount) == null) FormText(Money.problem(amount), c.error, F.caption)
         }
         Section {
             MomentRow("Date", at) { at = it }
-            if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
-            else AccountPicker(if (type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, account) { account = it }
+            if (transfer) TransferAccounts(book.accounts, account, destination, asking = asking) { from, to -> account = from; destination = to }
+            else Asked(asking, Spot.ACCOUNT, account) { AccountPicker(if (type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, account) { account = it } }
             if (!transfer) CategoryPicker(pick, income = type == TransactionType.INCOME, note = "Auto".takeIf { automatic }) { pick = it; automatic = false; picked = true }
         }
         Section("Details") {
@@ -322,10 +331,12 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                 if (current != null && type == current.type && book.canShare(current)) TransactionSplitActions(current)
                 // Things are bought or brought back; money that comes in has none.
                 val hasItems = type != TransactionType.INCOME || lines.isNotEmpty()
-                if (hasItems) FormRow(Modifier.clickable(onClickLabel = if (showItems) "Hide items" else "Show items", role = Role.Button) { showItems = !showItems }) {
-                    Text("Items", Modifier.weight(1f), style = F.body, color = c.text)
-                    Text(if (lines.isEmpty()) "Optional" else "${lines.size}", style = F.body, color = c.muted)
-                    Icon(painterResource(if (showItems) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+                if (hasItems) Asked(asking, Spot.ITEMS, lines.toList()) {
+                    FormRow(Modifier.clickable(onClickLabel = if (showItems) "Hide items" else "Show items", role = Role.Button) { showItems = !showItems }) {
+                        Text("Items", Modifier.weight(1f), style = F.body, color = c.text)
+                        Text(if (lines.isEmpty()) "Optional" else "${lines.size}", style = F.body, color = c.muted)
+                        Icon(painterResource(if (showItems) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
+                    }
                 }
                 if (hasItems && showItems) {
                     lines.forEachIndexed { i, line ->

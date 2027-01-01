@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 227); Android 0.23.0
+- **Version:** 1.0 (build 228); Android 0.24.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 228) and Android 0.24.0, what is missing is said on its field
+
+- Save scrolls to the field that is missing or wrong and says it right under it, in every form, instead of a card at the bottom, a dialog or a grey button.
+- "Use a template" slides to a page of templates with icons, details and a search, in place of a dropdown.
 
 ### 1.0 (build 227) and Android 0.23.0, a plan corrected from screenshots
 

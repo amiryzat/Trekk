@@ -531,6 +531,7 @@ private fun MoveCategory(item: Category) {
     var open by remember { mutableStateOf(false) }
     val target = book.category(to)
     val count = book.transactions.count { it.categoryId == item.id && it.status != Status.DISCARDED }
+    val asking = rememberAsking()
     FormPage("Delete ${item.name}", save = null) {
         Text(if (count == 0) "Move linked items before deleting" else "Move ${plural(count, "transaction")} before deleting", style = F.title3, color = c.text)
         Column(Modifier.card(18.dp).padding(14.dp), Arrangement.spacedBy(8.dp)) {
@@ -546,8 +547,11 @@ private fun MoveCategory(item: Category) {
                 Menu(open, { open = false }, targets.map { MenuItem(it.name, symbolIcon(it.symbol)) { to = it.id; chosen = true } } + if (budget) emptyList() else listOf(MenuItem("Uncategorised", R.drawable.ic_sell) { to = null; chosen = true }))
             }
         }
+        Asked(asking, Spot.CHOICE, chosen, centered = true) {}
         if (budget) Note(if (targets.isEmpty()) "Add a destination category or remove the budget in Goals." else "The category's budget will move too.")
-        BigButton("Move & Delete", enabled = chosen && !ui.busy) { ui.save("Couldn't move category") { deleteCategory(item.id, true, to) } }
+        BigButton("Move & Delete", enabled = !ui.busy) {
+            if (!chosen) asking.ask(Spot.CHOICE, "Choose a category.") else ui.save("Couldn't move category") { deleteCategory(item.id, true, to) }
+        }
     }
 }
 
@@ -569,13 +573,17 @@ private fun CategoryForm(item: Category?) {
     var color by draft.keep("color") { item?.color ?: 0xFF7938 }
     val details = draft.keepList("subcategories") { item?.choices.orEmpty().map { SubcategoryLine(it.id, it.name, it.symbol) } }
     val on = c.onSwatch
+    val all = LocalBook.current.categories
+    val asking = rememberAsking()
     FormPage(if (item == null) "New category" else "Edit category", onSave = {
         // A new category gets its id here, because those of its subcategories come from it.
         val category = item ?: Category(newId(), name)
         val extra = category.extra.keep(category.subcategories(details))
-        ui.save { saveCategory(item?.id, name, symbol, color, extra, category.id) }
+        val unnamed = NameRules.problem(name) ?: "That name is already used.".takeIf { all.any { it.id != item?.id && CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(name.trim()) } }
+        if (unnamed != null) asking.ask(Spot.NAME, unnamed)
+        else ui.save { saveCategory(item?.id, name, symbol, color, extra, category.id) }
     }) {
-        Section("Name") { InputRow(name, "Category name") { name = it } }
+        Section("Name") { Asked(asking, Spot.NAME, name) { InputRow(name, "Category name") { name = it } } }
         Section("Icon") {
             FormRow(Modifier.clickable(role = Role.RadioButton) { symbol = "tag" }.semantics { selected = symbol == "tag" }) {
                 Icon(painterResource(symbolIcon(CategoryRules.suggestedSymbol(name))), null, Modifier.size(22.dp), if (symbol == "tag") c.amber else c.text)

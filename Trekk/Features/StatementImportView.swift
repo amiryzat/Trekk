@@ -18,6 +18,7 @@ struct StatementImportView: View {
     @State private var rows: [StatementRow] = []
     @State private var undated = 0
     @State private var accountID: UUID?
+    @State private var asksAccount = false
     @State private var picked: Set<Int> = []
     @State private var known: Set<Int> = []
     @State private var notice: String?
@@ -26,6 +27,7 @@ struct StatementImportView: View {
     private var accounts: [Account] { accountModels.map(\.value).filter { $0.provider != .paylater }.inOrder }
 
     var body: some View {
+        ScrollViewReader { scroll in
         List {
             Section {
                 Text("Trekk looks for a date, a description and an amount on each line. It doesn't know any bank's own layout, so check every row before you save. The file is read on this phone and isn't kept.")
@@ -41,6 +43,8 @@ struct StatementImportView: View {
             if !rows.isEmpty {
                 Section {
                     AccountPicker(accounts: accounts, selection: $accountID)
+                        .id("account")
+                    if asksAccount, accountID == nil { Text("Choose an account.").font(Theme.font(.caption)).foregroundStyle(Theme.error) }
                     if undated > 0 {
                         Text("\(undated) more line\(undated == 1 ? " has" : "s have") an amount but no date, so \(undated == 1 ? "it isn't" : "they aren't") listed.")
                             .foregroundStyle(Theme.warning)
@@ -64,13 +68,17 @@ struct StatementImportView: View {
                 .listRowBackground(Theme.card)
 
                 Section {
-                    Button("Save \(picked.count) transaction\(picked.count == 1 ? "" : "s")", action: save)
-                        .disabled(picked.isEmpty || accountID == nil)
-                    if accountID == nil { FormFooterNote(text: "Choose the account first.") }
+                    Button("Save \(picked.count) transaction\(picked.count == 1 ? "" : "s")") {
+                        guard accountID == nil else { return save() }
+                        asksAccount = true
+                        withAnimation { scroll.scrollTo("account", anchor: .center) }
+                    }
+                    .disabled(picked.isEmpty)
                     Button("Start over", role: .cancel) { rows = [] }.foregroundStyle(Theme.muted)
                 }
                 .listRowBackground(Theme.card)
             }
+        }
         }
         .font(Theme.font(.body))
         .tint(Theme.amber)

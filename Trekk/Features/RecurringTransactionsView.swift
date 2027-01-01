@@ -83,7 +83,7 @@ private struct RecurringFormView: View {
     @Kept private var amountText: String
     @Kept private var merchant: String
     @Kept private var note: String
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, accounts: [Account], categories: [Category], item: RecurringTransaction, editing: Bool) {
         self.repository = repository; self.accounts = accounts; self.categories = categories; self.editing = editing
@@ -100,17 +100,17 @@ private struct RecurringFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 KindSelector("Type", selection: $item.type, options: [.expense, .income, .transfer]) { $0.rawValue.capitalized }
                 Section {
-                    MoneyField(title: "Amount", text: $amountText)
+                    MoneyField(title: "Amount", text: $amountText).formField(.amount, $issue, amountText)
                     Picker("Repeat", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                     if cycle == .daily { dayPicker }
                     DatePicker(editing ? "Next date" : "First date", selection: $item.nextDueDate,
                                in: min(item.nextDueDate, Ledger.calendar.startOfDay(for: .now))..., displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                     if item.type == .transfer {
-                        TransferAccounts(accounts: accounts, from: account, to: destination)
+                        TransferAccounts(accounts: accounts, from: account, to: destination, issue: $issue)
                     } else {
                         AccountPicker(title: item.type == .income ? "Received in" : "Paid from", accounts: accounts, selection: account)
                         CategoryPicker(categories: categories, selection: .pick($item.categoryID, $item.extra), income: item.type == .income)
@@ -122,7 +122,6 @@ private struct RecurringFormView: View {
                         FormFooterNote(text: "Nothing is recorded while it is paused, or for that time afterwards.")
                     }.listRowBackground(Theme.card)
                 }
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.themedForm().tint(Theme.amber).navigationTitle(editing ? "Edit recurring" : "New recurring")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -165,7 +164,7 @@ private struct RecurringFormView: View {
 
     private func save() {
         switch Money.parse(amountText) {
-        case .failure(let error): errorMessage = message(for: error)
+        case .failure(let error): issue = FormIssue(.amount, message(for: error))
         case .success(let sen):
             var saved = item
             saved.amountSen = sen
@@ -176,7 +175,7 @@ private struct RecurringFormView: View {
             do {
                 try repository.saveRecurring(saved, running: !paused)
                 try repository.generateDueRecurringTransactions(); dismiss()
-            } catch { errorMessage = userMessage(for: error) }
+            } catch { issue = FormIssue(error, .amount, .account, .destination) }
         }
     }
 }

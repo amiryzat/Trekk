@@ -22,7 +22,7 @@ struct TemplatesView: View {
         let accounts = accountModels.map(\.value), categories = categoryModels.map(\.value)
         List {
             ForEach(templates) { template in
-                Button { using = template } label: { row(template, accounts, categories) }
+                Button { using = template } label: { TemplateRow(template: template, accounts: accounts, categories: categories) }
                     .buttonStyle(.press)
                     .accessibilityHint("Opens a new transaction")
                     .swipeToDelete { delete(template) }
@@ -55,19 +55,70 @@ struct TemplatesView: View {
         }
     }
 
-    private func row(_ template: Template, _ accounts: [Account], _ categories: [Category]) -> some View {
-        let category = categories.first { $0.id == template.categoryID }
-        func name(_ id: UUID?) -> String? { accounts.first { $0.id == id }?.name }
+    private func delete(_ template: Template) {
+        do { try repository.deleteItem(template.id) } catch { errorMessage = userMessage(for: error) }
+    }
+}
+
+/// A template as it is listed: its category's icon, what it is for and its amount.
+struct TemplateRow: View {
+    let template: Template
+    let accounts: [Account]
+    let categories: [Category]
+
+    private var category: Category? { categories.first { $0.id == template.categoryID } }
+    private func name(_ id: UUID?) -> String? { accounts.first { $0.id == id }?.name }
+
+    var subtitle: String {
         let transfer = [name(template.accountID), name(template.destinationAccountID)].compactMap { $0 }.joined(separator: " → ")
         let parts = template.type == .transfer ? ["Transfer", transfer]
             : [category?.name ?? template.type.rawValue.capitalized, category?.subcategory(of: template)?.name ?? "", name(template.accountID) ?? ""]
-        return CardRow(symbol: template.type == .transfer ? "arrow.left.arrow.right" : category?.symbol(of: template) ?? "square.on.square",
-                       iconColor: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.financialHighlight, title: template.name,
-                       subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "), amount: template.amountSen.map(Money.format))
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func delete(_ template: Template) {
-        do { try repository.deleteItem(template.id) } catch { errorMessage = userMessage(for: error) }
+    var body: some View {
+        CardRow(symbol: template.type == .transfer ? "arrow.left.arrow.right" : category?.symbol(of: template) ?? "square.on.square",
+                iconColor: category.map { Theme.categoryIcon($0.displayColor) } ?? Theme.financialHighlight, title: template.name,
+                subtitle: subtitle, amount: template.amountSen.map(Money.format))
+    }
+}
+
+/// The page a new transaction is filled in from: it slides in, and back once one is chosen.
+struct TemplatePicker: View {
+    let templates: [Template]
+    let accounts: [Account]
+    let categories: [Category]
+    let use: (Template) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    var body: some View {
+        let typed = SearchText(search)
+        let found = templates.filter { template in
+            let row = TemplateRow(template: template, accounts: accounts, categories: categories)
+            return typed.finds([template.name, row.subtitle, template.merchant, template.note, template.amountSen.map(Money.format)].compactMap { $0 }.joined(separator: " "))
+        }
+        ScrollView {
+            VStack(spacing: 12) {
+                SearchField(text: $search).padding(.bottom, 6)
+                ForEach(found) { template in
+                    Button {
+                        use(template)
+                        dismiss()
+                    } label: {
+                        TemplateRow(template: template, accounts: accounts, categories: categories)
+                    }
+                    .buttonStyle(.press)
+                }
+                if found.isEmpty { Text("No templates found").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted).padding(.top, 40) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .background(Theme.background)
+        .navigationTitle("Templates")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -84,7 +135,7 @@ struct TemplateFormView: View {
     @Kept private var amountText: String
     @Kept private var merchant: String
     @Kept private var note: String
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, accounts: [Account], categories: [Category], template: Template, isNew: Bool) {
         self.repository = repository
@@ -106,12 +157,12 @@ struct TemplateFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 KindSelector("Type", selection: $template.type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
-                Section("Name") { ClearableTextField(title: "Template name", text: $template.name) }
+                Section("Name") { ClearableTextField(title: "Template name", text: $template.name).formField(.name, $issue, template.name) }
                     .listRowBackground(Theme.card)
                 Section {
-                    MoneyField(text: $amountText)
+                    MoneyField(text: $amountText).formField(.amount, $issue, amountText)
                 } header: {
                     Text("Amount (optional)").foregroundStyle(Theme.muted)
                 } footer: {
@@ -135,10 +186,6 @@ struct TemplateFormView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
-                        .listRowBackground(Theme.card)
-                }
             }
             .tint(Theme.amber)
             .themedForm()
@@ -158,7 +205,7 @@ struct TemplateFormView: View {
         if !amountText.isEmpty {
             switch Money.parse(amountText) {
             case .success(let sen): result.amountSen = sen
-            case .failure(let error): errorMessage = message(for: error); return
+            case .failure(let error): issue = FormIssue(.amount, message(for: error)); return
             }
         }
         if result.type == .transfer { result.categoryID = nil } else { result.destinationAccountID = nil }
@@ -169,6 +216,6 @@ struct TemplateFormView: View {
             result.name = try repository.validName(result.name, existing: [])
             try repository.save(result)
             dismiss()
-        } catch { errorMessage = userMessage(for: error) }
+        } catch { issue = FormIssue(error, .name, .amount) }
     }
 }

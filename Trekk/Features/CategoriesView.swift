@@ -94,6 +94,7 @@ private struct CategoryTransferSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var budgets: [BudgetModel]
     @State private var selection: CategoryReassignment?
+    @State private var asksDestination = false
     @State private var errorMessage: String?
 
     private var hasBudget: Bool { budgets.contains { $0.categoryID == item.id } }
@@ -157,6 +158,9 @@ private struct CategoryTransferSheet: View {
                 .padding(14)
                 .card(radius: 18)
 
+                if asksDestination, selection == nil {
+                    Text("Choose a category.").font(Theme.font(.caption)).foregroundStyle(Theme.error)
+                }
                 if hasBudget {
                     Text(targets.isEmpty
                          ? "Add a destination category or remove the budget in Goals."
@@ -175,10 +179,9 @@ private struct CategoryTransferSheet: View {
                     .buttonStyle(.bordered)
                     .tint(Theme.muted)
                 Spacer()
-                Button(role: .destructive, action: moveAndDelete) { Text("Move & Delete").foregroundStyle(selection == nil ? Theme.muted : Theme.onAction) }
+                Button(role: .destructive, action: moveAndDelete) { Text("Move & Delete").foregroundStyle(Theme.onAction) }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.actionFill)
-                    .disabled(selection == nil)
             }
             .controlSize(.large)
             .padding(.horizontal, 20)
@@ -212,7 +215,7 @@ private struct CategoryTransferSheet: View {
     }
 
     private func moveAndDelete() {
-        guard let selection else { return }
+        guard let selection else { return asksDestination = true }
         do {
             try repository.deleteCategory(id: item.id, reassignment: selection)
             dismiss()
@@ -240,7 +243,7 @@ private struct CategoryFormView: View {
     @Kept private var symbol: String
     @Kept private var colorHex: Int
     @Kept private var details: [DetailLine]
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
     /// The line whose icon is being chosen.
     @State private var choosing: DetailLine?
 
@@ -261,8 +264,8 @@ private struct CategoryFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Name") { ClearableTextField(title: "Category name", text: $name) }.listRowBackground(Theme.card)
+            Form(issue: $issue) {
+                Section("Name") { ClearableTextField(title: "Category name", text: $name).formField(.name, $issue, name) }.listRowBackground(Theme.card)
                 Section("Icon") {
                     Button { symbol = "tag" } label: {
                         Label("Automatic", glyph: CategoryRules.suggestedSymbol(for: name))
@@ -314,7 +317,6 @@ private struct CategoryFormView: View {
                     FormFooterNote(text: details.isEmpty ? "Such as Fuel and Parking under Transport." : "A new name also changes the entries using it. Entries keep a removed one.")
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm().tint(Theme.amber)
             .navigationTitle(category == nil ? "New category" : "Edit category")
@@ -346,7 +348,7 @@ private struct CategoryFormView: View {
                 try repository.updateCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra)
             } else { try repository.createCategory(id: category.id, name: name, symbolName: symbol, colorHex: colorHex, extra: extra) }
             dismiss()
-        } catch { errorMessage = userMessage(for: error) }
+        } catch { issue = FormIssue(error, .name) }
     }
 }
 

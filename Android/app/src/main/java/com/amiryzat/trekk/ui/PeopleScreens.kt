@@ -176,13 +176,16 @@ private fun DebtForm(debt: Debt?, name: String = "", start: DebtLedger.Entry? = 
     var note by draft.keep("note") { debt?.note.orEmpty() }
     var account by draft.keep("account") { start?.transaction?.accountId }
     val lent = direction == Direction.LENT
+    val asking = rememberAsking()
     FormPage(if (debt == null) "New debt" else "Edit debt", onSave = {
         val sen = Money.parse(amount)
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
+        val unnamed = NameRules.problem(person)
+        if (sen == null) asking.ask(Spot.AMOUNT, Money.problem(amount))
+        else if (unnamed != null) asking.ask(Spot.NAME, unnamed)
         else ui.save { saveDebt((debt ?: Debt(newId(), "", direction, sen, at)).copy(person = person, direction = direction, amountSen = sen, at = at, due = due.takeIf { hasDue }, note = note), account) }
     }) {
         Segments(Direction.entries, direction, { if (it == Direction.LENT) "I lent" else "I borrowed" }) { direction = it }
-        Section { MoneyRow(amount, large = true) { amount = it }; InputRow(person, if (lent) "Who owes you" else "Who you owe") { person = it } }
+        Section { Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, large = true) { amount = it } }; Asked(asking, Spot.NAME, person) { InputRow(person, if (lent) "Who owes you" else "Who you owe") { person = it } } }
         Section {
             MomentRow("Date", at) { at = it }
             SwitchRow("Due date", hasDue) { hasDue = it }
@@ -202,12 +205,13 @@ private fun DebtPaymentForm(debt: Debt, left: Long) {
     var at by draft.keep("at") { System.currentTimeMillis() }
     var account by draft.keep<String?>("account") { null }
     val lent = debt.direction == Direction.LENT
+    val asking = rememberAsking()
     FormPage("Record payment", onSave = {
         val sen = Money.parse(amount)
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { payBack(debt.id, sen, at, account) }
+        if (sen == null) asking.ask(Spot.AMOUNT, Money.problem(amount)) else ui.save { payBack(debt.id, sen, at, account) }
     }) {
         Section(if (lent) "${debt.person} paid you back" else "You paid ${debt.person} back") {
-            MoneyRow(amount, large = true) { amount = it }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, large = true) { amount = it } }
             val sen = Money.parse(amount)
             if (sen != null && sen != left) FormText(if (sen < left) "${Money.format(left - sen)} will be left." else "This is ${Money.format(sen - left)} more than what's left.", style = F.caption)
         }
@@ -348,8 +352,11 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
         method = SplitMethod.ITEMS
     }
 
+    val asking = rememberAsking()
     FormPage(if (split == null) "Split a bill" else "Edit split", onSave = {
-        try { val done = draft().also { it.sharedOut() }; ui.save { saveSplit(done) } } catch (e: Problem) { ui.problem = "Couldn't save" to e.message!! }
+        if (expense == null && (Money.parse(total) ?: 0) == 0L) asking.ask(Spot.AMOUNT, "Enter the total.")
+        else if (people.any { !it.isMe && it.name.isBlank() }) asking.ask(Spot.PEOPLE, "Enter a name for each person.")
+        else try { val done = draft().also { it.sharedOut() }; ui.save { saveSplit(done) } } catch (e: Problem) { asking.ask(Spot.SUMMARY, e.message!!) }
     }) {
         Section(footer = if (expense == null) "Pick the expense you paid, or type a total. With an expense, friends' shares can come back as refunds." else "The expense stays yours in full until friends pay you back.") {
             ValueRow("Expense", expense?.title(null) ?: "None") {
@@ -359,7 +366,7 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                     SpendingPicker("Choose an expense", now.confirmed.filter { it.type == TransactionType.EXPENSE && it.extra.groupId == null && Ledger.spendingSen(it) > 0 && it.id !in taken }, isOn = { it.id == expense?.id }) { pick(it); ui.back() }
                 }
             }
-            expense?.let { ValueRow("Total", Money.format(it.amountSen ?: 0)); ActionRow("Use another total") { expense = null } } ?: MoneyRow(total, "Total", "Total") { total = it }
+            expense?.let { ValueRow("Total", Money.format(it.amountSen ?: 0)); ActionRow("Use another total") { expense = null } } ?: Asked(asking, Spot.AMOUNT, total) { MoneyRow(total, "Total", "Total") { total = it } }
             InputRow(title, "Title (optional)") { title = it }
         }
         Segments(SplitMethod.entries, method, { it.label }) { method = it }
@@ -377,7 +384,7 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                     if (!person.isMe) IconButton({ people = people - person; lines = lines.map { it.copy(people = it.people - person.id) } }, Modifier.size(32.dp)) { Icon(painterResource(R.drawable.ic_delete), "Remove ${person.label}", Modifier.size(20.dp), c.muted) }
                 }
             }
-            ActionRow("Add person", icon = R.drawable.ic_add) { people = people + PersonDraft() }
+            Asked(asking, Spot.PEOPLE, people.map { it.name }) { ActionRow("Add person", icon = R.drawable.ic_add) { people = people + PersonDraft() } }
         }
         if (byItem) {
             Section("Items", "Tap who had it. Nobody chosen means everybody.") {
@@ -412,7 +419,9 @@ private fun SplitForm(split: BillSplit?, linked: Transaction?) {
                 for (part in all.parts) ValueRow(if (part.isMe) "You" else part.name.ifBlank { "Unnamed" }, Money.format(part.amountSen))
                 ValueRow("Total", Money.format(all.totalSen), strong = true)
                 if (byItem && all.linesSen != all.totalSen) FormText("The items and charges come to ${Money.format(all.linesSen)}. The difference to the total is shared in proportion too.", style = F.caption)
-            } ?: FormText(done.exceptionOrNull()?.message.orEmpty())
+            } ?: FormText(done.exceptionOrNull()?.message.orEmpty(), if (asking.at == Spot.SUMMARY) c.error else c.text)
+            // What was typed, not the draft: a new one has another id each time it is made.
+            Asked(asking, Spot.SUMMARY, listOf(total, method, people, lines, service, tax, discount, expense?.id)) {}
         }
     }
 }

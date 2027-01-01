@@ -253,6 +253,7 @@ private struct BillSettlementView: View {
     let due: BillDue
     @State private var payment: BillPayment
     @State private var account: UUID?
+    @State private var issue: FormIssue?
     @State private var problem: String?
     @State private var confirm = false
 
@@ -272,14 +273,17 @@ private struct BillSettlementView: View {
         let _ = updated.payments.append(payment)
         let preview = updated.duesText
         return NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     Picker("From", selection: $payment.from) { ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id) } }.tint(Theme.muted)
                     Picker("To", selection: $payment.to) { ForEach(bill.people) { Text(bill.name($0.id)).tag($0.id) } }.tint(Theme.muted)
+                        .formField(.person, $issue, [payment.from, payment.to])
                     SplitAmount("Amount", $payment.amountSen)
+                        .formField(.amount, $issue, payment.amountSen)
                     DatePicker("Paid", selection: $payment.date)
                     if mine {
                         AccountPicker(accounts: moneyAccounts(accounts), selection: $account)
+                            .formField(.account, $issue, account)
                     }
                 }.listRowBackground(Theme.card)
                 if !matches.isEmpty {
@@ -298,11 +302,13 @@ private struct BillSettlementView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if (!matches.isEmpty && payment.transactionID == nil) || payment.amountSen > due.amountSen || payment.from != due.from || payment.to != due.to {
+                        if payment.from == payment.to { issue = FormIssue(.person, "Choose two different people.") }
+                        else if payment.amountSen <= 0 { issue = FormIssue(.amount, "Enter an amount.") }
+                        else if mine && account == nil && payment.transactionID == nil { issue = FormIssue(.account, "Choose an account.") }
+                        else if (!matches.isEmpty && payment.transactionID == nil) || payment.amountSen > due.amountSen || payment.from != due.from || payment.to != due.to {
                             confirm = true
                         } else { save() }
                     }
-                    .disabled(payment.from == payment.to || payment.amountSen <= 0 || (mine && account == nil && payment.transactionID == nil))
                 }
             }
             .confirmationDialog("Confirm repayment?", isPresented: $confirm, titleVisibility: .visible) {

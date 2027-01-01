@@ -40,7 +40,8 @@ struct TransactionFormView: View {
     @State private var template: Template?
     @State private var newTemplate: Template?
     @Query(filter: #Predicate<ItemModel> { $0.kind == "template" }) private var templateModels: [ItemModel]
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
+    @State private var choosingTemplate = false
     @State private var showDeleteConfirm = false
 
     init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil,
@@ -85,7 +86,7 @@ struct TransactionFormView: View {
         NavigationStack {
             ScrollViewReader { scroll in
                 // Scrolling the draft and dismissing its keyboard are separate actions.
-                Form(keyboardDismissal: .never) {
+                Form(keyboardDismissal: .never, issue: $issue) {
                     if editing == nil && captureDraft == nil { templatePicker }
                     // A copy of a saved transaction is a draft too, but nothing was scanned.
                     if let captureDraft, captureDraft.source != .manual {
@@ -98,8 +99,9 @@ struct TransactionFormView: View {
                     KindSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
                     Section("Amount") {
                         MoneyField(text: $amountText, large: true)
+                            .formField(.amount, $issue, amountText)
                         // Hide the hint while the user is mid-entry ("12." is still being typed).
-                        if !amountText.isEmpty, !amountText.hasSuffix("."),
+                        if issue?.at != .amount, !amountText.isEmpty, !amountText.hasSuffix("."),
                            case .failure(let e) = Money.parse(amountText) {
                             Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(Theme.error)
                         }
@@ -110,9 +112,10 @@ struct TransactionFormView: View {
                             .environment(\.calendar, Ledger.calendar)
                             .environment(\.timeZone, Ledger.timeZone)
                         if type == .transfer {
-                            TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID)
+                            TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID, issue: $issue)
                         } else {
                             AccountPicker(title: accountLabel, accounts: accounts, selection: $accountID)
+                                .formField(.account, $issue, accountID)
                             CategoryPicker(categories: categories, selection: categorySelection, income: type == .income,
                                            note: showsAutomaticCategory ? "Auto" : nil)
                         }
@@ -135,10 +138,6 @@ struct TransactionFormView: View {
                     }
                     .listRowBackground(Theme.card)
                     if type != .transfer { extras }
-                    if let errorMessage {
-                        Section { Text(errorMessage).foregroundStyle(Theme.error) }
-                            .listRowBackground(Theme.card)
-                    }
                     Section { buttons }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
@@ -161,6 +160,9 @@ struct TransactionFormView: View {
                 }
                 .onAppear {
                     if let start = template { template = nil; use(start) }
+                }
+                .navigationDestination(isPresented: $choosingTemplate) {
+                    TemplatePicker(templates: templates, accounts: accounts, categories: categories, use: use)
                 }
                 .sheet(isPresented: $splitting) {
                     if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss() } }
@@ -232,18 +234,23 @@ struct TransactionFormView: View {
 
     // MARK: Templates
 
+    private var templates: [Template] {
+        templateModels.values(Template.self).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     @ViewBuilder private var templatePicker: some View {
-        let templates = templateModels.values(Template.self).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if !templates.isEmpty {
             Section {
-                Menu {
-                    ForEach(templates) { template in Button(template.name) { use(template) } }
+                Button {
+                    typing = nil
+                    choosingTemplate = true
                 } label: {
                     HStack {
-                        Label("Use a template", glyph: "square.on.square")
+                        Label("Use a template", glyph: "square.on.square").foregroundStyle(Theme.text)
                         Spacer()
-                        TrekkGlyph("chevron.up.chevron.down").font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                        TrekkGlyph("chevron.right").font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.muted)
                     }
+                    .contentShape(.rect)
                 }
             }
             .listRowBackground(Theme.card)
@@ -343,6 +350,7 @@ struct TransactionFormView: View {
         } label: {
             LabeledContent("Items", value: lines.isEmpty ? "Optional" : "\(lines.count)")
         }
+        .formField(.items, $issue, lines)
     }
 
     /// Nil when an amount can't be read. An empty one is RM0.00, and a line with nothing in it isn't kept.
@@ -398,18 +406,18 @@ struct TransactionFormView: View {
             try repository.deleteTransaction(id: editing.id)
             dismiss()
         } catch {
-            errorMessage = userMessage(for: error)
+            issue = FormIssue(error)
         }
     }
 
     private func save() {
         switch Money.parse(amountText) {
         case .failure(let e):
-            errorMessage = message(for: e)
+            issue = FormIssue(.amount, message(for: e))
             return
         case .success(let sen):
             guard let items = receiptLines else {
-                errorMessage = "Check the amounts of the items."
+                issue = FormIssue(.items, "Check the amounts of the items.")
                 return
             }
             var draft = TransactionDraft(
@@ -430,7 +438,7 @@ struct TransactionFormView: View {
                 if let editing { try repository.updateTransaction(id: editing.id, draft) } else { try repository.addTransaction(draft) }
                 dismiss()
             } catch {
-                errorMessage = userMessage(for: error)
+                issue = FormIssue(error, .amount, .account, .destination)
             }
         }
     }

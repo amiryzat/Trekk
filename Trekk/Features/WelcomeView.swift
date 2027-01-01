@@ -53,6 +53,8 @@ struct WelcomeView: View {
     /// The page has faded behind the logo, so it can change without being seen.
     @State private var isBehind = false
     @FocusState private var focus: Field?
+    /// The empty field the button was tapped over.
+    @State private var missing: (field: Field, words: String)?
     @Environment(\.webAuthenticationSession) private var browser
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -69,12 +71,14 @@ struct WelcomeView: View {
 
     /// A reset email always has a link. The code is in it once the email texts are set up, as for new accounts.
     private var needsCode: Bool { !isRecovering || engine.options.emailCodes }
+    private var isCountingDown: Bool { step == .code && !needsCode && !isReady }
     private var canGoBack: Bool { step != .start && step != .username }
     private var hasSignInForm: Bool { !isSignedIn && engine.passwordLoginIsOn != false }
     private var isTyping: Bool { keyboard > 0 }
     /// The field a mistake is about, or nil on a page without fields.
     private var mistaken: Field? {
         guard problem != nil, !isBusy else { return nil }
+        if let missing, missing.words == problem { return missing.field }
         return switch step {
         case .start: hasSignInForm ? .password : nil
         case .email, .create: .email
@@ -477,7 +481,9 @@ struct WelcomeView: View {
             .signInButton()
         }
         .buttonStyle(.press)
-        .disabled(isBusy || !isReady)
+        // Dim while something is missing, but it answers a tap and says what. Only the countdown waits.
+        .disabled(isBusy || isCountingDown)
+        .opacity(isReady || isBusy || isCountingDown ? 1 : 0.4)
         .animation(movement, value: isReady)
     }
 
@@ -620,8 +626,25 @@ struct WelcomeView: View {
         }
     }
 
+    /// Says which field is still empty, under it.
+    private func ask() {
+        let asked: (field: Field, words: String)? = switch step {
+        case .start: name.isEmpty ? (.name, "Enter your email or username.") : (.password, "Enter your password.")
+        case .email, .create: (.email, "Enter your email.")
+        case .code: needsCode ? (.code, "Enter the 6-digit code.") : nil  // the button counts down
+        case .username, .details: (.name, "Enter a username.")
+        case .password, .newPassword: password.isEmpty ? (.password, "Enter a password.") : (.repeated, "Repeat your password.")
+        }
+        guard let asked else { return }
+        missing = asked
+        withAnimation(movement) { problem = asked.words }
+        focus = asked.field
+        AccessibilityNotification.Announcement(asked.words).post()
+    }
+
     private func submit() {
-        guard isReady, !isBusy else { return }
+        guard !isBusy else { return }
+        guard isReady else { return ask() }
         if engine.isLoggedIn, step == .start { Task { await engine.sync(); proceed() }; return }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         switch step {

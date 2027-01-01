@@ -318,7 +318,7 @@ struct PayLaterPurchaseForm: View {
     @State private var paymentMode: SubscriptionPayment
     @State private var logo: Data?
     @State private var chooser = PictureChooser(.logo)
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
     @State private var picksScreenshots = false
     /// Being read while there are any.
     @State private var screenshots: [PhotosPickerItem] = []
@@ -541,7 +541,7 @@ struct PayLaterPurchaseForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 if editing == nil {
                     KindSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance]) { $0 == .plan ? "Instalment plan" : "Running balance" }
                 }
@@ -617,9 +617,6 @@ struct PayLaterPurchaseForm: View {
             }
             // Typed figures aren't lost to an accidental swipe; Cancel still closes it.
             .interactiveDismissDisabled(!amountText.isEmpty || !item.isEmpty)
-            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(errorMessage ?? "") }
         }
         // Ends with the form.
         .task(id: screenshots) { await readScreenshots() }
@@ -669,6 +666,7 @@ struct PayLaterPurchaseForm: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
+            .formField(.amount, $issue, amountText, centered: true)
         }
         .listRowBackground(Color.clear)
     }
@@ -683,6 +681,7 @@ struct PayLaterPurchaseForm: View {
             ClearableTextField(title: kind == .plan ? "e.g. iPhone 15" : "e.g. Grab PayLater", text: $item)
         }
         .padding(.vertical, 4)
+        .formField(.name, $issue, item)
     }
 
     private var nameSection: some View {
@@ -697,8 +696,8 @@ struct PayLaterPurchaseForm: View {
             CategoryPicker(categories: categories, selection: Binding { category } set: { category = $0; ownCategory = true })
             DatePicker("Purchase date", selection: $purchaseDate, displayedComponents: .date)
                 .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
-            if isLender || !discountText.isEmpty { LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) } }
-            if isLender || !downText.isEmpty { LabeledContent("Down payment") { MoneyField(title: "0.00", text: $downText) } }
+            if isLender || !discountText.isEmpty { LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) }.formField(.discount, $issue, discountText) }
+            if isLender || !downText.isEmpty { LabeledContent("Down payment") { MoneyField(title: "0.00", text: $downText) }.formField(.down, $issue, downText) }
             if optionalSen(downText).map({ $0 > 0 }) == true {
                 AccountPicker(title: "Down payment from", accounts: cashAccounts, selection: $downAccountID, none: "Not recorded")
             }
@@ -709,6 +708,7 @@ struct PayLaterPurchaseForm: View {
     private var paidFromSection: some View {
         Section {
             AccountChips(accounts: cashAccounts, selection: $paidFromID, horizontalInset: 20).padding(.horizontal, -20)
+                .formField(.account, $issue, paidFromID)
         } header: { Text("Paid from").foregroundStyle(Theme.muted) }
         .listRowBackground(Theme.card)
     }
@@ -787,6 +787,7 @@ struct PayLaterPurchaseForm: View {
             DatePicker("First payment date", selection: $firstDue, displayedComponents: .date)
                 .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
             Toggle("Different amount each month", isOn: $eachMonth).tint(Theme.controlAccent)
+                .formField(.schedule, $issue, draft)
             if !eachMonth, isLender || !totalText.isEmpty {
                 LabeledContent(quantity > 1 ? "Lender's total per order" : "Lender's total") { MoneyField(title: "Optional", text: $totalText) }
             }
@@ -805,7 +806,7 @@ struct PayLaterPurchaseForm: View {
                                 paid: paid ? "Paid" : nil, amount: Money.format(line.amountSen * quantity), quiet: paid)
                     }
                 }
-            } else if case .failure(let error) = plan, financedSen != nil {
+            } else if case .failure(let error) = plan, financedSen != nil, issue?.at != .schedule {
                 Text(error.text).font(Theme.font(.subheadline)).foregroundStyle(Theme.warning)
             }
         } header: { Text("Schedule").foregroundStyle(Theme.muted) }
@@ -980,11 +981,11 @@ struct PayLaterPurchaseForm: View {
 
     private func save() {
         guard case .success(let amount) = Money.parse(amountText) else {
-            errorMessage = kind == .plan ? "Enter the amount financed." : "Enter this month's bill."
+            issue = FormIssue(.amount, kind == .plan ? "Enter the amount financed." : "Enter this month's bill.")
             return
         }
         if tracksInBills && paymentMode == .automatic && paidFromID == nil {
-            errorMessage = PayLaterProblem.needsPayingAccount.message
+            issue = FormIssue(.account, PayLaterProblem.needsPayingAccount.message)
             return
         }
         do {
@@ -997,19 +998,19 @@ struct PayLaterPurchaseForm: View {
                 return
             }
             guard let discount = optionalSen(discountText), let down = optionalSen(downText) else {
-                errorMessage = "Enter the discount and down payment as amounts."
+                issue = FormIssue(optionalSen(discountText) == nil ? .discount : .down, "Enter the discount and down payment as amounts.")
                 return
             }
             let name = item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? provider.title : item
             // Check the name before any provider account is created, so a failed save leaves nothing behind.
             if case .failure(let problem) = NameRules.validate(name, existing: []) {
-                errorMessage = userMessage(for: RepositoryError.invalidName(problem))
+                issue = FormIssue(RepositoryError.invalidName(problem), .name)
                 return
             }
             let result: Plan
             switch plan {
             case .success(let value): result = value
-            case .failure(let error): errorMessage = error.text; return
+            case .failure(let error): issue = FormIssue(.schedule, error.text); return
             }
             // Same provider keeps its account; a new provider uses (or creates) that provider's account.
             let accountID: UUID
@@ -1047,7 +1048,7 @@ struct PayLaterPurchaseForm: View {
             try repository.savePayLaterPurchase(purchase.times(quantity))
             if tracksInBills && paymentMode == .automatic { try repository.generateDuePayLaterPayments() }
             close()
-        } catch { errorMessage = userMessage(for: error) }
+        } catch { issue = FormIssue(error, .amount, .name, .account, .schedule, .discount) }
     }
 }
 
@@ -1066,7 +1067,7 @@ struct PayLaterStatementForm: View {
     @Kept private var amountText: String
     @Kept private var dueDate: Date
     @Kept private var paidFromID: UUID?
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, accountID: UUID, previous: PayLaterPurchase?, cashAccounts: [Account], editing: PayLaterPurchase? = nil) {
         self.repository = repository
@@ -1091,7 +1092,7 @@ struct PayLaterStatementForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     VStack(spacing: 10) {
                         Text("BILL AMOUNT").font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
@@ -1099,6 +1100,7 @@ struct PayLaterStatementForm: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
+                    .formField(.amount, $issue, amountText, centered: true)
                 }
                 .listRowBackground(Color.clear)
                 Section {
@@ -1118,7 +1120,7 @@ struct PayLaterStatementForm: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editing == nil ? "Add" : "Save") {
                         switch Money.parse(amountText) {
-                        case .failure(let error): errorMessage = message(for: error)
+                        case .failure(let error): issue = FormIssue(.amount, message(for: error))
                         case .success(let sen):
                             do {
                                 try repository.addStatement(accountID: accountID, balanceSen: sen, dueDate: dueDate,
@@ -1127,14 +1129,11 @@ struct PayLaterStatementForm: View {
                                                             paymentMode: (editing ?? previous)?.paymentMode ?? .onCheck,
                                                             editing: editing)
                                 dismiss()
-                            } catch { errorMessage = userMessage(for: error) }
+                            } catch { issue = FormIssue(error, .amount) }
                         }
                     }
                 }
             }
-            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(errorMessage ?? "") }
         }
         .ends(draft)
     }

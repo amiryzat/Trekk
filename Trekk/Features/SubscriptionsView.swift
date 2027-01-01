@@ -144,7 +144,7 @@ struct SubscriptionForm: View {
     @Kept private var subscription: Subscription
     @Kept private var amountText: String
     @State private var chooser = PictureChooser(.logo)
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
     @State private var confirmingDelete = false
 
     static func newSubscription(categories: [Category], showsInBills: Bool = false, isBill: Bool = false) -> Subscription {
@@ -173,7 +173,7 @@ struct SubscriptionForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 if !editing { KindSelector("Kind", selection: kind, options: [false, true]) { $0 ? "Bill" : "Subscription" } }
 
                 Section {
@@ -183,7 +183,9 @@ struct SubscriptionForm: View {
                             .font(Theme.font(.headline))
                     }
                     .padding(.vertical, 4)
+                    .formField(.name, $issue, subscription.name)
                     MoneyField(title: varies ? "Usual amount (optional)" : "0.00", text: $amountText)
+                        .formField(.amount, $issue, amountText)
                     Toggle("Amount changes every time", isOn: Binding(get: { varies }, set: { on in
                         subscription.extra.varies = on ? true : nil
                         if on, subscription.payment == .automatic { subscription.payment = .onCheck }
@@ -218,17 +220,11 @@ struct SubscriptionForm: View {
                                 .foregroundStyle(Theme.muted)
                         }
                         AccountPicker(accounts: accounts, selection: $subscription.accountID, none: "None")
+                            .formField(.account, $issue, subscription.accountID)
                         PaymentMethodPicker(title: "Paid with", selection: $subscription.paymentMethod)
                     }
                 }
                 .listRowBackground(Theme.card)
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(Theme.font(.footnote))
-                        .foregroundStyle(Theme.error)
-                        .listRowBackground(Theme.card)
-                }
 
                 Section {
                     if editing {
@@ -300,13 +296,13 @@ struct SubscriptionForm: View {
 
     private func save() {
         switch varies && amountText.isEmpty ? .success(0) : Money.parse(amountText) {
-        case .failure(let error): errorMessage = message(for: error)
+        case .failure(let error): issue = FormIssue(.amount, message(for: error))
         case .success(let sen):
             subscription.amountSen = sen
             do {
                 try repository.saveSubscription(subscription, editing: editing, originalBillingDate: originalBillingDate)
                 dismiss()
-            } catch { errorMessage = userMessage(for: error) }
+            } catch { issue = FormIssue(error, .name, .amount, .account) }
         }
     }
 
@@ -314,6 +310,6 @@ struct SubscriptionForm: View {
         do {
             try repository.deleteSubscription(id: subscription.id)
             dismiss()
-        } catch { errorMessage = userMessage(for: error) }
+        } catch { issue = FormIssue(error) }
     }
 }

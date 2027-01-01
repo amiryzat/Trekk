@@ -126,7 +126,7 @@ private struct AssetForm: View {
     @Kept private var day: Date
     @Kept private var note: String
     @State private var confirmsDelete = false
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, asset: Asset, isNew: Bool) {
         self.repository = repository; self.isNew = isNew
@@ -140,7 +140,7 @@ private struct AssetForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 KindSelector("Kind", selection: $asset.isDebt, options: [false, true]) { $0 ? "I owe it" : "I own it" }
                 Section {
                     ClearableTextField(title: "Name", text: $asset.name)
@@ -148,7 +148,7 @@ private struct AssetForm: View {
                 } footer: { FormFooterNote(text: "For things no account in Trekk holds, such as a car, a house or a car loan.") }
                 .listRowBackground(Theme.card)
                 Section {
-                    MoneyField(text: $amount)
+                    MoneyField(text: $amount).formField(.amount, $issue, amount)
                     DatePicker("On", selection: $day, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                 } header: { Text(asset.values.isEmpty ? "Value" : "New value").foregroundStyle(Theme.muted) } footer: {
@@ -171,7 +171,6 @@ private struct AssetForm: View {
                 if !isNew {
                     Section { Button("Delete", role: .destructive) { confirmsDelete = true }.frame(maxWidth: .infinity) }.listRowBackground(Theme.card)
                 }
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .tint(Theme.amber)
             .themedForm()
@@ -196,8 +195,8 @@ private struct AssetForm: View {
         asset.note = note.isEmpty ? nil : note
         if !amount.trimmingCharacters(in: .whitespaces).isEmpty {
             switch Money.parseBalance(amount) {
-            case .failure(let error): errorMessage = message(for: error); return
-            case .success(let sen) where sen < 0: errorMessage = "Enter a value of RM0.00 or more, and choose \"I owe it\" for a debt."; return
+            case .failure(let error): issue = FormIssue(.amount, message(for: error)); return
+            case .success(let sen) where sen < 0: issue = FormIssue(.amount, "Enter a value of RM0.00 or more, and choose \"I owe it\" for a debt."); return
             case .success(let sen): asset.set(sen, on: day)
             }
         }
@@ -205,6 +204,6 @@ private struct AssetForm: View {
     }
 
     private func write(_ change: () throws -> Void) {
-        do { try change(); dismiss() } catch { errorMessage = userMessage(for: error) }
+        do { try change(); dismiss() } catch { issue = FormIssue(error) }
     }
 }

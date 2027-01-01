@@ -184,8 +184,13 @@ private fun SettlementForm(bill: SharedBill, due: BillDue, row: Transaction? = n
     val next = remember(payment) { runCatching { bill.copy(payments = bill.payments + payment).calculate() } }
     val message = next.getOrNull()?.let(bill::outstanding)
     fun save() = ui.save { settleBill(bill, payment, account, row?.id) }
+    val asking = rememberAsking()
     FormPage("Record repayment", onSave = {
-        if (message == null) ui.problem = "Check repayment" to next.exceptionOrNull()?.message.orEmpty()
+        val why = next.exceptionOrNull()?.message.orEmpty()
+        if (from == to) asking.ask(Spot.PERSON, why.ifEmpty { "Choose two different people." })
+        else if (payment.amountSen <= 0) asking.ask(Spot.AMOUNT, "Enter an amount.")
+        else if (row == null && (me == from || me == to) && account == null) asking.ask(Spot.ACCOUNT, "Choose an account.")
+        else if (message == null) asking.ask(Spot.SUMMARY, why)
         else if (row != null || payment.amountSen > due.amountSen || from != due.from || to != due.to) confirm = true
         else save()
     }) {
@@ -196,14 +201,14 @@ private fun SettlementForm(bill: SharedBill, due: BillDue, row: Transaction? = n
                 ValueRow("Account", book.account(account)?.name.orEmpty())
             } else {
                 Picker("Paid by", bill.people.map { it.id }, from, bill::label) { from = it }
-                Picker("Received by", bill.people.map { it.id }, to, bill::label) { to = it }
-                MoneyRow(amount, "Repayment") { amount = it }
+                Asked(asking, Spot.PERSON, listOf(from, to)) { Picker("Received by", bill.people.map { it.id }, to, bill::label) { to = it } }
+                Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, "Repayment") { amount = it } }
                 MomentRow("Date", date) { date = it }
-                if (me == from || me == to) AccountPicker(if (me == from) "Paid from" else "Received in", book.payable, account) { account = it }
+                if (me == from || me == to) Asked(asking, Spot.ACCOUNT, account) { AccountPicker(if (me == from) "Paid from" else "Received in", book.payable, account) { account = it } }
                 else FormText("Your accounts stay unchanged.", style = F.caption)
             }
         }
-        Section("After payment") { FormText(message ?: next.exceptionOrNull()?.message.orEmpty()) }
+        Section("After payment") { FormText(message ?: next.exceptionOrNull()?.message.orEmpty()); Asked(asking, Spot.SUMMARY, payment) {} }
     }
     if (confirm) Ask("Confirm repayment?", message.orEmpty(), "Record", false, { confirm = false }, ::save)
 }

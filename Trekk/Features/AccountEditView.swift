@@ -34,7 +34,7 @@ struct AccountEditView: View {
     @Kept private var splits: Bool
     @Kept private var sourceID: UUID?
     @State private var balanceAction: BalanceAction?
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, account: Account?) {
         self.repository = repository
@@ -70,7 +70,7 @@ struct AccountEditView: View {
     var body: some View {
         let style = CardStyle(provider: provider, extra: extra, accountID: account?.id)
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     AccountCard(id: account?.id ?? UUID(), name: name.isEmpty ? Self.example : name, style: style, figures: figures)
                         .modifier(CardChanges(style: style))
@@ -85,10 +85,6 @@ struct AccountEditView: View {
                     ClearableTextField(title: "Note (optional)", text: Binding(get: { extra.note ?? "" }, set: { extra.note = $0.isEmpty ? nil : $0 }), axis: .vertical)
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
-                        .listRowBackground(Theme.card)
-                }
             }
             .tint(Theme.amber)
             .themedForm()
@@ -133,6 +129,7 @@ struct AccountEditView: View {
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("Name")
             }
+            .formField(.name, $issue, name)
             Picker("Provider", selection: Binding(get: { provider }, set: { provider = $0; pickedProvider = true })) {
                 ForEach(Provider.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }.tint(Theme.muted)
@@ -286,6 +283,7 @@ struct AccountEditView: View {
     private var openingBalance: some View {
         Section {
             MoneyField(text: $balanceText, allowsNegative: true)
+                .formField(.amount, $issue, balanceText)
             if canSplit {
                 ChoiceChips(items: [false, true], selection: $splits, title: { $0 ? "Split from another account" : "New money" })
                 if splits {
@@ -316,7 +314,7 @@ struct AccountEditView: View {
             } else {
                 var opening = 0
                 if !balanceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    guard case .success(let sen) = Money.parseBalance(balanceText) else { errorMessage = "Invalid balance amount."; return }
+                    guard case .success(let sen) = Money.parseBalance(balanceText) else { issue = FormIssue(.amount, "Invalid balance amount."); return }
                     opening = sen
                 }
                 try repository.createAccount(name: name, provider: provider, startingBalanceSen: opening, extra: extra,
@@ -324,7 +322,7 @@ struct AccountEditView: View {
             }
             dismiss()
         } catch {
-            errorMessage = userMessage(for: error)
+            issue = FormIssue(error, .name, .amount)
         }
     }
 }
@@ -364,7 +362,7 @@ private struct OpeningBalanceFormView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var amountText: String
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, account: Account) {
         self.repository = repository
@@ -374,19 +372,16 @@ private struct OpeningBalanceFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     MoneyField(title: "Amount", text: $amountText, allowsNegative: true)
+                        .formField(.amount, $issue, amountText)
                 } header: {
                     Text("Opening balance").foregroundStyle(Theme.muted)
                 } footer: {
                     FormFooterNote(text: "This changes the baseline for the account. It does not add a transaction.")
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
-                        .listRowBackground(Theme.card)
-                }
             }
             .tint(Theme.amber)
             .themedForm()
@@ -397,12 +392,12 @@ private struct OpeningBalanceFormView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         switch Money.parseBalance(amountText) {
-                        case .failure(let error): errorMessage = message(for: error)
+                        case .failure(let error): issue = FormIssue(.amount, message(for: error))
                         case .success(let sen):
                             do {
                                 try repository.setOpeningBalance(accountID: account.id, to: sen)
                                 dismiss()
-                            } catch { errorMessage = userMessage(for: error) }
+                            } catch { issue = FormIssue(error, .amount) }
                         }
                     }
                 }
@@ -419,7 +414,7 @@ private struct BalanceAdjustmentFormView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var targetText: String
     @State private var reason = ""
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, account: Account, currentBalanceSen: Int) {
         self.repository = repository
@@ -430,10 +425,11 @@ private struct BalanceAdjustmentFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section("Balance change") {
                     LabeledContent("Current balance", value: Money.format(currentBalanceSen))
                     MoneyField(title: "New balance", text: $targetText, allowsNegative: true)
+                        .formField(.amount, $issue, targetText)
                     if case .success(let target) = Money.parseBalance(targetText) {
                         let (difference, overflow) = target.subtractingReportingOverflow(currentBalanceSen)
                         if !overflow, difference.magnitude <= UInt(Money.maxSen) {
@@ -452,10 +448,6 @@ private struct BalanceAdjustmentFormView: View {
                     FormFooterNote(text: "The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.")
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(Theme.error) }
-                        .listRowBackground(Theme.card)
-                }
             }
             .tint(Theme.amber)
             .themedForm()
@@ -466,12 +458,12 @@ private struct BalanceAdjustmentFormView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         switch Money.parseBalance(targetText) {
-                        case .failure(let error): errorMessage = message(for: error)
+                        case .failure(let error): issue = FormIssue(.amount, message(for: error))
                         case .success(let sen):
                             do {
                                 try repository.adjustBalance(accountID: account.id, to: sen, reason: reason)
                                 dismiss()
-                            } catch { errorMessage = userMessage(for: error) }
+                            } catch { issue = FormIssue(error, .amount) }
                         }
                     }
                 }

@@ -75,6 +75,7 @@ struct SharedBillEditor: View {
     @Query private var transactions: [TransactionModel]
     @State private var bill: SharedBill
     @State private var payer: UUID?
+    @State private var issue: FormIssue?
     @State private var problem: String?
     @State private var discard = false
     @State private var confirm = false
@@ -111,6 +112,23 @@ struct SharedBillEditor: View {
         return Transaction.billMatches(transactions.map(\.value), type: .expense, sen: bill.me?.paidSen ?? 0,
                                       date: bill.date, account: bill.accountID, merchant: bill.merchant)
     }
+    /// Where the form goes to say why it can't be saved.
+    private func spot(of message: String) -> FormSpot {
+        if bill.totalSen <= 0 { return .amount }
+        if message.hasPrefix("Choose the account") { return bill.linked ? .summary : .account }
+        if message.hasPrefix("Contributions") || message.hasPrefix("Your contribution") { return .person }
+        if message.hasPrefix("Include yourself") || message == "Enter a name for each person." { return .people }
+        if message.hasPrefix("Percentages") && bill.method == .percentage || message.hasPrefix("Shares") && bill.method == .uneven { return .shares }
+        return bill.method == .items && message.contains("item") ? .items : .summary
+    }
+
+    /// Why Save did nothing, where no single row is to blame.
+    @ViewBuilder private func refusal(_ spot: FormSpot) -> some View {
+        if let issue, issue.at == spot {
+            Text(issue.text).font(Theme.font(.caption)).foregroundStyle(Theme.error).id(spot)
+        }
+    }
+
     private var changed: Bool {
         let originalPayers = initial.people.filter { $0.paidSen > 0 }
         let originalPayer = originalPayers.count > 1 ? nil : (originalPayers.first ?? initial.me)?.id
@@ -137,7 +155,7 @@ struct SharedBillEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 amountHeader
                 details
                 participants
@@ -148,13 +166,15 @@ struct SharedBillEditor: View {
                 summary
             }
             .themedForm().tint(Theme.amber)
+            .onChange(of: bill) { issue = nil }
             .navigationTitle(original == nil ? "New Split" : "Edit split").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { discard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if original != nil || (!matches.isEmpty && match == nil) { confirm = true } else { save() }
-                    }.disabled(validation != nil)
+                        if let validation { issue = FormIssue(spot(of: validation), validation) }
+                        else if original != nil || (!matches.isEmpty && match == nil) { confirm = true } else { save() }
+                    }
                 }
             }
             .interactiveDismissDisabled(changed)
@@ -225,6 +245,7 @@ struct SharedBillEditor: View {
                     Label(link, glyph: "link").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
                 }
             }.frame(maxWidth: .infinity).padding(.vertical, 6)
+            .formField(.amount, $issue, bill.totalSen, centered: true)
         }.listRowBackground(Color.clear)
     }
 
@@ -269,6 +290,7 @@ struct SharedBillEditor: View {
                 }.buttonStyle(.borderless)
             }
             Button("Add person", glyph: "person.badge.plus") { bill.people.append(BillPerson()) }
+                .formField(.people, $issue, bill.people)
             if !recent.isEmpty {
                 Menu("Recent & favourites", glyph: "person.2") {
                     ForEach(recent) { person in
@@ -295,6 +317,7 @@ struct SharedBillEditor: View {
             }
             if percent { assigned(bill.people.map(\.basisPoints).reduce(0, +), of: 10_000, rate: true) }
             else { assigned(bill.people.map(\.amountSen).reduce(0, +), of: bill.totalSen) }
+            refusal(.shares)
         }.listRowBackground(Theme.card)
     }
 
@@ -308,10 +331,12 @@ struct SharedBillEditor: View {
                 ForEach($bill.people) { $p in SplitAmount(bill.name(p.id), $p.paidSen) }
                 assigned(bill.people.map(\.paidSen).reduce(0, +), of: bill.totalSen)
             }
+            refusal(.person)
             if bill.linked, let account = accounts.first(where: { $0.id == bill.accountID }) {
                 LabeledContent("Paid from", value: account.name)
             } else if !bill.linked && (bill.me?.paidSen ?? 0) > 0 && match == nil {
                 AccountPicker(accounts: accounts, selection: $bill.accountID)
+                    .formField(.account, $issue, bill.accountID)
                 if accounts.isEmpty {
                     Button("Add account") { addingAccount = true }
                 }
@@ -358,6 +383,7 @@ struct SharedBillEditor: View {
                 expanded = line.id
                 bill.lines.append(line)
             }
+            refusal(.items)
         }.listRowBackground(Theme.card)
         Section("Discounts & charges") {
             ForEach($bill.charges) { $charge in
@@ -411,7 +437,7 @@ struct SharedBillEditor: View {
                     LabeledContent("Your share", value: Money.format(share)).font(.headline)
                 }
                 if let issue {
-                    Text(issue).foregroundStyle(Theme.warning)
+                    Text(issue).foregroundStyle(self.issue?.at == .summary ? Theme.error : Theme.warning).id(FormSpot.summary)
                 } else if let result = try? bill.calculate() {
                     let dues = result.dues.filter { $0.from == me || $0.to == me }
                     if dues.isEmpty { Text("You have nothing to settle.").foregroundStyle(Theme.muted) }

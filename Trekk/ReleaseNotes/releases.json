@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "228",
+    "iosVersion": "1.0",
+    "androidBuild": 152,
+    "androidVersion": "0.24.0",
+    "features": [
+      "Use a template opens a page of your templates, with icons, amounts and a search."
+    ],
+    "improvements": [
+      "Save takes you to what is missing and says it under that field."
+    ]
+  },
+  {
     "iosBuild": "227",
     "iosVersion": "1.0",
     "androidBuild": 151,
