@@ -1,5 +1,10 @@
 [
   {
+    "iosBuild": "238",
+    "iosVersion": "1.0",
+    "fixes": ["Show less on the repayment schedule keeps the folding months above the controls and Paid card."]
+  },
+  {
     "iosBuild": "237",
     "iosVersion": "1.0",
     "androidBuild": 161,

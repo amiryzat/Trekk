@@ -221,6 +221,7 @@ struct RepaymentScheduleView: View {
     @Debts private var debts
     @State private var chosenOrder = Order.month
     @State private var showsAll = false
+    @State private var extraMonthsHeight: CGFloat = 0
     @State private var route: PayLaterRoute?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -245,15 +246,18 @@ struct RepaymentScheduleView: View {
                 ForEach(open.prefix(Self.visibleGroups)) { group in
                     scheduleCard(group, first: open.first?.id, snapshot: snapshot, today: today)
                 }
-                if showsAll {
+                if open.count > Self.visibleGroups {
                     VStack(spacing: 0) {
                         ForEach(open.dropFirst(Self.visibleGroups)) { group in
                             scheduleCard(group, first: open.first?.id, snapshot: snapshot, today: today)
                         }
                     }
-                    .transition(FoldInPlace())
-                }
-                if open.count > Self.visibleGroups {
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { extraMonthsHeight = $0 }
+                    .modifier(ScheduleViewport(height: showsAll ? extraMonthsHeight : 0))
+                    .allowsHitTesting(showsAll)
+                    .accessibilityHidden(!showsAll)
+
                     Button { withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) { showsAll.toggle() } } label: {
                         Text(showsAll ? "Show less" : "Show all \(open.count)")
                             .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
@@ -351,6 +355,25 @@ struct RepaymentScheduleView: View {
                 }
             }
         }
+    }
+}
+
+/// Uses the same height for placement and clipping on every frame of Show less.
+private struct ScheduleViewport: ViewModifier, Animatable {
+    var height: CGFloat
+    var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: max(0, height), alignment: .top)
+            .clipped()
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
     }
 }
 
