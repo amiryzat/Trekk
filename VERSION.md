@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 228); Android 0.24.0
+- **Version:** 1.0 (build 229); Android 0.24.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 229) and Android 0.24.1, cancelled drafts
+
+- Cancel and completed dismissal discard the form draft, including late field updates. Leaving Trekk temporarily still keeps drafts, as does explicitly choosing Keep draft for a split.
 
 ### 1.0 (build 228) and Android 0.24.0, what is missing is said on its field
 

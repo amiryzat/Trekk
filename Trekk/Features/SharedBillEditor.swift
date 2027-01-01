@@ -79,7 +79,7 @@ struct SharedBillEditor: View {
     @State private var problem: String?
     @State private var discard = false
     @State private var confirm = false
-    @State private var saved = false
+    @State private var draftEnded = false
     @State private var addingAccount = false
     @State private var restore: SplitDraft?
     @State private var match: UUID?
@@ -169,7 +169,7 @@ struct SharedBillEditor: View {
             .onChange(of: bill) { issue = nil }
             .navigationTitle(original == nil ? "New Split" : "Edit split").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { discard = true } else { dismiss() } } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if changed { discard = true } else { finish() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let validation { issue = FormIssue(spot(of: validation), validation) }
@@ -201,7 +201,7 @@ struct SharedBillEditor: View {
             .onChange(of: payer) { updatePayer(); persist() }
             .onChange(of: matches.map(\.id)) { if let match, !matches.contains(where: { $0.id == match }) { self.match = nil } }
             .alert("Discard changes?", isPresented: $discard) {
-                Button("Keep draft", role: .cancel) { persist(); dismiss() }
+                Button("Keep draft", role: .cancel) { persist(); draftEnded = true; dismiss() }
                 Button("Discard", role: .destructive) { finish() }
             } message: {
                 Text("Your unsaved changes will be lost if you discard this split.")
@@ -230,6 +230,7 @@ struct SharedBillEditor: View {
                 Button("OK") {}
             } message: { Text(problem ?? "") }
         }
+        .onDisappear(perform: endDraft)
     }
 
     private var amountHeader: some View {
@@ -471,7 +472,7 @@ struct SharedBillEditor: View {
     }
 
     private func persist() {
-        guard !saved else { return }
+        guard !draftEnded else { return }
         let draft = SplitDraft(bill: bill, original: original, payer: payer)
         if let data = try? JSONEncoder().encode(draft) { repository.defaults.set(data, forKey: draftKey) }
     }
@@ -493,9 +494,14 @@ struct SharedBillEditor: View {
         } catch { problem = userMessage(for: error) }
     }
 
-    private func finish() {
-        saved = true
+    private func endDraft() {
+        guard !draftEnded else { return }
+        draftEnded = true
         repository.defaults.removeObject(forKey: draftKey)
+    }
+
+    private func finish() {
+        endDraft()
         dismiss()
     }
 }

@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "229",
+    "iosVersion": "1.0",
+    "androidBuild": 153,
+    "androidVersion": "0.24.1",
+    "fixes": ["Cancelled forms no longer bring back what you typed, including transactions, debts and PayLater plans."]
+  },
+  {
     "iosBuild": "228",
     "iosVersion": "1.0",
     "androidBuild": 152,

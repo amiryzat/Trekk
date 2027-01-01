@@ -88,7 +88,7 @@ class Screen(val form: Boolean, val from: Opener? = null, val content: @Composab
     val open get() = shown.value * (1 - pull)
     var letGo: Job? = null
     /** What was typed into the form on it. */
-    var draft: FormDraft? = null
+    var endDraft: (() -> Unit)? = null
     var closing = false
 }
 
@@ -121,10 +121,10 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
         }
     }
 
-    fun close(screen: Screen?) {
+    fun close(screen: Screen?, keepDraft: Boolean = false) {
         if (screen == null || screen.closing) return
         screen.closing = true
-        screen.draft?.clear()
+        if (!keepDraft) screen.endDraft?.invoke()
         scope.launch { try { screen.shown.animateTo(0f, settle(500f)) } finally { stack -= screen } }
     }
     /** The back swipe was called off: the page glides back instead of jumping. */

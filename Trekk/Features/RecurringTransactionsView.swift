@@ -73,7 +73,7 @@ private struct RecurringFormView: View {
     let accounts: [Account]
     let categories: [Category]
     let editing: Bool
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var item: RecurringTransaction
     @Kept private var cycle: RepeatCycle
@@ -88,7 +88,7 @@ private struct RecurringFormView: View {
     init(repository: Repository, accounts: [Account], categories: [Category], item: RecurringTransaction, editing: Bool) {
         self.repository = repository; self.accounts = accounts; self.categories = categories; self.editing = editing
         let draft = FormDraft("recurring", editing ? item.id.uuidString : nil, of: editing ? item : nil, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _item = Kept(item, "item", draft)
         _cycle = Kept(item.cycle ?? .monthly, "cycle", draft)
         _days = Kept(Set(1...7).subtracting(item.extra.skipDays ?? []), "days", draft)
@@ -125,7 +125,7 @@ private struct RecurringFormView: View {
             }.themedForm().tint(Theme.amber).navigationTitle(editing ? "Edit recurring" : "New recurring")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                     ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
                 }
         }

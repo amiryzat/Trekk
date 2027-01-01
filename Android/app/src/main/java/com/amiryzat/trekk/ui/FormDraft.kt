@@ -39,7 +39,11 @@ class FormDraft(private val prefs: SharedPreferences, form: String, id: String? 
         prefs.edit { putString(key, Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)) }
     }
 
-    fun clear() { ended = true; prefs.edit { remove(key) } }
+    fun clear() {
+        if (ended) return
+        ended = true
+        prefs.edit { remove(key) }
+    }
 
     companion object {
         private const val PREFIX = "trekk.formDraft."
@@ -54,7 +58,7 @@ class FormDraft(private val prefs: SharedPreferences, form: String, id: String? 
 fun rememberDraft(form: String, id: String? = null, record: Any? = null): FormDraft {
     val ui = LocalUi.current
     val screen = LocalScreen.current
-    return remember { FormDraft(ui.settings, form, id, record).also { screen?.draft = it } }
+    return remember { FormDraft(ui.settings, form, id, record).also { draft -> screen?.endDraft = draft::clear } }
 }
 
 /** A remembered state that is also written to the draft whenever it changes. Without a draft it is only remembered. What it holds must be Serializable. */

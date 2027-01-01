@@ -259,7 +259,7 @@ private struct DebtForm: View {
     let accounts: [Account]
     let debt: Debt?
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var person: String
     @Kept private var direction: Debt.Direction
@@ -276,7 +276,7 @@ private struct DebtForm: View {
         self.accounts = accounts
         self.debt = debt
         let draft = FormDraft("debt", debt?.id.uuidString ?? "new" + person, of: debt, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _person = Kept(debt?.person ?? person, "person", draft)
         _direction = Kept(debt?.direction ?? .lent, "direction", draft)
         _amountText = Kept(moneyText(start?.amountSen ?? debt?.amountSen), "amountText", draft)
@@ -318,7 +318,7 @@ private struct DebtForm: View {
             .navigationTitle(debt == nil ? "New debt" : "Edit debt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
@@ -343,7 +343,7 @@ private struct DebtPaymentForm: View {
     let debt: Debt
     let leftSen: Int
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var amountText: String
     @Kept private var date: Date
@@ -356,7 +356,7 @@ private struct DebtPaymentForm: View {
         self.debt = debt
         self.leftSen = leftSen
         let draft = FormDraft("debtPayment", debt.id.uuidString, of: [leftSen], in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _date = Kept(.now, "date", draft)
         _accountID = Kept(nil, "accountID", draft)
         _amountText = Kept(moneyText(leftSen), "amountText", draft)
@@ -388,7 +388,7 @@ private struct DebtPaymentForm: View {
             .navigationTitle("Record payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }

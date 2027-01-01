@@ -21,7 +21,7 @@ struct PayLaterAccountForm: View {
     let repository: Repository
     let account: Account?
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var name: String
     @Kept private var provider: PayLaterProvider
@@ -43,7 +43,7 @@ struct PayLaterAccountForm: View {
         original = profile
         let provider = profile?.provider ?? .spaylater
         let draft = FormDraft("provider", account?.id.uuidString, of: profile, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _name = Kept(account?.name ?? "", "name", draft)
         _provider = Kept(provider, "provider", draft)
         _billingDay = Kept(profile?.billingDay ?? 1, "billingDay", draft)
@@ -118,7 +118,7 @@ struct PayLaterAccountForm: View {
             .navigationTitle(account == nil ? "New provider" : "Provider settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
             .onChange(of: provider) { old, new in
@@ -276,7 +276,7 @@ struct PayLaterPaymentForm: View {
     /// Only this plan is paid. Without it the provider's oldest instalments are.
     let plan: PayLaterPurchase?
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var accountID: UUID
     @Kept private var fromAccountID: UUID?
@@ -292,7 +292,7 @@ struct PayLaterPaymentForm: View {
         self.snapshot = snapshot
         self.plan = plan
         let draft = FormDraft("loanPayment", (plan?.id ?? accountID).uuidString, of: [suggestedSen], in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _date = Kept(.now, "date", draft)
         _note = Kept("", "note", draft)
         _accountID = Kept(accountID, "accountID", draft)
@@ -330,7 +330,7 @@ struct PayLaterPaymentForm: View {
             .navigationTitle("Record payment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(saving) }
             }
             .loggedPaymentQuestion($question)

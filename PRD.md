@@ -239,7 +239,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
 - Provider page (its next bill, plans, Record payment) and plan page (what remains, progress, next and last payment, total, schedule, payments, cost, how the provider works, Settle in full, edit, cancel, delete).
 - Settle in full records the lender's quote; a difference becomes a rebate or fee correction, saved together with the payment.
-- The add/edit sheet, like every other form, keeps a draft when the user leaves the app, until it is saved or closed.
+- The add/edit sheet, like other forms, keeps a draft when the user leaves the app. Saving, cancelling or completing dismissal clears the draft. A split explicitly closed with Keep draft can be resumed.
 
 **Accept when:** adding a plan adds nothing to spending; ticking one instalment adds exactly that instalment as an expense and lowers the bank balance and the debt once; instalments already paid create no transactions; editing a plan never changes recorded payments.
 

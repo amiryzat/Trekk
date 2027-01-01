@@ -129,7 +129,7 @@ struct TemplateFormView: View {
     let categories: [Category]
     let isNew: Bool
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Kept private var template: Template
     @Kept private var amountText: String
@@ -148,7 +148,7 @@ struct TemplateFormView: View {
         if !accounts.contains(where: { $0.id == start.destinationAccountID }) { start.destinationAccountID = nil }
         if !categories.contains(where: { $0.id == start.categoryID }) { start.categoryID = nil; start.take(nil) }
         let draft = isNew && !template.name.isEmpty ? nil : FormDraft("template", isNew ? nil : template.id.uuidString, of: isNew ? nil : template, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _template = Kept(start, "template", draft)
         _amountText = Kept(template.amountSen.map(Money.plain) ?? "", "amountText", draft)
         _merchant = Kept(template.merchant ?? "", "merchant", draft)
@@ -192,7 +192,7 @@ struct TemplateFormView: View {
             .navigationTitle(isNew ? "New template" : "Edit template")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss.discarding(draft) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }

@@ -138,7 +138,7 @@ struct SubscriptionForm: View {
     let editing: Bool
     private let originalBillingDate: Date
 
-    private let draft: FormDraft?
+    @State private var draft: FormDraft?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
     @Kept private var subscription: Subscription
@@ -166,7 +166,7 @@ struct SubscriptionForm: View {
         editing = presentation.editing
         originalBillingDate = subscription.nextBillingDate
         let draft = FormDraft(subscription.extra.isBill == true ? "bill" : "subscription", editing ? subscription.id.uuidString : nil, of: editing ? subscription : nil, in: repository.defaults)
-        self.draft = draft
+        _draft = State(initialValue: draft)
         _subscription = Kept(subscription, "subscription", draft)
         _amountText = Kept(editing && subscription.amountSen > 0 ? Money.plain(subscription.amountSen) : "", "amountText", draft)
     }
@@ -262,7 +262,7 @@ struct SubscriptionForm: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: {
+                    Button { dismiss.discarding(draft) } label: {
                         Label("Back", glyph: "chevron.left").labelStyle(.iconOnly)
                     }
                 }

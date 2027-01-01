@@ -82,21 +82,20 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
     var payer by remember { mutableStateOf(draft?.second ?: initialPayer) }
     val multiple = payer.isEmpty()
     val changed = bill != start || scan != null || payer != initialPayer
-    var closing by remember { mutableStateOf(false) }
+    SideEffect { screen?.endDraft = { prefs.edit().remove(key).apply() } }
     var discard by remember { mutableStateOf(false) }
     var reconcile by remember { mutableStateOf<String?>(null) }
     fun close() { if (changed) discard = true else ui.close(screen) }
-    fun finish() { closing = true; prefs.edit().remove(key).apply(); ui.close(screen) }
+    fun finish() { ui.close(screen) }
     fun keepDraft() {
-        closing = true
         prefs.edit().putString(key, bill.json().put("payer", payer).toString()).apply()
-        ui.close(screen)
+        ui.close(screen, keepDraft = true)
     }
     BackHandler(changed && ui.top === screen, ::close)
-    LaunchedEffect(bill, payer, closing) {
-        if (!closing) {
+    LaunchedEffect(bill, payer) {
+        if (screen?.closing != true) {
             val text = if (!changed) null else withContext(Dispatchers.Default) { bill.json().put("payer", payer).toString() }
-            if (!closing) prefs.edit().putString(key, text).apply()
+            if (screen?.closing != true) prefs.edit().putString(key, text).apply()
         }
     }
     val preview = remember(bill) { runCatching { bill.calculate(partial = true) } }
