@@ -1,5 +1,10 @@
 [
   {
+    "iosBuild": "240",
+    "iosVersion": "1.0",
+    "fixes": ["Clear stays next to the digits when you enter an amount on iPhone."]
+  },
+  {
     "iosBuild": "239",
     "iosVersion": "1.0",
     "androidBuild": 162,
