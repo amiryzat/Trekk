@@ -63,46 +63,58 @@ final class Repository {
         try context.fetch(FetchDescriptor<CategoryModel>(sortBy: [SortDescriptor(\.name)])).map(\.value)
     }
 
-    /// Also the subcategory the user last gave this merchant. The rules only know main categories, and what became of them in Life & Entertainment.
-    func suggestedCategory(for merchant: String?, type: TransactionType?) throws -> CategoryPick? {
-        guard let type, type != .transfer, !type.isBalanceAdjustment,
-              let merchantKey = CategoryRules.merchantKey(merchant) else { return nil }
+    /// What the user last chose for this item or this merchant, else what the words of either point to, subcategory included.
+    func suggestedCategory(for merchant: String?, note: String? = nil, type: TransactionType?) throws -> CategoryPick? {
+        guard let type, type != .transfer, !type.isBalanceAdjustment else { return nil }
+        let merchantKey = CategoryRules.merchantKey(merchant)
+        let noteKey = note.map(CategoryRules.normalizedName).flatMap { $0.isEmpty ? nil : $0 }
+        guard merchantKey != nil || noteKey != nil else { return nil }
 
         let categories = try categories()
         let categoriesByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })
         let confirmed = TransactionStatus.confirmed.rawValue
         let history = try context.fetch(FetchDescriptor<TransactionModel>(
-            predicate: #Predicate { $0.statusRaw == confirmed && $0.categoryID != nil && $0.merchant != nil },
+            predicate: #Predicate { $0.statusRaw == confirmed && $0.categoryID != nil },
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]
         ))
-        let keyword = CategoryRules.categoryName(forMerchant: merchant)
+        // What was bought says more than a marketplace does.
+        let shop = CategoryRules.categoryName(forMerchant: merchant), item = CategoryRules.categoryName(forMerchant: note)
+        let keyword = shop == nil || shop == "Shopping" ? item ?? shop : shop
+        let words = [keyword == item ? note : nil, keyword == shop ? merchant : nil]
         var asked: [String: Bool] = [:]
         func isSame(_ name: String?) -> Bool {
-            guard let name else { return false }
+            guard let name, let merchantKey else { return false }
             if let known = asked[name] { return known }
             let same = CategoryRules.merchantKey(name) == merchantKey
             asked[name] = same
             return same
         }
-        for transaction in history {
-            guard transaction.categoryIsAutomatic != true,
-                  isSame(transaction.merchant) || isSame(transaction.details.detected),
-                  let id = transaction.categoryID, let category = categoriesByID[id] else { continue }
-            // Older Wallet and bank logs only auto-assigned Subscriptions.
-            let source = TransactionSource(rawValue: transaction.sourceRaw)
-            if transaction.categoryIsAutomatic == nil && (source == .notification || source == .wallet)
-                && keyword == CategoryRules.subscriptions
-                && CategoryRules.categoryKey(category.name) == CategoryRules.categoryKey(CategoryRules.subscriptions) {
-                continue
+        func chosen(_ matches: (TransactionModel) -> Bool) -> CategoryPick? {
+            for transaction in history {
+                guard transaction.categoryIsAutomatic != true, matches(transaction),
+                      let id = transaction.categoryID, let category = categoriesByID[id] else { continue }
+                // Older Wallet and bank logs only auto-assigned Subscriptions.
+                let source = TransactionSource(rawValue: transaction.sourceRaw)
+                if transaction.categoryIsAutomatic == nil && (source == .notification || source == .wallet)
+                    && keyword == CategoryRules.subscriptions
+                    && CategoryRules.categoryKey(category.name) == CategoryRules.categoryKey(CategoryRules.subscriptions) {
+                    continue
+                }
+                let pick = CategoryPick(category, category.subcategory(of: transaction.details).flatMap { $0.isOffered ? $0 : nil })
+                // A category chosen without a subcategory gets the one the words name.
+                guard pick.detail == nil, let keyword, categories.pick(named: keyword)?.categoryID == id else { return pick }
+                return categories.detailed(pick, named: keyword, from: words)
             }
-            return CategoryPick(category, category.subcategory(of: transaction.details).flatMap { $0.isOffered ? $0 : nil })
+            return nil
         }
+        if let noteKey, let pick = chosen({ $0.note.map(CategoryRules.normalizedName) == noteKey }) { return pick }
+        if let pick = chosen({ isSame($0.merchant) || isSame($0.details.detected) }) { return pick }
 
         // Who paid says nothing about what money in is for.
-        for name in (type == .income ? ["Income", "Salary"] : [keyword]).compactMap({ $0 }) + [CategoryRules.other] {
-            if let pick = categories.pick(named: name) { return pick }
-        }
-        return nil
+        if type == .income { return ["Income", "Salary", CategoryRules.other].lazy.compactMap { categories.pick(named: $0) }.first }
+        if let keyword, let pick = categories.pick(named: keyword, from: words) { return pick }
+        // Without a merchant there is nothing to call Other.
+        return merchantKey == nil ? nil : categories.pick(named: CategoryRules.other)
     }
 
     /// Bank-alert and Apple Pay expenses that still have no real category (none, or the automatic Other) and

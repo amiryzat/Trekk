@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import UIKit
 
 /// Fills in categories for bank-alert and Apple Pay expenses after they're saved, so logging never waits on it.
 /// It runs right after each automatic log (inside the Shortcuts run, in the background) and again whenever Trekk
@@ -52,6 +53,39 @@ enum AICategorizer {
                 return
             }
         }
+    }
+
+    /// The category of something bought, from its picture and its name. The model says what it is; where Trekk's own words know
+    /// that, they decide, and give the subcategory too. Both stay on the phone. Nil when it can't tell.
+    static func category(forItem name: String, picture: Data?, from categories: [Category]) async -> CategoryPick? {
+        let model = SystemLanguageModel.default
+        guard model.isAvailable else { return nil }
+        let image = model.capabilities.contains(.vision) ? picture.flatMap { UIImage(data: $0)?.cgImage } : nil
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines), unknown = "Unknown"
+        let choices = CategoryRules.spendingChoices(categories)
+        guard image != nil || !name.isEmpty, !choices.isEmpty,
+              let schema = try? GenerationSchema(root: DynamicGenerationSchema(name: "Item", properties: [
+                  .init(name: "what", description: "What the item is, in one to four plain English words.", schema: DynamicGenerationSchema(type: String.self)),
+                  .init(name: "category", schema: DynamicGenerationSchema(name: "Category", anyOf: choices.map(\.name) + [unknown])),
+              ]), dependencies: []) else { return nil }
+        let session = LanguageModelSession(instructions: """
+            You sort things a person in Malaysia bought into spending categories.
+            The categories and what belongs in them:
+            \(choices.map(CategoryRules.meaning).joined(separator: "\n"))
+            Food and drink are Food, wherever they were bought. Say what the item is, then its category. Answer \(unknown) when you can't tell.
+            """)
+        let listed = name.isEmpty ? "What was bought?" : "What was bought? It is listed as \"\(name)\"."
+        do {
+            let answer: GeneratedContent
+            if let image {
+                answer = try await session.respond(schema: schema) { listed; Attachment(image) }.content
+            } else {
+                answer = try await session.respond(to: listed, schema: schema).content
+            }
+            let what = try answer.value(String.self, forProperty: "what"), said = try answer.value(String.self, forProperty: "category")
+            guard let main = CategoryRules.categoryName(forMerchant: what) ?? (said == unknown ? nil : said) else { return nil }
+            return categories.pick(named: main, from: [what, name])
+        } catch { return nil }
     }
 
     /// The model says what kind of name it is and which word gives it away before picking a category. Code checks that

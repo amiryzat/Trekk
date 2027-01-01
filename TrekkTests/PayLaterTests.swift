@@ -85,6 +85,11 @@ struct PayLaterMathTests {
 
     @Test func editingKeepsInstalmentsAlreadyBilled() {
         let original = PayLaterMath.schedule(total: 3_000, count: 3, firstDue: day(2027, 1, 10))
+        // Nothing changed: the leftover sen stay on the last instalment, also after one that was saved shared out.
+        var shared = PayLaterMath.schedule(total: 968, count: 6, firstDue: day(2026, 9, 1))
+        for i in 4...5 { shared[i].amountSen = 162 }
+        #expect(PayLaterMath.rebuild(existing: shared, total: 968, count: 6, firstDue: day(2026, 9, 1), today: day(2027, 1, 1))?.map(\.amountSen) == [161, 161, 161, 161, 161, 163])
+
         let rebuilt = PayLaterMath.rebuild(existing: original, total: 4_000, count: 3, firstDue: day(2027, 1, 10),
                                            today: day(2027, 2, 1))
         #expect(rebuilt?.map(\.amountSen) == [1_000, 1_500, 1_500])

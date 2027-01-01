@@ -1,12 +1,16 @@
 package com.amiryzat.trekk
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import com.amiryzat.trekk.domain.ProductName
 import com.amiryzat.trekk.domain.*
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import kotlinx.coroutines.Dispatchers
@@ -50,8 +54,10 @@ object LocalAi {
         check()
     }
 
-    private suspend fun ask(prompt: String, max: Int): String = withTimeout(30_000) {
-        model.generateContent(generateContentRequest(TextPart(prompt)) { temperature = 0f; topK = 1; seed = 1; maxOutputTokens = max })
+    private suspend fun ask(prompt: String, max: Int, picture: Bitmap? = null): String = withTimeout(30_000) {
+        model.generateContent(
+            if (picture == null) generateContentRequest(TextPart(prompt)) { temperature = 0f; topK = 1; seed = 1; maxOutputTokens = max }
+            else generateContentRequest(ImagePart(picture), TextPart(prompt)) { temperature = 0f; topK = 1; seed = 1; maxOutputTokens = max })
     }.candidates.firstOrNull()?.text.orEmpty()
 
     /** One optional, bounded request, with the same foreground quota as categorisation. */
@@ -62,6 +68,26 @@ object LocalAi {
             check()
             if (status.value != Status.READY) return null
             return ask(prompt, 256)
+        } catch (e: GenAiException) {
+            restUntil = System.currentTimeMillis() + maxOf(restMs, e.retryDelay?.toMillis() ?: 0)
+        } catch (_: TimeoutCancellationException) {
+            restUntil = System.currentTimeMillis() + restMs
+        } finally { turn.unlock() }
+        return null
+    }
+
+    /** The category of something bought, from its picture and its name. The model says what it is; where Trekk's own words know
+     *  that, they decide, and give the subcategory too. Nil when it can't tell. */
+    suspend fun category(name: String, picture: String?, categories: List<Category>): CategoryPick? {
+        val image = picture?.let { Base64.decode(it, Base64.DEFAULT) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        if ((image == null && name.isBlank()) || !turn.tryLock()) return null
+        try {
+            if (System.currentTimeMillis() < restUntil) return null
+            check()
+            if (status.value != Status.READY) return null
+            val choices = CategoryRules.spendingChoices(categories)
+            val (what, said) = AiReading.item(ask(AiReading.itemPrompt(name, choices), 32, image), choices.map { it.name }) ?: return null
+            return (CategoryRules.categoryName(what) ?: said)?.let { categories.pick(it, listOf(what, name)) }
         } catch (e: GenAiException) {
             restUntil = System.currentTimeMillis() + maxOf(restMs, e.retryDelay?.toMillis() ?: 0)
         } catch (_: TimeoutCancellationException) {

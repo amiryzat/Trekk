@@ -254,7 +254,10 @@ object PayLaterMath {
         val keptSum = kept.sumOf { it.amountSen }
         val remaining = count - kept.size
         if (remaining == 0) return kept.takeIf { keptSum == total }
-        return kept + dueDates(firstDue, count, every).drop(kept.size).zip(split(total - keptSum, remaining))
+        // While the billed ones are as the total splits, so are the rest: the leftover sen stay on the last, as the lender has it.
+        val whole = split(total, count)
+        val parts = if (kept.map { it.amountSen } == whole.take(kept.size)) whole.drop(kept.size) else split(total - keptSum, remaining)
+        return kept + dueDates(firstDue, count, every).drop(kept.size).zip(parts)
             .mapIndexed { i, (date, sen) -> Instalment(kept.size + i + 1, date, sen) }
     }
 

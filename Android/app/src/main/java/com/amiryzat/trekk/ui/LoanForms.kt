@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,10 +100,24 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     // A lender's total decides what is paid each month.
     val shown = if (d.total.isBlank()) worked else plan.takeIf { it.problem == null }
     var listing by remember { mutableStateOf(false) }
-    val chooser = rememberPictureChooser(CropUse.LOGO) { d = d.copy(logo = it) }
-
     val context = LocalContext.current
     val scope = rememberCoroutineScope() // ends with the form
+    /** The user chose the category, or the plan has one, so what is typed or shown doesn't change it. */
+    var ownCategory by rememberSaveable { mutableStateOf(editing != null || d.category != start.category) }
+    /** What it is while the name says nothing: Shopping, or what the model read in the picture. */
+    var unnamed by remember { mutableStateOf(start.category) }
+    /** The category a name points to, from what the user chose before or from its words. Other is no answer. */
+    fun known(name: String) = AlertPipeline.suggestCategory(name, book.transactions, book.categories)
+        ?.takeIf { pick -> book.category(pick.categoryId)?.let { CategoryRules.categoryKey(it.name) != CategoryRules.categoryKey(CategoryRules.other) } == true }
+    /** When the name says nothing, the model on the phone looks at the picture and the name. */
+    suspend fun look(picture: String?) {
+        fun open() = editing == null && !d.running && !ownCategory && known(d.item) == null
+        if (!open()) return
+        val pick = LocalAi.category(d.item, picture, book.categories) ?: return
+        if (open()) { d = d.copy(category = pick); unnamed = pick }
+    }
+    LaunchedEffect(d.item) { if (!d.running && !ownCategory) d = d.copy(category = known(d.item) ?: unnamed) }
+    val chooser = rememberPictureChooser(CropUse.LOGO) { d = d.copy(logo = it); scope.launch { look(it) } }
     var reading by remember { mutableStateOf(false) }
     /** What came of the screenshots, and whether that is a problem. */
     var note by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -113,11 +128,11 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
     // Back to 0, or a card that leaves and returns would arrive again.
     LaunchedEffect(fills) { if (fills > 0) { delay(1500); fills = 0 } }
     fun fill(plan: TikTokPlan) {
-        // Other is no answer: the category stays as it is.
-        val pick = plan.name?.let { AlertPipeline.suggestCategory(it, book.transactions, book.categories) }
-            ?.takeIf { pick -> book.category(pick.categoryId)?.let { CategoryRules.categoryKey(it.name) != CategoryRules.categoryKey(CategoryRules.other) } == true }
+        val pick = plan.name?.let(::known)
         val (new, check) = d.filled(plan, pick, today) { bought, tenure -> LoanDraft.firstDue(PayLaterProvider.TIKTOK, bought, tenure, book.payLaterAccounts, accountId) }
         d = new
+        // Words that say nothing: the model on the phone reads the name, and the picture if there is one.
+        if (pick == null) scope.launch { look(d.logo) }
         fills++
         note = "Filled in. Check: ${check.joinToString(", ")}." to false
     }
@@ -212,7 +227,7 @@ fun LoanForm(editing: Purchase? = null, accountId: String? = null, running: Bool
                 Section("Purchase") {
                     NameRow(chooser, d.logo, { d = d.copy(logo = it) }, d.item, "e.g. iPhone 15") { d = d.copy(item = it) }
                     if (!d.provider.isOwnShop || d.merchant.isNotEmpty()) InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
-                    CategoryPicker(d.category) { d = d.copy(category = it) }
+                    CategoryPicker(d.category) { d = d.copy(category = it); ownCategory = true }
                     DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
                     if (d.isLender || d.discount.isNotEmpty()) LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
                     if (d.isLender || d.down.isNotEmpty()) LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }

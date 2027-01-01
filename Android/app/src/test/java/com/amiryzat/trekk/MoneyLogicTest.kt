@@ -80,6 +80,9 @@ class MoneyLogicTest {
         assertEquals(listOf(1_000L, 500L, 499L), PayLaterMath.apply(listOf(refund), schedule).map { it.amountSen })
         val cancel = Adjustment(kind = AdjustmentKind.CANCELLATION, at = day(2027, 3, 20).startMs, principalDeltaSen = -3_000, feeDeltaSen = 0)
         assertTrue(PayLaterMath.apply(listOf(cancel), schedule).all { it.amountSen == 0L })
+        // Nothing changed: the leftover sen stay on the last instalment.
+        val six = PayLaterMath.schedule(968, 6, day(2026, 9, 1))
+        assertEquals(listOf(161L, 161L, 161L, 161L, 161L, 163L), PayLaterMath.rebuild(six, 968, 6, day(2026, 9, 1), day(2027, 1, 1))?.map { it.amountSen })
         assertEquals(listOf(1_000L, 1_500L, 1_500L), PayLaterMath.rebuild(schedule, 4_000, 3, day(2027, 1, 10), day(2027, 2, 1))?.map { it.amountSen })
         assertNull(PayLaterMath.rebuild(schedule, 4_000, 3, day(2027, 1, 10), day(2027, 6, 1)))
         assertEquals(listOf<Long?>(900, 1_000, 1_000, null), listOf(PayLaterMath.possibleLateCharge(PayLaterProvider.SPAYLATER, 900), PayLaterMath.possibleLateCharge(PayLaterProvider.SPAYLATER, 2_000),

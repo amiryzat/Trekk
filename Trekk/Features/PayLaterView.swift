@@ -521,6 +521,23 @@ struct DebtRow: View {
     }
 }
 
+/// A plan's name in the bar: one line with its lender, or the whole name on two lines without.
+struct PlanHeading: View {
+    let title: String
+    let lender: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(Theme.font(.headline, weight: .semibold)).lineLimit(1)
+                if lender != title { Text(lender).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
+            }
+            Text(title).font(Theme.font(.subheadline, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// A name on one line with the words that fit, and no "…". The plan's page has the whole name.
 private struct WholeWords: View {
     let text: String
@@ -843,11 +860,10 @@ struct PayLaterPurchaseDetailView: View {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 10) {
                         ProviderBadge(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, size: 34)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(plan.item).font(Theme.font(.headline, weight: .semibold)).lineLimit(1)
-                            if snapshot.name(plan.accountID) != plan.item { Text(snapshot.name(plan.accountID)).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
-                        }
+                        PlanHeading(title: plan.item, lender: snapshot.name(plan.accountID))
                     }
+                    // The bar's buttons stand beside this. Without a width of its own a long name runs under them.
+                    .frame(width: 240)
                     .accessibilityElement(children: .combine)
                 }
                 ToolbarItem(placement: .primaryAction) {

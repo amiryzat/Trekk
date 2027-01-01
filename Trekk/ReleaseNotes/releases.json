@@ -1,5 +1,20 @@
 [
   {
+    "iosBuild": "221",
+    "iosVersion": "1.0",
+    "androidBuild": 145,
+    "androidVersion": "0.20.6",
+    "features": [
+      "Trekk picks a subcategory too where the name says it, such as Transport and Fuel for Setel. Food stays Food.",
+      "What you type in the note, or as a plan's item, suggests a category, and what you chose before comes first.",
+      "When a plan's name says nothing, the model on your phone looks at its picture, on phones that have it."
+    ],
+    "fixes": [
+      "Editing a plan keeps the lender's last instalment instead of sharing its extra sen between two.",
+      "A long plan name no longer runs under the menu button."
+    ]
+  },
+  {
     "iosBuild": "220",
     "iosVersion": "1.0",
     "androidBuild": 144,

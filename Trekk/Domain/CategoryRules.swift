@@ -131,6 +131,7 @@ enum CategoryRules {
             "fresh market", "wet market", "butcher", "fruits", "buah buahan", "sayur",
         ]),
         ("Food", [
+            "cookie", "cookies", "biscuit", "biskut", "marshmallow", "chocolate", "coklat", "snack", "snacks", "keropok", "candy",
             "restaurant", "cafe", "kafe", "coffee", "bakery", "baker s cottage", "bakers cottage", "kopitiam", "kedai kopi", "kedai makan", "restoran",
             "warung", "gerai", "mamak", "nasi kandar", "nasi lemak", "food court", "foodcourt", "medan selera",
             "catering", "burger", "pizza", "nasi", "mee", "ayam", "sushi", "bistro", "eatery", "canteen", "kantin",
@@ -158,6 +159,7 @@ enum CategoryRules {
             "pasar malam",
         ]),
         ("Transport", [
+            "ron95", "ron 95", "ron97", "ron 97", "diesel", "road tax", "car insurance", "motor insurance", "insurans kereta",
             "parking", "parkir", "petrol", "fuel", "toll", "tol", "transit", "highway", "lebuhraya", "car wash",
             "tyre", "tire", "bengkel", "ev charging", "supercharger",
             "petronas", "shell", "petron", "caltex", "bhpetrol", "bhp", "esso", "mobil", "chevron", "bp",
@@ -195,6 +197,7 @@ enum CategoryRules {
             "majlis bandaraya", "majlis daerah",
         ]),
         ("Shopping", [
+            "iphone", "ipad", "arduino", "laptop", "charger", "earphone", "earbuds", "headphone", "powerbank", "power bank", "keyboard", "baju", "shirt", "t shirt", "seluar", "pants", "dress", "jacket", "handbag", "pos laju", "poslaju", "ninja van", "courier", "postage",
             "fashion", "clothing", "department store", "boutique", "hardware",
             "shopee", "lazada", "zalora", "tiktok shop", "temu", "shein", "amazon", "ebay", "aliexpress", "taobao",
             "etsy", "uniqlo", "h m", "zara", "cotton on", "padini", "brands outlet", "parkson", "isetan", "sogo",
@@ -269,6 +272,82 @@ enum CategoryRules {
             "remittance", "western union", "aeon credit", "bank charges", "service charge",
         ]),
     ]
+
+    /// Which subcategory a word points to, within the category that `merchantRules` gives. By the category's key.
+    /// Food has none: the user wants food to stay just Food.
+    private static let detailRules: [String: [(detail: String, keywords: [String])]] = [
+        "transport": [
+            ("Fuel", ["petrol", "fuel", "petronas", "shell", "petron", "caltex", "bhpetrol", "bhp", "esso", "chevron", "bp", "totalenergies", "setel", "buraqoil", "minyak", "stesen minyak", "petrol station", "chargev", "gentari", "jomcharge", "ev charging", "supercharger", "ron95", "ron 95", "ron97", "ron 97", "diesel"]),
+            ("Parking", ["parking", "parkir", "flexiparking", "jompark"]),
+            ("Toll", ["toll", "tol", "highway", "lebuhraya", "smarttag", "plus malaysia", "rfid"]),
+            ("Ride-hailing", ["grab", "grabcar", "grab car", "uber", "lyft", "bolt", "gojek", "indrive", "airasia ride", "taxi", "teksi"]),
+            ("Public Transport", ["rapidkl", "rapid kl", "rapid penang", "prasarana", "myrapid", "ktm", "ktmb", "mrt", "lrt", "monorail", "komuter", "ets", "bus", "bas", "ferry", "feri", "transit"]),
+            ("Maintenance", ["bengkel", "tyre", "tire", "car wash", "car spa", "car service", "spare parts", "auto parts", "auto service", "bateri kereta", "motor", "motors"]),
+            ("Road Tax & Insurance", ["jpj", "puspakom", "road tax", "car insurance", "motor insurance", "insurans kereta"]),
+            ("Car Rental", ["car rental", "kereta sewa", "sewa kereta", "hertz", "avis", "sixt", "europcar"]),
+        ],
+        "bills": [
+            ("Electricity", ["electricity", "tnb", "tenaga nasional", "mytnb", "sesb", "sarawak energy", "elektrik"]),
+            ("Water", ["water bill", "air selangor", "syabas", "ranhill", "indah water", "iwk"]),
+            ("Internet", ["broadband", "internet bill", "unifi", "telekom", "time dotcom", "time fibre"]),
+            ("Phone", ["maxis", "hotlink", "celcom", "xpax", "celcomdigi", "digi", "u mobile", "umobile", "yoodo", "redone", "tune talk", "xox", "postpaid", "prepaid"]),
+            ("Insurance", ["insurance", "insurans", "takaful", "prudential", "great eastern", "aia", "allianz", "etiqa", "zurich", "tokio marine", "manulife", "axa"]),
+        ],
+        "shopping": [
+            ("Electronics", ["electronics", "elektronik", "electrical", "computer", "komputer", "laptop", "mobile phone", "handphone", "iphone", "ipad", "arduino", "gadget", "gadgets", "camera", "charger", "earphone", "earbuds", "headphone", "powerbank", "power bank", "keyboard", "senheng", "harvey norman", "machines", "best denki"]),
+            ("Clothes & Accessories", ["uniqlo", "padini", "cotton on", "h m", "zara", "brands outlet", "vincci", "charles keith", "charles and keith", "bata", "skechers", "fashion", "clothing", "boutique", "butik", "pakaian", "tudung", "hijab", "baju", "shirt", "t shirt", "seluar", "pants", "dress", "jacket", "shoes", "shoe", "kasut", "handbag", "jewellery", "jewelry"]),
+            ("Online Shopping", ["shopee", "lazada", "tiktok shop", "temu", "shein", "amazon", "aliexpress", "taobao", "zalora"]),
+            ("Postage & Courier", ["pos laju", "poslaju", "ninja van", "courier", "postage"]),
+        ],
+        "subscriptions": [
+            ("Streaming & Music", ["netflix", "spotify", "youtube premium", "youtube music", "disney", "disney plus", "hotstar", "viu", "iqiyi", "wetv", "hbo", "hbo go", "prime video", "crunchyroll", "dazn", "tidal", "deezer", "joox", "astro go", "sooka", "unifi tv", "apple music", "apple tv"]),
+            ("Apps & Cloud", ["openai", "chatgpt", "icloud", "google one", "google storage", "adobe", "microsoft 365", "office 365", "canva", "notion", "dropbox", "github", "figma", "grammarly", "anthropic", "claude ai", "midjourney", "perplexity", "1password", "evernote"]),
+        ],
+        "home": [
+            ("Cleaning & Laundry", ["laundry", "laundrette", "laundromat", "dobi", "cleaning", "cleaning service"]),
+            ("Repairs & Tools", ["plumber", "plumbing", "aircond", "air cond", "locksmith", "pest control", "renovation"]),
+            ("Furniture & Household", ["furniture", "perabot"]),
+            ("Rent", ["rumah sewa", "sewa rumah"]),
+        ],
+        "family": [
+            ("Pets", ["pet", "pets", "pet shop", "petshop", "pet store", "pet food", "pet clinic", "pet salon", "pet grooming", "veterinary", "vet", "klinik haiwan", "klinik veterinar"]),
+            ("Children", ["taska", "childcare", "child care", "daycare", "baby", "kids", "kidz"]),
+        ],
+        "finance": [
+            ("Zakat", ["zakat"]),
+            ("Tax", ["lhdn", "lembaga hasil", "hasil dalam negeri", "income tax", "cukai", "cukai pintu", "cukai tanah"]),
+            ("Loan", ["ptptn", "loan", "pinjaman", "hire purchase"]),
+            ("Investment", ["asnb", "amanah saham", "tabung haji", "stashaway", "wahed", "moomoo", "luno"]),
+            ("Fees & Fines", ["saman", "bank charges", "service charge"]),
+        ],
+        "health": [
+            ("Active sport, fitness", ["gym", "fitness", "fitness first", "celebrity fitness", "anytime fitness", "chi fitness", "jatomi", "yoga", "pilates"]),
+        ],
+        "entertainment": [
+            ("Movies, TV", ["cinema", "cinemas", "movie theatre", "gsc", "golden screen", "tgv", "mbo", "lfs", "dadi", "imax"]),
+            ("Hobbies, games", ["steam", "steampowered", "playstation", "nintendo", "xbox", "epic games", "riot games", "garena", "razer gold", "codashop", "unipin", "roblox", "arcade", "timezone", "esports", "cyber cafe", "internet cafe"]),
+            ("Active sport, fitness", ["futsal", "badminton", "pickleball", "golf", "bowling", "swimming pool", "snooker", "billiard", "billiards"]),
+            ("Culture, sport events", ["concert", "museum", "stadium", "ticketmaster", "ticket2u", "redtix", "eventbrite", "zoo", "aquarium"]),
+        ],
+        "education": [
+            ("Stationery", ["stationery", "alat tulis"]),
+        ],
+    ]
+
+    /// The subcategory a shop or an item points to. The longest word wins, as above.
+    static func detailName(for text: String?, in category: String) -> String? {
+        guard let text, let rules = detailRules[categoryKey(category)] else { return nil }
+        let phrase = " \(normalizedName(text)) "
+        var best: (detail: String, length: Int)?
+        for rule in rules {
+            for keyword in rule.keywords where keyword.count > (best?.length ?? 0) && phrase.contains(" \(keyword) ") {
+                best = (rule.detail, keyword.count)
+            }
+        }
+        if let best { return best.detail }
+        guard let brand = chain(text), normalizedName(brand) != normalizedName(text) else { return nil }
+        return detailName(for: brand, in: category)
+    }
 
     /// Same shop, same key: branches and company suffixes are ignored, so rows logged under the long name still match.
     static func merchantKey(_ merchant: String?) -> String? {
