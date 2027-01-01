@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "224",
+    "iosVersion": "1.0",
+    "androidBuild": 148,
+    "androidVersion": "0.21.1",
+    "fixes": [
+      "An i in a screenshot or receipt is no longer read as ¡, so iPhone is written as iPhone."
+    ]
+  },
+  {
     "iosBuild": "223",
     "iosVersion": "1.0",
     "androidBuild": 147,

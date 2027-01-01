@@ -102,7 +102,8 @@ enum ReceiptOCR {
         if !preferred.isEmpty { request.recognitionLanguages = preferred }
         try handler.perform([request])
         return TextPiece.rows((request.results ?? []).compactMap { found in
-            guard let text = found.topCandidates(1).first?.string else { return nil }
+            // An i is now and then read as "¡", which no receipt or listing here means.
+            guard let text = found.topCandidates(1).first?.string.replacing("¡", with: "i") else { return nil }
             let box = found.boundingBox  // measured from the bottom
             return TextPiece(x: box.minX, y: 1 - box.midY, height: box.height, text: text)
         })

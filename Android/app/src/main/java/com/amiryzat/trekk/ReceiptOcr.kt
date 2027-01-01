@@ -35,7 +35,8 @@ object ReceiptOcr {
                 val row = rows.lastOrNull()?.takeIf { line.first.centerY() - it.last().first.centerY() < line.first.height() / 2 }
                 if (row != null) row += line else rows += mutableListOf(line)
             }
-            return rows.joinToString("\n") { row -> row.sortedBy { it.first.left }.joinToString(" ") { it.second } }
+            // An i is now and then read as "¡", which no receipt or listing here means.
+            return rows.joinToString("\n") { row -> row.sortedBy { it.first.left }.joinToString(" ") { it.second } }.replace('¡', 'i')
         } finally { reader.close() }
     }
 }

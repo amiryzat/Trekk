@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 223); Android 0.21.0
+- **Version:** 1.0 (build 224); Android 0.21.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 224) and Android 0.21.1, an i read as "¡"
+
+- Text read from a picture turns "¡" into "i" (plan screenshots, receipts, bill splits, statements).
 
 ### 1.0 (build 223) and Android 0.21.0, one payment for several instalments
 
