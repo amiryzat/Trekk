@@ -133,23 +133,19 @@ fun DebtHalf(switch: @Composable () -> Unit) {
         if (upcoming.isNotEmpty()) {
             item("upcoming title") { Heading("Upcoming") { MoreLink("Full schedule") { ui.push { SchedulePage() } } } }
             item("upcoming") {
-                MovingRows(upcoming, { it.id }, Modifier.movingCard(22.dp).padding(start = 14.dp, end = 6.dp), inset = 52.dp) { bill ->
+                // Drawn as the Loans & BNPL card in Goals: the same rows and room, and no button in them.
+                MovingRows(upcoming, { it.id }, Modifier.movingCard(22.dp).padding(16.dp), inset = 58.dp) { bill ->
                     val profile = book.profile(bill.id.accountId)
                     val lines = bill.lines.filter { it.remainingSen > 0 }
                     val single = lines.singleOrNull()?.takeIf { profile?.isRunningBalance != true }
                     val title = single?.item ?: book.nameOf(bill.id.accountId)
-                    val pay = { ui.push(form = true) { PaymentForm(bill.id.accountId, bill.remainingSen) } }
-                    val row = @Composable { modifier: Modifier ->
-                        DueRow({ ProviderBadge(profile?.provider, single?.let { book[Kinds.purchases][it.purchaseId]?.logo } ?: profile?.logo) }, title,
+                    // Its page has the Record payment button; holding the row is the short way.
+                    HoldRow(MenuItem("Record payment", R.drawable.ic_check_circle) { ui.push(form = true) { PaymentForm(bill.id.accountId, bill.remainingSen) } },
+                        onClick = { ui.push { if (single != null && bill.lines.size == 1 && !single.isCharge) PlanPage(single.purchaseId) else BillPage(bill.id) } }) {
+                        DueRow({ ProviderBadge(profile?.provider, single?.let { book[Kinds.purchases][it.purchaseId]?.logo } ?: profile?.logo, 46.dp) }, title,
                             // When it is due and what it holds, in one line. That it is an estimate stands on the plan's and the bill's page.
                             listOfNotNull(bill.due.dueText(today), "${lines.size}\u00a0instalments".takeIf { lines.size > 1 }, "${Money.format(bill.paidSen)} paid".takeIf { bill.paidSen > 0 && lines.size == 1 }).joinToString(" · "),
-                            bill.status(today) == BillStatus.OVERDUE, Money.format(bill.remainingSen),
-                            modifier.clickable { ui.push { if (single != null && bill.lines.size == 1 && !single.isCharge) PlanPage(single.purchaseId) else BillPage(bill.id) } }, amountBelow = true)
-                    }
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val stacked = maxWidth / LocalDensity.current.fontScale < 300.dp
-                        if (stacked) Column { row(Modifier); Pill("Record", "Record payment for $title", onClick = pay) }
-                        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { row(Modifier.weight(1f)); Pill("Record", "Record payment for $title", onClick = pay) }
+                            bill.status(today) == BillStatus.OVERDUE, Money.format(bill.remainingSen), oneLine = true)
                     }
                 }
             }
