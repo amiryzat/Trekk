@@ -771,8 +771,9 @@ struct MoneyField: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let numberFont = emphasized ? Font.system(size: emphasizedSize, weight: .semibold)
+        let baseFont = emphasized ? Font.system(size: emphasizedSize, weight: .semibold)
             : large ? Theme.font(.largeTitle, weight: .semibold) : nil
+        let numberFont = slides ? baseFont?.monospacedDigit() : baseFont
         let field = TextField(title, text: $text, prompt: Text(title).foregroundStyle(slides ? .clear : Theme.muted))
             .font(numberFont)
             .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
@@ -786,28 +787,16 @@ struct MoneyField: View {
                     .foregroundStyle(Theme.amber)
                     .accessibilityHidden(true)
             }
-            if compact {
-                // The sizing text gives one stable field the width of its current value.
+            if compact || slides {
+                // Size the native field and its clear button from the displayed digits.
                 Text(text.isEmpty ? title : text)
                     .font(numberFont)
                     .lineLimit(1)
+                    .foregroundStyle(slides ? (text.isEmpty ? Theme.muted : Theme.text) : Color.clear)
+                    .contentTransition(slides ? .numericText() : .identity)
                     .padding(.trailing, 2)
-                    .hidden()
                     .accessibilityHidden(true)
                     .overlay { field }
-            } else if slides {
-                field
-                    .monospacedDigit()
-                    .overlay(alignment: .leading) {
-                        Text(text.isEmpty ? title : text)
-                            .font(numberFont)
-                            .monospacedDigit()
-                            .foregroundStyle(text.isEmpty ? Theme.muted : Theme.text)
-                            .contentTransition(.numericText())
-                            .fixedSize()
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
             } else {
                 field
             }

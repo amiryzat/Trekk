@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | iPhone amount fields keep Clear beside the typed digits | Build 240. Awaiting phone check. |
 | Debt | Paid groups plans and shows a compact count; upcoming provider dates have their own line | Build 239, Android 0.25.8. Awaiting phone check. |
 | Debt | iPhone Show less clips the extra schedule months at the moving edge | Build 238. Awaiting phone check. |
 | Debt | Schedule cards fold in place; Provider and paid instalments are grouped by plan | Build 237, Android 0.25.7. Awaiting phone check. |

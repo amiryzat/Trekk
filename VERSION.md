@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 239); Android 0.25.8
+- **Version:** 1.0 (build 240); Android 0.25.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 240), amount and Clear spacing
+
+- The iPhone transaction and loan forms size the large amount field to its digits, keeping Clear beside the amount as it changes.
 
 ### 1.0 (build 239) and Android 0.25.8, compact paid plan rows
 
