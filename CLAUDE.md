@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | An i read from a picture as "¡" is an i again | Build 224, Android 0.21.1. Only built, at the user's request. |
 | Debt | One payment to TikTok ticks every instalment it covers and replaces earlier ticks; Quantity for identical orders | Build 223, Android 0.21.0. Unit, store and UI tests in both apps, Quantity looked at on simulators, not yet confirmed by the user. |
 | UI | A suggested category slides into a row that keeps its height, with Auto under Category | Build 222, Android 0.20.7. Only built, at the user's request. |
 | 2 | Subcategories from words, categories from notes and plan items, pictures read on the phone, the last instalment kept, long plan names in the header | Build 221, Android 0.20.6. Only built, at the user's request. |
@@ -191,7 +192,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.21.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.21.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -518,7 +519,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - **The plan's total is both the amount and the lender's total,** at 0%, because the screens show no fee. So the green "No charges" tag hides while a lender's total is filled in, and the Monthly payment placeholder follows that total. A typed monthly payment clears the total, which would win otherwise.
   - **iPhone trap.** The form's `onChange` handlers change other fields. `fill(with:)` sets everything at once and remembers it in `filledIn`; the handlers do nothing while the form still equals that.
   - Android's text recognition reads a bold "RM" as "RIM" and "amount" as "amnount" at times. Both parsers accept that and one slip in each word of a label (`EmailAddress.isOneSlip`), never in a figure.
-- **Names from screenshots (build 215, Android 0.20.1).** `ProductName` (Domain, ported to Kotlin) drops tags, sizes and sales words and keeps at most 5 words. The on-device model (`AICategorizer.productName`, Kotlin `LocalAi.productName`) then picks 2 to 4 of the title's words; an answer with any other word, or in another order, is refused. Since build 217 each word also gets one capital: digits, words with capitals inside, short words without a vowel and the abbreviations and brands in `spellings` stay as written. Add a spelling there, in both apps, when one comes out wrong. Only screenshot names are cut or recased: never a typed or saved one.
+- **Names from screenshots (build 215, Android 0.20.1).** `ProductName` (Domain, ported to Kotlin) drops tags, sizes and sales words and keeps at most 5 words. The on-device model (`AICategorizer.productName`, Kotlin `LocalAi.productName`) then picks 2 to 4 of the title's words; an answer with any other word, or in another order, is refused. Since build 217 each word also gets one capital: digits, words with capitals inside, short words without a vowel and the abbreviations and brands in `spellings` stay as written. Add a spelling there, in both apps, when one comes out wrong. A misread letter is fixed where pictures are read (`ReceiptOCR`, Kotlin `ReceiptOcr`), not here: `¡Phone` passed as a word with its own capitals (build 224). Only screenshot names are cut or recased: never a typed or saved one.
 - **Payment rows (build 215).** A payment linked to a plan shows that plan's picture (else the provider's logo), and Trekk's own "<account> instalment" note is left out of its title. It is only how `TransactionRow` shows it, so older payments change too and no data does. On iPhone the plans reach every row through `planLooks`, set in `RootView`. A new payment's merchant is the plan's item.
 - **Charges stay as saved (build 154).** `PayLaterChargeChoice.saved` (Kotlin `ChargeChoice`) reads them back. Before, a plan at 0% opened with the provider's usual rate. The usual rate follows the provider and tenure only until the user chooses charges (`ownCharges`). A plan without charges is no estimate (`isEstimate`).
 - **Plans and subcategories (build 154).** `extra.subcategoryID` and `extra.detail` of a plan (server column `pay_later_purchases.extra`) go to its down payment and every payment. One the user gave a single payment stays until the plan's own changes.
@@ -781,6 +782,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 224, Android 0.21.1: waiting for the user: a screenshot that gave "¡Phone" read again. A name already saved or typed with "¡" stays until edited.
 
 - Two Android UI tests are out of date since earlier changes (seen on 1 January 2027): `BudgetCardsTest#movesExpandedBudgetIntoPreviewAndRestoresOrder` looks for an Edit Budget button, and `SwipeDeleteTest#aSwipeStopsAtDeleteAndTheTapDeletesOnlyThatPayment` expects a drag to close the keyboard.
 
