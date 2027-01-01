@@ -326,11 +326,10 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
         if (scan != null) Section { FormText("Check the scanned amount, merchant and date, then choose the paying account. Nothing is recorded until you tap Save." +
             if (scan.day == null) "\n\nNo receipt date was recognised. The date below defaults to today; change it if needed." else "") }
         Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.REFUND), type, { it.label }) { type = it }
-        Section("Amount") {
-            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, large = true) { amount = it } }
+        Asked(asking, Spot.AMOUNT, amount, centered = true) { HeroAmount("Amount", amount, { amount = it }) {
             // Quiet while a decimal is still being typed.
-            if (asking.at != Spot.AMOUNT && amount.isNotEmpty() && !amount.endsWith(".") && Money.parse(amount) == null) FormText(Money.problem(amount), c.error, F.caption)
-        }
+            if (asking.at != Spot.AMOUNT && amount.isNotEmpty() && !amount.endsWith(".") && Money.parse(amount) == null) Text(Money.problem(amount), style = F.caption, color = c.error)
+        } }
         Section {
             MomentRow("Date", at) { at = it }
             if (transfer) TransferAccounts(book.accounts, account, destination, asking = asking) { from, to -> account = from; destination = to }

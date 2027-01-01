@@ -803,6 +803,21 @@ struct MoneyField: View {
     }
 }
 
+/// The amount a form is about, big in the middle under its name.
+struct HeroAmount<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(title).font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
+            content
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+    }
+}
+
 /// A row in a card that is one row of a `List`: a tap opens it, holding it shows the menu. Never a `.contextMenu` there:
 /// the list makes one for the whole card, and its Delete took the first payment, whichever was held.
 struct HoldRow<Label: View, Items: View>: View {

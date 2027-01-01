@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 230); Android 0.25.0
+- **Version:** 1.0 (build 231); Android 0.25.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 231) and Android 0.25.1, amount in the middle and account on top
+
+- The transaction form shows its amount big in the middle, like Loans & BNPL, with no card around it.
+- Subscription and Bill forms have Account and Paid with below Category, still only with Show in Bills on. Nothing about saving or recording changed.
 
 ### 1.0 (build 230) and Android 0.25.0, categories from everyday words
 

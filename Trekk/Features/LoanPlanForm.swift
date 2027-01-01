@@ -651,9 +651,7 @@ struct PayLaterPurchaseForm: View {
 
     private var heroSection: some View {
         Section {
-            VStack(spacing: 10) {
-                Text(kind != .plan ? "BILL AMOUNT" : quantity > 1 ? "AMOUNT PER ORDER" : "AMOUNT FINANCED")
-                    .font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
+            HeroAmount(title: kind != .plan ? "BILL AMOUNT" : quantity > 1 ? "AMOUNT PER ORDER" : "AMOUNT FINANCED") {
                 MoneyField(text: $amountText, large: true)
                     .fixedSize()
                     .accessibilityLabel(kind == .plan ? "Amount financed" : "Bill amount")
@@ -676,8 +674,6 @@ struct PayLaterPurchaseForm: View {
                     if plan.method.isEstimate && charges > 0 { AmountKindTag(kind: .estimate) }
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
             .formField(.amount, $issue, amountText, centered: true)
         }
         .listRowBackground(Color.clear)
@@ -1106,12 +1102,9 @@ struct PayLaterStatementForm: View {
         NavigationStack {
             Form(issue: $issue) {
                 Section {
-                    VStack(spacing: 10) {
-                        Text("BILL AMOUNT").font(Theme.font(.caption, weight: .semibold)).tracking(1).foregroundStyle(Theme.muted)
+                    HeroAmount(title: "BILL AMOUNT") {
                         MoneyField(text: $amountText, large: true).fixedSize()
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
                     .formField(.amount, $issue, amountText, centered: true)
                 }
                 .listRowBackground(Color.clear)

@@ -679,6 +679,10 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
                 s = s.copy(extra = s.extra.copy(varies = true.takeIf { on }), payment = if (on && s.payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else s.payment)
             }
             CategoryPicker(CategoryPick.of(s.categoryId, s.extra)) { s = s.copy(categoryId = it.categoryId, extra = s.extra.with(it)) }
+            if (s.showsInBills) {
+                AccountPicker("Account", book.accounts, s.accountId, "None") { s = s.copy(accountId = it) }
+                PaymentMethodPicker(s.method, "Paid with") { s = s.copy(method = it) }
+            }
         }
         Section("Billing") {
             SegmentRow(BillingCycle.entries, s.cycle, { it.title }) { s = s.copy(cycle = it) }
@@ -690,8 +694,6 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             if (!isBill) SwitchRow("Show in Bills", s.showsInBills) { s = s.copy(showsInBills = it) }
             if (s.showsInBills) {
                 PaymentChoice(if (varies) BillPayment.entries - BillPayment.AUTOMATIC else BillPayment.entries, s.payment, s.accountId != null) { s = s.copy(payment = it) }
-                AccountPicker("Account", book.accounts, s.accountId, "None") { s = s.copy(accountId = it) }
-                PaymentMethodPicker(s.method, "Paid with") { s = s.copy(method = it) }
             }
         }
         val save = {

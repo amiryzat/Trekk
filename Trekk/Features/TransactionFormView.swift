@@ -99,16 +99,18 @@ struct TransactionFormView: View {
                             .listRowBackground(Theme.card)
                     }
                     KindSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
-                    Section("Amount") {
-                        MoneyField(text: $amountText, large: true)
-                            .formField(.amount, $issue, amountText)
-                        // Hide the hint while the user is mid-entry ("12." is still being typed).
-                        if issue?.at != .amount, !amountText.isEmpty, !amountText.hasSuffix("."),
-                           case .failure(let e) = Money.parse(amountText) {
-                            Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(Theme.error)
+                    Section {
+                        HeroAmount(title: "AMOUNT") {
+                            MoneyField(text: $amountText, large: true).fixedSize()
+                            // Hide the hint while the user is mid-entry ("12." is still being typed).
+                            if issue?.at != .amount, !amountText.isEmpty, !amountText.hasSuffix("."),
+                               case .failure(let e) = Money.parse(amountText) {
+                                Text(message(for: e)).font(Theme.font(.caption)).foregroundStyle(Theme.error)
+                            }
                         }
+                        .formField(.amount, $issue, amountText, centered: true)
                     }
-                    .listRowBackground(Theme.card)
+                    .listRowBackground(Color.clear)
                     Section {
                         DatePicker("Date", selection: $date)
                             .environment(\.calendar, Ledger.calendar)
