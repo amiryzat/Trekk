@@ -36,6 +36,21 @@ Answer:"""
         return names.find { it.equals(said.substringBefore("(").trim(' ', '.', '*'), ignoreCase = true) }
     }
 
+    fun itemPrompt(name: String, choices: List<Category>) = """You sort things a person in Malaysia bought into spending categories.
+Categories and what belongs in them:
+${choices.joinToString("\n", transform = CategoryRules::meaning)}
+Unknown
+
+Food and drink are Food, wherever they were bought. A photo, if there is one, shows the item.${if (name.isBlank()) "" else " It is listed as: ${name.oneLine}"}
+Reply on one line: what the item is in one to four plain English words | Category. Answer Unknown when you can't tell.
+Answer:"""
+
+    /** What the item is, and one of [names] unless the model couldn't tell. */
+    fun item(answer: String, names: List<String>): Pair<String, String?>? {
+        val (what, said) = answer.trim().lineSequence().first().split("|").takeIf { it.size == 2 } ?: return null
+        return what.trim() to names.find { it.equals(said.substringBefore("(").trim(' ', '.', '*'), ignoreCase = true) }
+    }
+
     // The model takes a declined payment for a real one and a bill reminder for income, so alerts with these words never reach it.
     val notMoved = Regex("""\b(declined|unsuccessful|failed|failure|rejected|cancelled|canceled|pending|scheduled|due|overdue|minimum|statement|reminder|""" +
         """gagal|tidak berjaya|ditolak|dibatalkan|belum|menunggu|perlu dibayar|tertunggak|peringatan|penyata)\b""", RegexOption.IGNORE_CASE)

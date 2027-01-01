@@ -238,11 +238,11 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     LaunchedEffect(Unit) { start?.let(::use) }
 
     // Suggests a category from the shop's name until the user picks one. Saved rows keep theirs.
-    LaunchedEffect(merchant, type) {
+    LaunchedEffect(merchant, note, type) {
         if (type == TransactionType.TRANSFER) { pick = CategoryPick(); automatic = false; return@LaunchedEffect }
         destination = null
         if (picked || (editing != null && editing.status != Status.NEEDS_REVIEW) || (category != null && !automatic)) return@LaunchedEffect
-        pick = (if (merchant.isNotBlank()) AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type) else null) ?: CategoryPick()
+        pick = AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type, note) ?: CategoryPick()
         automatic = pick.categoryId != null
     }
 

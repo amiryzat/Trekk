@@ -441,7 +441,9 @@ enum PayLaterMath {
         let remaining = count - kept.count
         if remaining == 0 { return keptSum == total ? Array(kept) : nil }
         let futureDates = dates.dropFirst(kept.count)
-        let parts = split(total - keptSum, into: remaining)
+        // While the billed ones are as the total splits, so are the rest: the leftover sen stay on the last, as the lender has it.
+        let whole = split(total, into: count)
+        let parts = kept.map(\.amountSen) == Array(whole.prefix(kept.count)) ? Array(whole.dropFirst(kept.count)) : split(total - keptSum, into: remaining)
         return Array(kept) + zip(futureDates, parts).enumerated().map {
             PayLaterInstalment(number: kept.count + $0.offset + 1, dueDate: $0.element.0, amountSen: $0.element.1)
         }

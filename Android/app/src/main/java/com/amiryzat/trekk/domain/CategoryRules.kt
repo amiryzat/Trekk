@@ -134,6 +134,7 @@ object CategoryRules {
             "fresh market", "wet market", "butcher", "fruits", "buah buahan", "sayur",
         ),
         "Food" to listOf(
+            "cookie", "cookies", "biscuit", "biskut", "marshmallow", "chocolate", "coklat", "snack", "snacks", "keropok", "candy",
             "restaurant", "cafe", "kafe", "coffee", "bakery", "baker s cottage", "bakers cottage", "kopitiam", "kedai kopi", "kedai makan", "restoran",
             "warung", "gerai", "mamak", "nasi kandar", "nasi lemak", "food court", "foodcourt", "medan selera",
             "catering", "burger", "pizza", "nasi", "mee", "ayam", "sushi", "bistro", "eatery", "canteen", "kantin",
@@ -161,6 +162,7 @@ object CategoryRules {
             "pasar malam",
         ),
         "Transport" to listOf(
+            "ron95", "ron 95", "ron97", "ron 97", "diesel", "road tax", "car insurance", "motor insurance", "insurans kereta",
             "parking", "parkir", "petrol", "fuel", "toll", "tol", "transit", "highway", "lebuhraya", "car wash",
             "tyre", "tire", "bengkel", "ev charging", "supercharger",
             "petronas", "shell", "petron", "caltex", "bhpetrol", "bhp", "esso", "mobil", "chevron", "bp",
@@ -198,6 +200,7 @@ object CategoryRules {
             "majlis bandaraya", "majlis daerah",
         ),
         "Shopping" to listOf(
+            "iphone", "ipad", "arduino", "laptop", "charger", "earphone", "earbuds", "headphone", "powerbank", "power bank", "keyboard", "baju", "shirt", "t shirt", "seluar", "pants", "dress", "jacket", "handbag", "pos laju", "poslaju", "ninja van", "courier", "postage",
             "fashion", "clothing", "department store", "boutique", "hardware",
             "shopee", "lazada", "zalora", "tiktok shop", "temu", "shein", "amazon", "ebay", "aliexpress", "taobao",
             "etsy", "uniqlo", "h m", "zara", "cotton on", "padini", "brands outlet", "parkson", "isetan", "sogo",
@@ -307,6 +310,79 @@ object CategoryRules {
 
     private val companySuffix =
         Regex("""(^|[\s,]+)(\(?(m|malaysia)\)?\s*)?\(?(sdn|bhd|berhad)\b.*$""", RegexOption.IGNORE_CASE)
+
+    /** Which subcategory a word points to, within the category that [merchantRules] gives. By the category's key.
+     *  Food has none: the user wants food to stay just Food. */
+    private val detailRules: Map<String, List<Pair<String, List<String>>>> = mapOf(
+        "transport" to listOf(
+            "Fuel" to listOf("petrol", "fuel", "petronas", "shell", "petron", "caltex", "bhpetrol", "bhp", "esso", "chevron", "bp", "totalenergies", "setel", "buraqoil", "minyak", "stesen minyak", "petrol station", "chargev", "gentari", "jomcharge", "ev charging", "supercharger", "ron95", "ron 95", "ron97", "ron 97", "diesel"),
+            "Parking" to listOf("parking", "parkir", "flexiparking", "jompark"),
+            "Toll" to listOf("toll", "tol", "highway", "lebuhraya", "smarttag", "plus malaysia", "rfid"),
+            "Ride-hailing" to listOf("grab", "grabcar", "grab car", "uber", "lyft", "bolt", "gojek", "indrive", "airasia ride", "taxi", "teksi"),
+            "Public Transport" to listOf("rapidkl", "rapid kl", "rapid penang", "prasarana", "myrapid", "ktm", "ktmb", "mrt", "lrt", "monorail", "komuter", "ets", "bus", "bas", "ferry", "feri", "transit"),
+            "Maintenance" to listOf("bengkel", "tyre", "tire", "car wash", "car spa", "car service", "spare parts", "auto parts", "auto service", "bateri kereta", "motor", "motors"),
+            "Road Tax & Insurance" to listOf("jpj", "puspakom", "road tax", "car insurance", "motor insurance", "insurans kereta"),
+            "Car Rental" to listOf("car rental", "kereta sewa", "sewa kereta", "hertz", "avis", "sixt", "europcar"),
+        ),
+        "bills" to listOf(
+            "Electricity" to listOf("electricity", "tnb", "tenaga nasional", "mytnb", "sesb", "sarawak energy", "elektrik"),
+            "Water" to listOf("water bill", "air selangor", "syabas", "ranhill", "indah water", "iwk"),
+            "Internet" to listOf("broadband", "internet bill", "unifi", "telekom", "time dotcom", "time fibre"),
+            "Phone" to listOf("maxis", "hotlink", "celcom", "xpax", "celcomdigi", "digi", "u mobile", "umobile", "yoodo", "redone", "tune talk", "xox", "postpaid", "prepaid"),
+            "Insurance" to listOf("insurance", "insurans", "takaful", "prudential", "great eastern", "aia", "allianz", "etiqa", "zurich", "tokio marine", "manulife", "axa"),
+        ),
+        "shopping" to listOf(
+            "Electronics" to listOf("electronics", "elektronik", "electrical", "computer", "komputer", "laptop", "mobile phone", "handphone", "iphone", "ipad", "arduino", "gadget", "gadgets", "camera", "charger", "earphone", "earbuds", "headphone", "powerbank", "power bank", "keyboard", "senheng", "harvey norman", "machines", "best denki"),
+            "Clothes & Accessories" to listOf("uniqlo", "padini", "cotton on", "h m", "zara", "brands outlet", "vincci", "charles keith", "charles and keith", "bata", "skechers", "fashion", "clothing", "boutique", "butik", "pakaian", "tudung", "hijab", "baju", "shirt", "t shirt", "seluar", "pants", "dress", "jacket", "shoes", "shoe", "kasut", "handbag", "jewellery", "jewelry"),
+            "Online Shopping" to listOf("shopee", "lazada", "tiktok shop", "temu", "shein", "amazon", "aliexpress", "taobao", "zalora"),
+            "Postage & Courier" to listOf("pos laju", "poslaju", "ninja van", "courier", "postage"),
+        ),
+        "subscriptions" to listOf(
+            "Streaming & Music" to listOf("netflix", "spotify", "youtube premium", "youtube music", "disney", "disney plus", "hotstar", "viu", "iqiyi", "wetv", "hbo", "hbo go", "prime video", "crunchyroll", "dazn", "tidal", "deezer", "joox", "astro go", "sooka", "unifi tv", "apple music", "apple tv"),
+            "Apps & Cloud" to listOf("openai", "chatgpt", "icloud", "google one", "google storage", "adobe", "microsoft 365", "office 365", "canva", "notion", "dropbox", "github", "figma", "grammarly", "anthropic", "claude ai", "midjourney", "perplexity", "1password", "evernote"),
+        ),
+        "home" to listOf(
+            "Cleaning & Laundry" to listOf("laundry", "laundrette", "laundromat", "dobi", "cleaning", "cleaning service"),
+            "Repairs & Tools" to listOf("plumber", "plumbing", "aircond", "air cond", "locksmith", "pest control", "renovation"),
+            "Furniture & Household" to listOf("furniture", "perabot"),
+            "Rent" to listOf("rumah sewa", "sewa rumah"),
+        ),
+        "family" to listOf(
+            "Pets" to listOf("pet", "pets", "pet shop", "petshop", "pet store", "pet food", "pet clinic", "pet salon", "pet grooming", "veterinary", "vet", "klinik haiwan", "klinik veterinar"),
+            "Children" to listOf("taska", "childcare", "child care", "daycare", "baby", "kids", "kidz"),
+        ),
+        "finance" to listOf(
+            "Zakat" to listOf("zakat"),
+            "Tax" to listOf("lhdn", "lembaga hasil", "hasil dalam negeri", "income tax", "cukai", "cukai pintu", "cukai tanah"),
+            "Loan" to listOf("ptptn", "loan", "pinjaman", "hire purchase"),
+            "Investment" to listOf("asnb", "amanah saham", "tabung haji", "stashaway", "wahed", "moomoo", "luno"),
+            "Fees & Fines" to listOf("saman", "bank charges", "service charge"),
+        ),
+        "health" to listOf(
+            "Active sport, fitness" to listOf("gym", "fitness", "fitness first", "celebrity fitness", "anytime fitness", "chi fitness", "jatomi", "yoga", "pilates"),
+        ),
+        "entertainment" to listOf(
+            "Movies, TV" to listOf("cinema", "cinemas", "movie theatre", "gsc", "golden screen", "tgv", "mbo", "lfs", "dadi", "imax"),
+            "Hobbies, games" to listOf("steam", "steampowered", "playstation", "nintendo", "xbox", "epic games", "riot games", "garena", "razer gold", "codashop", "unipin", "roblox", "arcade", "timezone", "esports", "cyber cafe", "internet cafe"),
+            "Active sport, fitness" to listOf("futsal", "badminton", "pickleball", "golf", "bowling", "swimming pool", "snooker", "billiard", "billiards"),
+            "Culture, sport events" to listOf("concert", "museum", "stadium", "ticketmaster", "ticket2u", "redtix", "eventbrite", "zoo", "aquarium"),
+        ),
+        "education" to listOf(
+            "Stationery" to listOf("stationery", "alat tulis"),
+        ),
+    )
+
+    /** The subcategory a shop or an item points to. The longest word wins, as above. */
+    fun detailName(text: String?, category: String): String? {
+        val rules = detailRules[categoryKey(category)] ?: return null
+        val phrase = " ${normalized(text ?: return null)} "
+        var best: Pair<String, Int>? = null
+        for ((detail, keywords) in rules) for (keyword in keywords) {
+            if (keyword.length > (best?.second ?: 0) && " $keyword " in phrase) best = detail to keyword.length
+        }
+        best?.let { return it.first }
+        return chain(text)?.takeIf { normalized(it) != normalized(text) }?.let { detailName(it, category) }
+    }
 
     /** Same shop, same key: branches and company suffixes are ignored. */
     fun merchantKey(merchant: String?): String? =

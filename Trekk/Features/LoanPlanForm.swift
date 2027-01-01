@@ -232,6 +232,10 @@ struct PayLaterPurchaseForm: View {
     @State private var merchant: String
     @State private var purchaseDate: Date
     @State private var category: CategoryPick
+    /// The user chose the category, or the plan has one, so what is typed or shown doesn't change it.
+    @State private var ownCategory: Bool
+    /// What it is while the name says nothing: Shopping, or what the model read in the picture.
+    @State private var unnamedCategory: CategoryPick
     @State private var amountText: String
     @State private var discountText: String
     @State private var downText: String
@@ -285,7 +289,10 @@ struct PayLaterPurchaseForm: View {
         _item = State(initialValue: editing?.item ?? "")
         _merchant = State(initialValue: editing?.merchant ?? "")
         _purchaseDate = State(initialValue: date)
-        _category = State(initialValue: editing?.pick ?? CategoryPick(main: categories.first { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey("Shopping") }?.id))
+        let shopping = CategoryPick(main: categories.first { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey("Shopping") }?.id)
+        _category = State(initialValue: editing?.pick ?? shopping)
+        _ownCategory = State(initialValue: editing != nil)
+        _unnamedCategory = State(initialValue: shopping)
         _amountText = State(initialValue: editing.map { Money.plain($0.financedSen) } ?? "")
         _discountText = State(initialValue: moneyText(editing?.discountSen))
         _downText = State(initialValue: moneyText(editing?.downPaymentSen))
@@ -325,6 +332,7 @@ struct PayLaterPurchaseForm: View {
             _merchant = State(initialValue: draft.merchant)
             _purchaseDate = State(initialValue: draft.purchaseDate)
             _category = State(initialValue: draft.category ?? _category.wrappedValue)
+            _ownCategory = State(initialValue: editing != nil || draft.category.map { $0 != shopping } ?? false)
             _amountText = State(initialValue: draft.amountText)
             _discountText = State(initialValue: draft.discountText)
             _downText = State(initialValue: draft.downText)
@@ -531,7 +539,11 @@ struct PayLaterPurchaseForm: View {
                 if new == .runningBalance, paymentMode == .automatic { paymentMode = .onCheck }
                 if new == .runningBalance, item.isEmpty { item = provider.title }
             }
-            .crops(chooser) { logo = $0 }
+            .onChange(of: item) { if !isAsFilledIn, kind == .plan, !ownCategory { category = knownCategory(item) ?? unnamedCategory } }
+            .crops(chooser) { picture in
+                logo = picture
+                Task { await look(at: picture) }
+            }
             .onChange(of: draft) { _, value in
                 if value != filledIn { filledIn = nil }
                 storeDraft(value)
@@ -621,7 +633,7 @@ struct PayLaterPurchaseForm: View {
         Section("Purchase") {
             nameRow
             if !provider.isOwnShop || !merchant.isEmpty { ClearableTextField(title: "Merchant (optional)", text: $merchant) }
-            CategoryPicker(categories: categories, selection: $category)
+            CategoryPicker(categories: categories, selection: Binding { category } set: { category = $0; ownCategory = true })
             DatePicker("Purchase date", selection: $purchaseDate, displayedComponents: .date)
                 .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
             if isLender || !discountText.isEmpty { LabeledContent("Discount") { MoneyField(title: "0.00", text: $discountText) } }
@@ -788,12 +800,26 @@ struct PayLaterPurchaseForm: View {
         screenshots = []
     }
 
+    /// The category a name points to, from what the user chose before or from its words. Other is no answer.
+    private func knownCategory(_ name: String) -> CategoryPick? {
+        guard let pick = try? repository.suggestedCategory(for: name, type: .expense),
+              categories.first(where: { $0.id == pick.categoryID }).map({ CategoryRules.categoryKey($0.name) != CategoryRules.categoryKey(CategoryRules.other) }) == true
+        else { return nil }
+        return pick
+    }
+
+    /// When the name says nothing, the on-device model looks at the picture and the name.
+    private func look(at picture: Data?) async {
+        func isOpen() -> Bool { editing == nil && kind == .plan && !ownCategory && knownCategory(item) == nil }
+        guard isOpen(), let pick = await AICategorizer.category(forItem: item, picture: picture, from: categories), isOpen() else { return }
+        category = pick
+        unnamedCategory = pick
+    }
+
     /// All fields at once: one by one, each would change the others.
     private func fill(with plan: TikTokPlan) {
-        // Other is no answer: the category stays as it is.
-        let pick = plan.name.flatMap { try? repository.suggestedCategory(for: $0, type: .expense) }
-        let isOther = categories.first { $0.id == pick?.categoryID }.map { CategoryRules.categoryKey($0.name) == CategoryRules.categoryKey(CategoryRules.other) } ?? true
-        let (new, check) = draft.filled(with: plan, category: isOther ? nil : pick) {
+        let pick = plan.name.flatMap { knownCategory($0) }
+        let (new, check) = draft.filled(with: plan, category: pick) {
             Self.suggestedFirstDue(provider: .tiktok, purchase: $0, tenure: $1, profiles: profileModels.map(\.value), preferred: preferredAccount)
         }
         filledIn = new
@@ -810,6 +836,8 @@ struct PayLaterPurchaseForm: View {
         item = new.item
         purchaseDate = new.purchaseDate
         if let pick = new.category { category = pick }
+        // Words that say nothing: the model on the phone reads the name, and the picture if there is one.
+        if pick == nil { Task { await look(at: logo) } }
         amountText = new.amountText
         tenure = new.tenure
         firstDue = new.firstDue

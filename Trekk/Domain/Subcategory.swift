@@ -193,6 +193,20 @@ extension Category {
 }
 
 extension [Category] {
+    /// `pick(named:)`, with the subcategory that the first of `texts` points to, if the user still has it.
+    func pick(named name: String, from texts: [String?]) -> CategoryPick? {
+        guard let pick = pick(named: name) else { return nil }
+        return detailed(pick, named: name, from: texts)
+    }
+
+    func detailed(_ pick: CategoryPick, named name: String, from texts: [String?]) -> CategoryPick {
+        guard let detail = texts.lazy.compactMap({ CategoryRules.detailName(for: $0, in: name) }).first,
+              let category = first(where: { $0.id == pick.categoryID }),
+              let one = category.subcategories.first(where: { $0.isOffered && CategoryRules.normalizedName($0.name) == CategoryRules.normalizedName(detail) })
+        else { return pick }
+        return CategoryPick(category, one)
+    }
+
     /// By the name a rule or a file uses. One of the categories that Life & Entertainment took the place of is found in there.
     func pick(named name: String, detail: String = "") -> CategoryPick? {
         let key = CategoryRules.categoryKey(name)

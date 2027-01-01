@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 220); Android 0.20.5
+- **Version:** 1.0 (build 221); Android 0.20.6
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 221) and Android 0.20.6, categories that learn more
+
+- Words now give subcategories (Setel is Transport, Fuel). Food stays Food.
+- The note and a plan's item suggest a category, and earlier choices come first.
+- When a plan's name says nothing, the on-device model reads its picture.
+- Editing a plan keeps the extra sen on the last instalment.
+- A long plan name stays clear of the menu button.
 
 ### 1.0 (build 220) and Android 0.20.5, one-line plan names
 

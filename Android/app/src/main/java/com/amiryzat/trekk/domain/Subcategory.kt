@@ -182,3 +182,13 @@ fun List<Category>.pick(name: String, detail: String = ""): CategoryPick? {
     val one = life.subcategory(CategoryPick(detail = detail.ifEmpty { CategoryRules.grouped[key] }))
     return CategoryPick(life, one.takeIf { detail.isNotEmpty() || it?.isOffered != false })
 }
+
+/** [pick], with the subcategory that the first of [texts] points to, if the user still has it. */
+fun List<Category>.pick(name: String, texts: List<String?>): CategoryPick? = pick(name)?.let { detailed(it, name, texts) }
+
+fun List<Category>.detailed(pick: CategoryPick, name: String, texts: List<String?>): CategoryPick {
+    val detail = texts.firstNotNullOfOrNull { CategoryRules.detailName(it, name) } ?: return pick
+    val category = find { it.id == pick.categoryId } ?: return pick
+    val one = category.subcategories.find { it.isOffered && CategoryRules.normalized(it.name) == CategoryRules.normalized(detail) } ?: return pick
+    return CategoryPick(category, one)
+}

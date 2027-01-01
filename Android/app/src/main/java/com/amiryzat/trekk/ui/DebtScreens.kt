@@ -278,7 +278,13 @@ fun BillPage(id: BillId) {
 @Composable
 private fun PlanTitle(provider: PayLaterProvider?, logo: String?, title: String, subtitle: String) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     ProviderBadge(provider, logo, 34.dp)
-    Column { Text(title, style = F.headline, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis); if (subtitle != title) Note(subtitle) }
+    // A name too long for one line takes two, in the lender's place.
+    var wraps by remember(title) { mutableStateOf(false) }
+    Column {
+        Text(title, style = if (wraps) F.subhead.semi else F.headline, color = c.text, maxLines = if (wraps) 2 else 1, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!wraps && it.hasVisualOverflow) wraps = true })
+        if (!wraps && subtitle != title) Note(subtitle)
+    }
 }
 
 /** Where the total comes from, so an estimate is never taken for the lender's figure. */

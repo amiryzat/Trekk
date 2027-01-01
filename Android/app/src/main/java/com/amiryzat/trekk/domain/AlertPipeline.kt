@@ -69,21 +69,40 @@ object AlertPipeline {
             method = PaymentMethod.BANK_TRANSFER, autoCategory = null).with(null))
     }
 
-    /** The category last confirmed for this shop, also its subcategory, then keyword rules, then Other. The rules only know main categories, and what became of them in Life & Entertainment. */
-    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE): CategoryPick? {
-        val key = CategoryRules.merchantKey(merchant) ?: return null
+    /** What the user last chose for this item or this merchant, else what the words of either point to, subcategory included. */
+    fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE,
+        note: String? = null): CategoryPick? {
+        val key = CategoryRules.merchantKey(merchant)
+        val noteKey = note?.let(CategoryRules::normalized)?.takeIf { it.isNotEmpty() }
+        if (key == null && noteKey == null) return null
         val byId = categories.associateBy { it.id }
         val asked = mutableMapOf<String, Boolean>()
-        fun isSame(name: String?) = name != null && asked.getOrPut(name) { CategoryRules.merchantKey(name) == key }
-        val keyword = CategoryRules.categoryName(merchant)
+        fun isSame(name: String?) = key != null && name != null && asked.getOrPut(name) { CategoryRules.merchantKey(name) == key }
+        // What was bought says more than a marketplace does.
+        val shop = CategoryRules.categoryName(merchant)
+        val item = CategoryRules.categoryName(note)
+        val keyword = if (shop == null || shop == "Shopping") item ?: shop else shop
+        val words = listOf(note.takeIf { keyword == item }, merchant.takeIf { keyword == shop })
         val subscriptions = CategoryRules.categoryKey("Subscriptions")
-        transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && it.categoryId in byId && (isSame(it.merchant) || isSame(it.extra.detected)) }
+        val history = transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && it.categoryId in byId }
             .sortedWith(compareByDescending<Transaction> { it.updatedAt }.thenByDescending { it.createdAt })
+        fun chosen(matches: (Transaction) -> Boolean): CategoryPick? {
             // Older automatic logs on the iPhone only ever assigned Subscriptions, and didn't record that it was automatic.
-            .firstOrNull { !(it.autoCategory == null && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && keyword == "Subscriptions" &&
-                CategoryRules.categoryKey(byId.getValue(it.categoryId!!).name) == subscriptions) }
-            ?.let { t -> val category = byId.getValue(t.categoryId!!); return CategoryPick(category, category.subcategory(t.extra)?.takeIf { it.isOffered }) }
+            val t = history.firstOrNull {
+                matches(it) && !(it.autoCategory == null && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && keyword == "Subscriptions" &&
+                    CategoryRules.categoryKey(byId.getValue(it.categoryId!!).name) == subscriptions)
+            } ?: return null
+            val category = byId.getValue(t.categoryId!!)
+            val pick = CategoryPick(category, category.subcategory(t.extra)?.takeIf { it.isOffered })
+            // A category chosen without a subcategory gets the one the words name.
+            return if (pick.detail != null || keyword == null || categories.pick(keyword)?.categoryId != category.id) pick else categories.detailed(pick, keyword, words)
+        }
+        if (noteKey != null) chosen { it.note?.let(CategoryRules::normalized) == noteKey }?.let { return it }
+        chosen { isSame(it.merchant) || isSame(it.extra.detected) }?.let { return it }
         // Who paid says nothing about what money in is for.
-        return ((if (type == TransactionType.INCOME) listOf("Income", "Salary") else listOfNotNull(keyword)) + CategoryRules.other).firstNotNullOfOrNull { categories.pick(it) }
+        if (type == TransactionType.INCOME) return listOf("Income", "Salary", CategoryRules.other).firstNotNullOfOrNull { categories.pick(it) }
+        keyword?.let { categories.pick(it, words) }?.let { return it }
+        // Without a merchant there is nothing to call Other.
+        return if (key == null) null else categories.pick(CategoryRules.other)
     }
 }

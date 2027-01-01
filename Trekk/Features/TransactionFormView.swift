@@ -148,6 +148,7 @@ struct TransactionFormView: View {
                         .listRowInsets(EdgeInsets())
                 }
                 .onChange(of: merchant, initial: true) { suggestCategory() }
+                .onChange(of: note) { suggestCategory() }
                 .onChange(of: type) { _, new in
                     if new == .transfer {
                         pick = CategoryPick()
@@ -383,7 +384,7 @@ struct TransactionFormView: View {
     private func suggestCategory() {
         guard !manuallyPickedCategory, editing == nil || editing?.status == .needsReview else { return }
         if categoryID != nil && !showsAutomaticCategory { return }
-        pick = (try? repository.suggestedCategory(for: merchant, type: type)) ?? CategoryPick()
+        pick = (try? repository.suggestedCategory(for: merchant, note: note, type: type)) ?? CategoryPick()
         showsAutomaticCategory = categoryID != nil
     }
 
