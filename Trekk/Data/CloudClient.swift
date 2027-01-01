@@ -34,11 +34,11 @@ enum CloudError: Error, Equatable {
     }
 
     init(status: Int, body: Data) {
-        struct Reply: Decodable { var error_code: String? }
+        struct Reply: Decodable { var error_code: String?; var google: Bool? }
         // 5xx and an unexplained 429 are the server's trouble (or a paused project), not this data's.
         if status >= 500 || status == 408 || status == 0 { self = .offline }
-        else if let code = (try? JSONDecoder().decode(Reply.self, from: body))?.error_code,
-                let problem = PasswordProblem(rawValue: code) { self = .password(problem) }
+        else if let reply = try? JSONDecoder().decode(Reply.self, from: body), let code = reply.error_code,
+                let problem = PasswordProblem(rawValue: code) { self = .password(problem == .wrong && reply.google == true ? .noPassword : problem) }
         else if status == 429 { self = .offline }
         else { self = .rejected(status) }
     }
@@ -52,6 +52,8 @@ enum PasswordProblem: String {
     case codeWrong = "otp_expired", codeTooSoon = "over_email_send_rate_limit", tooFast = "over_request_rate_limit"
     case emailInvalid = "email_address_invalid", emailNotAllowed = "email_address_not_authorized", emailTaken = "email_exists"
     case emailUnverified = "reset_unverified", emailUnknown = "reset_unknown"
+    /// The account signs in with Google and has no password yet. The server says "google" beside another answer.
+    case emailIsGoogles = "google_email", noPassword = "google_no_password"
     case connectedElsewhere = "identity_already_exists", onlyWay = "single_identity_not_deletable", linkingOff = "manual_linking_disabled"
 
     var message: String {
@@ -59,7 +61,7 @@ enum PasswordProblem: String {
         case .weak: "That password is too easy to guess. Choose another one."
         case .same: "That's already your password. Choose a different one."
         case .loginTooOld: "Sign out, sign in again, then set the password."
-        case .wrong: "Wrong username, email or password. No password yet? Use Google."
+        case .wrong: "Wrong username, email or password."
         case .switchedOff: "Password login isn't switched on for Trekk yet."
         case .nameTaken: "That username is taken. Choose another one."
         case .nameInvalid: "Use 3 to 20 letters, numbers, dots or underscores."
@@ -69,7 +71,9 @@ enum PasswordProblem: String {
         case .tooFast: "Too many tries. Wait a few minutes."
         case .emailInvalid: "That email address doesn't work. Check it."
         case .emailNotAllowed: "Trekk can't send emails yet."
-        case .emailTaken: "That email already has a Trekk account. Sign in with it instead."
+        case .emailTaken: "This email already has an account. Sign in instead."
+        case .emailIsGoogles: "This email already has an account that signs in with Google. Continue with Google instead."
+        case .noPassword: "This account signs in with Google and has no password yet. Continue with Google, or create one with Forgot password."
         case .emailUnverified: "This email isn't verified, so it can't reset the password."
         case .emailUnknown: "No Trekk account has this email."
         case .connectedElsewhere: "That account is already connected to another Trekk account. Sign in with it instead."
@@ -90,6 +94,8 @@ struct CloudSession: Codable, Equatable, Sendable {
     var name: String?
     /// The address typed at sign-up, while nobody has proven whose it is. It signs in and is shown, nothing more.
     var typedEmail: String?
+    /// As it was at this login. Only for someone who forgot their password, to say whether they create one or change it.
+    var hasPassword: Bool?
 }
 
 /// What the server lets people sign in with. Kept on the phone, so the pages look the same while offline.
@@ -303,11 +309,12 @@ struct LoginInfo: Equatable {
         return try await session(from: request("functions/v1/username"), body)
     }
 
-    /// Whether an account can still be made with this address.
-    func isFree(email: String) async throws -> Bool {
-        struct Reply: Decodable { var free: Bool }
+    /// Throws when this address already has an account, and says how that one signs in.
+    func checkIsFree(email: String) async throws {
+        struct Reply: Decodable { var free: Bool; var google: Bool? }
         let data = try await send(try request("functions/v1/username", "POST", ["action": "email".json, "email": email.json]))
-        return try JSONDecoder().decode(Reply.self, from: data).free
+        let reply = try JSONDecoder().decode(Reply.self, from: data)
+        if !reply.free { throw CloudError.password(reply.google == true ? .emailIsGoogles : .emailTaken) }
     }
 
     func token(_ grant: String, _ body: [String: String]) async throws -> CloudSession {
@@ -334,7 +341,8 @@ struct LoginInfo: Equatable {
         if !isProven, case .string(let text)? = reply.user.user_metadata?["typed_email"] { typed = text }
         return CloudSession(accessToken: reply.access_token, refreshToken: reply.refresh_token,
                             expiresAt: Date(timeIntervalSinceNow: reply.expires_in), userID: reply.user.id.lowercased(),
-                            email: isProven ? email : "", name: name, typedEmail: typed)
+                            email: isProven ? email : "", name: name, typedEmail: typed,
+                            hasPassword: reply.user.user_metadata?["has_password"] == .bool(true))
     }
 
     /// Ends this phone's session. Works offline too; the server copy then expires by itself.

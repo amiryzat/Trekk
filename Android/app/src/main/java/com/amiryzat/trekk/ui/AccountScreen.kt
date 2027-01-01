@@ -256,8 +256,7 @@ private fun VerifyEmailPage(address: String) {
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CodePage(address, boxes, problem) { problem = null; check() }
-                BigButton("Verify Email", Modifier.padding(top = 20.dp, bottom = 8.dp), enabled = boxes.code.length == codeLength && !busy) { check() }
-                ResendLine(sentAt, !busy, ::again)
+                Box(Modifier.padding(top = 8.dp)) { ResendLine(sentAt, !busy, ::again) }
             }
         }
     }
@@ -307,7 +306,6 @@ private fun EmailPage(old: String) {
             Section(footer = if (old.isEmpty()) "We send a code to it." else "We send a code to it, and one to $old.") {
                 Plain(typed, "New email", ContentType.EmailAddress) { typed = it }
             }
-            MeantAddress(typed) { typed = it }
         } else {
             for (address in listOf(old, sent)) if (address.isNotEmpty()) Section("Code sent to $address") {
                 if (address in confirmed) FormText("Confirmed", c.income, F.body) else {

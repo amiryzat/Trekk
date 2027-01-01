@@ -92,7 +92,7 @@ object PretendServer {
 
     private fun no(code: String, status: Int = 400) = status to JSONObject().put("error_code", code).toString()
     private fun session(user: User) = 200 to JSONObject().put("access_token", "token-${user.id}").put("refresh_token", "again-${user.id}").put("expires_in", 3600)
-        .put("user", JSONObject().put("id", user.id).put("email", user.email).put("user_metadata", JSONObject().putOpt("typed_email", user.typed))).toString()
+        .put("user", JSONObject().put("id", user.id).put("email", user.email).put("user_metadata", JSONObject().putOpt("typed_email", user.typed).put("has_password", user.marked))).toString()
 
     private fun mail(email: String): Pair<Int, String> {
         if (System.currentTimeMillis() - (sentAt[email] ?: 0) < 60_000) return no("over_email_send_rate_limit", 429)
@@ -138,14 +138,16 @@ object PretendServer {
                 else -> session(users.first { it.id == text("auth_code") }) // the browser's code is the user's id here
             }
             "functions/v1/username" -> {
-                fun taken(email: String) = users.any { it.email.equals(email, true) || it.typed.equals(email, true) }
+                // Someone who only asked for a code has no account yet.
+                fun taken(email: String) = users.any { it.typed.equals(email, true) || it.email.equals(email, true) && (it.username != null || it.marked || "google" in it.providers) }
+                fun google(name: String) = users.any { (it.email.equals(name, true) || it.username.equals(name, true)) && "google" in it.providers && !it.marked }
                 return when (text("action")) {
-                    "email" -> 200 to """{"free":${!taken(text("email"))}}"""
+                    "email" -> 200 to """{"free":${!taken(text("email"))},"google":${google(text("email"))}}"""
                     "reset" -> if (users.any { it.email.equals(text("email"), true) }) 200 to "{}" else no(if (taken(text("email"))) "reset_unverified" else "reset_unknown")
                     "signup" -> if (users.any { it.username.equals(text("username"), true) }) no("username_taken") else if (body.has("email") && taken(text("email"))) no("email_exists")
                         else session(add("$count@username.trekk.invalid", text("password"), text("username")).apply { typed = text("email").ifEmpty { null } })
                     // A proven address comes before a typed one.
-                    else -> users.sortedBy { it.typed.equals(text("username"), true) }.firstOrNull { user -> listOf(user.username, user.email, user.typed).any { it.equals(text("username"), true) } && user.password == text("password") }?.let(::session) ?: no("invalid_credentials")
+                    else -> users.sortedBy { it.typed.equals(text("username"), true) }.firstOrNull { user -> listOf(user.username, user.email, user.typed).any { it.equals(text("username"), true) } && user.password == text("password") }?.let(::session) ?: (400 to """{"error_code":"invalid_credentials","google":${google(text("username"))}}""")
                 }
             }
         }

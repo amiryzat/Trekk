@@ -1,5 +1,20 @@
 [
   {
+    "iosBuild": "241",
+    "iosVersion": "1.0",
+    "androidBuild": 163,
+    "androidVersion": "0.26.0",
+    "improvements": [
+      "The code from your email is checked as soon as it is complete, without a button.",
+      "Forgot password also creates a first password for an account that signs in with Google."
+    ],
+    "fixes": [
+      "Create Account stops at an email that already has an account and says how that account signs in.",
+      "Signing in with a password tells you when the account only uses Google.",
+      "The email field no longer suggests another address."
+    ]
+  },
+  {
     "iosBuild": "240",
     "iosVersion": "1.0",
     "fixes": ["Clear stays next to the digits when you enter an amount on iPhone."]

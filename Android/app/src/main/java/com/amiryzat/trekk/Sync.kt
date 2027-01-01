@@ -35,7 +35,9 @@ data class Session(val access: String, val refresh: String, val expiresAt: Long,
     /** The name on the Google account. Null in a login kept by 0.9.15 or older, until its next refresh. */
     val name: String? = null,
     /** The address typed at sign-up, while nobody has proven whose it is. It signs in and is shown, nothing more. */
-    val typedEmail: String? = null)
+    val typedEmail: String? = null,
+    /** As it was at this login, and not stored. Only for someone who forgot their password, to say whether they create one or change it. */
+    val hasPassword: Boolean = false)
 
 sealed class CloudError(message: String) : Exception(message) {
     class Offline : CloudError("Can't reach the server. Trekk keeps working and syncs when you're back online.")
@@ -49,7 +51,7 @@ sealed class CloudError(message: String) : Exception(message) {
     companion object {
         /** What the login server means by its `error_code`. Null for one Trekk doesn't know. */
         fun explain(code: String?) = when (code) {
-            "invalid_credentials" -> "Wrong username, email or password. No password yet? Use Google."
+            "invalid_credentials" -> "Wrong username, email or password."
             "email_provider_disabled" -> "Password login isn't switched on for Trekk yet."
             "weak_password" -> "That password is too easy to guess. Choose another one."
             "same_password" -> "That's already your password. Choose a different one."
@@ -62,7 +64,10 @@ sealed class CloudError(message: String) : Exception(message) {
             "over_request_rate_limit" -> "Too many tries. Wait a few minutes."
             "email_address_invalid" -> "That email address doesn't work. Check it."
             "email_address_not_authorized" -> "Trekk can't send emails yet."
-            "email_exists" -> "That email already has a Trekk account. Sign in with it instead."
+            "email_exists" -> "This email already has an account. Sign in instead."
+            // The account signs in with Google and has no password yet. The server says "google" beside another answer.
+            "google_email" -> "This email already has an account that signs in with Google. Continue with Google instead."
+            "google_no_password" -> "This account signs in with Google and has no password yet. Continue with Google, or create one with Forgot password."
             "reset_unverified" -> "This email isn't verified, so it can't reset the password."
             "reset_unknown" -> "No Trekk account has this email."
             "identity_already_exists" -> "That account is already connected to another Trekk account. Sign in with it instead."
@@ -166,8 +171,11 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
     fun usernameSession(action: String, username: String, password: String, email: String? = null) =
         session(send("POST", "functions/v1/username", JSONObject().put("action", action).put("username", username).put("password", password).putOpt("email", email).toString()))
 
-    /** Whether an account can still be made with this address. */
-    fun isEmailFree(email: String) = JSONObject(send("POST", "functions/v1/username", JSONObject().put("action", "email").put("email", email).toString())).getBoolean("free")
+    /** Throws when this address already has an account, and says how that one signs in. */
+    fun checkIsFree(email: String) {
+        val answer = JSONObject(send("POST", "functions/v1/username", JSONObject().put("action", "email").put("email", email).toString()))
+        if (!answer.getBoolean("free")) throw CloudError.Rejected(400, if (answer.optBoolean("google")) "google_email" else "email_exists")
+    }
 
     /** The login's reserved username. */
     fun username(login: Session? = null): String? = JSONArray(authorized("GET", "rest/v1/usernames?select=username", login = login)).optJSONObject(0)?.getString("username")
@@ -189,7 +197,8 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
         return Session(reply.getString("access_token"), reply.getString("refresh_token"),
             System.currentTimeMillis() + reply.getLong("expires_in") * 1000, user.getString("id"), if (proven) email else "",
             user.optJSONObject("user_metadata")?.run { optString("full_name").ifEmpty { optString("name") } }?.ifEmpty { null },
-            if (proven) null else user.optJSONObject("user_metadata")?.optString("typed_email")?.ifEmpty { null })
+            if (proven) null else user.optJSONObject("user_metadata")?.optString("typed_email")?.ifEmpty { null },
+            user.optJSONObject("user_metadata")?.opt("has_password") == true)
     }
 
     fun logOut() {
@@ -265,7 +274,7 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
             if (status in 200..299) return http.inputStream.use { it.readBytes().decodeToString() }
             // 5xx and an unexplained 429 are the server's trouble (or a paused project), not this data's.
             if (status >= 500 || status == 408) throw CloudError.Offline()
-            val code = try { JSONObject(http.errorStream.use { it.readBytes().decodeToString() }).optString("error_code") } catch (_: Exception) { null }
+            val code = try { JSONObject(http.errorStream.use { it.readBytes().decodeToString() }).run { optString("error_code").let { if (it == "invalid_credentials" && optBoolean("google")) "google_no_password" else it } } } catch (_: Exception) { null }
             throw if (status == 429 && CloudError.explain(code) == null) CloudError.Offline() else CloudError.Rejected(status, code)
         } catch (_: IOException) { throw CloudError.Offline() } finally { http.disconnect() }
     }
@@ -486,7 +495,7 @@ class Sync private constructor(private val app: Context) {
     fun signUp(username: String, password: String, email: String) = task { accept(cloud.usernameSession("signup", username, password, EmailAddress.clean(email)), new = true) }
 
     /** Null when an account can still be made with it. */
-    suspend fun checkIsFree(email: String) = problem { if (!cloud.isEmailFree(EmailAddress.clean(email))) throw CloudError.Rejected(400, "email_exists") }
+    suspend fun checkIsFree(email: String) = problem { cloud.checkIsFree(EmailAddress.clean(email)) }
 
     // MARK: Codes by email
 
@@ -505,25 +514,32 @@ class Sync private constructor(private val app: Context) {
     /** Left before the last step. */
     fun dropUnfinished() { val login = unfinished ?: return; unfinished = null; worker.execute { cloud.end(login) } }
 
-    /** Null when it was sent. */
+    /** Null when it was sent. Supabase's code for a new account would also open one that exists, so that is asked first. */
     suspend fun sendCode(email: String, recovering: Boolean) = problem {
         if (recovering) {
             val verifier = Cloud.verifier()
             cloud.sendReset(EmailAddress.key(email), verifier)
             remember(null, null) // a Google login that was left in the browser doesn't wait for this link
             vault.save("reset", verifier)
-        } else cloud.sendCode(EmailAddress.key(email))
+        } else { cloud.checkIsFree(EmailAddress.clean(email)); cloud.sendCode(EmailAddress.key(email)) }
         prefs.edit().putString("trekk.login.sent", JSONObject().put("email", EmailAddress.clean(email)).put("recovering", recovering).put("at", System.currentTimeMillis()).toString()).apply()
     }
 
-    /** Null when the code was right. Then the login is [unfinished], or it is signing in already. */
+    /** Null when the code was right. Then the login is [unfinished]. Signing up never opens an account that exists: the address
+     *  was checked before the code went out, but the account can have been made meanwhile. */
     suspend fun verify(code: String, email: String, recovering: Boolean) = problem {
         val session = cloud.verify(code, EmailAddress.key(email), recovering)
         forgetCode()
-        // Someone new has only this email. A login with a password or Google just lacks a username, which is asked for after signing in.
-        // The code works once. Should the next answers not come, signing in goes on too.
-        val new = !recovering && try { cloud.username(session) == null && cloud.info(session).run { !hasPassword && identities.all { it.provider == "email" } } } catch (_: CloudError.Offline) { false }
-        if (recovering || new) unfinished = session else task { accept(session) }
+        if (!recovering) {
+            // Someone who left sign-up after the code is still new. The server's `trekk_email_taken` asks the same.
+            val named = cloud.username(session) != null
+            val info = cloud.info(session)
+            if (named || info.hasPassword || info.identities.any { it.provider != "email" }) {
+                cloud.end(session)
+                throw CloudError.Rejected(400, if (info.has("google") && !info.hasPassword) "google_email" else "email_exists")
+            }
+        }
+        unfinished = session
     }
 
     /** Signs the [unfinished] login in, after setting what was chosen. */

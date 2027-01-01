@@ -26,13 +26,13 @@ Supabase's own mail only reaches the project's team, two an hour, and without a 
 `login_options` has one row that both apps read: `email_codes` (ask for a code at sign-up, and offer changing the email) and `linking` (connect or disconnect Google). Setting them back to false hides those steps again, without an app update. Never set them before the mail service works.
 
 - The function `account` does what Supabase's own calls can't: `adopt_email` gives a username account a real address (a login to that address is the proof, and only an unused one is accepted; the typed address in `usernames` is cleared then), `adopt_google` runs after connecting Google: it gives an account without an address the Google one, and disconnects Google again when another account has proven that address (`trekk_email_of_another`), and `keep_password` lets someone disconnect Google. It checks the caller's token itself, so `verify_jwt` is off.
-- After a change, run [tests/login_options.sql](tests/login_options.sql) as postgres. It rolls back and must end in PASS.
+- After a change, run [tests/login_options.sql](tests/login_options.sql) and [tests/sign_up_email.sql](tests/sign_up_email.sql) as postgres. They roll back and must end in PASS.
 
 ## Passwords
 
 - New passwords have at least 8 characters, checked by the apps and by the function `username`. Older, shorter ones keep working. Supabase's own minimum stays at 8.
 - Creating a password in Profile doesn't add an `email` identity on the live server (checked 23 December 2026), so the apps also write `has_password` in the user's metadata to know that one exists.
-- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account whose email isn't confirmed can't be reset this way: its password can only be changed on a phone that is still logged in, until the email is confirmed. Supabase says nothing about it, so the apps ask `username` first (`reset`), which uses `trekk_can_reset`.
+- A forgotten password is replaced through an email: a link that opens Trekk (PKCE, redirect `com.amiryzat.trekk://auth/callback`) or its code. An account whose email isn't confirmed can't be reset this way: its password can only be changed on a phone that is still logged in, until the email is confirmed. Supabase says nothing about it, so the apps ask `username` first (`reset`), which uses `trekk_can_reset`. An account that only uses Google gets its first password the same way.
 
 - Signing out ends only that phone's login (`scope=local`). Changing the password ends the others.
 
@@ -42,7 +42,9 @@ Supabase's own mail only reaches the project's team, two an hour, and without a 
 - Supabase can't log in with a username, so the Edge Function `username` does (`{"action": "login", "username" (or an email), "password"}`, `{"action": "signup", "username", "password", "email"}` and `{"action": "email", "email"}`, which says whether an address is free, and `{"action": "reset", "email"}`, which says why a reset email can't reach an address). It answers with the same session as Supabase's own login. It never tells anyone the email behind a name, and an unknown name looks like a wrong password.
 - It gives a new account the address `<random>@username.trekk.invalid`, which can't exist. The apps never show it. Don't switch on automatic email confirmation instead: anyone could then claim someone else's address.
 - The email typed at sign-up is only in `usernames.email` (one account each, whatever the capitals) and in the login's `typed_email`. It signs in with that account's password and does nothing else. If its owner later comes with Google, they get their own account, and at a login with the address the confirmed one is tried first. Never copy it to the login's real address without a code.
-- `email` tells anyone whether an address has an account, as most sign-up pages do. It counts towards the limit of tries.
+- The apps ask `email` before every sign-up code, because Supabase's code also signs in to an account that exists. An address counts as taken (`trekk_email_taken`) once its login has a username, a password or Google, or when someone typed it at sign-up. A login left behind by a code alone doesn't count, so an unfinished sign-up can be repeated.
+- `"google": true` in the answers of `email` and of a refused `login` means that the account signs in with Google and has no password yet (`trekk_google_only`).
+- `email` tells anyone whether an address has an account, as most sign-up pages do, and whether it only uses Google. It counts towards the limit of tries.
 - It uses the secret key that Supabase puts in the function's own environment. It is deployed with `verify_jwt` off, because people call it before they are logged in. After changing the file, deploy it again.
 - `login_attempts` counts tries for an hour. Only the function can use it, so the security check's note that it has no policies is intended.
 - After a change, run [tests/usernames.sql](tests/usernames.sql) as postgres. It rolls back and must end in PASS.

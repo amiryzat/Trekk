@@ -18,18 +18,6 @@ import Testing
         #expect(EmailAddress.clean(" ZZ@Example.com\n") == "ZZ@Example.com" && EmailAddress.key(" ZZ@Example.com\n") == "zz@example.com")
     }
 
-    @Test func typingSlipsAreOnlyOffered() {
-        for (typed, meant) in [("gmial.com", "gmail.com"), ("gmal.com", "gmail.com"), ("gmaill.com", "gmail.com"), ("gmail.co", "gmail.com"),
-                               ("gmail.con", "gmail.com"), ("GMIAL.com", "gmail.com"), ("yaho.com", "yahoo.com"), ("hotmial.com", "hotmail.com"),
-                               ("outlok.com", "outlook.com"), ("iclod.com", "icloud.com")] {
-            #expect(EmailAddress.suggestion("Zz.Synthetic@\(typed)") == "Zz.Synthetic@\(meant)", "\(typed)")
-        }
-        for right in ["mail.com", "ymail.com", "me.com", "company.my", "gmail.com", "yahoo.com.my", "gamil.company", "gmx.com", "", "g"] {
-            #expect(EmailAddress.suggestion("zz@\(right)") == nil, "\(right)")
-        }
-        #expect(EmailAddress.suggestion("gmial.com") == nil && EmailAddress.suggestion("@gmial.com") == nil)
-    }
-
     @Test func newPasswords() {
         func problem(_ text: String, _ again: String? = nil) -> String? {
             PasswordRules.problem(text, repeated: again ?? text, username: "zz_synthetic_long", email: "zz.synthetic.person@example.com")
@@ -108,7 +96,7 @@ extension ProfileTests {  // one after the other with the rest: they share the p
             StubServer.replies["POST auth/v1/verify"] = (200, session("USER-A", "zz@example.com"))
             StubServer.replies["GET rest/v1/usernames"] = (200, "[]")
             StubServer.replies["GET auth/v1/user"] = (200, #"{"identities":[{"provider":"email"}]}"#)
-            let login = try #require(try await engine.verify("123456", for: "zz@example.com"))
+            let login = try await engine.verify("123456", for: "zz@example.com")
             #expect(!engine.isLoggedIn && repo.linkedUserID == nil && repo.linkedEmail == nil)
 
             StubServer.replies["POST rest/v1/usernames"] = (409, "{}")
@@ -126,27 +114,37 @@ extension ProfileTests {  // one after the other with the rest: they share the p
         }
     }
 
-    @Test func someoneWithAUsernameIsSimplySignedIn() async throws {
-        try await withEngine { engine, repo in
-            StubServer.replies["POST auth/v1/verify"] = (200, session("USER-A", "zz@example.com"))
-            StubServer.replies["GET rest/v1/usernames"] = (200, #"[{"username":"zz"}]"#)
-            let fresh = try await engine.verify("123456", for: "zz@example.com")
-            #expect(fresh == nil)
-            #expect(engine.isLoggedIn && repo.linkedUserID == "user-a")
+    /// Signing up with an address that has an account sends no code, and says how that account signs in.
+    @Test func signUpStopsAtAnAddressThatHasAnAccount() async throws {
+        try await withEngine { engine, _ in
+            StubServer.replies["POST auth/v1/otp"] = (200, "{}")
+            for (answer, problem) in [(#"{"free":false}"#, PasswordProblem.emailTaken), (#"{"free":false,"google":true}"#, .emailIsGoogles)] {
+                StubServer.replies["POST functions/v1/username"] = (200, answer)
+                await #expect(throws: CloudError.password(problem)) { try await engine.startSignUp(email: "zz@example.com") }
+            }
+            #expect(!StubServer.seen.contains { $0.request.url!.path().contains("otp") })
+            StubServer.replies["POST functions/v1/username"] = (200, #"{"free":true}"#)
+            try await engine.startSignUp(email: "zz@example.com")
+            #expect(StubServer.seen.contains { $0.request.url!.path().contains("otp") })
+            StubServer.replies["POST functions/v1/username"] = (400, #"{"error_code":"invalid_credentials","google":true}"#)
+            await engine.logIn(name: "zz@example.com", password: "purple kettle under rain")
+            #expect(engine.status == .failed(PasswordProblem.noPassword.message) && !engine.isLoggedIn)
         }
     }
 
-    /// Someone who already has a login but never chose a username is signed in, not made to choose a new password.
-    @Test func aCodeForSomeoneWithGoogleOnly() async throws {
+    /// The account was made after the code went out. The code must not open it.
+    @Test func aSignUpCodeNeverOpensAnAccount() async throws {
         try await withEngine { engine, repo in
             StubServer.replies["POST auth/v1/verify"] = (200, session("USER-A", "zz@example.com"))
-            StubServer.replies["GET rest/v1/usernames"] = (200, "[]")
-            StubServer.replies["GET auth/v1/user"] = (200, #"{"identities":[{"provider":"email"}]}"#)
-            let someoneNew = try await engine.verify("123456", for: "zz@example.com")
-            #expect(someoneNew != nil && !engine.isLoggedIn)
-            StubServer.replies["GET auth/v1/user"] = (200, #"{"identities":[{"provider":"google"},{"provider":"email"}]}"#)
-            let known = try await engine.verify("123456", for: "zz@example.com")
-            #expect(known == nil && engine.isLoggedIn && repo.linkedUserID == "user-a")
+            StubServer.replies["POST auth/v1/logout"] = (204, "")
+            for (name, user, problem) in [(#"[{"username":"zz"}]"#, #"{"identities":[{"provider":"email"}]}"#, PasswordProblem.emailTaken),
+                                          ("[]", #"{"identities":[{"provider":"google"},{"provider":"email"}]}"#, .emailIsGoogles),
+                                          ("[]", #"{"identities":[{"provider":"google"}],"user_metadata":{"has_password":true}}"#, .emailTaken)] {
+                StubServer.replies["GET rest/v1/usernames"] = (200, name)
+                StubServer.replies["GET auth/v1/user"] = (200, user)
+                await #expect(throws: CloudError.password(problem)) { try await engine.verify("123456", for: "zz@example.com") }
+                #expect(!engine.isLoggedIn && repo.linkedUserID == nil && StubServer.seen.last?.request.url?.query() == "scope=local")
+            }
         }
     }
 
@@ -170,7 +168,7 @@ extension ProfileTests {  // one after the other with the rest: they share the p
             #expect(try bodies("auth/v1/token") == [["auth_code": "zz".json, "code_verifier": verifier.json]])
             StubServer.replies["POST auth/v1/verify"] = (200, session("USER-A", "zz@example.com"))
             let same = try await engine.verify("123456", for: "zz@example.com", recovering: true)
-            #expect(same?.userID == login.userID)
+            #expect(same.userID == login.userID)
 
             StubServer.replies["PUT auth/v1/user"] = (422, #"{"error_code":"same_password"}"#)
             await #expect(throws: CloudError.password(.same)) { try await engine.resetPassword(login, to: "purple kettle under rain") }

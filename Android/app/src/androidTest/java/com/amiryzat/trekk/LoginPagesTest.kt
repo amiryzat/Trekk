@@ -15,10 +15,10 @@ class LoginPagesTest : PretendScreen() {
     @Test fun oneFirstPageAndNoWayAround() {
         server.emailCodes = false; sync.checkOptions(); settle(); server.add("used@example.com", password, "taken_name")
         open(); for (words in listOf("Trekk", "Email or username", "Password", "Forgot password?", "Sign In", "Sign in with Google", signUp)) sees(words); assertFalse(atHome())
-        tap(signUp); sees(email); sees("Step 1 of 3"); type("Email", "used@example.com"); tap("Continue"); sees("That email already has a Trekk account. Sign in with it instead.")
+        tap(signUp); sees(email); sees("Step 1 of 3"); type("Email", "used@example.com"); tap("Continue"); sees("This email already has an account. Sign in instead.")
         type("Email", "free@example.com"); tap("Continue"); choosePassword("seven77"); sees("Use at least 8 characters."); tap("Back"); sees("free@example.com")
-        tap("Already have an account? Sign in"); sees("Forgot password?"); type("Email or username", "nobody@example.com"); type("Password", "not the password"); tap("Sign In")
-        sees("Wrong username, email or password. No password yet? Use Google."); assertNull(state.email)
+        tap("Already have an account? Sign in"); sees("Forgot password?"); sees("free@example.com"); type("Email or username", "nobody@example.com"); type("Password", "not the password"); tap("Sign In")
+        sees("Wrong username, email or password."); assertNull(state.email)
         tap("Forgot password?"); sees("Forgot your password?"); sees("nobody@example.com")
         tap("Back"); tap(signUp); sees("nobody@example.com"); tap("Back"); assertFalse(atHome()); sees("Sign in with Google"); open(); assertFalse("not after a restart either", atHome())
         assertTrue(state.needsSignIn)

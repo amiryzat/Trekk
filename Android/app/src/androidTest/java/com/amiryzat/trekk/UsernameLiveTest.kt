@@ -89,7 +89,7 @@ class UsernameLiveTest {
         // Another phone of the first person gets their data and name back.
         freshPhone()
         assertNull(logIn(a, "wrong-$stamp").email)
-        assertEquals("Wrong username, email or password. No password yet? Use Google.", sync.state.value.error)
+        assertEquals("Wrong username, email or password.", sync.state.value.error)
         state = logIn(" ${a.uppercase()}@example.com ")
         assertEquals("", state.email); assertEquals(a, shown)
         assertEquals(listOf("Synthetic"), store.book().accounts.map { it.name })

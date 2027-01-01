@@ -153,7 +153,7 @@ struct WelcomeView: View {
                                 case .code: codePage.transition(slide)
                                 case .password: form("Create a password") { newPasswordFields }.transition(slide)
                                 case .details, .username: form("Choose a username") { usernameField }.transition(slide)
-                                case .newPassword: form("New password") { newPasswordFields }.transition(slide)
+                                case .newPassword: form(fresh?.hasPassword == true ? "New password" : "Create a password") { newPasswordFields }.transition(slide)
                                 }
                             }
                             buttons
@@ -216,7 +216,12 @@ struct WelcomeView: View {
         .onChange(of: engine.status) { _, status in
             if case .failed(let message) = status { withAnimation(movement) { problem = said(message) } }
         }
-        .onChange(of: problem) { _, problem in if let problem { AccessibilityNotification.Announcement(problem).post() } }
+        .onChange(of: problem) { _, problem in
+            guard let problem else { return }
+            AccessibilityNotification.Announcement(problem).post()
+            // The way on is the Google button, and the keyboard hides it.
+            if [PasswordProblem.emailIsGoogles, .noPassword].contains(where: { $0.message == problem }) { focus = nil }
+        }
         .onChange(of: engine.isSigningIn) { _, isSigningIn in if !isSigningIn { isWithProvider = false; proceed() } }
         .onChange(of: engine.takenUsername) { _, _ in proceed() }
         .onChange(of: engine.isLoggedIn) { _, isLoggedIn in
@@ -299,20 +304,13 @@ struct WelcomeView: View {
         }
     }
 
-    @ViewBuilder private var emailField: some View {
+    private var emailField: some View {
         field("Email", .email) {
             ClearableTextField(title: "Email", text: typed($email), prompt: "you@example.com")
                 .usernameKeyboard(.emailAddress)
                 .focused($focus, equals: .email)
                 .submitLabel(.continue)
                 .onSubmit(submit)
-        }
-        if let meant = EmailAddress.suggestion(email) {
-            Button { typed($email).wrappedValue = meant } label: { Text("Did you mean \(Text(meant).foregroundStyle(Theme.apricot).fontWeight(.semibold))?") }
-                .buttonStyle(.press)
-                .font(Theme.font(.subheadline))
-                .foregroundStyle(Theme.muted)
-                .frame(minHeight: 32)
         }
     }
 
@@ -399,7 +397,8 @@ struct WelcomeView: View {
 
     @ViewBuilder private var buttons: some View {
         if !(isSignedIn && isBusy) {
-            if step != .start || isSignedIn || hasSignInForm { main }
+            // The boxes of a code check themselves once they are full.
+            if step == .code ? !needsCode : step != .start || isSignedIn || hasSignInForm { main.transition(late) }
             if step == .create || step == .start && !isSignedIn {
                 if !isTyping { providers.transition(late) }
             }
@@ -439,7 +438,10 @@ struct WelcomeView: View {
     /// those who have an account.
     @ViewBuilder private var bottomLink: some View {
         if step == .create {
-            link("Already have an account? \(Text("Sign in").foregroundStyle(Theme.apricot).fontWeight(.semibold))") { go(.start, back: true) }
+            link("Already have an account? \(Text("Sign in").foregroundStyle(Theme.apricot).fontWeight(.semibold))") {
+                if !email.isEmpty { name = email }
+                go(.start, back: true)
+            }
                 .foregroundStyle(Theme.muted)
                 .accessibilityLabel("Sign in")
         } else if step == .start, isSignedIn || engine.wantsLogin {
@@ -464,7 +466,6 @@ struct WelcomeView: View {
         case .email: "Send Reset Email"
         case .code where !needsCode: secondsLeft > 0 ? "Send Again in \(clock)" : "Send Again"
         case .start: "Sign In"
-        case .code where !isRecovering: "Verify Email"
         case .create, .code, .password, .username: "Continue"
         case .details: "Sign Up"
         case .newPassword: "Save Password"
@@ -615,7 +616,18 @@ struct WelcomeView: View {
         problem = nil
         Task {
             do { try await work() } catch {
-                withAnimation(movement) { problem = said((error as? CloudError)?.message ?? "That didn't work. Try again.") }
+                let error = error as? CloudError
+                let words = said(error?.message ?? "That didn't work. Try again.")
+                if step == .code, !isRecovering, [.password(.emailTaken), .password(.emailIsGoogles)].contains(error) {
+                    // Signing up ends here, and the reason belongs under the email.
+                    WaitingCode.stored = nil
+                    waiting = nil
+                    go(.create, back: true)
+                    DispatchQueue.main.async { withAnimation(movement) { problem = words } }
+                    isWorking = false
+                    return
+                }
+                withAnimation(movement) { problem = words }
                 if step == .code {
                     if codeStage == .checking { codeStage = .wrong }
                     code = ""
@@ -677,7 +689,7 @@ struct WelcomeView: View {
         case .code:
             codeStage = .checking
             run {
-                guard let login = try await engine.verify(code, for: email, recovering: isRecovering) else { return codeStage = .typing }
+                let login = try await engine.verify(code, for: email, recovering: isRecovering)
                 WaitingCode.stored = nil
                 waiting = nil
                 fresh = login
@@ -701,7 +713,7 @@ struct WelcomeView: View {
                 self.name = fresh.email
                 focus = nil
                 go(.start, back: true)
-                DispatchQueue.main.async { note = "Password changed." }
+                DispatchQueue.main.async { note = fresh.hasPassword == true ? "Password changed." : "Password created." }
                 // The page that leaves also has a password field, and would take the keyboard with it.
                 try? await Task.sleep(for: .milliseconds(500))
                 if step == .start, !engine.isLoggedIn, focus == nil { focus = .password }
@@ -725,7 +737,7 @@ struct WelcomeView: View {
         email = EmailAddress.clean(email)
         run {
             var verifier: String?
-            if isRecovering { verifier = try await engine.sendReset(to: email) } else { try await engine.sendCode(to: email) }
+            if isRecovering { verifier = try await engine.sendReset(to: email) } else { try await engine.startSignUp(email: email) }
             waiting = WaitingCode(email: email, sentAt: .now, isRecovering: isRecovering, verifier: verifier)
             WaitingCode.stored = waiting
             go(.code)

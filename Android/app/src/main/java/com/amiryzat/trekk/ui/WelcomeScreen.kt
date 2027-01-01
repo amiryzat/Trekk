@@ -81,6 +81,9 @@ private val signingUp = mapOf(Step.SIGN_UP to 1, Step.CODE to 1, Step.PASSWORD t
 
 private const val moveMs = 420
 
+/** Why no new account can be made with an address. */
+private val taken = listOf("email_exists", "google_email").map { CloudError.explain(it) }
+
 /** Offline, Trekk's usual words say that it keeps working. Here it can't. */
 const val offline = "Can't reach the server. Check your connection."
 
@@ -125,6 +128,8 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
     var asked by rememberSaveable { mutableStateOf(false) }
     /** Good news from the page before. */
     var news by remember { mutableStateOf<String?>(null) }
+    /** The account whose password is being reset never had one: it signs in with Google. */
+    var creates by rememberSaveable { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     /** Something was sent from here, so what went wrong belongs here. */
     var tried by rememberSaveable { mutableStateOf(false) }
@@ -173,6 +178,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
         problem = null; news = null; tried = false
         if (to == Step.CODE || to == Step.CHECK) boxes.clear() // not while its page leaves, so "Verified" stays until then
         if (step !in signingUp || to !in signingUp) { password = ""; again = "" }
+        if (to == Step.RESET) creates = sync.unfinished?.hasPassword != true
         if (to != Step.RESET && to != Step.PASSWORD && to != Step.NAME) sync.dropUnfinished()
         // Only the keyboard goes: a cleared focus jumps to the first field and opens it again.
         if (to == Step.START || to == Step.CHECK && !codes) keyboard?.hide()
@@ -210,9 +216,16 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
         Step.RESET, Step.PASSWORD -> password.isNotEmpty() && again.isNotEmpty()
         Step.NAME -> name.isNotBlank() && password.isNotEmpty() && again.isNotEmpty()
     } } }
+    /** True when signing up ends at the code page, because the address has an account by now. The reason belongs under the email. */
+    fun endsAtCode(): Boolean {
+        val reason = problem
+        if (step != Step.CODE || reason !in taken) return false
+        sync.forgetCode(); go(Step.SIGN_UP); problem = reason
+        return true
+    }
     fun work(ask: suspend () -> String?, then: () -> Unit) {
         working = true
-        scope.launch { try { problem = ask() } finally { working = false }; if (problem == null) then() }
+        scope.launch { try { problem = ask(); endsAtCode() } finally { working = false }; if (problem == null) then() }
     }
     fun sendCode(recover: Boolean) = work({ sync.sendCode(address, recover) }) { sentAt = System.currentTimeMillis(); go(if (recover) Step.CHECK else Step.CODE) }
     /** True when that also leaves this page, because someone is signed in. */
@@ -257,20 +270,22 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                 working = true; boxes.checking()
                 scope.launch {
                     problem = sync.verify(boxes.code, address, recovering)
-                    if (problem != null) boxes.wrong()
-                    else if (!recovering && sync.unfinished == null) tried = true
+                    if (endsAtCode()) Unit
+                    else if (problem != null) boxes.wrong()
                     else { boxes.right(); go(if (recovering) Step.RESET else Step.PASSWORD) }
                     working = false
                 }
             }
             Step.PASSWORD -> { if (name.isBlank() || '@' in name) name = Username.suggestion(address); go(Step.NAME) }
-            Step.RESET -> work({ sync.resetPassword(password) }) { name = EmailAddress.clean(address); if (leaveReset()) return@work; go(Step.START); news = "Password changed." }
+            Step.RESET -> work({ sync.resetPassword(password) }) { name = EmailAddress.clean(address); if (leaveReset()) return@work; go(Step.START); news = if (creates) "Password created." else "Password changed." }
             Step.NAME -> if (sync.unfinished == null) { tried = true; sync.signUp(username, password, address) } else work({ sync.finish(username, password) }) { tried = true }
             Step.USERNAME -> work({ sync.saveUsername(username).also { refused = it != null } }) {}
         }
     }
     /** What was wrong is being put right. */
     fun typed() { problem = null; news = null; tried = false }
+    // The way on is the Google button, and the keyboard hides it.
+    LaunchedEffect(problem, state.error) { if (listOf("google_email", "google_no_password").any { code -> CloudError.explain(code).let { it == problem || it == state.error } }) keyboard?.hide() }
     fun back() {
         if (step != Step.CHECK && leaveReset()) return
         go(when (step) {
@@ -328,7 +343,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                         Step.USERNAME -> UsernameStep(name, { typed(); name = it }, ::send, !busy, mistake, if (refused) sync::askNoMore else null)
                         Step.CODE -> CodePage(EmailAddress.clean(address), boxes, mistake) { typed(); send() }
                         Step.CHECK -> CodePage(address, boxes, mistake, if (codes) null else "If ${EmailAddress.clean(address)} can be reset by email, a link is on its way.") { typed(); send() }
-                        Step.RESET -> PasswordStep("New password", password, { typed(); password = it }, again, { typed(); again = it }, ::send, mistake)
+                        Step.RESET -> PasswordStep(if (creates) "Create a password" else "New password", password, { typed(); password = it }, again, { typed(); again = it }, ::send, mistake)
                         Step.PASSWORD -> PasswordStep("Create a password", password, { typed(); password = it }, again, { typed(); again = it }, ::send, mistake)
                         Step.NAME -> UsernameStep(name, { typed(); name = it }, ::send, !busy, mistake, null)
                         Step.START -> LogIn(title,
@@ -339,7 +354,9 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                     // The button that never leaves. Without codes there is nothing to enter while waiting for the reset email.
                     val resends = step == Step.CHECK && !codes
                     val wait = secondsLeft(sentAt)
-                    if (form || settled || passwords != false) {
+                    // The boxes of a code check themselves once they are full.
+                    val checks = step == Step.CODE || step == Step.CHECK && codes
+                    AnimatedVisibility(!checks && (form || settled || passwords != false), enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 4)) + shrinkVertically(tween(moveMs))) {
                         val light by animateFloatAsState(if (!busy && (start && settled || ready || resends && wait == 0L)) 1f else 0.4f, tween(moveMs / 2), label = "enabled")
                         Row(Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 56.dp).alpha(light).clip(RoundedCornerShape(16.dp)).background(c.actionFill)
                             .clickable(!busy && !(resends && wait > 0L), role = Role.Button) { if (resends) sendCode(true) else if (start && settled) sync.now() else send() }
@@ -347,8 +364,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                             if (busy && boxes.stage != CodeBoxes.Stage.CHECKING && boxes.stage != CodeBoxes.Stage.RIGHT) LoadingDots(c.onAction)
                             AnimatedContent(when (step) {
                                 Step.START -> if (settled) "Try Again" else "Sign In"
-                                Step.SIGN_UP, Step.PASSWORD, Step.USERNAME -> "Continue"
-                                Step.CODE -> "Verify Email"
+                                Step.SIGN_UP, Step.CODE, Step.PASSWORD, Step.USERNAME -> "Continue"
                                 Step.CHECK -> if (!resends) "Continue" else if (wait > 0) "Send Again in ${countdown(wait)}" else "Send Again"
                                 Step.FORGOT -> "Send Reset Email"
                                 Step.RESET -> "Save Password"
@@ -359,7 +375,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                                 { Text(it, style = F.headline, color = c.onAction, textAlign = TextAlign.Center) }
                         }
                     }
-                    AnimatedVisibility(step == Step.CODE || step == Step.CHECK && codes, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 2)) + shrinkVertically(tween(moveMs))) {
+                    AnimatedVisibility(checks, enter = fadeIn(tween(moveMs)) + expandVertically(tween(moveMs)), exit = fadeOut(tween(moveMs / 2)) + shrinkVertically(tween(moveMs))) {
                         Box(Modifier.padding(top = 8.dp)) { ResendLine(sentAt, !busy) { sendCode(step == Step.CHECK) } }
                     }
                     val turns = start || step == Step.SIGN_UP
@@ -382,7 +398,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                             }
                             val usable = turns && !busy
                             Box(Modifier.padding(top = 8.dp)) {
-                                if (linked[0] == Step.SIGN_UP) Turn("Already have an account? ", "Sign in", usable) { go(Step.START) }
+                                if (linked[0] == Step.SIGN_UP) Turn("Already have an account? ", "Sign in", usable) { if (address.isNotBlank()) name = address; go(Step.START) }
                                 // Leaving without a login is only for those who have an account.
                                 else if (settled || opened) Link(if (settled) "Continue, sync later" else "Not now", usable, 44.dp) { if (settled) leaving = true else leave() }
                                 else if (passwords != false) Turn("Don't have an account? ", "Sign up", usable, ::signUp)

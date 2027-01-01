@@ -7,11 +7,21 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 240); Android 0.25.8
+- **Version:** 1.0 (build 241); Android 0.26.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 241) and Android 0.26.0, sign up and accounts that exist
+
+- **Sign up never opens an account that exists.** With codes on, Create Account sent a code to any address, and the right code signed in to the account that already had it. Now the server is asked before a code goes out. The page stays and says under the email that there is an account, or that it signs in with Google. A code for an account made meanwhile signs nobody in.
+- **Unfinished sign-ups can be finished.** The server counted every address that had once asked for a code as an account. `trekk_email_taken` now needs a username, a password or Google.
+- **Accounts that only use Google.** Signing in with a password says that there is none yet. Forgot password sends the usual code and its page is then called Create a password. It is the same account, and Google keeps working.
+- **The code page has no Verify Email button**, in sign up, a reset and Profile: the boxes check themselves. Resend stays.
+- **"Did you mean …?" is gone** under every email field. It only compared the typed domain with common ones, never with other people's addresses, but it looked like it did.
+- Server: migration `google_only` and the function `username` were deployed first. Older app versions keep working.
+- Tests: none were run, at the user's request. The tests for the old behaviour were rewritten and compile. The two database functions were checked read-only against the existing logins, and the function `username` was asked about a made-up address and about the Google account of the report.
 
 ### 1.0 (build 240), amount and Clear spacing
 
