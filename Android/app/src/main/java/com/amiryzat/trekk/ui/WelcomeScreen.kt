@@ -14,7 +14,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -333,7 +332,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                         Row(Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 56.dp).alpha(light).clip(RoundedCornerShape(16.dp)).background(c.actionFill)
                             .clickable(!busy && (start && settled || ready || resends && wait == 0L), role = Role.Button) { if (resends) sendCode(true) else if (start && settled) sync.now() else send() }
                             .padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                            if (busy && boxes.stage != CodeBoxes.Stage.CHECKING && boxes.stage != CodeBoxes.Stage.RIGHT) Spinner(c.onAction)
+                            if (busy && boxes.stage != CodeBoxes.Stage.CHECKING && boxes.stage != CodeBoxes.Stage.RIGHT) LoadingDots(c.onAction)
                             AnimatedContent(when (step) {
                                 Step.START -> if (settled) "Try Again" else "Sign In"
                                 Step.SIGN_UP, Step.PASSWORD, Step.USERNAME -> "Continue"
@@ -365,7 +364,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                                 Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
                                     for ((provider, brand, logo) in listOfNotNull(Triple("google", "Google", R.drawable.ic_google), Triple("apple", "Apple", R.drawable.ic_apple).takeIf { state.options.apple }))
                                         Box(Modifier.size(60.dp).card(18.dp).clickable(turns && !busy, role = Role.Button) { problem = null; tried = true; sync.startLogin(provider, context::browse) }.semantics { contentDescription = "Sign in with $brand" }, Alignment.Center) {
-                                            if (busy && passwords == false) Spinner(c.text) else Icon(painterResource(logo), null, Modifier.size(24.dp), if (provider == "google") Color.Unspecified else c.text)
+                                            if (busy && passwords == false) LoadingDots() else Icon(painterResource(logo), null, Modifier.size(24.dp), if (provider == "google") Color.Unspecified else c.text)
                                         }
                                 }
                             }
@@ -463,8 +462,6 @@ fun Mistake(text: String?, style: TextStyle = F.footnote, align: TextAlign = Tex
         Text(last[0], Modifier.padding(4.dp, 0.dp, 4.dp, below).semantics { liveRegion = LiveRegionMode.Polite }, style = style, color = c.error, textAlign = align)
     }
 }
-
-@Composable private fun Spinner(color: Color) = CircularProgressIndicator(Modifier.size(20.dp), color, 2.dp)
 
 @Composable fun Link(text: String, enabled: Boolean, height: Dp, color: Color = c.text, onClick: () -> Unit) = Link(AnnotatedString(text), enabled, height, color, onClick)
 @Composable

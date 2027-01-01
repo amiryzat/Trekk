@@ -31,7 +31,7 @@ struct CSVTransferView: View {
                 Button("Choose Wallet CSV") { showImporter = true }
                     .disabled(busy)
                 FormFooterNote(text: "Semicolon-delimited MYR files. Dates use Kuala Lumpur time. Nothing is saved until you confirm the preview.")
-                if busy { ProgressView("Reading CSV…") }
+                if busy { LoadingLabel("Reading CSV…") }
             }
             if let preview {
                 Section("Import preview") {

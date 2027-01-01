@@ -160,7 +160,7 @@ fun PictureMenu(chooser: PictureChooser, picture: String?, remove: () -> Unit, c
 fun LogoButton(chooser: PictureChooser, logo: String?, onChange: (String?) -> Unit) = PictureMenu(chooser, logo, { onChange(null) }) { tap ->
     Box(Modifier.clip(RoundedCornerShape(11.dp)).clickable(!chooser.isLoading, role = Role.Button, onClick = tap).semantics { contentDescription = if (logo == null) "Add logo" else "Edit logo" }.padding(end = 5.dp, bottom = 5.dp)) {
         Logo(logo, CropUse.LOGO.size, R.drawable.ic_image)
-        if (chooser.isLoading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), c.amber, 2.5.dp)
+        if (chooser.isLoading) Box(Modifier.align(Alignment.Center)) { LoadingDots() }
         Box(Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(22.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(c.actionFill), Alignment.Center) {
             Icon(painterResource(if (logo == null) R.drawable.ic_add else R.drawable.ic_edit), null, Modifier.size(12.dp), c.onAction)
         }

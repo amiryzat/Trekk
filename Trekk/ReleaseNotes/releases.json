@@ -1,5 +1,18 @@
 [
   {
+    "iosBuild": "216",
+    "iosVersion": "1.0",
+    "androidBuild": 141,
+    "androidVersion": "0.20.2",
+    "improvements": [
+      "A new dot animation shows when Trekk is reading, saving or thinking.",
+      "After TikTok screenshots are read, the filled-in cards appear one after another."
+    ],
+    "fixes": [
+      "On iPhone, the loader now sits beside its words instead of above them."
+    ]
+  },
+  {
     "iosBuild": "215",
     "iosVersion": "1.0",
     "androidBuild": 140,

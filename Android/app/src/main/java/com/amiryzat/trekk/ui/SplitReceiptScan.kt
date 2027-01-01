@@ -14,7 +14,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -128,7 +127,7 @@ fun SplitReceiptScan(onBack: () -> Unit, onRead: (SplitReceipt) -> Unit) {
         }) {
         if (job != null) {
             Section {
-                FormRow { CircularProgressIndicator(Modifier.size(20.dp), c.controlAccent, 2.dp); Text("Reading receipt…", style = F.subhead, color = c.muted) }
+                LoadingRow("Reading receipt…")
                 ActionRow("Stop") { job?.cancel() }
             }
             return@FormPage

@@ -113,7 +113,7 @@ struct ProfileView: View {
         .toolbar {
             if !engine.isLoggedIn, let draft, draft != stored {
                 ToolbarItem(placement: .confirmationAction) {
-                    if savingName { ProgressView() } else { Button("Save", action: saveName) }
+                    if savingName { LoadingDots() } else { Button("Save", action: saveName) }
                 }
             }
         }

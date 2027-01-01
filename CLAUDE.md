@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | A dot loader for everything that is being worked on, beside its words; cards filled from screenshots arrive one after another | Build 216, Android 0.20.2. Only built, at the user's request. |
 | Debt | PayLater payments show what was bought and its plan's picture; shorter names from screenshots; bill items open their plan; ticks for paid instalments in Edit plan; smaller TikTok logo | Build 215, Android 0.20.1. Only built, at the user's request. |
 | Debt | Fill in a new plan from TikTok PayLater screenshots | Build 214, Android 0.20.0. Unit tests in both apps, looked at on simulators, not yet confirmed by the user. |
 | UI | Statistics filter changes reveal Spending Activity tiles in a single stationary grid | Build 213, Android 0.19.7. Awaiting phone check. |
@@ -183,7 +184,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.20.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.20.2 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -441,6 +442,8 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Trend chart (build 156, Android 0.17.1).** Until 0.17.1 Android's mixed the scales of two ranges on the way, and a week without spending blew the month's line out of the chart (the user's recording, 28 December 2026). Never mix scales. There is one line: each point goes from the old line's height to its own, the left ones first (`TrendGeometry.between`, `ChartDrawing.point`), so it can't leave the chart. A week with a single day so far is only a dot: the next line grows out of it, and the last one fades back into it. It starts from the line on screen, also in the middle of a change (`TrendChange`). Old labels fade out before the new ones fade in, each in its place. The iPhone does the same since build 156, because the user found Swift Charts' own morphing wrong: `TrendCurve` draws the line in a `Canvas` with the clock of the wallet (`FrameClock`), and one invisible `LineMark` keeps the scale, the touch and VoiceOver. The movement counts from the first frame after the page has changed, or the work of the change uses it up. The curve is sampled at every point there; at 3 the peaks looked pointed.
 - **Trend chart scrubbing (build 83, Android 0.9.9).** The line and its dot follow the finger along the drawn curve, never from day to day. The text beside it names the nearest day or month, because nothing was spent between two. The line stops at today. The text keeps its place beside the line (`TrendGeometry.follow`) and springs only when the curve or the edge is in the way. A moving finger redraws the line alone: on iPhone only `TrendScrubLine` observes `TrendScrub`, on Android the chart is kept by `drawWithCache`. Don't read the finger's position in HomeView's body. Marks and labels use the bucket midpoint (`center(_:)` in HomeView), and labels sit below the plot.
 - **The iPhone's trend line glides (build 86).** The user found it jagged next to Android's. Causes that were measured: the chart's binding read the observed finger position in HomeView's body, so every touch rebuilt Home and the chart (keep `TrendScrub.date` unobserved); views move only in whole pixels (line and dot are one `Canvas`, the text moves by a transform); touches arrive at uneven moments and tremble (`TrendFollow` evens them out, about 25 ms behind the finger, resting exactly on it); and `.animation(_:body:)` never animated the text. A display link that asks for 120 Hz draws the frames and stops when all is at rest. With Reduce Motion the line goes straight to the finger. The Android version is the one the user likes: leave it.
+- **Loading (build 216, Android 0.20.2).** `LoadingDots` (LoadingDots.swift, LoadingDots.kt) is the only loader for work without a known end: nine dots on which a ripple runs from the centre, after a recording the user sent. `LoadingLabel` (Kotlin `LoadingRow`) puts it beside its words; never use `ProgressView("…")`, which stacks them, or `CircularProgressIndicator`. Bars that show an amount stay, as does the ring of the code boxes. With Reduce Motion the dots stand still.
+- **Filled in from screenshots (build 216).** The values are still set all at once. Only the cards arrive one after another from the top (`arrives`, Kotlin `Arriving`), not with Reduce Motion.
 - **120 frames a second.** `Trekk-Info.plist` holds the one key Xcode can't generate, `CADisableMinimumFrameDurationOnPhone`. Without it iOS keeps animations at 60.
 - **Categories (build 119, Android 0.11.7).** `CategoryRules.starters` (both apps) holds the default categories and their subcategories in the order they are offered; `inOrder` (Kotlin `ordered`) puts the user's own after them, then Income, then Other, and Income first for money in. `addLaterStarters` gives existing data the newer ones once (`trekk.didAddLaterStarters`, Kotlin meta `starters.later`), with ids from the name so that two phones add one set. It never brings back an old default the user deleted, and does nothing when another phone has already done it.
 - **Choosing a category (build 119).** `CategoryPicker` (CategoryPicker.swift, CategoryScreens.kt) is the only way in a form: a row that opens a page of coloured icons with a search. The user found the plain dropdown too long. Don't use a menu for categories again. In the form the icon is a coloured circle on the right of the words (build 146), as on the page: beside the word it stood somewhere else for each category.
@@ -623,6 +626,7 @@ Trekk/
     LoanPlanForm.swift            — "Loans & BNPL" add/edit sheet, running-balance bill form, provider badges
     SwipeToDelete.swift           — the one swipe to delete, and the card around rows that have it (`rowsCard`)
     LearnedNamesView.swift        — More → Learned Names
+    LoadingDots.swift             — the dot loader, and how filled-in form cards arrive
     LoggedBar.swift               — the bar that says what was logged, and the page behind Review
     SharedBillEditor.swift        — the Bill Split form
     SharedBillView.swift          — a split bill's card, sharing preview and settlement
@@ -751,6 +755,8 @@ The source of build 215 has 476 tests in `TrekkTests`. At build 119 the iPhone t
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 216, Android 0.20.2: waiting for the user: the loader and the arriving cards on both phones. Neither was looked at on a screen. VoiceOver, TalkBack and Reduce Motion weren't tried.
 
 - Build 215, Android 0.20.1: waiting for the user: the payment rows, the bill items, the ticks in Edit plan, the TikTok logo and the shorter names on both phones. What the on-device models answer was never seen. VoiceOver and TalkBack weren't tried. A plan saved before keeps its long name until the user edits it.
 

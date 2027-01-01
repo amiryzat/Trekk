@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 215); Android 0.20.1
+- **Version:** 1.0 (build 216); Android 0.20.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 216) and Android 0.20.2, loading animation
+
+- A dot animation replaces the spinners, beside its words. It fixes the iPhone loader that sat above "Reading screenshots…".
+- Cards filled in from screenshots appear one after another.
 
 ### 1.0 (build 215) and Android 0.20.1, clearer PayLater payments
 

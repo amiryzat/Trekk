@@ -29,7 +29,7 @@ struct ReceiptScanView: View {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label("Import Receipt Image", glyph: "photo")
                 }.disabled(isReading)
-                if isReading { ProgressView("Reading receipt…") }
+                if isReading { LoadingLabel("Reading receipt…") }
                 if accountModels.isEmpty { FormFooterNote(text: "Add an account before saving your scanned expense.") }
             }.listRowBackground(Theme.card)
         }

@@ -251,6 +251,9 @@ struct PayLaterPurchaseForm: View {
     @State private var paidBeforeText: String
     /// Instalments of the saved plan that were paid or ticked after tracking began.
     private let settled: Set<Int>
+    /// For the moment in which screenshots fill the form in.
+    @State private var veiled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tracksInBills: Bool
     @State private var paymentMode: SubscriptionPayment
     @State private var logo: Data?
@@ -474,14 +477,14 @@ struct PayLaterPurchaseForm: View {
                 if editing == nil {
                     KindSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance]) { $0 == .plan ? "Instalment plan" : "Running balance" }
                 }
-                heroSection
+                heroSection.arrives(veiled, 0)
                 if editing == nil, kind == .plan { screenshotSection }
-                providerSection
+                providerSection.arrives(veiled, 1)
                 if kind == .plan {
-                    purchaseSection
-                    tenureSection
-                    chargesSection
-                    scheduleSection
+                    purchaseSection.arrives(veiled, 2)
+                    tenureSection.arrives(veiled, 3)
+                    chargesSection.arrives(veiled, 4)
+                    scheduleSection.arrives(veiled, 5)
                     if let editing {
                         Section("Saved cost") {
                             LabeledContent("Price", value: Money.format(editing.originalPriceSen))
@@ -557,7 +560,7 @@ struct PayLaterPurchaseForm: View {
             Button { picksScreenshots = true } label: { Label("Fill in from TikTok screenshots", glyph: "photo.on.rectangle") }
                 .disabled(!screenshots.isEmpty)
             if !screenshots.isEmpty {
-                ProgressView("Reading screenshots…")
+                LoadingLabel("Reading screenshots…")
             } else if let note = screenshotNote {
                 Text(note.text).font(Theme.font(.subheadline)).foregroundStyle(note.isProblem ? Theme.warning : Theme.muted)
             }
@@ -794,6 +797,14 @@ struct PayLaterPurchaseForm: View {
             Self.suggestedFirstDue(provider: .tiktok, purchase: $0, tenure: $1, profiles: profileModels.map(\.value), preferred: preferredAccount)
         }
         filledIn = new
+        if !reduceMotion {
+            veiled = true
+            // One drawing hidden, then the cards arrive.
+            Task {
+                try? await Task.sleep(for: .milliseconds(60))
+                veiled = false
+            }
+        }
         kind = new.kind
         provider = new.provider
         item = new.item
