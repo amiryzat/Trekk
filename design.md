@@ -187,7 +187,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - What is filled in while someone types never changes a row's height: the Category row holds two lines, and a suggestion drops into it with "Auto" under the title.
 - A plan's header keeps clear of the bar's buttons: a name too long for one line takes two, in the lender's place.
 - Deleting or disconnecting asks in a centred alert with Cancel, never in a bubble on the control.
-- An Upcoming row has its title, when it is due, and on a third line the number of instalments or what was paid, so nothing runs into the amount.
+- An Upcoming row has its title, then one line with when it is due and the number of instalments or what was paid, and the amount on the right.
 - Work without a known end shows the shared dot loader, beside its words. Form cards filled in by Trekk arrive one after another from the top.
 - A payment for several plans keeps the bank's name and shows the provider's logo. On a plan's own page it shows only that plan's share.
 - A plan for identical orders is titled "2× Name", with the number first so that a cut name keeps it. Quantity is a stepper row under the name; amounts that are typed are then named "per order", and what is worked out is for all of them.
