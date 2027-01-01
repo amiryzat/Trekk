@@ -90,6 +90,24 @@ data class LoanDraft(
         return named.with(saved).let { it.copy(ownCharges = !it.isUsual) }
     }
 
+    /** The total would win over a monthly payment. */
+    fun withMonthly(text: String) = copy(monthly = text, total = if (text.isNotEmpty() && text != monthly) "" else total)
+
+    /** The form with what the screenshots showed, and what the user should check. Everything else keeps its value.
+     *  [firstDue]: when the first instalment usually falls, for a purchase date and tenure. */
+    fun filled(plan: TikTokPlan, suggested: CategoryPick?, today: LocalDate, firstDue: (LocalDate, Int) -> LocalDate): Pair<LoanDraft, List<String>> {
+        val bought = plan.purchased ?: purchased
+        val first = plan.schedule.firstOrNull()?.due ?: firstDue(bought, plan.tenure)
+        val total = Money.plain(plan.totalSen)
+        val paid = plan.schedule.map { it.due }.ifEmpty { PayLaterMath.monthlyDates(first, plan.tenure) }.count { it < today }
+        // The lender's own figures, so no rate of Trekk's on top.
+        return copy(running = false, provider = PayLaterProvider.TIKTOK, item = plan.name ?: item, purchased = bought, category = suggested ?: category, tenure = plan.tenure, firstDue = first,
+            mode = ChargeMode.NONE, rate = "", ownCharges = true, amount = total, total = total, monthly = "", first = "", eachMonth = !plan.isRegular,
+            rows = if (plan.isRegular) emptyList() else plan.schedule.map { it.due to Money.plain(it.amountSen) }, paidBefore = if (paid > 0) "$paid" else "") to
+            listOfNotNull("name".takeIf { plan.name == null || plan.nameIsCut }, "purchase date".takeIf { plan.purchased == null }, "amounts".takeIf { plan.amountsAreUnproven },
+                "first payment date".takeIf { plan.schedule.isEmpty() }, "instalments already paid")
+    }
+
     /** One row for each month, keeping what was typed. */
     private fun lined(resetDates: Boolean, old: Purchase?): LoanDraft {
         val dates = PayLaterMath.dueDates(firstDue, tenure, step(old))

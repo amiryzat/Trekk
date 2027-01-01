@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 213); Android 0.19.7
+- **Version:** 1.0 (build 214); Android 0.20.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 214) and Android 0.20.0, plans from TikTok screenshots
+
+- The form for a new instalment plan can be filled in from up to 10 screenshots of TikTok PayLater's Installment details and Order details. They are read on the phone and not kept. Figures count only when the instalments add up to the total. The form names what to check, and nothing is saved before Add.
+- With a lender's total, the form shows that total's monthly amount and no longer says "No charges". Typing a monthly payment clears the lender's total.
+- Words for skincare and perfume put such purchases in Life & Entertainment.
 
 ### 1.0 (build 213) and Android 0.19.7, heatmap tile transition
 

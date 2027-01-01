@@ -247,6 +247,8 @@ object CategoryRules {
             "manicure", "pedicure", "lash", "lashes", "eyelash", "brow", "brows", "waxing", "spa", "massage",
             "urut", "reflexology", "refleksologi", "sauna", "perfume", "minyak wangi", "sephora", "sasa",
             "bath body works", "the body shop", "innisfree",
+            "ampoule", "serum", "sunscreen", "sunblock", "moisturiser", "moisturizer", "cleanser", "lipstick", "shampoo",
+            "edp", "edt", "eau de parfum",
         ),
         "Home" to listOf(
             "furniture", "perabot", "laundry", "laundrette", "laundromat", "dobi", "cleaning",
