@@ -31,4 +31,7 @@ enum PastDetails {
         }
         return Array(ranked.joined().prefix(limit))
     }
+
+    /// Whether a note, as `normalizedName` leaves it, stands in another as whole words. Very short ones say too little.
+    static func isPart(_ part: String, of whole: String) -> Bool { part.count >= 4 && " \(whole) ".contains(" \(part) ") }
 }

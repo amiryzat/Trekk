@@ -165,11 +165,12 @@ struct LoanFormDraft: Codable, Equatable {
     static func key(editing: UUID?) -> String { prefix + (editing?.uuidString ?? "new") }
 
     static func load(editing: UUID?, defaults: UserDefaults) -> LoanFormDraft? {
-        defaults.data(forKey: key(editing: editing)).flatMap { try? JSONDecoder().decode(LoanFormDraft.self, from: $0) }
+        guard let kept = defaults.dictionary(forKey: key(editing: editing)), FormDraft.isFresh(kept), let data = kept["fields"] as? Data else { return nil }
+        return try? JSONDecoder().decode(LoanFormDraft.self, from: data)
     }
 
     func save(editing: UUID?, defaults: UserDefaults) {
-        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key(editing: editing)) }
+        if let data = try? JSONEncoder().encode(self) { defaults.set(["at": Date.now, "fields": data], forKey: Self.key(editing: editing)) }
     }
 
     static func clear(editing: UUID?, defaults: UserDefaults) {
@@ -327,7 +328,8 @@ struct PayLaterPurchaseForm: View {
     @State private var foundPlans: [TikTokPlan] = []
     /// What the screenshots filled in. While the form is still that, fields don't change each other.
     @State private var filledIn: LoanFormDraft?
-    @State private var ended = false
+    /// See `FormDraft.turn`: once the form has closed, nothing it still does may write its draft.
+    @State private var turn: Int
 
     init(repository: Repository, snapshot: PayLaterSnapshot, categories: [Category], editing: PayLaterPurchase?,
          accountID preferredAccount: UUID? = nil, kind: LoanKind = .plan) {
@@ -383,6 +385,7 @@ struct PayLaterPurchaseForm: View {
         _tracksInBills = State(initialValue: editing?.tracksInBills ?? true)
         _paymentMode = State(initialValue: editing?.paymentMode ?? .onCheck)
         _logo = State(initialValue: editing?.logo)
+        _turn = State(initialValue: FormDraft.turn(LoanFormDraft.key(editing: editing?.id), repository.defaults))
 
         // Pick up where the user left off if the sheet was closed by the system or the app restarted.
         if let draft = LoanFormDraft.load(editing: editing?.id, defaults: repository.defaults) {
@@ -428,7 +431,7 @@ struct PayLaterPurchaseForm: View {
 
     /// Keeps the draft in step with the form. An untouched new form keeps no draft.
     private func storeDraft(_ value: LoanFormDraft) {
-        guard !ended else { return }
+        guard isOpen else { return }
         if editing == nil && value.amountText.isEmpty && value.item.isEmpty {
             LoanFormDraft.clear(editing: nil, defaults: repository.defaults)
         } else {
@@ -436,10 +439,10 @@ struct PayLaterPurchaseForm: View {
         }
     }
 
+    private var isOpen: Bool { turn == FormDraft.turn(LoanFormDraft.key(editing: editing?.id), repository.defaults) }
+
     private func endDraft() {
-        guard !ended else { return }
-        ended = true
-        LoanFormDraft.clear(editing: editing?.id, defaults: repository.defaults)
+        if isOpen { FormDraft.close(LoanFormDraft.key(editing: editing?.id), repository.defaults) }
     }
 
     private func close() {

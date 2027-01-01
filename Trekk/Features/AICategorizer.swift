@@ -35,10 +35,12 @@ enum AICategorizer {
             }
             let key = row.id.uuidString
             guard let merchant = row.detectedName else { continue }
-            if CategoryRules.looksLikePersonName(merchant) { tried.insert(key); continue }
+            // The user's own name for a person's stall can say more than the bank's.
+            let usual = SmartName.display(merchant), name = (try? repository.displayName(for: merchant)) ?? usual
+            if name == usual ? CategoryRules.looksLikePersonName(merchant) : CategoryRules.looksLikePersonName(name) { tried.insert(key); continue }
             guard SystemLanguageModel.default.isAvailable else { continue }
             do {
-                if let category = try await choose(for: SmartName.display(merchant), from: categories), category.id != row.categoryID {
+                if let category = try await choose(for: name, from: categories), category.id != row.categoryID {
                     try repository.setAutomaticCategory(CategoryPick(category), for: row.id)
                 }
                 tried.insert(key)
@@ -55,9 +57,18 @@ enum AICategorizer {
         }
     }
 
+    /// The category of what the user types, when Trekk's words and the past know neither the note nor the merchant. Nil when it can't tell.
+    static func category(typed note: String, at merchant: String, from categories: [Category]) async -> CategoryPick? {
+        guard SystemLanguageModel.default.isAvailable else { return nil }
+        if !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let pick = await category(forItem: note, at: merchant, picture: nil, from: categories) { return pick }
+        guard !Task.isCancelled, CategoryRules.merchantKey(merchant) != nil, !CategoryRules.looksLikePersonName(merchant) else { return nil }
+        return try? await choose(for: merchant, from: categories).map { CategoryPick($0) }
+    }
+
     /// The category of something bought, from its picture and its name. The model says what it is; where Trekk's own words know
     /// that, they decide, and give the subcategory too. Both stay on the phone. Nil when it can't tell.
-    static func category(forItem name: String, picture: Data?, from categories: [Category]) async -> CategoryPick? {
+    static func category(forItem name: String, at shop: String = "", picture: Data?, from categories: [Category]) async -> CategoryPick? {
         let model = SystemLanguageModel.default
         guard model.isAvailable else { return nil }
         let image = model.capabilities.contains(.vision) ? picture.flatMap { UIImage(data: $0)?.cgImage } : nil
@@ -74,13 +85,14 @@ enum AICategorizer {
             \(choices.map(CategoryRules.meaning).joined(separator: "\n"))
             Food and drink are Food, wherever they were bought. Say what the item is, then its category. Answer \(unknown) when you can't tell.
             """)
-        let listed = name.isEmpty ? "What was bought?" : "What was bought? It is listed as \"\(name)\"."
+        let listed = (name.isEmpty ? "What was bought?" : "What was bought? It is listed as \"\(name)\".")
+            + (shop.isEmpty ? "" : " It was paid to \"\(shop)\".")
         do {
             let answer: GeneratedContent
             if let image {
                 answer = try await session.respond(schema: schema) { listed; Attachment(image) }.content
             } else {
-                answer = try await session.respond(to: listed, schema: schema).content
+                answer = try await session.respond(to: listed, schema: schema, options: GenerationOptions(samplingMode: .greedy)).content
             }
             let what = try answer.value(String.self, forProperty: "what"), said = try answer.value(String.self, forProperty: "category")
             guard let main = CategoryRules.categoryName(forMerchant: what) ?? (said == unknown ? nil : said) else { return nil }

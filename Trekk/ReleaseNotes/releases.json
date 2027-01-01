@@ -1,5 +1,20 @@
 [
   {
+    "iosBuild": "230",
+    "iosVersion": "1.0",
+    "androidBuild": 154,
+    "androidVersion": "0.25.0",
+    "improvements": [
+      "Trekk knows about 1,400 more everyday words for choosing a category, most of them food and drinks, also without internet.",
+      "A saved payment in Other gets a category when you name it or add a note.",
+      "On phones with on-device AI, it reads what you type when Trekk's own words don't know it."
+    ],
+    "fixes": [
+      "A payment left in Other no longer teaches Trekk to choose Other next time.",
+      "A closed form can no longer write its old text into the next one, and text left over for more than an hour is dropped."
+    ]
+  },
+  {
     "iosBuild": "229",
     "iosVersion": "1.0",
     "androidBuild": 153,

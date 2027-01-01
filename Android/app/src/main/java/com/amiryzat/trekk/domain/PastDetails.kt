@@ -23,4 +23,7 @@ object PastDetails {
             when { name.startsWith(query) -> 0; " $query" in name -> 1; query in name -> 2; else -> null }?.let { rank -> rank to it }
         }.sortedBy { it.first }.map { it.second }.take(limit)
     }
+
+    /** Whether a note, as [CategoryRules.normalized] leaves it, stands in another as whole words. Very short ones say too little. */
+    fun isPart(part: String, whole: String) = part.length >= 4 && " $part " in " $whole "
 }

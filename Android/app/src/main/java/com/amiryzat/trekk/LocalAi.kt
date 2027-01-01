@@ -78,16 +78,16 @@ object LocalAi {
 
     /** The category of something bought, from its picture and its name. The model says what it is; where Trekk's own words know
      *  that, they decide, and give the subcategory too. Nil when it can't tell. */
-    suspend fun category(name: String, picture: String?, categories: List<Category>): CategoryPick? {
+    suspend fun category(name: String, picture: String?, categories: List<Category>, shop: String = ""): CategoryPick? {
         val image = picture?.let { Base64.decode(it, Base64.DEFAULT) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        if ((image == null && name.isBlank()) || !turn.tryLock()) return null
+        if ((image == null && name.isBlank() && shop.isBlank()) || !turn.tryLock()) return null
         try {
             if (System.currentTimeMillis() < restUntil) return null
             check()
             if (status.value != Status.READY) return null
             val choices = CategoryRules.spendingChoices(categories)
-            val (what, said) = AiReading.item(ask(AiReading.itemPrompt(name, choices), 32, image), choices.map { it.name }) ?: return null
-            return (CategoryRules.categoryName(what) ?: said)?.let { categories.pick(it, listOf(what, name)) }
+            val (what, said) = AiReading.item(ask(AiReading.itemPrompt(name, choices, shop), 32, image), choices.map { it.name }) ?: return null
+            return (CategoryRules.categoryName(what) ?: said)?.let { categories.pick(it, listOf(what, name, shop)) }
         } catch (e: GenAiException) {
             restUntil = System.currentTimeMillis() + maxOf(restMs, e.retryDelay?.toMillis() ?: 0)
         } catch (_: TimeoutCancellationException) {
@@ -113,7 +113,7 @@ object LocalAi {
         // ponytail: ids the model has answered for. Only rows it couldn't place stay relevant, so this stays small.
         val tried = prefs.getStringSet("trekk.aiTried2", null).orEmpty().toMutableSet()
         val book = store.book()
-        val jobs = (book.unsorted().filter { !CategoryRules.looksLikePersonName(it.detectedName) } + book.unread())
+        val jobs = (book.unsorted().filter { !CategoryRules.looksLikePersonName(book.usualName(it)) } + book.unread())
             .filter { it.id !in tried }.sortedByDescending { it.occurredAt }.take(batch)
         if (jobs.isEmpty()) return@withLock
         if (status.value != Status.READY) check()
@@ -125,7 +125,7 @@ object LocalAi {
                     val read = AiReading.alert(ask(AiReading.alertPrompt(t.rawText!!), 48), t.rawText)
                     if (read != null) save(store) { fillReview(t.id, read) }
                 } else {
-                    val shop = SmartName.display(t.detectedName!!)
+                    val shop = book.displayName(t.detectedName!!)
                     val name = AiReading.category(ask(AiReading.categoryPrompt(shop, choices), 24), shop, choices.map { it.name })
                     choices.find { it.name == name }?.let { found -> save(store) { sortLogged(t.id, CategoryPick(found)) } }
                 }
@@ -139,6 +139,9 @@ object LocalAi {
             prefs.edit().putStringSet("trekk.aiTried2", tried.toSet()).apply()
         }
     }
+
+    /** The user's own name for a person's stall can say more than the bank's. */
+    private fun Book.usualName(t: Transaction) = t.detectedName?.let { name -> displayName(name).takeIf { it != SmartName.display(name) } ?: name }
 
     private suspend fun save(store: Store, block: Edit.() -> Unit) = withContext(Dispatchers.IO) { store.write { block() } }
 }

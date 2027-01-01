@@ -374,7 +374,8 @@ object CategoryRules {
 
     /** The subcategory a shop or an item points to. The longest word wins, as above. */
     fun detailName(text: String?, category: String): String? {
-        val rules = detailRules[categoryKey(category)] ?: return null
+        val key = categoryKey(category)
+        val rules = detailRules[key].orEmpty() + everydayDetails[key].orEmpty()
         val phrase = " ${normalized(text ?: return null)} "
         var best: Pair<String, Int>? = null
         for ((detail, keywords) in rules) for (keyword in keywords) {
@@ -410,15 +411,49 @@ object CategoryRules {
 
     /** Default category for a merchant, or null when no keyword applies. Uses the full name, not the short one. */
     fun categoryName(merchant: String?): String? {
-        val phrase = " ${normalized(merchant ?: return null)} "
+        val words = normalized(merchant ?: return null).split(" ").filter { it.isNotEmpty() }
         var best: Pair<String, Int>? = null
-        for ((category, keywords) in merchantRules) for (keyword in keywords) {
-            if (keyword.length > (best?.second ?: 0) && " $keyword " in phrase) best = category to keyword.length
+        var length = 0
+        for (start in words.indices) for (end in start until minOf(start + longest, words.size)) {
+            val phrase = words.subList(start, end + 1).joinToString(" ")
+            // Tea when it stands alone, otherwise mostly a surname.
+            if (phrase == "teh" && words.size > 1) continue
+            val found = index[phrase] ?: singular(phrase) ?: continue
+            // The longest wins, then the earlier rule.
+            if (phrase.length > length || phrase.length == length && found.second < best!!.second) { best = found; length = phrase.length }
         }
         best?.let { return it.first }
         // The company behind a chain: "GERBANG ALAF …" is McDonald's.
         return chain(merchant)?.takeIf { normalized(it) != normalized(merchant) }?.let(::categoryName)
     }
+
+    /** Every word of [merchantRules] and [EverydayWords] with its category and the number of its rule, because it is asked at each key while typing. */
+    private val index: Map<String, Pair<String, Int>> by lazy {
+        HashMap<String, Pair<String, Int>>().apply {
+            (merchantRules + EverydayWords.rules.map { it.category to it.words }).forEachIndexed { number, (category, keywords) ->
+                for (keyword in keywords) if (keyword !in this) put(keyword, category to number)
+            }
+        }
+    }
+    private val longest by lazy { index.keys.maxOf { it.split(" ").size } }
+    private val everydayDetails by lazy { EverydayWords.rules.filter { it.detail != null }.groupBy({ categoryKey(it.category) }, { it.detail!! to it.words }) }
+
+    /** "burgers" is a burger. Only for food and everyday things: a shop's name has one spelling. */
+    private fun singular(phrase: String): Pair<String, Int>? =
+        if (phrase.length > 4 && phrase.endsWith("s")) index[phrase.dropLast(1)]?.takeIf { it.first == "Food" || it.second >= merchantRules.size } else null
+
+    /** What the words of a payment say, and which of its texts said so. What was bought says more than a marketplace does, and
+     *  food is food at a petrol station too, but not in "ride to KFC". */
+    fun category(merchant: String?, note: String?): Pair<String?, List<String?>> {
+        val shop = categoryName(merchant)
+        val item = categoryName(note)
+        val isTrip = normalized(note.orEmpty()).split(" ").any { it in setOf("to", "from", "ke", "dari", "balik") }
+        val eaten = item == "Food" && (shop == "Transport" || shop == "Entertainment") && !isTrip
+        val name = if (shop == null || shop == "Shopping" || eaten) item ?: shop else shop
+        return name to listOf(note.takeIf { name == item }, merchant.takeIf { name == shop })
+    }
+
+    fun isOther(category: Category?) = category == null || categoryKey(category.name) == categoryKey(other)
 
     // MARK: Questions for the on-device model
 

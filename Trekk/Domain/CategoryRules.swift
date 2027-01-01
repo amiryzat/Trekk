@@ -336,7 +336,8 @@ enum CategoryRules {
 
     /// The subcategory a shop or an item points to. The longest word wins, as above.
     static func detailName(for text: String?, in category: String) -> String? {
-        guard let text, let rules = detailRules[categoryKey(category)] else { return nil }
+        let key = categoryKey(category), rules = (detailRules[key] ?? []) + (everydayDetails[key] ?? [])
+        guard let text, !rules.isEmpty else { return nil }
         let phrase = " \(normalizedName(text)) "
         var best: (detail: String, length: Int)?
         for rule in rules {
@@ -424,11 +425,16 @@ enum CategoryRules {
     static func categoryName(forMerchant merchant: String?) -> String? {
         guard let merchant else { return nil }
         // The full name, not the short one: "ABC SDN BHD PARKING" should still find "parking".
-        let phrase = " \(normalizedName(merchant)) "
-        var best: (category: String, length: Int)?
-        for rule in merchantRules {
-            for keyword in rule.keywords where keyword.count > (best?.length ?? 0) && phrase.contains(" \(keyword) ") {
-                best = (rule.category, keyword.count)
+        let words = normalizedName(merchant).split(separator: " ")
+        var best: (category: String, length: Int, rule: Int)?
+        for start in words.indices {
+            for end in start..<min(start + index.longest, words.count) {
+                let phrase = words[start...end].joined(separator: " ")
+                // Tea when it stands alone, otherwise mostly a surname.
+                guard phrase != "teh" || words.count == 1, let found = index.words[phrase] ?? singular(phrase) else { continue }
+                // The longest wins, then the earlier rule.
+                if let best, (best.length, found.rule) >= (phrase.count, best.rule) { continue }
+                best = (found.category, phrase.count, found.rule)
             }
         }
         if let best { return best.category }
@@ -436,6 +442,37 @@ enum CategoryRules {
         guard let brand = chain(merchant), normalizedName(brand) != normalizedName(merchant) else { return nil }
         return categoryName(forMerchant: brand)
     }
+
+    /// Every word of `merchantRules` and `EverydayWords` with its category, because it is asked at each key while typing.
+    private static let index: (words: [String: (category: String, rule: Int)], longest: Int) = {
+        var words: [String: (category: String, rule: Int)] = [:]
+        for (number, rule) in (merchantRules + EverydayWords.rules.map { ($0.category, $0.words) }).enumerated() {
+            for keyword in rule.keywords where words[keyword] == nil { words[keyword] = (rule.category, number) }
+        }
+        return (words, words.keys.map { $0.split(separator: " ").count }.max() ?? 1)
+    }()
+
+    private static let everydayDetails: [String: [(detail: String, keywords: [String])]] =
+        Dictionary(grouping: EverydayWords.rules.filter { $0.detail != nil }) { categoryKey($0.category) }.mapValues { $0.map { ($0.detail!, $0.words) } }
+
+    /// "burgers" is a burger. Only for food and everyday things: a shop's name has one spelling.
+    private static func singular(_ phrase: String) -> (category: String, rule: Int)? {
+        guard phrase.count > 4, phrase.hasSuffix("s"), let found = index.words[String(phrase.dropLast())],
+              found.category == "Food" || found.rule >= merchantRules.count else { return nil }
+        return found
+    }
+
+    /// What the words of a payment say, and which of its texts said so. What was bought says more than a marketplace does, and
+    /// food is food at a petrol station too, but not in "ride to KFC".
+    static func category(forMerchant merchant: String?, note: String?) -> (name: String?, from: [String?]) {
+        let shop = categoryName(forMerchant: merchant), item = categoryName(forMerchant: note)
+        let isTrip = !Set(normalizedName(note ?? "").split(separator: " ")).isDisjoint(with: ["to", "from", "ke", "dari", "balik"])
+        let eaten = item == "Food" && (shop == "Transport" || shop == "Entertainment") && !isTrip
+        let name = shop == nil || shop == "Shopping" || eaten ? item ?? shop : shop
+        return (name, [name == item ? note : nil, name == shop ? merchant : nil])
+    }
+
+    static func isOther(_ category: Category?) -> Bool { category.map { categoryKey($0.name) == categoryKey(other) } ?? true }
 
     // MARK: Questions for the on-device model
 
