@@ -494,6 +494,7 @@ struct DebtRow: View {
     var detail: String?
     /// The name stays on one line, with as many of its words as fit, so that rows are equally high.
     var oneLine = false
+    var compactStatus = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -508,6 +509,8 @@ struct DebtRow: View {
                     }
                     .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(quiet ? Theme.muted : Theme.text)
                     DueText(status, warns: warns, paid: paid)
+                        .lineLimit(compactStatus && !textSize.isAccessibilitySize ? 1 : nil)
+                        .minimumScaleFactor(compactStatus && !textSize.isAccessibilitySize ? 0.75 : 1)
                     if let detail { RollingText(detail, font: Theme.font(.caption), color: Theme.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

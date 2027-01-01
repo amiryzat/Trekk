@@ -635,8 +635,8 @@ private fun ScheduleGroup(group: Pair<Any, List<PayLaterLine>>, order: Order, fi
 private fun ScheduleRows(lines: List<PayLaterLine>, order: Order, paid: Boolean, today: LocalDate) {
     val ui = LocalUi.current
     val book = LocalBook.current
-    val byPlan = remember(lines, order) {
-        if (order == Order.PROVIDER) lines.filterNot { it.isCharge }.groupBy { it.purchaseId } else emptyMap()
+    val byPlan = remember(lines, order, paid) {
+        if (paid || order == Order.PROVIDER) lines.filterNot { it.isCharge }.groupBy { it.purchaseId } else emptyMap()
     }
     val visible = remember(lines, byPlan) { lines.filter { it.isCharge || byPlan[it.purchaseId]?.firstOrNull()?.key == it.key || it.purchaseId !in byPlan } }
     Rows(inset = 52.dp) {
@@ -651,17 +651,22 @@ private fun ScheduleRows(lines: List<PayLaterLine>, order: Order, paid: Boolean,
                 }
             } else {
                 val status = line.status(today)
-                val count = plural(parts.size, "instalment")
-                val due = when (status) {
+                val count = if (paid) "${parts.size} of ${line.count}" else plural(parts.size, "instalment")
+                val next = when (status) {
                     LineStatus.OVERDUE -> "Overdue since ${line.due.show("d MMM yyyy")}"
                     LineStatus.DUE_TODAY -> "Due today"
                     else -> "Next ${line.due.show("d MMM yyyy")}"
                 }
                 val sen = parts.sumOf { if (paid) it.amountSen else it.remainingSen }
-                DueRow(badge, line.item, "$count · ${if (paid) book.nameOf(line.accountId) else due}",
+                val progress = when {
+                    !paid -> count
+                    order == Order.PROVIDER -> "$count · ${book.nameOf(line.accountId)}"
+                    else -> "$count · ${parts.last().due.show("d MMM yyyy")}"
+                }
+                DueRow(badge, line.item, progress,
                     !paid && status == LineStatus.OVERDUE, Money.format(sen),
                     Modifier.clickable(role = Role.Button) { ui.push { PlanPage(line.purchaseId, showsSchedule = true) } },
-                    quiet = paid, paid = if (paid) "Paid" else null)
+                    quiet = paid, paid = if (paid) "Paid" else null, detail = next.takeUnless { paid }, compactStatus = paid)
             }
         }
     }

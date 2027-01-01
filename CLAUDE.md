@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | Paid groups plans and shows a compact count; upcoming provider dates have their own line | Build 239, Android 0.25.8. Awaiting phone check. |
 | Debt | iPhone Show less clips the extra schedule months at the moving edge | Build 238. Awaiting phone check. |
 | Debt | Schedule cards fold in place; Provider and paid instalments are grouped by plan | Build 237, Android 0.25.7. Awaiting phone check. |
 | UI | A tighter Upcoming card whose corner follows the logos | Build 236, Android 0.25.6. Only built, at the user's request. |
@@ -207,7 +208,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.25.7 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.25.8 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -463,7 +464,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - **Debt:** Total owed, the next 30 days and what is overdue; Upcoming (`ledger.upcoming`: every overdue bill, then the next four); Active debts, a card for each plan, five and Show all; Monthly repayments; Completed, folded, with providers that have nothing owed. Tracked manually is a small label that explains itself when tapped.
   - **A plan's page** (`PayLaterPurchaseDetailView`, Kotlin `PlanPage`) has what remains, the facts and one Record payment button, for that plan only. Schedule, Payments, Changes, Cost and About are `FoldCard`s; the rest is in the Manage plan menu.
   - **Repayments** has everything that looks ahead: the chart, 7, 30 and 90 days, debt-free by, budget, debt service ratio and cash forecast. Without an income it says "No income yet", never a percentage. The full schedule is by month or provider.
-  - **The full schedule (build 155, Android 0.17.1).** The user saw the same twelve rows in Month, Provider and Plan. Plan is gone, and the choice shows only when more than one plan has something left to pay. Each month or provider is a `FoldCard`; by month the next one is open, and any with something overdue. Six groups, then Show all. Cards and extra groups fold from their top edge. Provider shows one row with a picture and subtotal per plan, including in Paid. A tap opens that plan with its Schedule expanded. Provider charges still link to the bill.
+  - **The full schedule (build 155, Android 0.17.1).** The user saw the same twelve rows in Month, Provider and Plan. Plan is gone, and the choice shows only when more than one plan has something left to pay. Each month or provider is a `FoldCard`; by month the next one is open, and any with something overdue. Six groups, then Show all. Cards and extra groups fold from their top edge. Provider shows one row with a picture and subtotal per plan, with its next due date below the instalment count. Paid groups by plan in both views, with progress such as 5 of 9 beside the provider name or latest due date. A tap opens that plan with its Schedule expanded. Provider charges still link to the bill.
   - **An instalment's state** is `PayLaterLineStatus` (`line.status(today:)`), nowhere else. A paid one has a green tick and "Paid" before its date (`DueText(paid:)`), as the user asked.
 - **A pushed page gets its records from the page before it (build 159).** Filtered alerts had a `@Query` with a condition of its own. SwiftUI can't tell two of those apart, so it took the page for a new one at every drawing, and the inbox and the page drew each other without end (58,800 times in a minute; now 10): Trekk froze. When a page hangs, put `Self._printChanges()` in the bodies and start the app with `simctl launch --console-pty`: it says who draws whom. Two guesses before that were wrong.
 - **A page with `themedForm` needs an inline title (build 159).** Its solid top covers a large one: Review Inbox had none to be seen.

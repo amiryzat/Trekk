@@ -816,7 +816,7 @@ fun TickRow(done: Boolean, name: String, enabled: Boolean, onTick: () -> Unit, b
 /** A logo, a name, one line about it and an amount. [quiet]: nothing left to do. */
 @Composable
 fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warns: Boolean, amount: String?, modifier: Modifier = Modifier, quiet: Boolean = false, paid: String? = null, /** A third line, under the status. */ detail: String? = null,
-    /** The name stays on one line, with as many of its words as fit and no "…", so that rows are equally high. */ oneLine: Boolean = false) =
+    /** The name stays on one line, with as many of its words as fit and no "…", so that rows are equally high. */ oneLine: Boolean = false, compactStatus: Boolean = false) =
     Row(modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val stacked = LocalDensity.current.fontScale >= 1.5f
         val ink = if (quiet) c.muted else c.text
@@ -825,7 +825,7 @@ fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warn
             // Cut off after one line, the text ends with a whole word. At very large text that line would hold a single word.
             val whole = oneLine && !stacked
             Text(title, style = F.subhead.semi, color = ink, maxLines = if (whole) 1 else 2, overflow = if (whole) TextOverflow.Clip else TextOverflow.Ellipsis)
-            DueText(status, warns, paid = paid)
+            DueText(status, warns, paid = paid, compact = compactStatus && !stacked)
             if (detail != null) RollingText(detail, F.caption, c.muted)
             if (stacked && amount != null) RollingText(amount, F.subhead.semi, ink, maxLines = 1)
         }
@@ -834,13 +834,13 @@ fun DueRow(badge: (@Composable () -> Unit)?, title: String, status: String, warn
 
 /** When something is due. What needs attention has a sign beside its colour. */
 @Composable
-fun DueText(text: String, warns: Boolean, modifier: Modifier = Modifier, /** "Paid", with a green tick before the rest. */ paid: String? = null) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+fun DueText(text: String, warns: Boolean, modifier: Modifier = Modifier, /** "Paid", with a green tick before the rest. */ paid: String? = null, compact: Boolean = false) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
     if (paid != null) {
         Icon(painterResource(R.drawable.ic_check_circle_fill), null, Modifier.size(14.dp), c.income)
         Text(paid, style = F.caption, color = c.income, maxLines = 1)
     }
     if (warns) Icon(painterResource(R.drawable.ic_error_fill), null, Modifier.size(14.dp), c.warning)
-    RollingText(if (paid == null) text else "· $text", F.caption, if (warns) c.warning else c.muted)
+    RollingText(if (paid == null) text else "· $text", F.caption, if (warns) c.warning else c.muted, least = if (compact) 0.75f else 1f)
 }
 
 /** How far away a due date is: near ones in days, others by their date. */
