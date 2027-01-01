@@ -674,7 +674,7 @@ private struct BudgetFormView: View {
                     }.listRowBackground(Theme.card)
                 }
                 if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
-            }.confirmationDialog("Delete this budget?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            }.alert("Delete this budget?", isPresented: $confirmingDelete) {
                 Button("Delete Budget", role: .destructive) {
                     guard let budget else { return }
                     do {
@@ -683,6 +683,7 @@ private struct BudgetFormView: View {
                         Task { try? await Task.sleep(for: .milliseconds(500)); deleted() }
                     } catch { errorMessage = userMessage(for: error) }
                 }
+                Button("Cancel", role: .cancel) {}
             } message: { Text("Your transactions stay.") }
             .themedForm().tint(Theme.amber).navigationTitle(budget == nil ? "New budget" : "Edit budget")
                 .navigationBarTitleDisplayMode(.inline)

@@ -143,7 +143,7 @@ final class BudgetCardsUITests: XCTestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(limit.waitForNonExistence(timeout: 5))
         app.buttons["Delete Budget"].tap()
-        app.sheets.buttons["Delete Budget"].firstMatch.exists ? app.sheets.buttons["Delete Budget"].firstMatch.tap() : app.buttons.matching(identifier: "Delete Budget").element(boundBy: 1).tap()
+        app.alerts.buttons["Delete Budget"].firstMatch.exists ? app.alerts.buttons["Delete Budget"].firstMatch.tap() : app.buttons.matching(identifier: "Delete Budget").element(boundBy: 1).tap()
         XCTAssertTrue(app.navigationBars["Goals"].waitForExistence(timeout: 5))
         XCTAssertTrue(card("Food").waitForNonExistence(timeout: 5))
         XCTAssertTrue(card("Shopping").exists)

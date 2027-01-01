@@ -65,10 +65,10 @@ struct AccountsView: View {
                     }
                 }
             }
-            .confirmationDialog(
+            .alert(
                 pending.map { "\($0.account.name) is used by \($0.count) transaction\($0.count == 1 ? "" : "s")" } ?? "",
                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-                titleVisibility: .visible, presenting: pending
+                presenting: pending
             ) { p in
                 ForEach(data.accounts.filter { $0.id != p.account.id }) { target in
                     Button("Move them to \(target.name) and delete") { delete(p.account, reassignTo: target.id) }
