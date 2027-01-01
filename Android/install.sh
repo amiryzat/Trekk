@@ -15,8 +15,8 @@ python3 ../validate-release-notes.py android
 python3 ../icons/generate.py --check
 if [ -n "$1" ]; then "$adb" connect "$1"; fi
 
-# Real phones only. The emulator is left alone.
-phones() { "$adb" devices | awk '$2 == "device" && $1 !~ /^emulator-/ { print $1 }'; }
+# Real phones only. The emulator is left alone. A name found on the network can hold a space: "adb-…-… (2)._adb-tls-connect._tcp".
+phones() { "$adb" devices | awk -F'\t' '$2 == "device" && $1 !~ /^emulator-/ { print $1 }'; }
 
 # Wireless debugging uses a new port each time. Many routers don't pass on its announcement, so look on the phone itself.
 ports() {
@@ -63,7 +63,7 @@ fi
 
 if [[ "$phone" == *:* ]]; then
     echo "$phone" > .phone
-else
+elif [[ "$phone" != *_adb-tls-connect* ]]; then
     # By cable: get ready for next time without it.
     "$adb" -s "$phone" shell settings put global adb_wifi_enabled 1
     "$adb" -s "$phone" shell ip -f inet addr show wlan0 | awk '$1 == "inet" { sub("/.*", "", $2); print $2 }' > .phone
