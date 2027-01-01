@@ -1,5 +1,13 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
@@ -541,12 +549,16 @@ fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.0
         large -> F.largeTitle.semi
         else -> F.body
     }
-    val compact = trailing || centered && emphasized
+    /** The digits of a form's big amount slide in as they are typed. The field itself is invisible under them. */
+    val slides = large && centered && !emphasized
+    val compact = trailing || centered && emphasized || slides
     val entry = if (compact) {
         // Measure the displayed value so RM stays next to the digits and the group can align as a whole.
         val measurer = rememberTextMeasurer()
         val width = measurer.measure(value.ifEmpty { hint }, style, maxLines = 1, softWrap = false).size.width
-        Modifier.width(with(LocalDensity.current) { width.toDp() } + 2.dp)
+        val target = with(LocalDensity.current) { width.toDp() } + 2.dp
+        // RM and the digits glide to their places instead of jumping there.
+        Modifier.width(if (slides) animateDpAsState(target, label = "amount").value else target)
     } else Modifier
     val alignment = if (centered) Alignment.CenterHorizontally else if (trailing) Alignment.End else Alignment.Start
     Row(if (trailing) modifier.fillMaxWidth() else modifier, Arrangement.spacedBy(8.dp, alignment), Alignment.CenterVertically) {
@@ -555,10 +567,12 @@ fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.0
             if (!percent) Text("RM", Modifier.alignByBaseline().clearAndSetSemantics {}, style = if (large) F.title2 else F.body.semi, color = c.amber)
             BasicTextField(value, { onChange(Money.limitDecimals(it)) },
                 (if (compact) entry else if (centered) Modifier.width(IntrinsicSize.Min).widthIn(min = 78.dp) else Modifier.weight(1f)).alignByBaseline().semantics { contentDescription = if (percent) "$label percent" else "$label in ringgit" },
-                textStyle = style.copy(color = c.text, textAlign = TextAlign.Start), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+                textStyle = style.copy(color = if (slides) Color.Transparent else c.text, textAlign = TextAlign.Start), cursorBrush = SolidColor(c.amber), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
                 decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(hint, style = style, color = c.muted, maxLines = 1, softWrap = false)
+                    if (value.isEmpty() && !slides) Text(hint, style = style, color = c.muted, maxLines = 1, softWrap = false)
                     field()
+                    // The hint makes way for the first digit in the same movement.
+                    if (slides) SlidingDigits(value.ifEmpty { hint }, style.copy(color = if (value.isEmpty()) c.muted else c.text))
                 } })
             if (percent) Text("%", Modifier.alignByBaseline(), style = style, color = c.muted)
         }
@@ -571,10 +585,23 @@ fun MoneyInput(value: String, modifier: Modifier = Modifier, hint: String = "0.0
 @Composable
 fun MoneyRow(value: String, label: String = "Amount", hint: String = "0.00", negative: Boolean = false, large: Boolean = false, onChange: (String) -> Unit) =
     MoneyInput(value, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 8.dp), hint, label, negative, large, onChange = onChange)
+/** The characters of an amount, each sliding in from below as it is typed and out again as it is deleted. */
+@Composable
+private fun SlidingDigits(value: String, style: TextStyle) =
+    Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).clearAndSetSemantics {}) {
+        // Each place is there before its digit, so that the first one to arrive slides in too.
+        repeat(maxOf(value.length, 16)) { place ->
+            AnimatedContent(value.getOrNull(place), transitionSpec = {
+                (slideInVertically { it / 2 } + fadeIn() togetherWith slideOutVertically { it / 2 } + fadeOut()) using SizeTransform(clip = false)
+            }, label = "digit") { Text(it?.toString().orEmpty(), style = style, maxLines = 1, softWrap = false) }
+        }
+    }
+
 /** The big centred amount at the top of a form. */
 @Composable
 fun HeroAmount(title: String, value: String, onChange: (String) -> Unit, clearable: Boolean = true, emphasized: Boolean = false, below: @Composable ColumnScope.() -> Unit = {}) =
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    // Room of its own above and below: it has no card to set it apart.
+    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Text(title.uppercase(), style = F.caption.spaced, color = c.muted)
         MoneyInput(value, label = title, large = true, centered = true, clearable = clearable, emphasized = emphasized, onChange = onChange)
         below()

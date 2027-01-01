@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 231); Android 0.25.1
+- **Version:** 1.0 (build 232); Android 0.25.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 232) and Android 0.25.2, sliding amount digits
+
+- The big amount of the transaction and loan forms slides each digit into place as it is typed and deleted.
+- Android: more room above and below the big amount, as on the iPhone.
 
 ### 1.0 (build 231) and Android 0.25.1, amount in the middle and account on top
 

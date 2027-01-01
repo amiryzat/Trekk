@@ -101,7 +101,7 @@ struct TransactionFormView: View {
                     KindSelector("Type", selection: $type, options: [.expense, .income, .transfer, .refund]) { $0.rawValue.capitalized }
                     Section {
                         HeroAmount(title: "AMOUNT") {
-                            MoneyField(text: $amountText, large: true).fixedSize()
+                            MoneyField(text: $amountText, large: true, slides: true).fixedSize()
                             // Hide the hint while the user is mid-entry ("12." is still being typed).
                             if issue?.at != .amount, !amountText.isEmpty, !amountText.hasSuffix("."),
                                case .failure(let e) = Money.parse(amountText) {

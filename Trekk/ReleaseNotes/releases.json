@@ -1,5 +1,20 @@
 [
   {
+    "iosBuild": "232",
+    "iosVersion": "1.0",
+    "improvements": [
+      "The digits of a big amount slide into place as you type, in transactions and Loans & BNPL."
+    ]
+  },
+  {
+    "androidBuild": 156,
+    "androidVersion": "0.25.2",
+    "improvements": [
+      "The digits of a big amount slide into place as you type, in transactions and Loans & BNPL."
+    ],
+    "fixes": ["The big amount has more room above and below it."]
+  },
+  {
     "iosBuild": "231",
     "iosVersion": "1.0",
     "androidBuild": 155,

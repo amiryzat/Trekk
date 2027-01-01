@@ -760,16 +760,20 @@ struct MoneyField: View {
     var percent = false
     var emphasized = false
     var label: String?
+    /// The digits of a form's big amount slide in as they are typed and make room for each other. The field itself is
+    /// invisible under them, so typing, pasting and the cursor stay the system's.
+    var slides = false
 
     @ScaledMetric(relativeTo: .largeTitle) var emphasizedSize = 37.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let numberFont = emphasized ? Font.system(size: emphasizedSize, weight: .semibold)
             : large ? Theme.font(.largeTitle, weight: .semibold) : nil
-        let field = TextField(title, text: $text, prompt: Text(title).foregroundStyle(Theme.muted))
+        let field = TextField(title, text: $text, prompt: Text(title).foregroundStyle(slides ? .clear : Theme.muted))
             .font(numberFont)
             .keyboardType(allowsNegative ? .numbersAndPunctuation : .decimalPad)
-            .foregroundStyle(Theme.text)
+            .foregroundStyle(slides ? .clear : Theme.text)
             .numbersOnly($text)
             .accessibilityLabel((label ?? (title == "0.00" ? "Amount" : title)) + (percent ? " percent" : " in ringgit"))
         HStack(alignment: .firstTextBaseline, spacing: compact ? 5 : 8) {
@@ -788,6 +792,19 @@ struct MoneyField: View {
                     .hidden()
                     .accessibilityHidden(true)
                     .overlay { field }
+            } else if slides {
+                field
+                    .monospacedDigit()
+                    .overlay(alignment: .leading) {
+                        Text(text.isEmpty ? title : text)
+                            .font(numberFont)
+                            .monospacedDigit()
+                            .foregroundStyle(text.isEmpty ? Theme.muted : Theme.text)
+                            .contentTransition(.numericText())
+                            .fixedSize()
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
             } else {
                 field
             }
@@ -800,6 +817,7 @@ struct MoneyField: View {
                 .accessibilityLabel("Clear amount")
             }
         }
+        .transaction(value: text) { if slides && !reduceMotion { $0.animation = .snappy(duration: 0.25) } }
     }
 }
 

@@ -652,7 +652,7 @@ struct PayLaterPurchaseForm: View {
     private var heroSection: some View {
         Section {
             HeroAmount(title: kind != .plan ? "BILL AMOUNT" : quantity > 1 ? "AMOUNT PER ORDER" : "AMOUNT FINANCED") {
-                MoneyField(text: $amountText, large: true)
+                MoneyField(text: $amountText, large: true, slides: true)
                     .fixedSize()
                     .accessibilityLabel(kind == .plan ? "Amount financed" : "Bill amount")
                 if kind == .plan, case .success(let plan) = plan {
@@ -1103,7 +1103,7 @@ struct PayLaterStatementForm: View {
             Form(issue: $issue) {
                 Section {
                     HeroAmount(title: "BILL AMOUNT") {
-                        MoneyField(text: $amountText, large: true).fixedSize()
+                        MoneyField(text: $amountText, large: true, slides: true).fixedSize()
                     }
                     .formField(.amount, $issue, amountText, centered: true)
                 }
