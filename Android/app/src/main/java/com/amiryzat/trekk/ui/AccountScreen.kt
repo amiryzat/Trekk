@@ -178,10 +178,11 @@ fun UsernamePage() {
     var busy by remember { mutableStateOf(false) }
     fun save() {
         if (busy) return
+        if (name.isEmpty() && loggedIn) { problem = "Enter a username."; return }
         busy = true
         scope.launch { problem = sync.saveUsername(name); busy = false; if (problem == null) ui.close(screen) }
     }
-    FormPage("Username", onSave = ::save, enabled = (name.isNotEmpty() || !loggedIn) && !busy) {
+    FormPage("Username", onSave = ::save, enabled = !busy) {
         Column {
             Section(footer = if (loggedIn) "Nobody else can have the same one. With a password, you can sign in with it." else null) { Plain(name, "Username", ContentType.Username, onDone = { save() }) { name = it } }
             if (loggedIn) NameCheck(name, own)
@@ -205,9 +206,10 @@ private fun PasswordForm(change: Boolean, done: () -> Unit) {
     var again by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val title = if (change) "Change Password" else "Create Password"
+    val asking = rememberAsking()
     FormPage(title, enabled = !busy, onSave = {
         val problem = PasswordRules.problem(password, again, username, sync.state.value.email.orEmpty())
-        if (problem != null) ui.problem = "Couldn't save" to problem else unlock(title) {
+        if (problem != null) asking.ask(Spot.PASSWORD, problem) else unlock(title) {
             busy = true
             scope.launch {
                 val failed = sync.setPassword(password)
@@ -218,7 +220,7 @@ private fun PasswordForm(change: Boolean, done: () -> Unit) {
     }) {
         Section(footer = "Your other phones will ask you to sign in again.") {
             Plain(password, "New password", ContentType.NewPassword, KeyboardType.Password, next = true) { password = it }
-            Plain(again, "Repeat password", ContentType.NewPassword, KeyboardType.Password) { again = it }
+            Asked(asking, Spot.PASSWORD, password to again) { Plain(again, "Repeat password", ContentType.NewPassword, KeyboardType.Password) { again = it } }
         }
         if (busy) Note("Saving…", Modifier.padding(horizontal = 16.dp))
     }
@@ -296,9 +298,9 @@ private fun EmailPage(old: String) {
         }
     }
     val sent = new
-    FormPage(title, save = if (sent == null) "Send Code" else null, enabled = typed.isNotBlank() && !busy, onSave = {
+    FormPage(title, save = if (sent == null) "Send Code" else null, enabled = !busy, onSave = {
         val address = EmailAddress.clean(typed)
-        problem = if (!EmailAddress.isValid(address)) CloudError.explain("email_address_invalid") else if (EmailAddress.key(address) == EmailAddress.key(old)) "That's already your email address." else null
+        problem = if (address.isEmpty()) "Enter your new email." else if (!EmailAddress.isValid(address)) CloudError.explain("email_address_invalid") else if (EmailAddress.key(address) == EmailAddress.key(old)) "That's already your email address." else null
         if (problem == null) unlock(title) { send(address) }
     }) {
         if (sent == null) Column {

@@ -1,5 +1,6 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.LoadParams
@@ -73,6 +74,8 @@ fun StatementImportPage() {
     var rows by remember { mutableStateOf(emptyList<StatementRow>()) }
     var undated by remember { mutableIntStateOf(0) }
     var account by remember { mutableStateOf<String?>(null) }
+    var asksAccount by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
     var picked by remember { mutableStateOf(emptySet<Int>()) }
     var known by remember { mutableStateOf(emptySet<Int>()) }
     // PayLater balances only change through plans.
@@ -118,7 +121,7 @@ fun StatementImportPage() {
         if (chosen.isNotEmpty()) read { chosen.map { ReceiptOcr.text(context, it) }.joinToString("\u000C") }
     }
 
-    Page("Statement Import") {
+    Page("Statement Import", state = list) {
         item {
             Section {
                 FormText("Trekk looks for a date, a description and an amount on each line. It doesn't know any bank's own layout, so check every row before you save. The file is read on this phone and isn't kept.")
@@ -132,6 +135,7 @@ fun StatementImportPage() {
             item {
                 Section {
                     AccountPicker("Account", accounts, account) { mark(it) }
+                    if (asksAccount && account == null) FormText("Choose an account.", c.error, F.caption)
                     if (undated > 0) FormText("${plural(undated, "more line has", "more lines have")} an amount but no date, so ${if (undated == 1) "it isn't" else "they aren't"} listed.", c.warning)
                 }
             }
@@ -165,12 +169,11 @@ fun StatementImportPage() {
             }
             item {
                 Section {
-                    ActionRow("Save ${plural(picked.size, "transaction")}", enabled = picked.isNotEmpty() && account != null && !ui.busy) {
+                    ActionRow("Save ${plural(picked.size, "transaction")}", enabled = picked.isNotEmpty() && !ui.busy) {
                         val chosen = rows.filter { it.id in picked }
-                        val into = account ?: return@ActionRow
+                        val into = account ?: run { asksAccount = true; scope.launch { list.animateScrollToItem(1) }; return@ActionRow }
                         ui.write("Statement Import", { _: Unit -> rows = emptyList(); ui.problem = "Statement Import" to "Saved ${plural(chosen.size, "transaction")}." }) { importStatement(chosen, into) }
                     }
-                    if (account == null) FormText("Choose the account first.", style = F.caption)
                     ActionRow("Start over", c.muted) { rows = emptyList() }
                 }
             }

@@ -222,7 +222,19 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
         return (sync.state.value.email != null).also { if (it) { sync.dropUnfinished(); done() } }
     }
     fun send() {
-        if (!ready || sync.state.value.busy && step != Step.USERNAME || working) return
+        if (sync.state.value.busy && step != Step.USERNAME || working) return
+        // Says which field is still empty, under it.
+        if (!ready) {
+            problem = when (step) {
+                Step.START -> if (name.isBlank()) noName else "Enter your password."
+                Step.FORGOT, Step.SIGN_UP -> "Enter your email."
+                Step.USERNAME -> "Enter a username."
+                Step.CODE, Step.CHECK -> "Enter the 6-digit code."
+                Step.RESET, Step.PASSWORD -> if (password.isEmpty()) "Enter a password." else "Repeat your password."
+                Step.NAME -> if (name.isBlank()) "Enter a username." else if (password.isEmpty()) "Enter a password." else "Repeat your password."
+            }
+            return
+        }
         val username = name.trim()
         problem = when (step) {
             Step.FORGOT, Step.SIGN_UP -> if (EmailAddress.isValid(address)) null else CloudError.explain("email_address_invalid")
@@ -330,7 +342,7 @@ fun Welcome(reveal: Reveal, done: () -> Unit) {
                     if (form || settled || passwords != false) {
                         val light by animateFloatAsState(if (!busy && (start && settled || ready || resends && wait == 0L)) 1f else 0.4f, tween(moveMs / 2), label = "enabled")
                         Row(Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 56.dp).alpha(light).clip(RoundedCornerShape(16.dp)).background(c.actionFill)
-                            .clickable(!busy && (start && settled || ready || resends && wait == 0L), role = Role.Button) { if (resends) sendCode(true) else if (start && settled) sync.now() else send() }
+                            .clickable(!busy && !(resends && wait > 0L), role = Role.Button) { if (resends) sendCode(true) else if (start && settled) sync.now() else send() }
                             .padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                             if (busy && boxes.stage != CodeBoxes.Stage.CHECKING && boxes.stage != CodeBoxes.Stage.RIGHT) LoadingDots(c.onAction)
                             AnimatedContent(when (step) {
@@ -421,6 +433,8 @@ private fun Turn(question: String, answer: String, enabled: Boolean, onClick: ()
     withStyle(SpanStyle(c.amber)) { append(answer) }
 }, enabled, 44.dp, onClick = onClick)
 
+private const val noName = "Enter your email or username."
+
 /** The first page. After a login that couldn't get the data, only its title and why. */
 @Composable
 private fun LogIn(title: String, fields: Boolean, wrong: String?, news: String?, name: String, setName: (String) -> Unit, password: String, setPassword: (String) -> Unit, send: () -> Unit, enabled: Boolean, forgot: () -> Unit) =
@@ -434,9 +448,9 @@ private fun LogIn(title: String, fields: Boolean, wrong: String?, news: String?,
             LaunchedEffect(Unit) { if (news != null) second.requestFocus() }
             Column(Modifier.padding(top = 20.dp)) {
                 // The email keyboard is the one that doesn't correct words.
-                Field("Email or username", name, "you@example.com", KeyboardType.Email, ContentType.Username, next = true, onChange = setName)
+                Field("Email or username", name, "you@example.com", KeyboardType.Email, ContentType.Username, wrong = wrong.takeIf { it == noName }, next = true, onChange = setName)
                 Spacer(Modifier.height(16.dp))
-                Field("Password", password, "Enter your password", KeyboardType.Password, ContentType.Password, Modifier.focusRequester(second), wrong, onDone = send, onChange = setPassword)
+                Field("Password", password, "Enter your password", KeyboardType.Password, ContentType.Password, Modifier.focusRequester(second), wrong.takeIf { it != noName }, onDone = send, onChange = setPassword)
                 Box(Modifier.align(Alignment.End).offset(x = 12.dp)) { Link("Forgot password?", enabled, 44.dp, onClick = forgot) }
             }
         }

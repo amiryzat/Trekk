@@ -636,7 +636,7 @@ private struct BudgetFormView: View {
     @Kept private var period: RepeatCycle
     @Kept private var days: Set<Int>
     @AppStorage(BudgetAlerts.enabledKey) private var alerts = true
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
     @State private var confirmingDelete = false
 
     init(repository: Repository, categories: [Category], budget: Budget?, saved: @escaping (Budget.ID) -> Void = { _ in }, deleted: @escaping () -> Void = {}) {
@@ -651,10 +651,11 @@ private struct BudgetFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     CategoryPicker(title: "Applies to", categories: categories, main: $categoryID, none: "All spending")
                     MoneyField(title: period == .fortnightly ? "2-week limit" : "\(period.title) limit", text: $amountText)
+                        .formField(.amount, $issue, amountText)
                 }.listRowBackground(Theme.card)
                 Section {
                     Picker("Period", selection: $period) { ForEach(BudgetExtra.periods, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
@@ -673,7 +674,6 @@ private struct BudgetFormView: View {
                             .frame(maxWidth: .infinity)
                     }.listRowBackground(Theme.card)
                 }
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.alert("Delete this budget?", isPresented: $confirmingDelete) {
                 Button("Delete Budget", role: .destructive) {
                     guard let budget else { return }
@@ -681,7 +681,7 @@ private struct BudgetFormView: View {
                         try repository.deleteBudget(id: budget.id)
                         dismiss()
                         Task { try? await Task.sleep(for: .milliseconds(500)); deleted() }
-                    } catch { errorMessage = userMessage(for: error) }
+                    } catch { issue = FormIssue(error) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Your transactions stay.") }
@@ -697,13 +697,13 @@ private struct BudgetFormView: View {
 
     private func save() {
         switch Money.parse(amountText) {
-        case .failure(let error): errorMessage = message(for: error)
+        case .failure(let error): issue = FormIssue(.amount, message(for: error))
         case .success(let sen):
             do {
                 saved(try repository.setBudget(categoryID: categoryID, limitSen: sen, extra: BudgetExtra(period: period, days: days.sorted())).id)
                 if let budget, budget.categoryID != categoryID { try repository.deleteBudget(id: budget.id) }
                 dismiss()
-            } catch { errorMessage = userMessage(for: error) }
+            } catch { issue = FormIssue(error, .amount) }
         }
     }
 }
@@ -748,7 +748,7 @@ private struct GoalFormView: View {
     @Kept private var autoText: String
     @Kept private var cycle: RepeatCycle
     @Kept private var next: Date
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, goal: SavingsGoal?) {
         self.repository = repository; self.goal = goal
@@ -775,11 +775,11 @@ private struct GoalFormView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
-                    ClearableTextField(title: "Goal name", text: $name)
-                    MoneyField(title: "Target", text: $targetText)
-                    MoneyField(title: "Already saved", text: $savedText)
+                    ClearableTextField(title: "Goal name", text: $name).formField(.name, $issue, name)
+                    MoneyField(title: "Target", text: $targetText).formField(.target, $issue, targetText)
+                    MoneyField(title: "Already saved", text: $savedText).formField(.saved, $issue, savedText)
                 }.listRowBackground(Theme.card)
                 Section {
                     Toggle("Deadline", isOn: $hasDeadline).tint(Theme.controlAccent)
@@ -790,7 +790,7 @@ private struct GoalFormView: View {
                 Section {
                     Toggle("Save automatically", isOn: $savesItself).tint(Theme.controlAccent)
                     if savesItself {
-                        MoneyField(title: "Amount to add", text: $autoText)
+                        MoneyField(title: "Amount to add", text: $autoText).formField(.step, $issue, autoText)
                         Picker("How often", selection: $cycle) { ForEach(RepeatCycle.allCases, id: \.self) { Text($0.title).tag($0) } }.tint(Theme.muted)
                         DatePicker("Next date", selection: $next, in: min(next, Ledger.calendar.startOfDay(for: .now))..., displayedComponents: .date)
                     }
@@ -799,7 +799,6 @@ private struct GoalFormView: View {
                         FormFooterNote(text: "Raises the saved amount until the target is reached. It moves no money and adds no transaction.")
                     }
                 }.listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }.environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                 .themedForm().tint(Theme.amber).navigationTitle(goal == nil ? "New goal" : "Edit goal")
                 .navigationBarTitleDisplayMode(.inline)
@@ -812,15 +811,15 @@ private struct GoalFormView: View {
     }
 
     private func save() {
-        guard case .success(let target) = Money.parse(targetText) else { errorMessage = "Enter a valid target."; return }
+        guard case .success(let target) = Money.parse(targetText) else { issue = FormIssue(.target, "Enter a valid target."); return }
         let saved: Int
         if savedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { saved = 0 }
         else if case .success(let value) = Money.parseBalance(savedText), value >= 0 { saved = value }
-        else { errorMessage = "Enter a valid saved amount."; return }
+        else { issue = FormIssue(.saved, "Enter a valid saved amount."); return }
         var extra = goal?.extra ?? GoalExtra()
         extra.deadline = hasDeadline ? Ledger.calendar.startOfDay(for: deadline) : nil
         if savesItself {
-            guard case .success(let sen) = Money.parse(autoText) else { errorMessage = "Enter a valid amount to add."; return }
+            guard case .success(let sen) = Money.parse(autoText) else { issue = FormIssue(.step, "Enter a valid amount to add."); return }
             let day = Ledger.calendar.startOfDay(for: next)
             // An unchanged date keeps the chosen day, which a short month may not show.
             if day != extra.autoNext || cycle.rawValue != extra.autoCycle { extra.autoDay = Ledger.calendar.component(.day, from: day) }
@@ -831,6 +830,6 @@ private struct GoalFormView: View {
         do {
             try repository.saveGoal(id: goal?.id, name: name, targetSen: target, savedSen: saved, extra: extra)
             dismiss()
-        } catch { errorMessage = userMessage(for: error) }
+        } catch { issue = FormIssue(error, .name) }
     }
 }

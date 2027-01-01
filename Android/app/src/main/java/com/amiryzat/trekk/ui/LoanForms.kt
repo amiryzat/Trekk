@@ -166,16 +166,17 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
         }
     }
 
+    val asking = rememberAsking()
     fun save() {
-        fun no(text: String) { ui.problem = "Couldn't save" to text }
-        val sen = d.financedSen ?: return no(if (d.running) "Enter this month's bill." else "Enter the amount financed.")
-        if (d.tracks && d.payment == BillPayment.AUTOMATIC && d.payer == null) return no(PayLaterProblem.NEEDS_PAYER)
+        fun no(spot: Spot, text: String) { asking.ask(spot, text) }
+        val sen = d.financedSen ?: return no(Spot.AMOUNT, if (d.running) "Enter this month's bill." else "Enter the amount financed.")
+        if (d.tracks && d.payment == BillPayment.AUTOMATIC && d.payer == null) return no(Spot.ACCOUNT, PayLaterProblem.NEEDS_PAYER)
         val done = { _: Any? -> prefs.edit().remove(draftKey(editing?.id)).apply(); ui.close(screen) }
         if (d.running) return ui.write(then = done) { createRunningBalance(d.item.ifBlank { d.provider.title }, d.provider, sen, d.firstDue, d.payer, d.tracks, d.payment, d.logo) }
         val off = optionalSen(d.discount)
         val down = optionalSen(d.down)
-        if (off == null || down == null) return no("Enter the discount and down payment as amounts.")
-        if (plan.problem != null) return no(plan.problem)
+        if (off == null || down == null) return no(if (off == null) Spot.DISCOUNT else Spot.DOWN, "Enter the discount and down payment as amounts.")
+        if (plan.problem != null) return no(Spot.SCHEDULE, plan.problem)
         ui.write(then = done) {
             val account = when {
                 editing != null && d.provider == original -> editing.accountId
@@ -198,7 +199,7 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
     FormPage(if (editing == null) "Loans & BNPL" else "Edit plan", if (editing == null) "Add" else "Save", ::save, close = close) {
         if (editing == null) Segments(listOf(false, true), d.running, { if (it) "Running balance" else "Instalment plan" }) { d = d.withRunning(it) }
         Arriving(fills, 0) {
-            HeroAmount(if (d.running) "Bill amount" else if (d.quantity > 1) "Amount per order" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
+            Asked(asking, Spot.AMOUNT, d.amount, centered = true) { HeroAmount(if (d.running) "Bill amount" else if (d.quantity > 1) "Amount per order" else "Amount financed", d.amount, { d = d.copy(amount = it) }) {
                 val charges = plan.charges.totalSen * d.quantity
                 if (!d.running && plan.problem == null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -208,7 +209,7 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                     }
                     if (plan.method == AmountMethod.ESTIMATE && charges > 0) KindTag(AmountKind.ESTIMATE)
                 }
-            }
+            } }
         }
         if (!d.running && (editing == null || d.provider == PayLaterProvider.TIKTOK)) Section {
             ActionRow(if (editing == null) "Fill in from TikTok screenshots" else "Update from TikTok screenshots", icon = symbolIcon("photo.on.rectangle"), enabled = !reading) { screenshots.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -241,8 +242,8 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                     if (!d.provider.isOwnShop || d.merchant.isNotEmpty()) InputRow(d.merchant, "Merchant (optional)") { d = d.copy(merchant = it) }
                     CategoryPicker(d.category) { d = d.copy(category = it); ownCategory = true }
                     DateRow("Purchase date", d.purchased) { d = d.copy(purchased = it).dated() }
-                    if (d.isLender || d.discount.isNotEmpty()) LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } }
-                    if (d.isLender || d.down.isNotEmpty()) LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } }
+                    if (d.isLender || d.discount.isNotEmpty()) Asked(asking, Spot.DISCOUNT, d.discount) { LabelRow("Discount") { MoneyInput(d.discount, label = "Discount") { d = d.copy(discount = it) } } }
+                    if (d.isLender || d.down.isNotEmpty()) Asked(asking, Spot.DOWN, d.down) { LabelRow("Down payment") { MoneyInput(d.down, label = "Down payment") { d = d.copy(down = it) } } }
                     if ((optionalSen(d.down) ?: 0) > 0) AccountPicker("Down payment from", book.payable, d.downFrom, "Not recorded") { d = d.copy(downFrom = it) }
                 }
             }
@@ -288,7 +289,7 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                         if (d.paidCount > 0) Note("No past transactions are created.")
                     }
                     DateRow("First payment date", d.firstDue) { d = d.withFirstDue(it, editing) }
-                    SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) }
+                    Asked(asking, Spot.SCHEDULE, listOf(d.eachMonth, d.rows, d.monthly, d.first, d.total, d.firstDue, d.paidBefore)) { SwitchRow("Different amount each month", d.eachMonth) { d = d.withEachMonth(it, editing) } }
                     if (!d.eachMonth && (d.isLender || d.total.isNotEmpty())) LabelRow(if (d.quantity > 1) "Lender's total per order" else "Lender's total") { MoneyInput(d.total, hint = "Optional", label = "Lender's total") { d = d.copy(total = it) } }
                     if (plan.problem == null) {
                         ValueRow("Total payable", Money.format(plan.totalSen * d.quantity))
@@ -306,7 +307,7 @@ fun LoanForm(saved: Purchase? = null, accountId: String? = null, running: Boolea
                 }
             }
         }
-        Section("Paid from") { AccountChips(book.payable, d.payer) { d = d.copy(payer = it) } }
+        Section("Paid from") { Asked(asking, Spot.ACCOUNT, d.payer) { AccountChips(book.payable, d.payer) { d = d.copy(payer = it) } } }
         Section("Payment") {
             SwitchRow("Track monthly in Bills", d.tracks) { d = d.copy(tracks = it) }
             if (d.tracks) PaymentChoice(if (d.running) listOf(BillPayment.ON_CHECK, BillPayment.REMINDER) else BillPayment.entries, d.payment, d.payer != null || d.payment != BillPayment.AUTOMATIC) { d = d.copy(payment = it) }
@@ -402,11 +403,12 @@ fun StatementForm(accountId: String, editing: Purchase? = null) {
     var amount by draft.keep("amount") { editing?.let { Money.plain(it.agreedTotalSen) }.orEmpty() }
     var due by draft.keep("due") { editing?.schedule?.firstOrNull()?.due ?: maxOf((previous?.schedule?.firstOrNull()?.due ?: today).plusMonths(1), today) }
     var payer by draft.keep("payer") { if (previous != null) previous.paidFromAccountId else book.payable.firstOrNull()?.id }
+    val asking = rememberAsking()
     FormPage(if (editing == null) "Add this month's bill" else "Edit bill", if (editing == null) "Add" else "Save", {
         val sen = Money.parse(amount)
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { addStatement(accountId, sen, due, payer, previous?.tracksInBills ?: true, previous?.paymentMode ?: BillPayment.ON_CHECK, editing) }
+        if (sen == null) asking.ask(Spot.AMOUNT, Money.problem(amount)) else ui.save { addStatement(accountId, sen, due, payer, previous?.tracksInBills ?: true, previous?.paymentMode ?: BillPayment.ON_CHECK, editing) }
     }) {
-        HeroAmount("Bill amount", amount, { amount = it })
+        Asked(asking, Spot.AMOUNT, amount, centered = true) { HeroAmount("Bill amount", amount, { amount = it }) }
         Section(footer = "It counts as spending when you pay it.") {
             DateRow("Due date", due) { due = it }
             AccountPicker("Paid from", book.payable, payer, "None") { payer = it }

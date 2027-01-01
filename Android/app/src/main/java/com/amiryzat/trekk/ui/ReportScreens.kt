@@ -550,11 +550,12 @@ private fun AssetForm(old: Asset?) {
     var amount by draft.keep("amount") { "" }
     var day by draft.keep("day") { Ledger.today() }
     var deleting by remember { mutableStateOf(false) }
+    val asking = rememberAsking()
     FormPage(if (old == null) "New item" else "Edit item", onSave = {
         val sen = if (amount.isBlank()) null else Money.parseBalance(amount)
         when {
-            amount.isNotBlank() && sen == null -> ui.problem = "Couldn't save" to Money.problem(amount)
-            sen != null && sen < 0 -> ui.problem = "Couldn't save" to "Enter a value of RM0.00 or more, and choose \"I owe it\" for a debt."
+            amount.isNotBlank() && sen == null -> asking.ask(Spot.AMOUNT, Money.problem(amount))
+            sen != null && sen < 0 -> asking.ask(Spot.AMOUNT, "Enter a value of RM0.00 or more, and choose \"I owe it\" for a debt.")
             else -> {
                 val saved = asset.copy(name = asset.name.trim(), note = note.trim().ifEmpty { null })
                 ui.save { saveItem(AssetType, if (sen == null) saved else saved.set(sen, day)) }
@@ -567,7 +568,7 @@ private fun AssetForm(old: Asset?) {
             InputRow(note, "Note (optional)", 4) { note = it }
         }
         Section(if (asset.values.isEmpty()) "Value" else "New value", "A value counts from its date until the next one. Add older values to see them in the line over time.") {
-            MoneyRow(amount) { amount = it }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount) { amount = it } }
             DateRow("On", day) { day = it }
         }
         if (asset.values.isNotEmpty()) Section("Earlier values") {

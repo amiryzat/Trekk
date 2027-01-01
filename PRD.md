@@ -293,6 +293,8 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 
 ### FR15: Faster entry
 - Templates, subcategories, item lines, and duplicate.
+- A new transaction can be filled in from a page of templates with their icons, details and a search.
+- Saving with something missing or wrong scrolls to that field and says what it needs under it, in every form.
 - Statement import from a PDF or screenshots, read on the phone. The user checks every row before saving, and the file isn't kept.
 
 ### FR16: Statistics and reports

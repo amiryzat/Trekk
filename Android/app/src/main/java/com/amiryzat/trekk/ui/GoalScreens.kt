@@ -524,19 +524,20 @@ private fun BudgetForm(budget: Budget?, deleted: () -> Unit = {}, saved: (String
     var days by draft.keep("days") { budget?.extra?.days ?: (1..7).toList() }
     val context = androidx.compose.ui.platform.LocalContext.current
     var alerts by remember { mutableStateOf(BudgetAlerts.isOn(context)) }
-    var asking by remember { mutableStateOf(false) }
-    if (asking && budget != null) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { asking = false }) {
+    var deleting by remember { mutableStateOf(false) }
+    if (deleting && budget != null) Ask("Delete this budget?", "Your transactions stay.", "Delete", close = { deleting = false }) {
         ui.write("Couldn't delete", { ui.close(screen); deleted() }) { remove(Kinds.budgets, budget.id) }
     }
+    val asking = rememberAsking()
     FormPage(if (budget == null) "New budget" else "Edit budget", onSave = {
         val sen = Money.parse(amount)
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount)
+        if (sen == null) asking.ask(Spot.AMOUNT, Money.problem(amount))
         else ui.write(then = { saved(category); ui.close(screen) }) { setBudget(category, sen, budgetExtra(period, days)); if (budget != null && budget.categoryId != category) remove(Kinds.budgets, budget.id) }
     }) {
         Section {
             MainCategoryPicker(category, "Applies to", "All spending") { category = it }
             val limit = if (period == RepeatCycle.FORTNIGHTLY) "2-week limit" else "${period.label} limit"
-            LabelRow(limit) { MoneyInput(amount, label = limit, trailing = true) { amount = it } }
+            Asked(asking, Spot.AMOUNT, amount) { LabelRow(limit) { MoneyInput(amount, label = limit, trailing = true) { amount = it } } }
         }
         Section(footer = if (period == RepeatCycle.DAILY) "Only spending on these days counts." else null) {
             Picker("Period", budgetPeriods, period, { it.label }) { period = it }
@@ -545,7 +546,7 @@ private fun BudgetForm(budget: Budget?, deleted: () -> Unit = {}, saved: (String
         Section(footer = "At 80%, at the limit and when you go over.") {
             SwitchRow("Budget alerts", alerts) { alerts = it; BudgetAlerts.turn(context, it) }
         }
-        if (budget != null) BigButton("Delete", fill = c.card, color = c.error) { asking = true }
+        if (budget != null) BigButton("Delete", fill = c.card, color = c.error) { deleting = true }
     }
 }
 
@@ -566,6 +567,7 @@ fun WeekdayRow(days: List<Int>, onChange: (List<Int>) -> Unit) = Row(Modifier.fi
 @Composable
 private fun GoalForm(goal: SavingsGoal?) {
     val ui = LocalUi.current
+    val book = LocalBook.current
     val draft = rememberDraft("goal", goal?.id, goal)
     var name by draft.keep("name") { goal?.name.orEmpty() }
     var target by draft.keep("target") { goal?.targetSen?.let(Money::plain).orEmpty() }
@@ -578,6 +580,7 @@ private fun GoalForm(goal: SavingsGoal?) {
     var auto by draft.keep("auto") { old.autoSen?.let(Money::plain).orEmpty() }
     var cycle by draft.keep("cycle") { old.autoCycle ?: RepeatCycle.MONTHLY }
     var next by draft.keep("next") { old.autoNext ?: today }
+    val asking = rememberAsking()
     FormPage(if (goal == null) "New goal" else "Edit goal", onSave = {
         val to = Money.parse(target)
         val have = optionalSen(saved)
@@ -585,17 +588,19 @@ private fun GoalForm(goal: SavingsGoal?) {
         // An unchanged date keeps the chosen day, which a short month may not show.
         val day = if (next != old.autoNext || cycle != old.autoCycle) next.dayOfMonth else old.autoDay
         val extra = GoalExtra(deadline.takeIf { hasDeadline }).let { if (savesItself) it.copy(autoSen = each, autoCycle = cycle, autoNext = next, autoDay = day) else it }
+        val unnamed = NameRules.problem(name, book.goals.filter { it.id != goal?.id }.map { it.name })
         when {
-            to == null -> ui.problem = "Couldn't save" to "Enter a valid target."
-            have == null -> ui.problem = "Couldn't save" to "Enter a valid saved amount."
-            savesItself && each == null -> ui.problem = "Couldn't save" to "Enter a valid amount to add."
+            unnamed != null -> asking.ask(Spot.NAME, unnamed)
+            to == null -> asking.ask(Spot.TARGET, "Enter a valid target.")
+            have == null -> asking.ask(Spot.SAVED, "Enter a valid saved amount.")
+            savesItself && each == null -> asking.ask(Spot.STEP, "Enter a valid amount to add.")
             else -> ui.save { saveGoal(goal?.id, name, to, have, extra) }
         }
     }) {
         Section {
-            InputRow(name, "Goal name") { name = it }
-            LabelRow("Target") { MoneyInput(target, label = "Target") { target = it } }
-            LabelRow("Already saved") { MoneyInput(saved, label = "Already saved") { saved = it } }
+            Asked(asking, Spot.NAME, name) { InputRow(name, "Goal name") { name = it } }
+            Asked(asking, Spot.TARGET, target) { LabelRow("Target") { MoneyInput(target, label = "Target") { target = it } } }
+            Asked(asking, Spot.SAVED, saved) { LabelRow("Already saved") { MoneyInput(saved, label = "Already saved") { saved = it } } }
         }
         val to = Money.parse(target)
         val have = optionalSen(saved) ?: 0
@@ -606,7 +611,7 @@ private fun GoalForm(goal: SavingsGoal?) {
         Section(footer = if (savesItself) "Raises the saved amount until the target is reached. It moves no money and adds no transaction." else null) {
             SwitchRow("Save automatically", savesItself) { savesItself = it }
             if (savesItself) {
-                LabelRow("Amount to add") { MoneyInput(auto, label = "Amount to add") { auto = it } }
+                Asked(asking, Spot.STEP, auto) { LabelRow("Amount to add") { MoneyInput(auto, label = "Amount to add") { auto = it } } }
                 Picker("How often", RepeatCycle.entries, cycle, { it.label }) { cycle = it }
                 DateRow("Next date", next, from = minOf(next, today)) { next = it }
             }
@@ -660,6 +665,7 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
     val isBill = s.extra.isBill == true
     val varies = s.extra.varies == true
     val noun = if (isBill) "Bill" else "Subscription"
+    val asking = rememberAsking()
     FormPage(if (editing) "Edit $noun" else "Add $noun", save = null) {
         if (!editing) Segments(listOf(false, true), isBill, { if (it) "Bill" else "Subscription" }) { bill ->
             // The category follows unless the user picked another one.
@@ -667,8 +673,8 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
             s = s.copy(categoryId = category, extra = (if (category == s.categoryId) s.extra else s.extra.with(null)).copy(isBill = true.takeIf { bill })).let { if (bill && !it.showsInBills) it.copy(showsInBills = true, payment = BillPayment.ON_CHECK) else it }
         }
         Section {
-            NameRow(chooser, s.logo, { s = s.copy(logo = it) }, s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) }
-            MoneyRow(amount, hint = if (varies) "Usual amount (optional)" else "0.00") { amount = it }
+            Asked(asking, Spot.NAME, s.name) { NameRow(chooser, s.logo, { s = s.copy(logo = it) }, s.name, if (isBill) "e.g. Electricity, Water, Rent" else "e.g. Netflix, Spotify, Gym") { s = s.copy(name = it) } }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, hint = if (varies) "Usual amount (optional)" else "0.00") { amount = it } }
             SwitchRow("Amount changes every time", varies) { on ->
                 s = s.copy(extra = s.extra.copy(varies = true.takeIf { on }), payment = if (on && s.payment == BillPayment.AUTOMATIC) BillPayment.ON_CHECK else s.payment)
             }
@@ -690,7 +696,10 @@ private fun SubscriptionForm(start: Subscription, editing: Boolean) {
         }
         val save = {
             val sen = if (varies && amount.isEmpty()) 0 else Money.parse(amount)
-            if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
+            val unnamed = NameRules.problem(s.name)
+            if (unnamed != null) asking.ask(Spot.NAME, unnamed)
+            else if (sen == null || sen == 0L && !varies) asking.ask(Spot.AMOUNT, Money.problem(amount))
+            else ui.save { saveSubscription(s.copy(amountSen = sen), date, start.nextDate.takeIf { editing }) }
         }
         if (editing) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -953,10 +962,14 @@ private fun RecurringForm(start: RecurringItem?) {
     var next by draft.keep("next") { start?.nextDue ?: today }
     var paused by draft.keep("paused") { start?.isRunning == false }
     val transfer = type == TransactionType.TRANSFER
+    val asking = rememberAsking()
     FormPage(if (start == null) "New recurring" else "Edit recurring", onSave = {
         val sen = Money.parse(amount)
         val from = account
-        when { from == null -> ui.problem = "Couldn't save" to "Choose an account."; sen == null -> ui.problem = "Couldn't save" to Money.problem(amount)
+        when {
+            sen == null -> asking.ask(Spot.AMOUNT, Money.problem(amount))
+            from == null -> asking.ask(Spot.ACCOUNT, "Choose an account.")
+            transfer && book.account(destination) == null -> asking.ask(Spot.DESTINATION, "Choose the account the money goes to.")
             else -> {
                 val item = RecurringItem(start?.id ?: newId(), type, sen, from, pick.categoryId, name, note, next.dayOfMonth, next, true, 0, 0, RecurringExtra(cycle, skipped.toList(), destination.takeIf { book.account(it) != null }).with(pick))
                 ui.save { saveRecurring(item, !paused); generateDueRecurring() }
@@ -964,7 +977,7 @@ private fun RecurringForm(start: RecurringItem?) {
     }) {
         Segments(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER), type, { it.label }) { type = it }
         Section {
-            MoneyRow(amount) { amount = it }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount) { amount = it } }
             Picker("Repeat", RepeatCycle.entries, cycle, { it.label }) { cycle = it }
             if (cycle == RepeatCycle.DAILY) Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), Arrangement.spacedBy(6.dp)) {
                 for ((i, label) in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex()) {
@@ -977,8 +990,8 @@ private fun RecurringForm(start: RecurringItem?) {
                 }
             }
             DateRow(if (start == null) "First date" else "Next date", next, from = today) { next = it }
-            if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
-            else AccountPicker(if (type == TransactionType.INCOME) "Received in" else "Paid from", book.accounts, account) { account = it }
+            if (transfer) TransferAccounts(book.accounts, account, destination, asking = asking) { from, to -> account = from; destination = to }
+            else Asked(asking, Spot.ACCOUNT, account) { AccountPicker(if (type == TransactionType.INCOME) "Received in" else "Paid from", book.accounts, account) { account = it } }
             if (!transfer) CategoryPicker(pick, income = type == TransactionType.INCOME) { pick = it }
         }
         Section("Details") { InputRow(name, "Name") { name = it }; InputRow(note, "Note (optional)") { note = it } }

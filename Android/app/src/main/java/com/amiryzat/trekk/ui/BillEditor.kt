@@ -105,10 +105,21 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
         val input = bill
         ui.write(then = { id -> finish(); saved(id) }) { saveSharedBill(input, previous) }
     }
+    val asking = rememberAsking()
+    /** Where the form goes to say why it can't be saved. */
+    fun spot(message: String) = when {
+        bill.totalSen <= 0 -> Spot.AMOUNT
+        message.startsWith("Choose the account") -> if (bill.linked) Spot.SUMMARY else Spot.ACCOUNT
+        message.startsWith("Contributions") || message.startsWith("Your contribution") -> Spot.PERSON
+        message.startsWith("Include yourself") || message == "Enter a name for each person." -> Spot.PEOPLE
+        message.startsWith("Percentages") && bill.method == BillMethod.PERCENTAGE || message.startsWith("Shares") && bill.method == BillMethod.UNEVEN -> Spot.SCHEDULE
+        bill.method == BillMethod.ITEMS && "item" in message -> Spot.ITEMS
+        else -> Spot.SUMMARY
+    }
     fun submit(problem: String?) {
-        if (problem != null) { ui.problem = "Check the split" to problem; return }
+        if (problem != null) { asking.ask(spot(problem), problem); return }
         val result = strict.getOrNull()
-        if (result == null) ui.problem = "Check the split" to strict.exceptionOrNull()?.message.orEmpty()
+        if (result == null) strict.exceptionOrNull()?.message.orEmpty().let { asking.ask(spot(it), it) }
         else if (previous != null && previous != bill && (previous.payments.isNotEmpty() || previous.me?.paidSen != bill.me?.paidSen || previous.accountId != bill.accountId)) {
             val before = previous.calculate()
             reconcile = "Payments stay recorded. Check any new balances or refunds.\n\nBefore\n${previous.outstanding(before)}\n\nAfter\n${bill.outstanding(result)}\n\nYou paid ${Money.format(bill.me!!.paidSen)} · Your share ${Money.format(result.shares.getValue(bill.me!!.id))}"
@@ -135,7 +146,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
         } }
     }
     FormPage(if (previous == null) "New split" else "Edit split", onSave = { submit(problem) }, close = ::close, horizontalInset = pageHorizontalInset) {
-        EditableBillAmount(bill.totalSen, ::total) { shown, update ->
+        Asked(asking, Spot.AMOUNT, bill.totalSen, centered = true) { EditableBillAmount(bill.totalSen, ::total) { shown, update ->
             HeroAmount("Bill total", shown, update, clearable = false, emphasized = true) {
                 if (bill.linked) {
                     val label = when {
@@ -149,7 +160,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
                     }
                 }
             }
-        }
+        } }
         Section("Bill details") {
             InputRow(bill.title, "Title") { bill = bill.copy(title = it) }
             InputRow(bill.merchant, "Merchant") { bill = bill.copy(merchant = it) }
@@ -179,7 +190,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
                     }
                 }
             }
-            ActionRow("Add person", icon = R.drawable.ic_add) { bill = bill.copy(people = bill.people + BillPerson()) }
+            Asked(asking, Spot.PEOPLE, bill.people) { ActionRow("Add person", icon = R.drawable.ic_add) { bill = bill.copy(people = bill.people + BillPerson()) } }
             val reuse = recent.filter { p -> bill.people.none { it.id == p.id } }
             if (reuse.isNotEmpty()) Picker("Recent people", reuse + null, null, { p -> p?.let { (if (p.favourite) "★ " else "") + p.name } ?: "Choose" }) {
                 if (it != null) bill = bill.copy(people = bill.people + it)
@@ -196,9 +207,10 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
                 }
                 Balance(bill.totalSen, bill.people.sumOf { it.paidSen })
             }
+            Asked(asking, Spot.PERSON, bill) {}
             if (bill.me!!.paidSen > 0 || payer == bill.me!!.id || multiple) {
                 if (bill.linked) ValueRow("Paid from", book.account(bill.accountId)?.name.orEmpty())
-                else AccountPicker("Paid from", book.payable, bill.accountId) { bill = bill.copy(accountId = it) }
+                else Asked(asking, Spot.ACCOUNT, bill.accountId) { AccountPicker("Paid from", book.payable, bill.accountId) { bill = bill.copy(accountId = it) } }
                 if (book.payable.isEmpty()) ActionRow("Add account") { ui.push(form = true) { AccountForm() } }
             }
         }
@@ -215,16 +227,17 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
                 }
                 if (percent) Balance(10_000, bill.people.sumOf { it.basisPoints.toLong() }, true)
                 else Balance(bill.totalSen, bill.people.sumOf { it.amountSen })
+                Asked(asking, Spot.SCHEDULE, bill) {}
             }
         }
-        if (bill.method == BillMethod.ITEMS) BillItems(bill, receiptTotal, ::total, ::scanItems) { bill = it }
+        if (bill.method == BillMethod.ITEMS) { BillItems(bill, receiptTotal, ::total, ::scanItems) { bill = it }; Asked(asking, Spot.ITEMS, bill) {} }
         val inlineIssue = problem == "Percentages must add up to 100%." ||
             (bill.method == BillMethod.UNEVEN && problem?.startsWith("Shares must be zero or more") == true)
         if (!inlineIssue) Section("Summary") {
             val result = strict.getOrNull()
             val share = preview.getOrNull()?.shares?.get(bill.me?.id)
             if (share != null && (problem == null || bill.method == BillMethod.EQUAL)) ValueRow("Your share", Money.format(share), true)
-            if (problem != null) FormText(problem, color = c.warning)
+            if (problem != null) FormText(problem, color = if (asking.at == Spot.SUMMARY) c.error else c.warning)
             else if (result != null) {
                 val me = bill.me?.id
                 val dues = result.dues.filter { it.from == me || it.to == me }
@@ -234,6 +247,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
                     Money.format(due.amountSen)
                 )
             }
+            Asked(asking, Spot.SUMMARY, bill) {}
         }
     }
     if (discard) Choose("Discard changes?", "Your unsaved changes will be lost if you discard this split.",

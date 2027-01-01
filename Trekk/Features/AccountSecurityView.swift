@@ -350,15 +350,18 @@ private struct ChangeEmailView: View {
                 if isSent {
                     code(0, new)
                     if !old.isEmpty { code(1, old) }
+                    if let problem { Section { Text(problem).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
                 } else {
                     Section {
                         ClearableTextField(title: "New email", text: $new).usernameKeyboard(.emailAddress).textContentType(.emailAddress)
                         if let meant = EmailAddress.suggestion(new) { Button("Did you mean \(meant)?") { new = meant } }
+                        if let problem { Text(problem).foregroundStyle(Theme.error) }
                     }
                     .listRowBackground(Theme.card)
                 }
-                if let problem { Section { Text(problem).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
+            // Not for the cleaning that Save does itself.
+            .onChange(of: EmailAddress.clean(new)) { problem = nil }
             .font(Theme.font(.body))
             .themedForm()
             .navigationTitle(old.isEmpty ? "Add Email" : "Change Email")
@@ -366,7 +369,7 @@ private struct ChangeEmailView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isWorking { LoadingDots() } else { Button(isSent ? "Save" : "Send Code", action: next).disabled(!isReady) }
+                    if isWorking { LoadingDots() } else { Button(isSent ? "Save" : "Send Code", action: next) }
                 }
             }
             .interactiveDismissDisabled(isWorking)
@@ -396,6 +399,7 @@ private struct ChangeEmailView: View {
     private func next() {
         problem = nil
         new = EmailAddress.clean(new)
+        guard isReady else { return problem = isSent ? "Enter the 6-digit code." : "Enter your new email." }
         guard EmailAddress.isValid(new) else { return problem = PasswordProblem.emailInvalid.message }
         guard EmailAddress.key(new) != EmailAddress.key(old) else { return problem = "That's already your email." }
         Task {

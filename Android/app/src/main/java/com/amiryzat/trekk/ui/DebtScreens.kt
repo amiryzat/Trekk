@@ -642,10 +642,13 @@ private fun ProviderForm(id: String?) {
     var days by draft.keep("days") { old?.reminderDaysBefore ?: 3 }
     var deleting by remember { mutableStateOf(false) }
     val tiktok = provider == PayLaterProvider.TIKTOK
+    val asking = rememberAsking()
     FormPage(if (id == null) "New provider" else "Provider settings", onSave = {
         val most = optionalSen(limit)
         val left = optionalSen(available)
-        if (most == null || left == null) ui.problem = "Couldn't save" to "Limits must be amounts like 1500.00."
+        val unnamed = NameRules.problem(name)
+        if (unnamed != null) asking.ask(Spot.NAME, unnamed)
+        else if (most == null || left == null) asking.ask(if (most == null) Spot.LIMIT else Spot.AVAILABLE, "Limits must be amounts like 1500.00.")
         else {
             // Outside TikTok's published cycles the due date is all Trekk needs. Bill day = due day means "not set".
             val settings = PayLaterAccount(id.orEmpty(), provider, most.takeIf { limit.isNotBlank() }, left.takeIf { available.isNotBlank() }, null, if (tiktok) cycle.first else next.dayOfMonth, if (tiktok) cycle.second else next.dayOfMonth,
@@ -655,14 +658,14 @@ private fun ProviderForm(id: String?) {
     }) {
         Section("Provider", provider.summary) {
             Chips(PayLaterProvider.entries, provider, { it.title }) { if (name.isEmpty() || name == provider.title) name = it.title; provider = it }
-            InputRow(name, "Account name") { name = it }
+            Asked(asking, Spot.NAME, name) { InputRow(name, "Account name") { name = it } }
         }
         Section("Due date", if (tiktok) "TikTok PayLater publishes these two cycles. You pick one when you activate it." else "Pick the next due date shown in your PayLater app. Trekk repeats it every month; short months use their last day.") {
             if (tiktok) Chips(PayLaterProvider.TIKTOK.publishedCycles, cycle, { "Bill ${ordinalDay(it.first)} · due ${ordinalDay(it.second)}" }) { cycle = it } else DateRow("Next payment due", next) { next = it }
         }
         Section("Limits", "Entered by you, not read from ${if (provider == PayLaterProvider.CUSTOM) "the provider" else provider.title}." + (old?.limitsUpdatedAt?.let { " Last updated ${stamp(it)}." } ?: "") + " An available limit is not money you can afford to spend.") {
-            LabelRow("Credit limit") { MoneyInput(limit, hint = "Optional", label = "Credit limit") { limit = it } }
-            LabelRow("Available limit") { MoneyInput(available, hint = "Optional", label = "Available limit") { available = it } }
+            Asked(asking, Spot.LIMIT, limit) { LabelRow("Credit limit") { MoneyInput(limit, hint = "Optional", label = "Credit limit") { limit = it } } }
+            Asked(asking, Spot.AVAILABLE, available) { LabelRow("Available limit") { MoneyInput(available, hint = "Optional", label = "Available limit") { available = it } } }
         }
         Section("Reminders") {
             SwitchRow("Remind me before bills are due", remind) { remind = it }
@@ -696,19 +699,20 @@ private fun PaymentForm(accountId: String, suggested: Long?, /** Only this plan 
     var at by draft.keep("at") { System.currentTimeMillis() }
     var note by draft.keep("note") { "" }
     val sen = Money.parse(amount)
+    val asking = rememberAsking()
     FormPage("Record payment", onSave = {
         val from = payer
-        when { from == null -> ui.problem = "Couldn't save" to "Choose the account the payment came from."; sen == null -> ui.problem = "Couldn't save" to Money.problem(amount); else -> ui.save { recordPayment(account, from, sen, at, note, plan?.id) } }
+        when { sen == null -> asking.ask(Spot.AMOUNT, Money.problem(amount)); from == null -> asking.ask(Spot.ACCOUNT, "Choose the account the payment came from."); else -> ui.save { recordPayment(account, from, sen, at, note, plan?.id) } }
     }) {
         Section {
             val owed = if (plan != null) book.ledger.remainingSen(plan.id) else book.ledger.outstandingSen(account)
-            MoneyRow(amount, large = true) { amount = it }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, large = true) { amount = it } }
             if (plan != null) ValueRow("Plan", plan.title) else AccountPicker("PayLater account", book.payLater, account) { if (it != null) account = it }
             ValueRow("Remaining", Money.format(owed))
             if (sen != null && sen > owed) FormText("${Money.format(sen - owed)} more than is left", c.financialHighlight, F.caption)
         }
         Section(footer = "Records an expense in Trekk. No money is moved.") {
-            AccountPicker("Paid from", book.payable, payer) { payer = it }
+            Asked(asking, Spot.ACCOUNT, payer) { AccountPicker("Paid from", book.payable, payer) { payer = it } }
             MomentRow("Paid on", at) { at = it }
             InputRow(note, "Note (optional)") { note = it }
         }
@@ -726,17 +730,18 @@ private fun AdjustmentForm(p: Purchase, kind: AdjustmentKind) {
     var up by remember { mutableStateOf(true) }
     var date by remember { mutableStateOf(Ledger.today()) }
     var note by remember { mutableStateOf("") }
+    val asking = rememberAsking()
     FormPage(kind.title, onSave = {
         val main = optionalSen(principal)
         val extra = optionalSen(fee)
-        if (main == null || extra == null) ui.problem = "Couldn't save" to "Enter amounts like 12.50."
+        if (main == null || extra == null) asking.ask(if (!fix && main != null) Spot.FEE else Spot.AMOUNT, "Enter amounts like 12.50.")
         else ui.save { addAdjustment(p.id, Adjustment(kind = kind, at = date.startMs, principalDeltaSen = if (fix) 0 else -main, feeDeltaSen = if (fix && up) extra else -extra, note = note)) }
     }) {
         Section(footer = if (fix) "Use the figure from your statement. Future instalments change; recorded payments stay as they are."
             else "Future instalments shrink first; any rest comes off the latest ones. Payments you already made stay, and anything beyond what is owed shows as credit. ${Money.format(book.ledger.remainingSen(p.id))} is unpaid on this purchase." +
                 if (book.profile(p.accountId)?.provider == PayLaterProvider.TIKTOK) " TikTok's guide: cancelled before the bill date, principal and fees are refunded; after it, principal only." else "") {
-            if (fix) { SegmentRow(listOf(true, false), up, { if (it) "Fees went up" else "Fees went down" }) { up = it }; LabelRow("Amount") { MoneyInput(fee) { fee = it } } }
-            else { LabelRow("Principal refunded") { MoneyInput(principal, label = "Principal refunded") { principal = it } }; LabelRow("Fees refunded") { MoneyInput(fee, label = "Fees refunded") { fee = it } } }
+            if (fix) { SegmentRow(listOf(true, false), up, { if (it) "Fees went up" else "Fees went down" }) { up = it }; Asked(asking, Spot.AMOUNT, fee) { LabelRow("Amount") { MoneyInput(fee) { fee = it } } } }
+            else { Asked(asking, Spot.AMOUNT, principal) { LabelRow("Principal refunded") { MoneyInput(principal, label = "Principal refunded") { principal = it } } }; Asked(asking, Spot.FEE, fee) { LabelRow("Fees refunded") { MoneyInput(fee, label = "Fees refunded") { fee = it } } } }
             DateRow("Date", date) { date = it }
             InputRow(note, "Note (optional)") { note = it }
         }
@@ -752,19 +757,20 @@ private fun SettleForm(p: Purchase) {
     var payer by remember { mutableStateOf(p.paidFromAccountId ?: book.payable.firstOrNull()?.id) }
     var date by remember { mutableStateOf(Ledger.today()) }
     val sen = Money.parse(quote)
+    val asking = rememberAsking()
     FormPage("Settle in full", onSave = {
         val from = payer
         // Today keeps the time, so it sorts with the day's other payments.
         val at = if (date == Ledger.today()) System.currentTimeMillis() else date.startMs
-        when { from == null -> ui.problem = "Couldn't save" to "Choose the account the payment came from."; sen == null -> ui.problem = "Couldn't save" to Money.problem(quote); else -> ui.save { settlePurchase(p.id, sen, at, from) } }
+        when { sen == null -> asking.ask(Spot.AMOUNT, Money.problem(quote)); from == null -> asking.ask(Spot.ACCOUNT, "Choose the account the payment came from."); else -> ui.save { settlePurchase(p.id, sen, at, from) } }
     }) {
         Section(footer = "${Money.format(left)} is left on this plan. Enter the amount your lender quoted to pay it off now." + when {
             sen == null || sen == left -> ""
             sen < left -> " The ${Money.format(left - sen)} you save is recorded as an early-settlement rebate."
             else -> " The extra ${Money.format(sen - left)} is recorded as a fee correction."
         }) {
-            LabelRow("Amount quoted") { MoneyInput(quote, label = "Amount quoted") { quote = it } }
-            AccountPicker("Paid from", book.payable, payer) { payer = it }
+            Asked(asking, Spot.AMOUNT, quote) { LabelRow("Amount quoted") { MoneyInput(quote, label = "Amount quoted") { quote = it } } }
+            Asked(asking, Spot.ACCOUNT, payer) { AccountPicker("Paid from", book.payable, payer) { payer = it } }
             DateRow("Paid on", date) { date = it }
         }
     }
@@ -776,13 +782,14 @@ fun CashForm() {
     val book = LocalBook.current
     var buffer by remember { mutableStateOf(moneyText(book.setting(MoneySetting.buffer))) }
     var essential by remember { mutableStateOf(moneyText(book.setting(MoneySetting.essential))) }
+    val asking = rememberAsking()
     FormPage("Cash forecast", onSave = {
         val keep = optionalSen(buffer)
         val need = optionalSen(essential)
-        if (keep == null || need == null) ui.problem = "Couldn't save" to "Enter amounts like 500.00." else ui.save { setMoney(MoneySetting.buffer, keep); setMoney(MoneySetting.essential, need) }
+        if (keep == null || need == null) asking.ask(if (keep == null) Spot.BUFFER else Spot.ESSENTIAL, "Enter amounts like 500.00.") else ui.save { setMoney(MoneySetting.buffer, keep); setMoney(MoneySetting.essential, need) }
     }) {
-        Section(footer = "The least you want to keep across bank, cash and e-wallet accounts. Forecasts warn when they would dip below it.") { LabelRow("Minimum cash buffer") { MoneyInput(buffer, label = "Minimum cash buffer") { buffer = it } } }
-        Section(footer = "Food, transport and other everyday costs not already in More → Recurring or Subscriptions. Spread evenly over each day of the month.") { LabelRow("Essential spending a month") { MoneyInput(essential, label = "Essential spending") { essential = it } } }
+        Section(footer = "The least you want to keep across bank, cash and e-wallet accounts. Forecasts warn when they would dip below it.") { Asked(asking, Spot.BUFFER, buffer) { LabelRow("Minimum cash buffer") { MoneyInput(buffer, label = "Minimum cash buffer") { buffer = it } } } }
+        Section(footer = "Food, transport and other everyday costs not already in More → Recurring or Subscriptions. Spread evenly over each day of the month.") { Asked(asking, Spot.ESSENTIAL, essential) { LabelRow("Essential spending a month") { MoneyInput(essential, label = "Essential spending") { essential = it } } } }
     }
 }
 
@@ -791,11 +798,12 @@ private fun RepaymentForm() {
     val ui = LocalUi.current
     val book = LocalBook.current
     var amount by remember { mutableStateOf(moneyText(book.setting(MoneySetting.repayment))) }
+    val asking = rememberAsking()
     FormPage("Repayment budget", onSave = {
         val sen = if (amount.isBlank()) 0 else Money.parse(amount)
-        if (sen == null) ui.problem = "Couldn't save" to Money.problem(amount) else ui.save { setMoney(MoneySetting.repayment, sen) }
+        if (sen == null) asking.ask(Spot.AMOUNT, Money.problem(amount)) else ui.save { setMoney(MoneySetting.repayment, sen) }
     }) {
-        Section(footer = "The most you want to spend on instalments each month.") { LabelRow("Monthly repayment budget") { MoneyInput(amount, label = "Monthly repayment budget") { amount = it } } }
+        Section(footer = "The most you want to spend on instalments each month.") { Asked(asking, Spot.AMOUNT, amount) { LabelRow("Monthly repayment budget") { MoneyInput(amount, label = "Monthly repayment budget") { amount = it } } } }
     }
 }
 

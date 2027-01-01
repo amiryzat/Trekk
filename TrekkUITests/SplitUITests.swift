@@ -25,7 +25,8 @@ import XCTest
         app.swipeUp(velocity: 400)
         app.buttons["Add person"].firstMatch.tap()
         XCTAssertTrue(app.textFields["Name"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled)
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Enter the total."].waitForExistence(timeout: 3))
         app.buttons["Cancel"].firstMatch.tap()
         app.buttons["Discard"].firstMatch.tap()
     }

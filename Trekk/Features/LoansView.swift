@@ -9,13 +9,14 @@ struct RepaymentBudgetForm: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(LoanSettings.repaymentBudgetKey) private var budgetSen = 0
     @State private var text = ""
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     LabeledContent("Monthly repayment budget") { MoneyField(title: "0.00", text: $text) }
+                        .formField(.amount, $issue, text)
                 } footer: {
                     FormFooterNote(text: "The most you want to spend on instalments each month.")
                 }
@@ -31,15 +32,12 @@ struct RepaymentBudgetForm: View {
                         if text.trimmingCharacters(in: .whitespaces).isEmpty { budgetSen = 0; dismiss(); return }
                         switch Money.parse(text) {
                         case .success(let sen): budgetSen = sen; dismiss()
-                        case .failure(let error): errorMessage = message(for: error)
+                        case .failure(let error): issue = FormIssue(.amount, message(for: error))
                         }
                     }
                 }
             }
             .onAppear { text = budgetSen > 0 ? Money.plain(budgetSen) : "" }
-            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(errorMessage ?? "") }
         }
     }
 }
@@ -186,7 +184,7 @@ struct PayLaterSettleForm: View {
     @State private var quoteText: String
     @State private var fromAccountID: UUID?
     @State private var date = Date.now
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
     @State private var question: LoggedPaymentQuestion?
 
     init(repository: Repository, snapshot: PayLaterSnapshot, purchase: PayLaterPurchase) {
@@ -200,10 +198,12 @@ struct PayLaterSettleForm: View {
     var body: some View {
         let remaining = snapshot.ledger.remainingSen(for: purchase.id)
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
                     LabeledContent("Amount quoted") { MoneyField(text: $quoteText) }
+                        .formField(.amount, $issue, quoteText)
                     AccountPicker(title: "Paid from", accounts: snapshot.cashAccounts, selection: $fromAccountID)
+                        .formField(.account, $issue, fromAccountID)
                     DatePicker("Paid on", selection: $date, displayedComponents: .date)
                         .environment(\.calendar, Ledger.calendar).environment(\.timeZone, Ledger.timeZone)
                 } footer: {
@@ -225,16 +225,13 @@ struct PayLaterSettleForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
             }
             .loggedPaymentQuestion($question)
-            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(errorMessage ?? "") }
         }
     }
 
     private func save(_ logged: LoggedPaymentFound.Answer = .ask) {
-        guard let fromAccountID else { errorMessage = "Choose the account the payment came from."; return }
+        guard let fromAccountID else { issue = FormIssue(.account, "Choose the account the payment came from."); return }
         switch Money.parse(quoteText) {
-        case .failure(let error): errorMessage = message(for: error)
+        case .failure(let error): issue = FormIssue(.amount, message(for: error))
         case .success(let quote):
             do {
                 try repository.settlePayLaterPurchase(purchaseID: purchase.id, quotedSen: quote, date: date,
@@ -242,7 +239,7 @@ struct PayLaterSettleForm: View {
                 dismiss()
             } catch let found as LoggedPaymentFound {
                 question = LoggedPaymentQuestion(found, record: save)
-            } catch { errorMessage = userMessage(for: error) }
+            } catch { issue = FormIssue(error, .amount, .account) }
         }
     }
 }

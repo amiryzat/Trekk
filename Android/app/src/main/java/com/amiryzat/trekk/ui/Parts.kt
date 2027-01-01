@@ -32,6 +32,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.input.pointer.pointerInput
@@ -689,9 +692,47 @@ fun AccountPicker(title: String, accounts: List<Account>, selected: String?, non
 
 /** Where a transfer comes from and where it goes. They can't be the same: choosing the other one's account swaps them. */
 @Composable
-fun TransferAccounts(accounts: List<Account>, from: String?, to: String?, none: String? = null, onSelect: (from: String?, to: String?) -> Unit) = Column {
-    AccountPicker("From account", accounts, from, none) { onSelect(it, if (it != null && it == to) from else to) }
-    AccountPicker("To account", accounts.filter { it.id != from }, to, none) { onSelect(from, it) }
+fun TransferAccounts(accounts: List<Account>, from: String?, to: String?, none: String? = null, asking: Asking? = null, onSelect: (from: String?, to: String?) -> Unit) = Column {
+    val source = @Composable { AccountPicker("From account", accounts, from, none) { onSelect(it, if (it != null && it == to) from else to) } }
+    val target = @Composable { AccountPicker("To account", accounts.filter { it.id != from }, to, none) { onSelect(from, it) } }
+    if (asking == null) { source(); target() } else { Asked(asking, Spot.ACCOUNT, from) { source() }; Asked(asking, Spot.DESTINATION, to) { target() } }
+}
+
+// MARK: What Save asks for
+
+/** The fields a form can ask for. */
+enum class Spot { AMOUNT, NAME, ACCOUNT, DESTINATION, ITEMS, PERSON, TARGET, SAVED, STEP, LIMIT, AVAILABLE, BUFFER, ESSENTIAL, FEE, DISCOUNT, DOWN, SCHEDULE, PEOPLE, SUMMARY, CHOICE, PASSWORD }
+
+/** Why Save did nothing. The [Asked] field of that spot says it and comes into view. */
+class Asking {
+    var at by mutableStateOf<Spot?>(null); private set
+    var why by mutableStateOf(""); private set
+    /** So that the next tap on Save goes there again. */
+    var taps by mutableIntStateOf(0); private set
+    fun ask(spot: Spot, text: String) { at = spot; why = text; taps++ }
+    fun clear() { at = null }
+}
+
+@Composable fun rememberAsking() = remember { Asking() }
+
+/** A field Save may ask for: what is wrong stands right under it until [value] changes. */
+@Composable
+fun Asked(asking: Asking, spot: Spot, value: Any?, centered: Boolean = false, field: @Composable () -> Unit) {
+    val view = remember { BringIntoViewRequester() }
+    val focus = LocalFocusManager.current
+    var before by remember { mutableStateOf(value) }
+    LaunchedEffect(value) { if (value != before) { before = value; if (asking.at == spot) asking.clear() } }
+    LaunchedEffect(asking.taps) {
+        if (asking.at != spot) return@LaunchedEffect
+        // The keyboard closes and the message takes its place first, or the field comes up short.
+        focus.clearFocus()
+        delay(250)
+        view.bringIntoView()
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(view), horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
+        field()
+        if (asking.at == spot) Text(asking.why, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = F.caption, color = c.error)
+    }
 }
 
 @Composable private fun Value(text: String, label: String? = null, style: TextStyle = F.subhead, onClick: () -> Unit) = Text(text, Modifier.semantics { if (label != null) contentDescription = "$label $text" }.clip(RoundedCornerShape(10.dp)).background(c.raised).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 8.dp), style = style, color = c.text)

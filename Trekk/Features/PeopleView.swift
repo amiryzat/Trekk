@@ -269,7 +269,7 @@ private struct DebtForm: View {
     @Kept private var due: Date
     @Kept private var note: String
     @Kept private var accountID: UUID?
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, accounts: [Account], debt: Debt?, person: String = "", start: DebtLedger.Entry? = nil) {
         self.repository = repository
@@ -289,11 +289,12 @@ private struct DebtForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 KindSelector("Direction", selection: $direction, options: [.lent, .borrowed]) { $0 == .lent ? "I lent" : "I borrowed" }
                 Section {
-                    MoneyField(text: $amountText, large: true)
+                    MoneyField(text: $amountText, large: true).formField(.amount, $issue, amountText)
                     ClearableTextField(title: direction == .lent ? "Who owes you" : "Who you owe", text: $person)
+                        .formField(.name, $issue, person)
                 }
                 .listRowBackground(Theme.card)
                 Section {
@@ -311,7 +312,6 @@ private struct DebtForm: View {
                     FormFooterNote(text: "With an account, its balance moves. It never counts as spending or income. If a bank alert already logged this payment, delete that entry, or it moves the balance twice.")
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm()
             .tint(Theme.amber)
@@ -327,12 +327,12 @@ private struct DebtForm: View {
 
     private func save() {
         switch Money.parse(amountText) {
-        case .failure(let error): errorMessage = message(for: error)
+        case .failure(let error): issue = FormIssue(.amount, message(for: error))
         case .success(let sen):
             var saved = debt ?? Debt(person: "", direction: direction, amountSen: sen, date: date)
             saved.person = person; saved.direction = direction; saved.amountSen = sen; saved.date = date; saved.note = note
             saved.dueDate = hasDue ? Ledger.calendar.startOfDay(for: due) : nil
-            do { try repository.saveDebt(saved, accountID: accountID); dismiss() } catch { errorMessage = userMessage(for: error) }
+            do { try repository.saveDebt(saved, accountID: accountID); dismiss() } catch { issue = FormIssue(error, .name, .amount) }
         }
     }
 }
@@ -348,7 +348,7 @@ private struct DebtPaymentForm: View {
     @Kept private var amountText: String
     @Kept private var date: Date
     @Kept private var accountID: UUID?
-    @State private var errorMessage: String?
+    @State private var issue: FormIssue?
 
     init(repository: Repository, accounts: [Account], debt: Debt, leftSen: Int) {
         self.repository = repository
@@ -364,9 +364,9 @@ private struct DebtPaymentForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form(issue: $issue) {
                 Section {
-                    MoneyField(text: $amountText, large: true)
+                    MoneyField(text: $amountText, large: true).formField(.amount, $issue, amountText)
                     if case .success(let sen) = Money.parse(amountText), sen != leftSen {
                         Text(sen < leftSen ? "\(Money.format(leftSen - sen)) will be left." : "This is \(Money.format(sen - leftSen)) more than what's left.")
                             .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
@@ -382,7 +382,6 @@ private struct DebtPaymentForm: View {
                     FormFooterNote(text: "With an account, its balance moves. It never counts as spending or income. If a bank alert already logged this payment, delete that entry, or it moves the balance twice.")
                 }
                 .listRowBackground(Theme.card)
-                if let errorMessage { Section { Text(errorMessage).foregroundStyle(Theme.error) }.listRowBackground(Theme.card) }
             }
             .themedForm()
             .tint(Theme.amber)
@@ -398,10 +397,10 @@ private struct DebtPaymentForm: View {
 
     private func save() {
         switch Money.parse(amountText) {
-        case .failure(let error): errorMessage = message(for: error)
+        case .failure(let error): issue = FormIssue(.amount, message(for: error))
         case .success(let sen):
             do { try repository.payBack(debtID: debt.id, amountSen: sen, date: date, accountID: accountID); dismiss() }
-            catch { errorMessage = userMessage(for: error) }
+            catch { issue = FormIssue(error, .amount) }
         }
     }
 }

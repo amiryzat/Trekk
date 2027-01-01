@@ -348,13 +348,28 @@ struct BottomButton: View {
 /// Native form scrolling keeps the focused editor in the keyboard-adjusted viewport.
 struct Form<Content: View>: View {
     var keyboardDismissal: ScrollDismissesKeyboardMode = .interactively
+    /// Why Save did nothing: the form scrolls to that field (`formField`), or says it in an alert.
+    var issue: Binding<FormIssue?> = .constant(nil)
     @ViewBuilder let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        SwiftUI.Form { Group { content }.listRowSeparator(.hidden) }
-            .listSectionSpacing(22)
-            .scrollDismissesKeyboard(keyboardDismissal)
-            .background { FormBackgroundTap() }
+        ScrollViewReader { form in
+            SwiftUI.Form { Group { content }.listRowSeparator(.hidden) }
+                .listSectionSpacing(22)
+                .scrollDismissesKeyboard(keyboardDismissal)
+                .background { FormBackgroundTap() }
+                .onChange(of: issue.wrappedValue) { _, new in
+                    guard let new, new.at != .form else { return }
+                    AccessibilityNotification.Announcement(new.text).post()
+                    withAnimation(reduceMotion ? nil : .snappy) { form.scrollTo(new.at, anchor: .center) }
+                }
+        }
+        .alert("Couldn't save", isPresented: Binding(get: { issue.wrappedValue?.at == .form }, set: { if !$0 { issue.wrappedValue = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(issue.wrappedValue?.text ?? "")
+        }
     }
 }
 

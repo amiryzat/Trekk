@@ -484,12 +484,15 @@ fun AccountForm(id: String? = null) {
     val month = YearMonth.from(Ledger.today())
     val card = remember(book, month) { accountCards(book, month).find { it.id == id } } ?: CardData("", "", style, opening ?: 0)
 
+    val asking = rememberAsking()
     FormPage(if (id == null) "New account" else "Edit account", onSave = {
         val from = source.takeIf { splits && split }
-        if (id != null) ui.save { // Only what this form shows: the rest, such as its place on Home, may have changed since.
+        val unnamed = NameRules.problem(name, book.accounts.filter { it.id != id }.map { it.name })
+        if (unnamed != null) asking.ask(Spot.NAME, unnamed)
+        else if (id != null) ui.save { // Only what this form shows: the rest, such as its place on Home, may have changed since.
             updateAccount(id, name, provider, this.book.account(id)?.extra?.copy(leftOutOfNetWorth = extra.leftOutOfNetWorth, note = extra.note, logo = extra.logo, design = extra.design, icon = extra.icon))
         }
-        else if (opening == null) ui.problem = "Couldn't save" to "Invalid balance amount."
+        else if (opening == null) asking.ask(Spot.AMOUNT, "Invalid balance amount.")
         else ui.save { createAccount(name, provider, opening, extra, from) }
     }) {
         // A search may have scrolled the card away: picking brings it back, to show what changed.
@@ -499,9 +502,11 @@ fun AccountForm(id: String? = null) {
         LaunchedEffect(looks) { if (looks != first) { delay(300); view.bringIntoView() } }
         AccountCard(card.copy(name = name, style = style), Modifier.bringIntoViewRequester(view))
         Section {
-            FormRow {
-                Text("Name", style = F.body, color = c.text)
-                Input(name, accountNameHint, Modifier.weight(1f), style = F.body.copy(textAlign = TextAlign.End), label = "Name", caps = KeyboardCapitalization.Words) { name = it }
+            Asked(asking, Spot.NAME, name) {
+                FormRow {
+                    Text("Name", style = F.body, color = c.text)
+                    Input(name, accountNameHint, Modifier.weight(1f), style = F.body.copy(textAlign = TextAlign.End), label = "Name", caps = KeyboardCapitalization.Words) { name = it }
+                }
             }
             Picker("Provider", Provider.entries, provider, { it.label }) { provider = it; typed = true }
         }
@@ -515,7 +520,7 @@ fun AccountForm(id: String? = null) {
             extra = new
         }
         if (id == null) Section("Opening balance", if (splits && split) "Move money from an existing account into this one. Your total balance stays the same." else "What is in it now. It can be negative, for example for a credit card.") {
-            MoneyRow(balance, "Opening balance", negative = true) { balance = it }
+            Asked(asking, Spot.AMOUNT, balance) { MoneyRow(balance, "Opening balance", negative = true) { balance = it } }
             Unfold(splits) {
                 Column {
                     SegmentRow(listOf(false, true), split, { if (it) "Split from another account" else "New money" }) { split = it }
@@ -605,10 +610,11 @@ private const val badAmount = "Use digits with an optional decimal point, like 1
 private fun OpeningForm(account: Account) {
     val ui = LocalUi.current
     var amount by remember { mutableStateOf(Money.plain(account.startingSen)) }
+    val asking = rememberAsking()
     FormPage("Change opening balance", onSave = {
         val sen = Money.parseBalance(amount)
-        if (sen == null) ui.problem = "Couldn't save" to badAmount else ui.save { setOpeningBalance(account.id, sen) }
-    }) { Section("Opening balance", "This changes the baseline for the account. It does not add a transaction.") { MoneyRow(amount, negative = true) { amount = it } } }
+        if (sen == null) asking.ask(Spot.AMOUNT, badAmount) else ui.save { setOpeningBalance(account.id, sen) }
+    }) { Section("Opening balance", "This changes the baseline for the account. It does not add a transaction.") { Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, negative = true) { amount = it } } } }
 }
 
 @Composable
@@ -617,10 +623,13 @@ private fun AdjustForm(account: Account, balance: Long) {
     var target by remember { mutableStateOf(Money.plain(balance)) }
     var reason by remember { mutableStateOf("") }
     val sen = Money.parseBalance(target)
-    FormPage("Adjust balance", onSave = { if (sen == null) ui.problem = "Couldn't save" to badAmount else ui.save { adjustBalance(account.id, sen, reason) } }) {
+    val asking = rememberAsking()
+    FormPage("Adjust balance", onSave = {
+        if (sen == null) asking.ask(Spot.AMOUNT, badAmount) else if (sen == balance) asking.ask(Spot.AMOUNT, "Enter a balance different from the current balance.") else ui.save { adjustBalance(account.id, sen, reason) }
+    }) {
         Section("Balance change") {
             ValueRow("Current balance", Money.format(balance))
-            MoneyRow(target, "New balance", negative = true) { target = it }
+            Asked(asking, Spot.AMOUNT, target) { MoneyRow(target, "New balance", negative = true) { target = it } }
             if (sen != null) ValueRow("Recorded change", (if (sen > balance) "+" else "") + Money.format(sen - balance))
         }
         Section("Note", "The change and date appear in transaction history, with your note if you add one. Spending and income totals are unaffected.") { InputRow(reason, "Reason (optional)", 4) { reason = it } }
