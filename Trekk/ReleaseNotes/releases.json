@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "239",
+    "iosVersion": "1.0",
+    "androidBuild": 162,
+    "androidVersion": "0.25.8",
+    "improvements": ["Paid schedules group instalments by plan in Month and Provider and show progress as a compact count like 5 of 9.", "Upcoming provider plans show their next due date on a line of its own."]
+  },
+  {
     "iosBuild": "238",
     "iosVersion": "1.0",
     "fixes": ["Show less on the repayment schedule keeps the folding months above the controls and Paid card."]

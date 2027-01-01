@@ -318,7 +318,7 @@ struct RepaymentScheduleView: View {
     }
 
     private func rows(_ lines: [PayLaterLine], _ snapshot: PayLaterSnapshot, paid: Bool, today: Date) -> some View {
-        let byPlan = order == .provider ? Dictionary(grouping: lines.filter { !$0.isCharge }, by: \.purchaseID) : [:]
+        let byPlan = paid || order == .provider ? Dictionary(grouping: lines.filter { !$0.isCharge }, by: \.purchaseID) : [:]
         let visible = lines.filter { line in
             line.isCharge || byPlan[line.purchaseID]?.first?.id == line.id || byPlan[line.purchaseID] == nil
         }
@@ -334,17 +334,19 @@ struct RepaymentScheduleView: View {
                 }
                 if !line.isCharge, let parts = byPlan[line.purchaseID] {
                     let sen = parts.reduce(0) { $0 + (paid ? $1.amountSen : $1.remainingSen) }
-                    let count = "\(parts.count) \(parts.count == 1 ? "instalment" : "instalments")"
-                    let due = switch line.status(today: today) {
+                    let count = paid ? "\(parts.count) of \(line.count)" : "\(parts.count) \(parts.count == 1 ? "instalment" : "instalments")"
+                    let next = switch line.status(today: today) {
                     case .overdue: "Overdue since \(PayLaterFormat.dayYear(line.dueDate))"
                     case .dueToday: "Due today"
                     default: "Next \(PayLaterFormat.dayYear(line.dueDate))"
                     }
+                    let progress = if !paid { count }
+                        else if order == .provider { count + " · " + snapshot.name(line.accountID) }
+                        else { count + " · " + PayLaterFormat.dayYear(parts.last?.dueDate ?? line.dueDate) }
                     Button { route = .purchaseSchedule(line.purchaseID) } label: {
-                        DebtRow(provider: provider, logo: logo, title: line.item,
-                                status: count + " · " + (paid ? snapshot.name(line.accountID) : due),
+                        DebtRow(provider: provider, logo: logo, title: line.item, status: progress,
                                 warns: !paid && line.status(today: today) == .overdue, paid: paid ? "Paid" : nil,
-                                amount: Money.format(sen), quiet: paid)
+                                amount: Money.format(sen), quiet: paid, detail: paid ? nil : next, compactStatus: paid)
                     }
                     .buttonStyle(.press)
                 } else {

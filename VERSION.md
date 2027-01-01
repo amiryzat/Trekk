@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 238); Android 0.25.7
+- **Version:** 1.0 (build 239); Android 0.25.8
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 239) and Android 0.25.8, compact paid plan rows
+
+- Paid groups by plan in both Month and Provider. Progress is shown as a count such as 5 of 9, next to the latest due date in Month or the lender name in Provider.
+- Upcoming provider rows show the next due date beneath the instalment count.
 
 ### 1.0 (build 238), schedule collapse on iPhone
 
