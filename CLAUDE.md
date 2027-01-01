@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Plans in Goals: one line for each name, with whole words and no "…"; Android's logos there as large as the iPhone's | Build 220, Android 0.20.5. Only built, at the user's request. |
 | UI | The item of an added picture is cut out and put on white, with a switch on the crop page | Build 219, Android 0.20.4. Only built, at the user's request. |
 | UI | iPhone: every delete and disconnect asks in a centred alert with Cancel | Build 218. Only built, at the user's request. |
 | Debt | Even capitals in names from screenshots; Upcoming rows put instalments or what was paid on a third line | Build 217, Android 0.20.3. Only built, at the user's request. |
@@ -187,7 +188,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.20.4 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.20.5 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -424,6 +425,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Transactions search:** a custom glass search bar (placeholder "Search") as wide as the page. No `.searchable`. Calendar and Sort stay in the toolbar.
 - **One Bills & Debt page (build 80, Android 0.9.7).** The user didn't want two similar cards. Home has one card and More one row; both open `BillsAndDebtView` (Kotlin `BillsPage`), with a Bills / Debt switch at the top. Bills opens first. The chosen month stays while looking at Debt. Don't add a second entry for either half.
 - **Plans in Goals (build 154, Android 0.17.0).** The user wants to add, look at and edit plans there. `PlansCard`, under Subscriptions: what is owed, Add, and the three plans due next. The way to Bills & Debt, which opens on Debt, stands on the right of the heading (build 159): in the middle under the plans the user found it ugly. It lists `DebtCard.all` (Kotlin `book.debts()`), the same as Active debts. It is a short way in, never a second set of pages.
+- **Names in that card (build 220, Android 0.20.5).** The user wants its rows equally high: no name over two lines and no "…". `DebtRow(oneLine:)` (Kotlin `DueRow`) shows as many whole words as fit (iPhone `WholeWords` with `ViewThatFits`; Android cuts a wrapped `Text` after its first line). The plan's page has the whole name, and screen readers read it. At very large text the name wraps as before. Other lists still allow two lines: Upcoming has its Record button in the way.
 - **Spending Activity (builds 206–213, Android 0.19.0–0.19.7).** The last card on the Statistics tab: a heatmap of spending by day, in `SpendingActivityCard` with its rules in `SpendingActivity` (Domain, ported to Kotlin).
   - **Data.** It takes the report of the Statistics filter, so amounts match the other cards. Colour and 3D height are the square root of the day's share of the highest day; a day with more refunds than spending is grey. Only dates in the selection that have come can be inspected. A day before the first recorded payment says "No tracked history".
   - **Layout.** Week columns, Monday to Sunday, numberless square tiles. Up to 122 days, the selection sits in about five months of context. Longer than 54 weeks pages with arrows. When there are more than 32 columns and a tile would be under 9 pt, it splits into two bands.
@@ -761,6 +763,8 @@ The source of build 215 has 476 tests in `TrekkTests`. At build 119 the iPhone t
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 220, Android 0.20.5: waiting for the user: the one-line plan names in Goals on both phones. The iPhone's name view was rendered on the Mac only; Android's was only built.
 
 - Build 219, Android 0.20.4: waiting for the user: cut-outs of their own pictures on both phones, and the White background switch. The iPhone's code was tried on a Mac with two photos; Android's was only built. The Xiaomi downloads the model the first time, so it needs internet then.
 

@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "220",
+    "iosVersion": "1.0",
+    "androidBuild": 144,
+    "androidVersion": "0.20.5",
+    "improvements": [
+      "Loans & BNPL in Goals keeps each plan's name on one line, so the rows are equally high. The plan's page has the whole name."
+    ]
+  },
+  {
     "iosBuild": "219",
     "iosVersion": "1.0",
     "androidBuild": 143,

@@ -136,10 +136,10 @@ private fun PlansCard(today: LocalDate) {
             AddPill("Add plan") { ui.push(form = true) { LoanForm() } }
         }
         // What is due next. What is left stands on the plan's page.
-        if (shown.isNotEmpty()) MovingRows(shown, { it.key }, inset = 52.dp) { debt ->
-            DueRow({ ProviderBadge(debt.provider, debt.logo) }, debt.title,
+        if (shown.isNotEmpty()) MovingRows(shown, { it.key }, inset = 58.dp) { debt ->
+            DueRow({ ProviderBadge(debt.provider, debt.logo, 46.dp) }, debt.title,
                 listOfNotNull(debt.next?.due?.dueText(today) ?: debt.lender, debt.paid?.let { "${it.first} of ${it.second} paid" }).joinToString(" · "),
-                debt.next?.status(today) == LineStatus.OVERDUE, debt.next?.let { Money.format(it.remainingSen) }, Modifier.clickable { debt.open(ui) })
+                debt.next?.status(today) == LineStatus.OVERDUE, debt.next?.let { Money.format(it.remainingSen) }, Modifier.clickable { debt.open(ui) }, oneLine = true)
         }
     }
 }
