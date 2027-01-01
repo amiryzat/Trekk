@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 243); Android 0.27.0
+- **Version:** 1.0 (build 243); Android 0.27.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.27.1, reminders without opening Trekk
+
+- After an update or a restart Android syncs before it sets its next reminder, so the iPhone's end date arrives without Trekk being opened.
 
 ### 1.0 (build 243) and Android 0.27.0, reminders on both phones
 
