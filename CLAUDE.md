@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | iPhone Show less clips the extra schedule months at the moving edge | Build 238. Awaiting phone check. |
 | Debt | Schedule cards fold in place; Provider and paid instalments are grouped by plan | Build 237, Android 0.25.7. Awaiting phone check. |
 | UI | A tighter Upcoming card whose corner follows the logos | Build 236, Android 0.25.6. Only built, at the user's request. |
 | UI | Upcoming drawn like the Loans & BNPL card, without a Record button in the rows | Build 235, Android 0.25.5. Only built, at the user's request. |

@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 237); Android 0.25.7
+- **Version:** 1.0 (build 238); Android 0.25.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 238), schedule collapse on iPhone
+
+- Show less clips the extra months to their shrinking height so they stay above the button and Paid card.
 
 ### 1.0 (build 237) and Android 0.25.7, compact repayment schedules
 
