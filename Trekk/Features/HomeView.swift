@@ -58,6 +58,7 @@ private struct HomePage: View, @MainActor Equatable {
     @State private var showingBills = false
     @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var accountsPage: AccountsTarget?
+    @State private var sides = CardSides()
     @State private var trendRange: TrendRange = .week
     @State private var trendScrub = TrendScrub()
     @State private var trendMotion = TrendMotion()
@@ -123,10 +124,11 @@ private struct HomePage: View, @MainActor Equatable {
                 }
                 .environment(\.tabRest, nil)
             }
-            .onChange(of: showingBills || showingReviewInbox) { page?.homeHasSheet = $1 }
+            .onChange(of: showingBills || showingReviewInbox || sides.editing != nil) { page?.homeHasSheet = $1 }
             .sheet(isPresented: $showingBills) {
                 BillsAndDebtSheet(repository: repository).environment(\.tabRest, nil)
             }
+            .sheet(item: $sides.editing) { AccountQRSheet(repository: repository, accountID: $0.id) }
             .task(id: payLaterReminderKey(shown.data)) {
                 PayLaterReminders.schedule(bills: shown.data.ledger.bills, profiles: shown.data.profiles, names: names(shown.data),
                                            now: .now)
@@ -180,8 +182,9 @@ private struct HomePage: View, @MainActor Equatable {
         // Keep the stack: as the row's own root view, the deck follows the finger at only a third of the frames.
         return VStack(spacing: 0) {
             AccountCardDeck(cards: data.accounts.map { AccountCard($0, figures[$0.id], logoSize: 32) },
-                            availableSen: AccountFigures.availableSen(data.accounts, figures)) { accountsPage = AccountsTarget(card: $0) }
+                            availableSen: AccountFigures.availableSen(data.accounts, figures), sides: sides) { accountsPage = AccountsTarget(card: $0) }
         }
+        .environment(sides)
     }
 
     @ViewBuilder private var budgetLeft: some View {
@@ -777,6 +780,7 @@ private struct TrendRangePicker: View {
 private struct AccountCardDeck: View {
     let cards: [AccountCard]
     let availableSen: Int
+    let sides: CardSides
     /// The card that was tapped, or nil for the page after the last one.
     let onOpen: (UUID?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -837,6 +841,11 @@ private struct AccountCardDeck: View {
             guard let start = settling?.start, (try? await Task.sleep(for: .seconds(DeckSettle.duration))) != nil else { return }
             if settling?.start == start { settling = nil } // A tap may just have started the next one.
         }
+        .task(id: page) {
+            // A card that shows its QR turns back once it has left.
+            guard let turned = sides.turned, (try? await Task.sleep(for: .seconds(0.5))) != nil else { return }
+            if sides.turned == turned, front != turned { sides.turned = nil }
+        }
         .onChange(of: cards.count) { jump(to: 0) }
         .onChange(of: dragging) {
             guard !dragging else { return }
@@ -851,9 +860,11 @@ private struct AccountCardDeck: View {
 
     private func open() {
         // The card moves with the finger, so a short drag ends as a tap on it too.
-        guard isHorizontalDrag == nil else { return }
-        onOpen(cards.indices.contains(page) ? cards[page].id : nil)
+        guard isHorizontalDrag == nil, !sides.turnsBack(front) else { return }
+        onOpen(front)
     }
+
+    private var front: UUID? { cards.indices.contains(page) ? cards[page].id : nil }
 
     private func swipe(travel: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8)

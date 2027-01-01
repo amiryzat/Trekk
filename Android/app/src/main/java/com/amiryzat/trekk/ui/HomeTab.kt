@@ -315,6 +315,9 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
     var built by remember(count) { mutableIntStateOf(0) }
     LaunchedEffect(count) { while (built < count) { withFrameNanos {}; built++ } }
     LaunchedEffect(page) { if (page != 0) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    val sides = remember { CardSides() }
+    // A card that shows its QR turns back once it has left.
+    LaunchedEffect(page) { if (sides.turned != null) { kotlinx.coroutines.delay(500); if (sides.turned != cards.getOrNull(page)?.id) sides.turned = null } }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.bleed(20.dp).fillMaxWidth().height(height).clipToBounds()) {
@@ -353,9 +356,9 @@ private fun CardDeck(cards: List<CardData>, available: Long) {
                             rotationZ = if (distance < 0) distance.coerceAtLeast(-1f) * 2.5f else 0f
                             alpha = DeckMath.shows(distance, depth)
                         }.then(if (slot == page) Modifier else Modifier.clearAndSetSemantics {})) {
-                            Box(Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { ui.push { AccountsPage(initialAccount = card?.id) } }) {
+                            Box(Modifier.clip(RoundedCornerShape(24.dp)).clickable(slot == page, if (card == null) "Manage cards" else "Open card") { if (!sides.turnsBack(card?.id)) ui.push { AccountsPage(initialAccount = card?.id) } }) {
                                 // Without anything that changes with the page, so these are left alone when it does.
-                                if (card == null) ManageCard(available) else AccountCard(card, logoSize = 32.dp)
+                                if (card == null) ManageCard(available) else CompositionLocalProvider(LocalCardSides provides sides) { AccountCard(card, logoSize = 32.dp) }
                             }
                         }
                     }

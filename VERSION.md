@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 243); Android 0.27.1
+- **Version:** 1.0 (build 244); Android 0.28.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 244) and Android 0.28.0, bank QR on account cards
+
+- **On the card.** A round QR button in the corner. With a QR it turns the card over in its place: the QR on white, the name and account number, and buttons to share, copy the number and edit. Without one it opens the Bank QR page. Tapping the rest of the card still opens the account, and a turned card turns back at a tap or after the next card comes. On the accounts screen only the open card has the button. Cash, credit cards and PayLater have none.
+- **Reading.** Trekk finds the QR in any picture, on the phone (Vision on iPhone, ML Kit's barcode reader on Android). It keeps what the QR says and its colour, never the picture, and draws it anew, so it is sharp at any size. A logo in the middle of a bank's QR isn't kept. The name in a DuitNow QR fills in the name field.
+- **Bank QR page**, also in Edit account: a live preview, Poster or Card, a background, name, account number and whether it shows, Change QR, Remove QR and Share QR. The shared picture is a PNG, 1440 by 1920 as a poster. Layout and background are remembered on the phone.
+- `AccountExtra` has `qr`, `qrColor`, `holder` and `number`, which sync. An older version on the other phone drops them when it edits that account.
+- Android works the QR's squares out itself (`PaymentQr.kt`), because Android has nothing for it.
+- Checks: no app tests were run, at the user's request. On a Mac, Apple's reader read back 20 codes made by Android's code, from 1 to 2,331 letters, and the iPhone's reader and drawing were tried on sample pictures. Neither app was looked at on a screen.
 
 ### Android 0.27.1, reminders without opening Trekk
 

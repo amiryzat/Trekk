@@ -313,13 +313,15 @@ fun AccountsPage(initialAccount: String? = null) {
                     val shown = stack.front
                     if (showsCard && shown != null) CardDetails(shown, Modifier.offset { IntOffset(0, scroll.value + (height + gap).roundToPx()) }.fillMaxWidth().height((room - height - gap - pile).coerceAtLeast(0.dp))
                         .graphicsLayer { alpha = ((stack.open.value - 0.5f) * 2).coerceIn(0f, 1f); translationY = (1 - stack.open.value) * 60.dp.toPx() }) { deleting = book.account(shown) }
-                    Box(Modifier.matchParentSize().padding(horizontal = 20.dp)) {
+                    val sides = remember { CardSides(stack = true) }
+                    LaunchedEffect(stack.opened) { sides.open = stack.opened; if (sides.turned != stack.opened) sides.turned = null }
+                    CompositionLocalProvider(LocalCardSides provides sides) { Box(Modifier.matchParentSize().padding(horizontal = 20.dp)) {
                         for (card in stack.ids.mapNotNull { id -> cards.find { it.id == id } }) key(card.id) {
                             val id = card.id
                             val whole = if (stack.opened == null) id == stack.ids.last() else id == stack.opened
                             StackCard(stack, card, whole, haptic = { haptic.performHapticFeedback(it) }, flick = flick, actions = actions(id), onDrop = { mine = null; save(stack.ids) })
                         }
-                    }
+                    } }
                 }
             }
         }
@@ -340,12 +342,13 @@ private fun StackCard(stack: CardStack, card: CardData, whole: Boolean, haptic: 
     val pulls = lifted && remember(stack) { derivedStateOf { stack.opened != null || stack.open.value > 0.02f } }.value
     val drop by rememberUpdatedState(onDrop)
     val open = stack.opened
+    val sides = LocalCardSides.current
     val shape = RoundedCornerShape(24.dp)
     // Keep deck order during the fold so the next card covers the returning one as they meet.
     AccountCard(card, Modifier.zIndex(if (held) 1f else 0f).graphicsLayer { translationY = stack.origin + place.value; scaleX = size; scaleY = size }
         .semantics { customActions = if (open == null) actions else emptyList() }
         .draggable(rememberDraggableState { pulled += it; stack.pull(pulled) }, Orientation.Vertical, pulls, onDragStarted = { pulled = 0f; stack.grab() }, onDragStopped = { stack.release(it, flick) })
-        .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { stack.show(if (open == null) id else null) }
+        .clip(shape).clickable(onClickLabel = if (open == null) "View card" else "Back to all cards", role = Role.Button) { if (sides?.turnsBack(id) != true) stack.show(if (open == null) id else null) }
         .pointerInput(stack) {
             detectDragGesturesAfterLongPress({ stack.hold(id); if (stack.held == id) haptic(HapticFeedbackType.LongPress) }, { if (stack.held == id) { stack.drop(); drop() } }, { if (stack.held == id) { stack.drop(); drop() } }) { change, by ->
                 change.consume()
@@ -519,6 +522,7 @@ fun AccountForm(id: String? = null) {
             }
             extra = new
         }
+        if (account != null && account.provider != Provider.PAYLATER) Section { ValueRow("Bank QR", if (account.extra.qr == null) "None" else "Added") { ui.push { AccountQrPage(account.id) } } }
         if (id == null) Section("Opening balance", if (splits && split) "Move money from an existing account into this one. Your total balance stays the same." else "What is in it now. It can be negative, for example for a credit card.") {
             Asked(asking, Spot.AMOUNT, balance) { MoneyRow(balance, "Opening balance", negative = true) { balance = it } }
             Unfold(splits) {
@@ -578,13 +582,7 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
             if (found.isEmpty()) Note("Nothing called \"${search.trim()}\" here.", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
         row("Card design", CardDesign.find(extra.design)?.name ?: "Automatic") {
-            LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(CardDesign.all.indexOfFirst { it.id == extra.design }.coerceAtLeast(0)), PaddingValues(horizontal = 12.dp)) {
-                items(listOf(null) + CardDesign.all) { design ->
-                    Choice(design?.name ?: "Automatic", CardDesign.find(extra.design) == design, { onChange(extra.copy(design = design?.id)) }, 104.dp) {
-                        CardFace(design ?: CardStyle.of(provider, extra.copy(design = null)).design, Modifier.size(88.dp, 56.dp), 12.dp)
-                    }
-                }
-            }
+            DesignChoices(extra.design, CardStyle.of(provider, extra.copy(design = null)).design) { onChange(extra.copy(design = it)) }
         }
         row("Icon", style.icon.name) {
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -594,6 +592,15 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
         }
     }
 }
+
+/** The card designs, each as a small card. Null is the [automatic] one. */
+@Composable
+fun DesignChoices(chosen: String?, automatic: CardDesign, onChange: (String?) -> Unit) =
+    LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(CardDesign.all.indexOfFirst { it.id == chosen }.coerceAtLeast(0)), PaddingValues(horizontal = 12.dp)) {
+        items(listOf(null) + CardDesign.all) { design ->
+            Choice(design?.name ?: "Automatic", CardDesign.find(chosen) == design, { onChange(design?.id) }, 104.dp) { CardFace(design ?: automatic, Modifier.size(88.dp, 56.dp), 12.dp) }
+        }
+    }
 
 @Composable
 private fun Choice(name: String, chosen: Boolean, onClick: () -> Unit, width: Dp = 76.dp, picture: @Composable () -> Unit) {

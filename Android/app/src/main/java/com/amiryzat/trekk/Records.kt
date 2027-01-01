@@ -78,11 +78,13 @@ object Kinds {
         set("name", it.name); set("provider", it.provider.wire); set("starting_balance_sen", it.startingSen)
         set("balance_baseline_at", it.baselineAt?.let(::time)); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
         extra { putOpt("leftOutOfNetWorth", it.extra.leftOutOfNetWorth); putOpt("note", it.extra.note); putOpt("order", it.extra.order)
-            putOpt("logo", it.extra.logo); putOpt("design", it.extra.design); putOpt("icon", it.extra.icon) }
+            putOpt("logo", it.extra.logo); putOpt("design", it.extra.design); putOpt("icon", it.extra.icon)
+            putOpt("qr", it.extra.qr); putOpt("qrColor", it.extra.qrColor); putOpt("holder", it.extra.holder); putOpt("number", it.extra.number) }
     }, {
         val created = ms("created_at") ?: 0
         Account(getString("id"), text("name").orEmpty(), case("provider", Provider.OTHER), sen("starting_balance_sen"), created, ms("balance_baseline_at"), ms("edited_at") ?: created,
-            extra(AccountExtra()) { AccountExtra(bool("leftOutOfNetWorth"), text("note"), int("order"), text("logo"), text("design"), text("icon")) })
+            extra(AccountExtra()) { AccountExtra(bool("leftOutOfNetWorth"), text("note"), int("order"), text("logo"), text("design"), text("icon"),
+                text("qr"), int("qrColor"), text("holder"), text("number")) })
     })
 
     val categories = Kind<Category>("categories", {

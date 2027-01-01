@@ -42,9 +42,11 @@ data class TransactionExtra(
  */
 data class CategoryExtra(val details: List<String>? = null, val subs: List<Subcategory>? = null, val starters: Int? = null)
 
-/** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. [logo], [design], [icon]: how the card looks, ids from CardStyle.kt; null follows the provider. */
+/** [leftOutOfNetWorth]: money that isn't the user's own, such as a child's savings. [order]: its place on Home and in lists, from 0; null comes after those, by name. [logo], [design], [icon]: how the card looks, ids from CardStyle.kt; null follows the provider.
+ * [qr], [qrColor]: what the bank's QR says and its colour ([PaymentQr]); the picture isn't kept. [holder], [number]: whose account it is and its number, for the card's other side and a shared QR, as the user wrote them. */
 data class AccountExtra(val leftOutOfNetWorth: Boolean? = null, val note: String? = null, val order: Int? = null,
-    val logo: String? = null, val design: String? = null, val icon: String? = null) : java.io.Serializable
+    val logo: String? = null, val design: String? = null, val icon: String? = null,
+    val qr: String? = null, val qrColor: Int? = null, val holder: String? = null, val number: String? = null) : java.io.Serializable
 
 /** No [cycle] is monthly. [perDay]: the limit is for one spending day. [days] count for a daily limit, 1 = Monday to 7 = Sunday; null is every day. */
 data class BudgetExtra(val cycle: RepeatCycle? = null, val perDay: Boolean? = null, val days: List<Int>? = null)

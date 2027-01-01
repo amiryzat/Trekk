@@ -229,6 +229,7 @@ struct AccountWallet<Details: View>: View {
     @ViewBuilder let details: (UUID) -> Details
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(CardSides.self) private var sides: CardSides?
     @State private var clock = FrameClock()
     @State private var isReady = false
     /// Where a card was taken.
@@ -270,6 +271,10 @@ struct AccountWallet<Details: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("accounts")).minY } action: { place(at: $0) }
         .onChange(of: viewport) { place(at: y) }
         .onChange(of: cards.map(\.id)) { _, ids in motion.show(ids, at: .now, animated: !reduceMotion) }
+        .onChange(of: motion.isOpen ? motion.front : nil, initial: true) { _, open in
+            sides?.open = open
+            if sides?.turned != open { sides?.turned = nil }
+        }
         .onChange(of: pulling) {
             // The system took the gesture away.
             if !pulling, motion.isPulled { motion.release(speed: 0, at: .now, animated: !reduceMotion) }
@@ -299,6 +304,7 @@ struct AccountWallet<Details: View>: View {
         let now = Date.now
         switch action {
         case .tap(let id):
+            if sides?.turnsBack(id) == true { return }
             if motion.isOpen { motion.close(at: now, animated: !reduceMotion) }
             else if motion.front == nil || motion.front == id || motion.openness(at: now) < 0.1 { motion.open(id, at: now, animated: !reduceMotion) }
         case .move(let id, let step):

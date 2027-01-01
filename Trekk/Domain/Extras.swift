@@ -70,6 +70,12 @@ struct AccountExtra: Extra {
     var logo: String?
     var design: String?
     var icon: String?
+    /// What the bank's QR says and its colour (`PaymentQR`). The picture isn't kept.
+    var qr: String?
+    var qrColor: Int?
+    /// Whose account it is and its number, for the card's other side and a shared QR. As the user wrote them.
+    var holder: String?
+    var number: String?
 }
 
 struct BudgetExtra: Extra {

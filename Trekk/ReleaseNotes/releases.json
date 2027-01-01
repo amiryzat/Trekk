@@ -1,5 +1,16 @@
 [
   {
+    "iosBuild": "244",
+    "iosVersion": "1.0",
+    "androidBuild": 166,
+    "androidVersion": "0.28.0",
+    "features": [
+      "Add your bank QR to an account with the QR button on its card. Trekk finds the QR in the picture and redraws it sharp on white.",
+      "Tap the QR button to turn the card over, then share the QR or copy the account number.",
+      "Choose the layout and background of the shared picture, with your bank, name and account number."
+    ]
+  },
+  {
     "androidBuild": 165,
     "androidVersion": "0.27.1",
     "fixes": ["Reminders are set right after an update or restart, without opening Trekk first."]
