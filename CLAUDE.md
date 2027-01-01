@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | iPhone: schedule cards open and close without laying their rows out on every frame, and the months after Show all move with the others instead of lying over them | Build 242. Only built, at the user's request. |
 | Sync | Sign up stops at an email that has an account; Google accounts without a password are told so and get one by Forgot password; no Verify Email button and no suggested address | Build 241, Android 0.26.0. Only built, at the user's request. |
 | UI | iPhone amount fields keep Clear beside the typed digits | Build 240. Awaiting phone check. |
 | Debt | Paid groups plans and shows a compact count; upcoming provider dates have their own line | Build 239, Android 0.25.8. Awaiting phone check. |
@@ -470,6 +471,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - **A plan's page** (`PayLaterPurchaseDetailView`, Kotlin `PlanPage`) has what remains, the facts and one Record payment button, for that plan only. Schedule, Payments, Changes, Cost and About are `FoldCard`s; the rest is in the Manage plan menu.
   - **Repayments** has everything that looks ahead: the chart, 7, 30 and 90 days, debt-free by, budget, debt service ratio and cash forecast. Without an income it says "No income yet", never a percentage. The full schedule is by month or provider.
   - **The full schedule (build 155, Android 0.17.1).** The user saw the same twelve rows in Month, Provider and Plan. Plan is gone, and the choice shows only when more than one plan has something left to pay. Each month or provider is a `FoldCard`; by month the next one is open, and any with something overdue. Six groups, then Show all. Cards and extra groups fold from their top edge. Provider shows one row with a picture and subtotal per plan, with its next due date below the instalment count. Paid groups by plan in both views, with progress such as 5 of 9 beside the provider name or latest due date. A tap opens that plan with its Schedule expanded. Provider charges still link to the bill.
+  - **Nothing lays the schedule out frame by frame (build 242, iPhone).** The user found opening a month heavy, and months 7 and later lay over the others when a card above them closed. Both came from animatable layouts: a custom `Layout` for each card's content, and an `Animatable` modifier around the Show all group that switched animations off inside it, so those months jumped. SwiftUI lays out once and glides every edge: a card's content fades in under the card's own clip, and the Show all group is only `.frame(height:)` and `.clipped()`. Never put `.transaction { $0.animation = nil }` around cards that other cards push. `ProviderBadge` keeps plan pictures decoded.
   - **An instalment's state** is `PayLaterLineStatus` (`line.status(today:)`), nowhere else. A paid one has a green tick and "Paid" before its date (`DueText(paid:)`), as the user asked.
 - **A pushed page gets its records from the page before it (build 159).** Filtered alerts had a `@Query` with a condition of its own. SwiftUI can't tell two of those apart, so it took the page for a new one at every drawing, and the inbox and the page drew each other without end (58,800 times in a minute; now 10): Trekk froze. When a page hangs, put `Self._printChanges()` in the bodies and start the app with `simctl launch --console-pty`: it says who draws whom. Two guesses before that were wrong.
 - **A page with `themedForm` needs an inline title (build 159).** Its solid top covers a large one: Review Inbox had none to be seen.
@@ -818,6 +820,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 242, iPhone: waiting for the user: opening and closing months in the full schedule, also with Show all on, and Show less. Only built; the animation wasn't watched. Reduce Motion and VoiceOver weren't tried.
 
 - Build 241, Android 0.26.0: waiting for the user: signing up with an address that has an account (with Google and with a password), signing in with a password to a Google account, and creating a first password through Forgot password, on both phones. Only built; `supabase/tests/sign_up_email.sql` and the changed app tests weren't run. VoiceOver and TalkBack weren't tried.
 

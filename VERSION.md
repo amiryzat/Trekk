@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 241); Android 0.26.0
+- **Version:** 1.0 (build 242); Android 0.26.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 242), smoother schedule cards on iPhone
+
+- Closing a month after Show all made months 7 and later jump to their final place, over the months still on their way. The Show all group had its animations switched off; now only its height folds.
+- Opening and closing a card no longer lays its rows out again on every frame, and a plan's picture is decoded once.
+- Android is unchanged.
+- Tests: none were run, at the user's request.
 
 ### 1.0 (build 241) and Android 0.26.0, sign up and accounts that exist
 

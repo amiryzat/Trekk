@@ -221,7 +221,6 @@ struct RepaymentScheduleView: View {
     @Debts private var debts
     @State private var chosenOrder = Order.month
     @State private var showsAll = false
-    @State private var extraMonthsHeight: CGFloat = 0
     @State private var route: PayLaterRoute?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -253,8 +252,10 @@ struct RepaymentScheduleView: View {
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { extraMonthsHeight = $0 }
-                    .modifier(ScheduleViewport(height: showsAll ? extraMonthsHeight : 0))
+                    // Only this frame folds. Never switch animations off in here, or these months jump into place
+                    // while a card above them is still closing, and lie over the others.
+                    .frame(height: showsAll ? nil : 0, alignment: .top)
+                    .clipped()
                     .allowsHitTesting(showsAll)
                     .accessibilityHidden(!showsAll)
 
@@ -356,51 +357,6 @@ struct RepaymentScheduleView: View {
                     .buttonStyle(.press)
                 }
             }
-        }
-    }
-}
-
-/// Uses the same height for placement and clipping on every frame of Show less.
-private struct ScheduleViewport: ViewModifier, Animatable {
-    var height: CGFloat
-    var animatableData: CGFloat {
-        get { height }
-        set { height = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .frame(height: max(0, height), alignment: .top)
-            .clipped()
-            .transaction { transaction in
-                transaction.animation = nil
-                transaction.disablesAnimations = true
-            }
-    }
-}
-
-/// The content stays at full size inside a viewport whose lower edge moves.
-struct FoldInPlace: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        FoldHeight(fraction: phase.isIdentity ? 1 : 0) { content }
-            .clipped()
-    }
-
-    private struct FoldHeight: Layout {
-        var fraction: Double
-        var animatableData: Double {
-            get { fraction }
-            set { fraction = newValue }
-        }
-
-        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-            guard let child = subviews.first else { return .zero }
-            let full = child.sizeThatFits(.init(width: proposal.width, height: nil))
-            return CGSize(width: full.width, height: full.height * min(1, max(0, fraction)))
-        }
-
-        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .init(width: bounds.width, height: nil))
         }
     }
 }

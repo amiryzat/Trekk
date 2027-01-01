@@ -9,9 +9,20 @@ struct ProviderBadge: View {
     var size: CGFloat = 40
     var selected = false
 
+    /// Kept decoded: a row is built each time its card opens, and decoding its picture again then made the opening stutter.
+    private static let pictures = NSCache<NSData, UIImage>()
+
+    private static func picture(_ data: Data) -> UIImage? {
+        if let kept = pictures.object(forKey: data as NSData) { return kept }
+        guard let read = UIImage(data: data) else { return nil }
+        let image = read.preparingForDisplay() ?? read
+        pictures.setObject(image, forKey: data as NSData)
+        return image
+    }
+
     var body: some View {
         Group {
-            if let logo, let image = UIImage(data: logo) {
+            if let logo, let image = Self.picture(logo) {
                 Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
             } else if let name = provider.imageName {
                 Image(name).resizable().scaledToFit()
