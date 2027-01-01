@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 232); Android 0.25.2
+- **Version:** 1.0 (build 233); Android 0.25.3
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 233) and Android 0.25.3, heading gaps and large amounts
+
+- Upcoming, Bills' Details, report cards and Repayments: a link in a title row no longer adds space around it.
+- Upcoming: the amount stands over Record, so that a large debt doesn't break the name and the lines under it.
 
 ### 1.0 (build 232) and Android 0.25.2, sliding amount digits
 
