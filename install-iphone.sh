@@ -5,12 +5,16 @@
 #   ./install-iphone.sh schedule   once per Mac: from then on the Mac renews Trekk by itself
 #   ./install-iphone.sh auto       what the Mac runs every hour. It does nothing until 4 days are left, a day before
 #                                  the phones start to remind.
+#   ./install-iphone.sh renew      at the start of a coding session: the job above gets 7 new days now, in the background
 # TREKK_RENEW_DAYS=8 in front of it asks Apple for 7 new days now.
 # Apple signs for 7 days with a free account. The log is ~/Library/Logs/trekk-renew.log.
 set -eu
 cd "$(dirname "$0")"
+here=$PWD
 phone=00008150-00021CC836F3C01C
 soon=$(( $(date +%s) + ${TREKK_RENEW_DAYS:-4} * 86400 ))
+# No .iphone-ends means 7 new days were asked for (`renew`). It stays so until an install has succeeded.
+[ -f .iphone-ends ] || soon=$(( $(date +%s) + 8 * 86400 ))
 # When the signing in a profile ends, in seconds since 1970.
 ends() { date -juf %Y-%m-%dT%H:%M:%SZ "$(security cms -D -i "$1" 2>/dev/null | plutil -extract ExpirationDate raw -)" +%s; }
 
@@ -31,11 +35,27 @@ if [ "${1:-}" = schedule ]; then
     exit
 fi
 
+if [ "${1:-}" = renew ]; then
+    rm -f .iphone-ends
+    # launchd runs it apart from the session, never twice at once, and again every hour until it has worked.
+    launchctl kickstart "gui/$UID/com.amiryzat.trekk.renew"
+    exit
+fi
+
+# One install at a time, or a renewal could lay an older build over a newer one.
+zmodload zsh/system
+: >> .iphone-lock
+zsystem flock -t 1800 .iphone-lock
+
 if [ "${1:-}" = auto ]; then
     [ "$(cat .iphone-ends 2>/dev/null || echo 0)" -gt $soon ] && exit
     date
-    # Only what was shipped goes on the phone, never work in progress.
-    [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] || { echo "Not on a clean main. Trying again in an hour."; exit; }
+    # Only what was shipped goes on the phone: main as committed, never work in progress, also while a session edits files.
+    src="${TMPDIR:-/tmp}/trekk-main"
+    rm -rf "$src"
+    mkdir -p "$src"
+    git archive main | tar -x -C "$src"
+    cd "$src"
 fi
 
 python3 validate-release-notes.py ios
@@ -82,8 +102,8 @@ if ! xcodebuild build -quiet -allowProvisioningUpdates -configuration Release -p
 fi
 app="$out/Build/Products/Release-iphoneos/Trekk.app"
 xcrun devicectl device install app --device "$phone" "$app"
-ends "$app/embedded.mobileprovision" > .iphone-ends
-echo "Trekk on the iPhone works until $(date -r "$(cat .iphone-ends)")."
+ends "$app/embedded.mobileprovision" > "$here/.iphone-ends"
+echo "Trekk on the iPhone works until $(date -r "$(cat "$here/.iphone-ends")")."
 # Started in the background, Trekk says that a new build has arrived and moves its renew reminder.
 # Reinstalling the same build stays quiet.
 for attempt in {1..3}; do
