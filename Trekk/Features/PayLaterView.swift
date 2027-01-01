@@ -380,16 +380,31 @@ struct PayLaterView: View {
         let detail = [lines.count > 1 ? "\(lines.count)\u{00A0}instalments" : nil,
                       bill.paidSen > 0 && lines.count == 1 ? "\(Money.format(bill.paidSen)) paid" : nil, bill.hasEstimate ? "Estimate" : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        let large = textSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        let amount = Money.format(bill.remainingSen)
+        let open = { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) }
         return layout {
-            Button { route = single.flatMap { bill.lines.count == 1 && !$0.isCharge ? .purchase($0.purchaseID) : nil } ?? .bill(bill.id) } label: {
+            Button(action: open) {
                 DebtRow(provider: profile?.provider ?? .custom, logo: logo, title: title, status: PayLaterFormat.due(bill.dueDate),
-                        warns: bill.status(today: .now) == .overdue, amount: Money.format(bill.remainingSen), detail: detail.isEmpty ? nil : detail)
+                        warns: bill.status(today: .now) == .overdue, amount: nil, detail: detail.isEmpty ? nil : detail)
+                    // A line each, or the rows grow with what is owed.
+                    .lineLimit(large ? nil : 1).minimumScaleFactor(0.75)
             }
             .buttonStyle(.press)
+            .accessibilityValue(amount)
             .accessibilityIdentifier("paylater-bill")
-            Pill("Record") { sheet = .payment(accountID: bill.accountID, amountSen: bill.remainingSen) }
-                .accessibilityLabel("Record payment for \(title)")
+            // Over the button, not beside it: a large amount then takes no more of the name's room than it is long.
+            VStack(alignment: large ? .leading : .trailing, spacing: 0) {
+                Button(action: open) {
+                    RollingText(amount, font: Theme.font(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .buttonStyle(.press)
+                .accessibilityHidden(true)  // the row says it
+                Pill("Record") { sheet = .payment(accountID: bill.accountID, amountSen: bill.remainingSen) }
+                    .accessibilityLabel("Record payment for \(title)")
+            }
+            .layoutPriority(1)
         }
     }
 

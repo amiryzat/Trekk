@@ -68,7 +68,7 @@ struct RepaymentsView: View {
                               note: due.estimatedSen > 0 ? "\(Money.format(due.estimatedSen)) of it estimated" : nil)
                 }
                 if let last = ledger.lastDue() { FigureRow(label: "Debt-free by", value: PayLaterFormat.month(last)) }
-                HStack { MoreLink("Full schedule") { route = .schedule }; Spacer(minLength: 0) }.padding(.vertical, -6)
+                HStack { MoreLink("Full schedule") { route = .schedule }; Spacer(minLength: 0) }
             }
             .padding(18)
             .card(radius: 22)

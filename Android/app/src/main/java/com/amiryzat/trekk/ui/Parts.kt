@@ -1,5 +1,6 @@
 package com.amiryzat.trekk.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -861,9 +862,16 @@ fun Pill(title: String, label: String, onClick: () -> Unit) = Box(Modifier.clip(
     Text(title, Modifier.clip(CircleShape).background(c.raised).padding(12.dp, 8.dp).semantics { contentDescription = label }, style = F.caption.semi, color = c.apricot, maxLines = 1)
 }
 
+/** Takes [by] less room above and below than it is drawn and touched in, so that a link in a title row doesn't push what follows away. */
+fun Modifier.tucked(by: Dp = 6.dp) = layout { measurable, constraints ->
+    val placed = measurable.measure(constraints)
+    val cut = by.roundToPx()
+    layout(placed.width, maxOf(placed.height - 2 * cut, 0)) { placed.place(0, -cut) }
+}
+
 /** A small link to a page with more, in or above a card. */
 @Composable
-fun MoreLink(title: String, onClick: () -> Unit) = Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp).padding(start = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+fun MoreLink(title: String, onClick: () -> Unit) = Row(Modifier.tucked().clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp).padding(start = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
     Text(title, style = F.subhead.semi, color = c.apricot)
     Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp), c.apricot)
 }

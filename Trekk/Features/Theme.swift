@@ -312,6 +312,8 @@ struct MoreLink: View {
             .padding(.vertical, 8).contentShape(Rectangle())
         }
         .buttonStyle(.press)
+        // Touched in that room without taking it: a heading with a link stands as far from its card as one without.
+        .padding(.vertical, -8)
     }
 }
 

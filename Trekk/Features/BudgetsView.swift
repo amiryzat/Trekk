@@ -439,7 +439,7 @@ private struct PlansCard: View {
             Text("Loans & BNPL").foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if !debts.purchases.isEmpty || !active.isEmpty {
-                MoreLink(active.count > shown.count ? "Show all \(active.count)" : "Bills & Debt") { open(.debt) }.padding(.vertical, -8)
+                MoreLink(active.count > shown.count ? "Show all \(active.count)" : "Bills & Debt") { open(.debt) }
             }
         }
         .padding(.top, 14)
