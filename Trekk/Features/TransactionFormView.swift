@@ -42,6 +42,8 @@ struct TransactionFormView: View {
     @Query(filter: #Predicate<ItemModel> { $0.kind == "template" }) private var templateModels: [ItemModel]
     @State private var issue: FormIssue?
     @State private var choosingTemplate = false
+    /// What the on-device model last made of the words. It stays while the user types on, until the model has read the new ones.
+    @State private var readPick: CategoryPick?
     @State private var showDeleteConfirm = false
 
     init(repository: Repository, accounts: [Account], categories: [Category], editing: Transaction?, captureDraft: TransactionDraft? = nil,
@@ -142,7 +144,8 @@ struct TransactionFormView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
                 }
-                .onChange(of: merchant, initial: true) { suggestCategory() }
+                .onChange(of: merchant, initial: true) { old, new in suggestCategory(opening: old == new) }
+                .task(id: [merchant, note, type.rawValue]) { await readCategory() }
                 .onChange(of: note) { suggestCategory() }
                 .onChange(of: type) { _, new in
                     if new == .transfer {
@@ -385,11 +388,47 @@ struct TransactionFormView: View {
         })
     }
 
-    private func suggestCategory() {
-        guard !manuallyPickedCategory, editing == nil || editing?.status == .needsReview else { return }
-        if categoryID != nil && !showsAutomaticCategory { return }
-        pick = (try? repository.suggestedCategory(for: merchant, note: note, type: type)) ?? CategoryPick()
+    private func isOther(_ pick: CategoryPick) -> Bool { CategoryRules.isOther(categories.first { $0.id == pick.categoryID }) }
+
+    /// The saved row, when it is one.
+    private var saved: Transaction? { editing?.status == .confirmed ? editing : nil }
+
+    /// Whether the category follows what is typed: until the user picks one, and never in place of one that was picked before.
+    /// A saved row follows too while it has none, Other, or one that Trekk chose.
+    private var followsWords: Bool {
+        guard !manuallyPickedCategory, type == .expense || type == .income || type == .refund else { return false }
+        guard let saved else { return categoryID == nil || showsAutomaticCategory }
+        return !saved.paysPlan && (saved.categoryIsAutomatic == true || isOther(savedPick))
+    }
+
+    private var savedPick: CategoryPick { CategoryPick(saved?.categoryID, saved?.extra ?? TransactionExtra()) }
+
+    private func suggestCategory(opening: Bool = false) {
+        guard followsWords, !opening || saved == nil || isOther(savedPick) else { return }
+        var found = (try? repository.suggestedCategory(for: merchant, note: note, type: type)) ?? CategoryPick()
+        if merchant.isEmpty && note.isEmpty { readPick = nil }
+        if let readPick, isOther(found) { found = readPick }
+        // Words that say nothing leave a saved row as it was.
+        if let saved, isOther(found), savedPick.categoryID != nil {
+            pick = savedPick
+            showsAutomaticCategory = saved.categoryIsAutomatic == true
+            return
+        }
+        pick = found
         showsAutomaticCategory = categoryID != nil
+    }
+
+    /// Words that Trekk doesn't know: the model on the phone reads them, once the user stops typing.
+    private func readCategory() async {
+        func isOpen() -> Bool {
+            followsWords && type != .income && (saved == nil || merchant != saved?.merchant ?? "" || note != saved?.note ?? "")
+                && isOther((try? repository.suggestedCategory(for: merchant, note: note, type: type)) ?? CategoryPick())
+        }
+        guard !(merchant.isEmpty && note.isEmpty), (try? await Task.sleep(for: .seconds(0.6))) != nil, isOpen() else { return }
+        let new = await AICategorizer.category(typed: note, at: merchant, from: categories)
+        guard !Task.isCancelled, isOpen() else { return }
+        readPick = new
+        suggestCategory()
     }
 
     private var accountLabel: String {

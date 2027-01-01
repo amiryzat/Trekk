@@ -46,11 +46,12 @@ private fun draftKey(id: String?) = "trekk.loanFormDraft." + (id ?: "new")
 private fun LoanDraft.json() = JSONObject().put("running", running).put("provider", provider.name).put("item", item).put("merchant", merchant).put("purchased", purchased.toString())
     .putOpt("category", category.categoryId).putOpt("subcategory", category.subcategoryId).putOpt("detail", category.detail).put("amount", amount).put("discount", discount).put("down", down).putOpt("downFrom", downFrom).putOpt("payer", payer).put("tenure", tenure).put("firstDue", firstDue.toString())
     .put("mode", mode.name).put("rate", rate).put("ownCharges", ownCharges).put("monthly", monthly).put("first", first).put("total", total)
-    .put("eachMonth", eachMonth).put("rows", JSONArray(rows.map { JSONArray(listOf(it.first.toString(), it.second)) })).put("paidBefore", paidBefore).put("tracks", tracks).put("payment", payment.name).putOpt("logo", logo).put("quantity", quantity).toString()
+    .put("eachMonth", eachMonth).put("rows", JSONArray(rows.map { JSONArray(listOf(it.first.toString(), it.second)) })).put("paidBefore", paidBefore).put("tracks", tracks).put("payment", payment.name).putOpt("logo", logo).put("quantity", quantity).put("at", System.currentTimeMillis()).toString()
 
 private fun SharedPreferences.loanDraft(id: String?): LoanDraft? = getString(draftKey(id), null)?.let { text ->
     try {
         JSONObject(text).run {
+            if (!FormDraft.isFresh(optLong("at"))) return null
             fun id(name: String) = if (has(name)) getString(name) else null
             fun day(name: String) = LocalDate.parse(getString(name))
             LoanDraft(getBoolean("running"), PayLaterProvider.valueOf(getString("provider")), getString("item"), getString("merchant"), day("purchased"), CategoryPick(id("category"), id("subcategory"), id("detail")), getString("amount"),

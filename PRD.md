@@ -228,7 +228,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - The sheet asks only for what the chosen provider has: its own tenures, 0% or a rate per month, and no down payment for PayLater providers. Another lender has every field. Charges reopen exactly as they were saved.
 - A new plan can be filled in from screenshots of TikTok PayLater's English pages, read on the phone. Figures are used only when they add up, what should be checked is named, and the user still taps Add. Images and their text aren't kept. A long product title is shortened to words from that title, written with even capitals.
 - A saved TikTok plan can be corrected from the same screenshots in Edit plan. Only amounts and dates change, the changes are named before Save, and paid instalments keep the amount that was paid.
-- Trekk suggests a category, with its subcategory except for food, from what the user chose before and from the words of the shop, note or item. For a plan it can also read the item's picture, on the phone.
+- Trekk suggests a category, with its subcategory except for food, from what the user chose before and from the words of the shop, note or item. For a plan it can also read the item's picture, on the phone. Everyday words, above all food, are in the app, so this works without internet; the on-device model reads what they don't know. Other is never learned from.
 - A picture added for an item is cut out and put on white on the phone, and the user can keep the original instead.
 - Identical orders are one plan with a quantity. The form is for one order; each instalment is multiplied, never split again.
 - Ticking an instalment offers a logged payment to that lender that is larger, as the one it is part of.
@@ -239,7 +239,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - Track in Bills: ticking records the instalment payment; automatic plans pay on the due day; reminder only marks it paid without a transaction. Running balances are ticked by hand.
 - Provider page (its next bill, plans, Record payment) and plan page (what remains, progress, next and last payment, total, schedule, payments, cost, how the provider works, Settle in full, edit, cancel, delete).
 - Settle in full records the lender's quote; a difference becomes a rebate or fee correction, saved together with the payment.
-- The add/edit sheet, like other forms, keeps a draft when the user leaves the app. Saving, cancelling or completing dismissal clears the draft. A split explicitly closed with Keep draft can be resumed.
+- The add/edit sheet, like other forms, keeps a draft when the user leaves the app. Saving, cancelling or completing dismissal clears the draft, and one older than an hour isn't brought back. A split explicitly closed with Keep draft can be resumed.
 
 **Accept when:** adding a plan adds nothing to spending; ticking one instalment adds exactly that instalment as an expense and lowers the bank balance and the debt once; instalments already paid create no transactions; editing a plan never changes recorded payments.
 

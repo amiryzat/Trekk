@@ -2,15 +2,32 @@ import SwiftUI
 
 /// What was typed into a form that isn't saved yet, kept on this phone in case iOS ends Trekk while the user looks something
 /// up in another app. It belongs to the person who is signed in, and goes when the form closes: saved, cancelled or pulled down.
-final class FormDraft {
-    static let prefix = "trekk.formDraft."
+@MainActor final class FormDraft {
+    nonisolated static let prefix = "trekk.formDraft."
     /// Where every form keeps its own, for when a person's data is erased.
-    static let prefixes = [prefix, LoanFormDraft.prefix, "trekk.split.draft."]
+    nonisolated static let prefixes = [prefix, LoanFormDraft.prefix, "trekk.split.draft."]
+
+    /// How often a form was closed since Trekk started. One that was open before that can't write its draft any more, however
+    /// late its last change arrives, and whichever copy of it iOS still holds.
+    private static var closings: [String: Int] = [:]
+    private static func place(_ key: String, _ defaults: UserDefaults) -> String { "\(ObjectIdentifier(defaults).hashValue) \(key)" }
+    static func turn(_ key: String, _ defaults: UserDefaults) -> Int { closings[place(key, defaults), default: 0] }
+    static func close(_ key: String, _ defaults: UserDefaults) {
+        closings[place(key, defaults), default: 0] += 1
+        defaults.removeObject(forKey: key)
+    }
+
+    /// Long enough to look something up in another app. What is older was given up, and would only be in the way in a new form.
+    nonisolated static func isFresh(_ kept: [String: Any]) -> Bool {
+        (kept["at"] as? Date).map { abs($0.timeIntervalSinceNow) < 3600 } ?? false
+    }
 
     private let key: String
     private let version: String
     private let defaults: UserDefaults
-    private var ended = false
+    private let turn: Int
+    /// What is stored belongs to this form: recent when it opened, or written by it.
+    private var isOurs = false
 
     /// `record` is what the form changes. When it has changed in the meantime, such as a bill that was paid or an edit on
     /// another phone, what was typed no longer counts: saving it would undo that.
@@ -18,10 +35,14 @@ final class FormDraft {
         key = "\(Self.prefix)\(form).\(id ?? "new")"
         version = record.map { UUID(stable: String(describing: $0)).uuidString } ?? ""
         self.defaults = defaults
+        turn = Self.turn(key, defaults)
+        isOurs = defaults.dictionary(forKey: key).map(Self.isFresh) ?? false
     }
 
+    private var isOpen: Bool { turn == Self.turn(key, defaults) }
+
     private var fields: [String: Data] {
-        guard let kept = defaults.dictionary(forKey: key), kept["version"] as? String == version else { return [:] }
+        guard isOurs, let kept = defaults.dictionary(forKey: key), kept["version"] as? String == version else { return [:] }
         return kept["fields"] as? [String: Data] ?? [:]
     }
 
@@ -31,14 +52,13 @@ final class FormDraft {
     }
 
     func keep<Value: Encodable>(_ value: Value, _ name: String) {
-        guard !ended, let data = try? JSONEncoder().encode([value]) else { return }
-        defaults.set(["version": version, "fields": fields.merging([name: data]) { $1 }], forKey: key)
+        guard isOpen, let data = try? JSONEncoder().encode([value]) else { return }
+        defaults.set(["version": version, "at": Date.now, "fields": fields.merging([name: data]) { $1 }], forKey: key)
+        isOurs = true
     }
 
     func clear() {
-        guard !ended else { return }
-        ended = true
-        defaults.removeObject(forKey: key)
+        if isOpen { Self.close(key, defaults) }
     }
 }
 
@@ -72,7 +92,7 @@ extension View {
 }
 
 extension DismissAction {
-    func discarding(_ draft: FormDraft?) {
+    @MainActor func discarding(_ draft: FormDraft?) {
         draft?.clear()
         self()
     }

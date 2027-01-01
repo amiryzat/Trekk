@@ -25,7 +25,7 @@ class FormDraft(private val prefs: SharedPreferences, form: String, id: String? 
     init {
         // Written by another version of Trekk: start fresh.
         val kept = runCatching { ObjectInputStream(ByteArrayInputStream(Base64.decode(prefs.getString(key, null)!!, Base64.NO_WRAP))).use { it.readObject() } as Map<*, *> }.getOrNull()
-        if (kept != null && kept[VERSION] == version) for ((name, value) in kept) if (name != VERSION) fields[name as String] = value
+        if (kept != null && kept[VERSION] == version && isFresh(kept[AT] as? Long)) for ((name, value) in kept) if (name != VERSION && name != AT) fields[name as String] = value
     }
 
     operator fun contains(name: String) = name in fields
@@ -35,7 +35,7 @@ class FormDraft(private val prefs: SharedPreferences, form: String, id: String? 
         if (ended) return
         fields[name] = value
         val bytes = ByteArrayOutputStream()
-        ObjectOutputStream(bytes).use { it.writeObject(HashMap(fields).apply { put(VERSION, version) }) }
+        ObjectOutputStream(bytes).use { it.writeObject(HashMap(fields).apply { put(VERSION, version); put(AT, System.currentTimeMillis()) }) }
         prefs.edit { putString(key, Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)) }
     }
 
@@ -48,6 +48,9 @@ class FormDraft(private val prefs: SharedPreferences, form: String, id: String? 
     companion object {
         private const val PREFIX = "trekk.formDraft."
         private const val VERSION = "\u0000version"
+        private const val AT = "\u0000at"
+        /** Long enough to look something up in another app. What is older was given up, and would only be in the way in a new form. */
+        fun isFresh(at: Long?) = at != null && kotlin.math.abs(System.currentTimeMillis() - at) < 3_600_000
         /** Where every form keeps its own, for when a person's data is erased. */
         val prefixes = listOf(PREFIX, "trekk.loanFormDraft.", "trekk.billForm.")
     }

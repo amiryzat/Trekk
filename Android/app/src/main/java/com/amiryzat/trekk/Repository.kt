@@ -474,7 +474,7 @@ fun Edit.readReview(only: String? = null): List<String> {
                 else it.destinationId == t.accountId || (it.accountId == t.accountId && it.type in setOf(TransactionType.INCOME, TransactionType.REFUND)))
         }
         if (isKnown) return@mapNotNull null
-        val pick = AlertPipeline.suggestCategory(read.merchant, book.transactions, book.categories, read.type)
+        val pick = book.suggestCategory(read.merchant, read.type)
         put(Kinds.transactions, book.named(t.copy(extra = t.extra.copy(detected = null, renamed = null)), read.merchant).copy(type = read.type, amountSen = read.amountSen,
             method = read.method, status = Status.CONFIRMED, reviewReason = null, autoCategory = pick?.let { true }, updatedAt = now).with(pick))
         t.id
@@ -486,11 +486,19 @@ fun Book.unsorted(): List<Transaction> = confirmed.filter {
     it.type == TransactionType.EXPENSE && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && it.merchant != null &&
         it.extra.groupId == null && !it.paysPlan && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
 }
-private fun Book.isOther(id: String?) = category(id)?.let { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(CategoryRules.other) } ?: true
+fun Book.isOther(id: String?) = CategoryRules.isOther(category(id))
+
+/** [AlertPipeline.suggestCategory], also by the name that the user gave this merchant. */
+fun Book.suggestCategory(merchant: String?, type: TransactionType = TransactionType.EXPENSE, note: String? = null): CategoryPick? {
+    val pick = AlertPipeline.suggestCategory(merchant, transactions, categories, type, note)
+    if (merchant.isNullOrBlank() || type == TransactionType.INCOME || !isOther(pick?.categoryId)) return pick
+    val shown = displayName(merchant).takeIf { it != merchant } ?: return pick
+    return AlertPipeline.suggestCategory(shown, transactions, categories, type)?.takeIf { !isOther(it.categoryId) } ?: pick
+}
 
 /** Tries history and the shop list again, which may know more by now. [LocalAi] takes the rest. */
 fun Edit.categorizeLogged() {
-    for (t in book.unsorted()) sortLogged(t.id, AlertPipeline.suggestCategory(t.detectedName, book.transactions, book.categories) ?: continue)
+    for (t in book.unsorted()) sortLogged(t.id, book.suggestCategory(t.detectedName) ?: continue)
 }
 
 /** Marked automatic, so it never teaches the shop's history. Does nothing if the row has changed meanwhile. */

@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 229); Android 0.24.1
+- **Version:** 1.0 (build 230); Android 0.25.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 230) and Android 0.25.0, categories from everyday words
+
+- `EverydayWords` adds about 1,400 words, mostly food, with plurals. It is the same text in both apps and needs no internet.
+- A note about food decides at petrol stations, in ride apps and at the cinema too, unless it describes a trip.
+- Other never teaches. A saved payment in Other, without a category or with an automatic one follows its merchant and note again, and a learned name counts for the next alert.
+- While typing, the on-device model reads what the words don't know.
+- A closed form can't write its draft any more, and a draft older than an hour isn't brought back.
 
 ### 1.0 (build 229) and Android 0.24.1, cancelled drafts
 

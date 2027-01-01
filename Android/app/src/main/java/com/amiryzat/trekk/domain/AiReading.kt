@@ -36,12 +36,12 @@ Answer:"""
         return names.find { it.equals(said.substringBefore("(").trim(' ', '.', '*'), ignoreCase = true) }
     }
 
-    fun itemPrompt(name: String, choices: List<Category>) = """You sort things a person in Malaysia bought into spending categories.
+    fun itemPrompt(name: String, choices: List<Category>, shop: String = "") = """You sort things a person in Malaysia bought into spending categories.
 Categories and what belongs in them:
 ${choices.joinToString("\n", transform = CategoryRules::meaning)}
 Unknown
 
-Food and drink are Food, wherever they were bought. A photo, if there is one, shows the item.${if (name.isBlank()) "" else " It is listed as: ${name.oneLine}"}
+Food and drink are Food, wherever they were bought. A photo, if there is one, shows the item.${if (name.isBlank()) "" else " It is listed as: ${name.oneLine}"}${if (shop.isBlank()) "" else " It was paid to: ${shop.oneLine}. Names of people say nothing about it."}
 Reply on one line: what the item is in one to four plain English words | Category. Answer Unknown when you can't tell.
 Answer:"""
 

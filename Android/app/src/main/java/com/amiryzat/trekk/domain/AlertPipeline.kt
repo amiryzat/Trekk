@@ -69,7 +69,8 @@ object AlertPipeline {
             method = PaymentMethod.BANK_TRANSFER, autoCategory = null).with(null))
     }
 
-    /** What the user last chose for this item or this merchant, else what the words of either point to, subcategory included. */
+    /** What the user last chose for this item or this merchant, else what the words of either point to, subcategory included, else
+     *  what they chose for a note like it. Other is no answer, so it never comes from the past. */
     fun suggestCategory(merchant: String?, transactions: List<Transaction>, categories: List<Category>, type: TransactionType = TransactionType.EXPENSE,
         note: String? = null): CategoryPick? {
         val key = CategoryRules.merchantKey(merchant)
@@ -78,13 +79,9 @@ object AlertPipeline {
         val byId = categories.associateBy { it.id }
         val asked = mutableMapOf<String, Boolean>()
         fun isSame(name: String?) = key != null && name != null && asked.getOrPut(name) { CategoryRules.merchantKey(name) == key }
-        // What was bought says more than a marketplace does.
-        val shop = CategoryRules.categoryName(merchant)
-        val item = CategoryRules.categoryName(note)
-        val keyword = if (shop == null || shop == "Shopping") item ?: shop else shop
-        val words = listOf(note.takeIf { keyword == item }, merchant.takeIf { keyword == shop })
+        val (keyword, words) = CategoryRules.category(merchant, note)
         val subscriptions = CategoryRules.categoryKey("Subscriptions")
-        val history = transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && it.categoryId in byId }
+        val history = transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && !CategoryRules.isOther(byId[it.categoryId]) }
             .sortedWith(compareByDescending<Transaction> { it.updatedAt }.thenByDescending { it.createdAt })
         fun chosen(matches: (Transaction) -> Boolean): CategoryPick? {
             // Older automatic logs on the iPhone only ever assigned Subscriptions, and didn't record that it was automatic.
@@ -97,11 +94,14 @@ object AlertPipeline {
             // A category chosen without a subcategory gets the one the words name.
             return if (pick.detail != null || keyword == null || categories.pick(keyword)?.categoryId != category.id) pick else categories.detailed(pick, keyword, words)
         }
-        if (noteKey != null) chosen { it.note?.let(CategoryRules::normalized) == noteKey }?.let { return it }
+        val notes = mutableMapOf<String, String>()
+        fun key(note: String) = notes.getOrPut(note) { CategoryRules.normalized(note) }
+        if (noteKey != null) chosen { it.note?.let(::key) == noteKey }?.let { return it }
         chosen { isSame(it.merchant) || isSame(it.extra.detected) }?.let { return it }
         // Who paid says nothing about what money in is for.
         if (type == TransactionType.INCOME) return listOf("Income", "Salary", CategoryRules.other).firstNotNullOfOrNull { categories.pick(it) }
         keyword?.let { categories.pick(it, words) }?.let { return it }
+        if (noteKey != null) chosen { t -> t.note?.let(::key)?.let { PastDetails.isPart(it, noteKey) || PastDetails.isPart(noteKey, it) } == true }?.let { return it }
         // Without a merchant there is nothing to call Other.
         return if (key == null) null else categories.pick(CategoryRules.other)
     }

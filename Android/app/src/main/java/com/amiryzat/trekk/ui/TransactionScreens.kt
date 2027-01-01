@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.*
 import com.amiryzat.trekk.domain.*
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -238,13 +239,33 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
     }
     LaunchedEffect(Unit) { start?.let(::use) }
 
-    // Suggests a category from the shop's name until the user picks one. Saved rows keep theirs.
+    /** The saved row, when it is one. */
+    val saved = editing?.takeIf { it.status == Status.CONFIRMED }
+    /** What the on-device model last made of the words. It stays while the user types on, until the model has read the new ones. */
+    var read by remember { mutableStateOf<CategoryPick?>(null) }
+    val asRecorded = merchant == saved?.merchant.orEmpty() && note == saved?.note.orEmpty()
+    // Follows what is typed until the user picks a category, never in place of one that was picked before. A saved row follows
+    // too while it has none, Other, or one that Trekk chose, and words that say nothing leave it as it was.
     LaunchedEffect(merchant, note, type) {
         if (type == TransactionType.TRANSFER) { pick = CategoryPick(); automatic = false; return@LaunchedEffect }
         destination = null
-        if (picked || (editing != null && editing.status != Status.NEEDS_REVIEW) || (category != null && !automatic)) return@LaunchedEffect
-        pick = AlertPipeline.suggestCategory(merchant, book.transactions, book.categories, type, note) ?: CategoryPick()
-        automatic = pick.categoryId != null
+        if (picked || type.isAdjustment) return@LaunchedEffect
+        if (saved == null) { if (category != null && !automatic) return@LaunchedEffect }
+        else if (saved.paysPlan || !book.isOther(saved.categoryId) && (saved.autoCategory != true || asRecorded && pick == saved.pick)) return@LaunchedEffect
+        val found = book.suggestCategory(merchant, type, note)
+        fun show(new: CategoryPick?) {
+            if (saved?.categoryId != null && book.isOther(new?.categoryId)) { pick = saved.pick; automatic = saved.autoCategory == true }
+            else { pick = new ?: CategoryPick(); automatic = pick.categoryId != null }
+        }
+        if (merchant.isBlank() && note.isBlank()) read = null
+        if (!book.isOther(found?.categoryId)) return@LaunchedEffect show(found)
+        show(read ?: found)
+        // Words that Trekk doesn't know: the model on the phone reads them, once the user stops typing.
+        if (type == TransactionType.INCOME || merchant.isBlank() && note.isBlank() || saved != null && asRecorded) return@LaunchedEffect
+        if (note.isBlank() && CategoryRules.looksLikePersonName(merchant)) { read = null; return@LaunchedEffect show(found) }
+        delay(800)
+        read = LocalAi.category(note, null, book.categories, merchant)
+        show(read ?: found)
     }
 
     var typing by remember { mutableStateOf<PastField?>(null) }
