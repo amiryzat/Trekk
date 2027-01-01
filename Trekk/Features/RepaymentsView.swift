@@ -240,24 +240,38 @@ struct RepaymentScheduleView: View {
             if hasChoice {
                 SegmentedSelector("Group by", selection: $chosenOrder, options: Order.allCases, onPage: true, title: \.title).cardListRow()
             }
-            ForEach(showsAll ? open : Array(open.prefix(Self.visibleGroups))) { group in
-                FoldCard(title: group.title, note: Money.format(group.sen),
-                         opensByItself: order == .month && (group.id == open.first?.id || group.lines.contains { $0.status(today: today) == .overdue })) { rows(group.lines, snapshot) }
-                    .cardListRow()
-                    .transition(.opacity)
-            }
-            if open.count > Self.visibleGroups {
-                Button { withAnimation(reduceMotion ? nil : .snappy) { showsAll.toggle() } } label: {
-                    Text(showsAll ? "Show less" : "Show all \(open.count)").font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+            // The cards share a layout, so each one follows the previous card's clipped edge.
+            VStack(spacing: 0) {
+                ForEach(open.prefix(Self.visibleGroups)) { group in
+                    scheduleCard(group, first: open.first?.id, snapshot: snapshot, today: today)
                 }
-                .buttonStyle(.press)
-                .cardListRow()
-            }
-            if !paid.isEmpty {
-                let lines = paid.flatMap(\.lines)
-                FoldCard(title: "Paid", note: "\(lines.count)") { rows(lines, snapshot) }.cardListRow().padding(.top, 16)
+                if showsAll {
+                    VStack(spacing: 0) {
+                        ForEach(open.dropFirst(Self.visibleGroups)) { group in
+                            scheduleCard(group, first: open.first?.id, snapshot: snapshot, today: today)
+                        }
+                    }
+                    .transition(FoldInPlace())
+                }
+                if open.count > Self.visibleGroups {
+                    Button { withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) { showsAll.toggle() } } label: {
+                        Text(showsAll ? "Show less" : "Show all \(open.count)")
+                            .font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.apricot)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.press)
+                    .cardListRow()
+                }
+                if !paid.isEmpty {
+                    let lines = paid.flatMap(\.lines)
+                    FoldCard(title: "Paid", note: "\(lines.count)", foldsInPlace: true) {
+                        rows(lines, snapshot, paid: true, today: today)
+                    }
+                    .cardListRow()
+                    .padding(.top, 16)
+                    .geometryGroup()
+                }
             }
         }
         .solidTop()
@@ -266,6 +280,16 @@ struct RepaymentScheduleView: View {
         .navigationTitle("Schedule")
         .navigationBarTitleDisplayMode(.inline)
         .debtPages($route, repository: repository)
+    }
+
+    private func scheduleCard(_ group: Group, first: String?, snapshot: PayLaterSnapshot, today: Date) -> some View {
+        FoldCard(title: group.title, note: Money.format(group.sen),
+                 opensByItself: order == .month && (group.id == first || group.lines.contains { $0.status(today: today) == .overdue }),
+                 foldsInPlace: true) {
+            rows(group.lines, snapshot, paid: false, today: today)
+        }
+        .cardListRow()
+        .geometryGroup()
     }
 
     private func groups(_ snapshot: PayLaterSnapshot, paid: Bool) -> [Group] {
@@ -289,18 +313,69 @@ struct RepaymentScheduleView: View {
         }
     }
 
-    private func rows(_ lines: [PayLaterLine], _ snapshot: PayLaterSnapshot) -> some View {
-        LazyVStack(spacing: 0) {
-            ForEach(lines) { line in
+    private func rows(_ lines: [PayLaterLine], _ snapshot: PayLaterSnapshot, paid: Bool, today: Date) -> some View {
+        let byPlan = order == .provider ? Dictionary(grouping: lines.filter { !$0.isCharge }, by: \.purchaseID) : [:]
+        let visible = lines.filter { line in
+            line.isCharge || byPlan[line.purchaseID]?.first?.id == line.id || byPlan[line.purchaseID] == nil
+        }
+        let purchases = Dictionary(uniqueKeysWithValues: snapshot.purchases.map { ($0.id, $0) })
+        return VStack(spacing: 0) {
+            ForEach(visible) { line in
                 let profile = snapshot.profile(line.accountID)
-                if line.id != lines.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, order == .month ? 52 : 0) }
-                Button { route = line.isCharge ? .bill(PayLaterBill.ID(accountID: line.accountID, month: Ledger.startOfMonth(containing: line.dueDate))) : .purchase(line.purchaseID) } label: {
-                    ScheduleRow(provider: order == .month ? profile?.provider ?? .custom : nil,
-                                logo: snapshot.purchases.first { $0.id == line.purchaseID }?.logo ?? profile?.logo,
-                                title: line.item, line: line)
+                let provider = profile?.provider ?? .custom
+                let plan = purchases[line.purchaseID]
+                let logo = plan?.logo ?? profile?.logo
+                if line.id != visible.first?.id {
+                    Rectangle().fill(Theme.divider).frame(height: 0.5).padding(.leading, 52)
                 }
-                .buttonStyle(.press)
+                if !line.isCharge, let parts = byPlan[line.purchaseID] {
+                    let sen = parts.reduce(0) { $0 + (paid ? $1.amountSen : $1.remainingSen) }
+                    let count = "\(parts.count) \(parts.count == 1 ? "instalment" : "instalments")"
+                    let due = switch line.status(today: today) {
+                    case .overdue: "Overdue since \(PayLaterFormat.dayYear(line.dueDate))"
+                    case .dueToday: "Due today"
+                    default: "Next \(PayLaterFormat.dayYear(line.dueDate))"
+                    }
+                    Button { route = .purchaseSchedule(line.purchaseID) } label: {
+                        DebtRow(provider: provider, logo: logo, title: line.item,
+                                status: count + " · " + (paid ? snapshot.name(line.accountID) : due),
+                                warns: !paid && line.status(today: today) == .overdue, paid: paid ? "Paid" : nil,
+                                amount: Money.format(sen), quiet: paid)
+                    }
+                    .buttonStyle(.press)
+                } else {
+                    Button { route = line.isCharge ? .bill(PayLaterBill.ID(accountID: line.accountID, month: Ledger.startOfMonth(containing: line.dueDate))) : .purchase(line.purchaseID) } label: {
+                        ScheduleRow(provider: provider, logo: logo, title: line.item, line: line)
+                    }
+                    .buttonStyle(.press)
+                }
             }
+        }
+    }
+}
+
+/// The content stays at full size inside a viewport whose lower edge moves.
+struct FoldInPlace: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        FoldHeight(fraction: phase.isIdentity ? 1 : 0) { content }
+            .clipped()
+    }
+
+    private struct FoldHeight: Layout {
+        var fraction: Double
+        var animatableData: Double {
+            get { fraction }
+            set { fraction = newValue }
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let child = subviews.first else { return .zero }
+            let full = child.sizeThatFits(.init(width: proposal.width, height: nil))
+            return CGSize(width: full.width, height: full.height * min(1, max(0, fraction)))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .init(width: bounds.width, height: nil))
         }
     }
 }

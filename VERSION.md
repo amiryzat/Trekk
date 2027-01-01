@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 236); Android 0.25.6
+- **Version:** 1.0 (build 237); Android 0.25.7
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 237) and Android 0.25.7, compact repayment schedules
+
+- Month cards and Show less retract from the top edge. Provider and its Paid section show one row per plan with a picture, count and subtotal. A tap opens the plan schedule.
 
 ### 1.0 (build 236) and Android 0.25.6, a tighter Upcoming card
 

@@ -141,6 +141,7 @@ struct CashSettings {
 enum PayLaterRoute: Hashable {
     case bill(PayLaterBill.ID)
     case purchase(UUID)
+    case purchaseSchedule(UUID)
     case provider(UUID)
     case schedule
     case repayments
@@ -156,6 +157,7 @@ extension View {
             switch route {
             case .bill(let id): PayLaterBillDetailView(repository: repository, billID: id)
             case .purchase(let id): PayLaterPurchaseDetailView(repository: repository, purchaseID: id)
+            case .purchaseSchedule(let id): PayLaterPurchaseDetailView(repository: repository, purchaseID: id, showsSchedule: true)
             case .provider(let id): PayLaterProviderView(repository: repository, accountID: id)
             case .schedule: RepaymentScheduleView(repository: repository)
             case .repayments: RepaymentsView(repository: repository)
@@ -792,6 +794,7 @@ struct ScheduleRow: View {
 struct PayLaterPurchaseDetailView: View {
     let repository: Repository
     let purchaseID: UUID
+    var showsSchedule = false
 
     @Environment(\.dismiss) private var dismiss
     @Debts private var debts
@@ -835,7 +838,7 @@ struct PayLaterPurchaseDetailView: View {
                 facts(plan, lines: lines, snapshot).cardListRow()
                 VStack(spacing: 10) {
                     if lines.count > 1 || plan.effectiveInstalments.count > 1 {
-                        FoldCard(title: "Schedule", note: "\(plan.effectiveInstalments.count)") { schedule(plan, lines: lines) }
+                        FoldCard(title: "Schedule", note: "\(plan.effectiveInstalments.count)", opensByItself: showsSchedule) { schedule(plan, lines: lines) }
                     }
                     PaymentsCard(repository: repository, title: "Payments", payments: snapshot.transactions.filter {
                         $0.status == .confirmed && $0.pays(plan.id)

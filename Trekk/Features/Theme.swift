@@ -262,6 +262,7 @@ struct FoldCard<Content: View>: View {
     var opensByItself = false
     /// Where the page remembers what was tapped, when the card itself can go away.
     var kept: Binding<Bool?>?
+    var foldsInPlace = false
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var own: Bool?
@@ -269,7 +270,7 @@ struct FoldCard<Content: View>: View {
     var body: some View {
         let choice = kept ?? $own, isOpen = choice.wrappedValue ?? opensByItself
         VStack(spacing: 0) {
-            Button { withAnimation(reduceMotion ? nil : .snappy) { choice.wrappedValue = !isOpen } } label: {
+            Button { withAnimation(reduceMotion ? nil : foldsInPlace ? .smooth(duration: 0.32) : .snappy) { choice.wrappedValue = !isOpen } } label: {
                 HStack(spacing: 8) {
                     Text(title).font(Theme.font(.headline, weight: .semibold)).foregroundStyle(Theme.text)
                     Spacer(minLength: 8)
@@ -285,7 +286,7 @@ struct FoldCard<Content: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-            if isOpen { content.padding(.bottom, 8).transition(.opacity) }
+            if isOpen { content.padding(.bottom, 8).transition(foldsInPlace ? AnyTransition(FoldInPlace()) : .opacity) }
         }
         .padding(.horizontal, 16)
         .rowsCard(radius: 20, edge: 16)
