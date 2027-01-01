@@ -1,0 +1,421 @@
+package com.amiryzat.trekk.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.amiryzat.trekk.R
+import com.amiryzat.trekk.domain.*
+import com.amiryzat.trekk.updateDetails
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+// Port of AccountQR.swift and QRCode.swift.
+
+/** Which card shows its other side. In a [stack] only the [open] card has the button: the others show a strip, which is easily touched by mistake. */
+class CardSides(private val stack: Boolean = false) {
+    var turned by mutableStateOf<String?>(null)
+    var open by mutableStateOf<String?>(null)
+    fun hasButton(id: String) = !stack || open == id
+    /** Whether a tap on the card was used to turn it back. */
+    fun turnsBack(id: String?) = (id != null && turned == id).also { if (it) turned = null }
+}
+/** Null where a card can't be turned over, such as the editor. */
+val LocalCardSides = staticCompositionLocalOf<CardSides?> { null }
+
+/** Money can be received there, so its card offers a QR. */
+val Account.takesQr get() = extra.qr != null || provider !in listOf(Provider.CASH, Provider.CREDIT_CARD, Provider.PAYLATER)
+
+/** What the other side of a card and a shared picture say. */
+data class QrDetails(val bank: String, val logo: BankLogo?, val holder: String?, val number: String?, val text: String, val color: Int, val design: CardDesign)
+/** Null without a QR. */
+fun qrDetails(name: String, style: CardStyle, extra: AccountExtra) = extra.qr?.let { QrDetails(style.logo?.name ?: name, style.logo, extra.holder, extra.number, it, extra.qrColor ?: 0, style.design) }
+
+// MARK: Reading
+
+/** The largest QR in a picture, such as a bank's screenshot or a poster, and its colour. It stays on the phone. */
+private suspend fun readQr(image: Bitmap): Pair<String, Int>? {
+    val codes = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()).use { scanner ->
+        suspendCancellableCoroutine { wait -> scanner.process(InputImage.fromBitmap(image, 0)).addOnSuccessListener { wait.resume(it) }.addOnFailureListener { wait.resume(emptyList<Barcode>()) } }
+    }
+    val code = codes.filter { !it.rawValue.isNullOrEmpty() }.maxByOrNull { it.boundingBox?.let { box -> box.width() * box.height() } ?: 0 } ?: return null
+    val text = code.rawValue!!
+    if (withContext(Dispatchers.Default) { QrCode.of(text) } == null) return null
+    val corners = code.cornerPoints?.takeIf { it.size == 4 } ?: return text to 0
+    // From the middle of the squares in three corners. In a turned picture one of those corners has none, so the middle value counts.
+    val samples = listOf(0, 1, 3).map { index ->
+        // That far from both edges it is the dark middle in every size a bank uses.
+        val u = 0.085f
+        fun place(part: (android.graphics.Point) -> Int): Int {
+            val (from, next, far, last) = List(4) { part(corners[(index + it) % 4]) }
+            return (from * (1 - u) * (1 - u) + next * u * (1 - u) + far * u * u + last * (1 - u) * u).toInt()
+        }
+        val x = place { it.x }
+        val y = place { it.y }
+        val around = (-1..1).flatMap { dy -> (-1..1).map { dx -> image.getPixel((x + dx).coerceIn(0, image.width - 1), (y + dy).coerceIn(0, image.height - 1)) } }
+        listOf(16, 8, 0).map { shift -> around.sumOf { it shr shift and 255 } / around.size }
+    }
+    val (red, green, blue) = samples.sortedBy { it.sum() }[1]
+    return text to PaymentQr.color(red, green, blue)
+}
+
+// MARK: Drawing
+
+enum class QrLayout(val id: String, val title: String, val width: Int, val height: Int) { POSTER("poster", "Poster", 360, 480), CARD("card", "Card", 360, 226) }
+
+/** A QR's squares as one shape, each 1 wide, with soft corners where a square has no neighbour. */
+private fun squares(code: QrCode) = Path().apply {
+    for (y in 0..<code.size) for (x in 0..<code.size) if (code.dark(x, y)) {
+        val left = code.dark(x - 1, y)
+        val right = code.dark(x + 1, y)
+        val up = code.dark(x, y - 1)
+        val down = code.dark(x, y + 1)
+        fun round(a: Boolean, b: Boolean) = if (a || b) CornerRadius.Zero else CornerRadius(0.5f)
+        val place = Rect(Offset(x.toFloat(), y.toFloat()), Size(1f, 1f))
+        addRoundRect(RoundRect(place, round(left, up), round(right, up), round(right, down), round(left, down)))
+        // Into the neighbours, or a hair of white shows between two squares.
+        if (right) addRect(place.translate(0.5f, 0f))
+        if (down) addRect(place.translate(0f, 0.5f))
+    }
+}
+
+/** Draws a QR with its words, for the other side of a card and for a picture to share. [u] is how many pixels a dp has there. */
+private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, private val measurer: TextMeasurer) {
+    private val code = QrCode.of(details.text)
+    private val shape = code?.let(::squares)
+
+    /** As large as fits in [width], on up to [lines] lines. */
+    private fun words(text: String, style: TextStyle, width: Float, u: Float, lines: Int = 1): TextLayoutResult {
+        var size = 1f
+        while (true) {
+            val set = measurer.measure(text, style.copy(fontSize = style.fontSize * size, lineHeight = style.lineHeight * size), TextOverflow.Ellipsis, true, lines,
+                constraints = Constraints(maxWidth = width.toInt().coerceAtLeast(1)), density = Density(u, 1f))
+            if (size < 0.6f || !set.hasVisualOverflow) return set
+            size -= 0.05f
+        }
+    }
+
+    private fun DrawScope.tile(at: Offset, side: Float) {
+        drawRoundRect(Color.White, at, Size(side, side), CornerRadius(side * 0.1f))
+        if (code == null || shape == null) return
+        val edge = side * 0.09f
+        val one = (side - 2 * edge) / code.size
+        withTransform({ translate(at.x + edge, at.y + edge); scale(one, one, Offset.Zero) }) { drawPath(shape, Color(0xFF000000 or details.color.toLong())) }
+    }
+
+    private fun DrawScope.mark(at: Offset, side: Float) {
+        val picture = logo ?: return
+        clipPath(Path().apply { addRoundRect(RoundRect(Rect(at, Size(side, side)), CornerRadius(side / 4))) }) {
+            drawImage(picture, dstOffset = IntOffset(at.x.toInt(), at.y.toInt()), dstSize = IntSize(side.toInt(), side.toInt()), filterQuality = FilterQuality.High)
+        }
+    }
+
+    private fun ink(design: CardDesign) = if (design.isLight) Color(0xFF17171C) else Color.White
+
+    /** Lying like a card: the words on the left, the QR on the right. [below] is the room that buttons take. */
+    fun card(scope: DrawScope, u: Float, design: CardDesign, hidesNumber: Boolean, below: Float = 0f) = with(scope) {
+        cardSurface(design)
+        val ink = ink(design)
+        val side = size.height - 44 * u
+        val top = 22 * u
+        tile(Offset(size.width - 20 * u - side, top), side)
+        val left = 16 * u
+        val width = size.width - 48 * u - side
+        var y = top
+        if (logo != null) { mark(Offset(left, y), 32 * u); y += 40 * u }
+        drawText(words(details.bank, F.subhead.semi, width, u), ink, Offset(left, y))
+        var end = top + side - below
+        if (!hidesNumber) details.number?.let { val set = words(it, F.caption, width, u); end -= set.size.height; drawText(set, ink.copy(alpha = 0.72f), Offset(left, end)) }
+        details.holder?.let { val set = words(it, F.caption.copy(fontWeight = FontWeight.Medium), width, u, 2); end -= set.size.height + 2 * u; drawText(set, ink, Offset(left, end)) }
+    }
+
+    /** The bank on top, the QR, and whose it is. */
+    private fun poster(scope: DrawScope, u: Float, design: CardDesign, hidesNumber: Boolean) = with(scope) {
+        cardSurface(design)
+        val ink = ink(design)
+        val side = 268 * u
+        val most = size.width - 48 * u
+        val mark = if (logo == null) 0f else 46 * u
+        val bank = words(details.bank, F.title3, most - mark, u)
+        val left = (size.width - mark - bank.size.width) / 2
+        mark(Offset(left, 32 * u), 36 * u)
+        drawText(bank, ink, Offset(left + mark, 50 * u - bank.size.height / 2))
+        val holder = details.holder?.let { words(it, F.headline, most, u) }
+        val number = details.number?.takeIf { !hidesNumber }?.let { words(it, F.title3.copy(fontWeight = FontWeight.Medium), most, u) }
+        val below = (holder?.size?.height ?: 0) + (number?.let { it.size.height + 4 * u } ?: 0f)
+        // In the middle of what the words leave.
+        tile(Offset((size.width - side) / 2, 68 * u + (size.height - 100 * u - below - side) / 2), side)
+        var y = size.height - 32 * u - below
+        if (holder != null) { drawText(holder, ink, Offset((size.width - holder.size.width) / 2, y)); y += holder.size.height }
+        if (number != null) drawText(number, ink, Offset((size.width - number.size.width) / 2, y + 4 * u))
+    }
+
+    fun picture(scope: DrawScope, layout: QrLayout, design: CardDesign, hidesNumber: Boolean) =
+        (scope.size.width / layout.width).let { u -> if (layout == QrLayout.CARD) card(scope, u, design, hidesNumber) else poster(scope, u, design, hidesNumber) }
+
+    /** Four pixels for each dp of the layout. */
+    fun png(layout: QrLayout, design: CardDesign, hidesNumber: Boolean): ByteArray {
+        val image = ImageBitmap(layout.width * 4, layout.height * 4)
+        CanvasDrawScope().draw(Density(4f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) { picture(this, layout, design, hidesNumber) }
+        return ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+}
+
+@Composable
+private fun rememberArt(details: QrDetails): QrArt {
+    val context = LocalContext.current
+    val measurer = rememberTextMeasurer(cacheSize = 32)
+    val logo = remember(details.logo) { details.logo?.let { BitmapFactory.decodeResource(context.resources, logoPicture(context, it))?.asImageBitmap() } }
+    return remember(details, logo) { QrArt(details, logo, measurer) }
+}
+
+/** What was last chosen for a shared picture, on this phone. */
+private class QrLook(private val ui: Ui) {
+    var layout by kept(QrLayout.entries.find { it.id == ui.prefs.getString(LAYOUT, null) } ?: QrLayout.POSTER) { putString(LAYOUT, it.id) }
+    /** A [CardDesign], or null for the card's own. */
+    var design by kept(ui.prefs.getString(DESIGN, null)) { putString(DESIGN, it) }
+    var hidesNumber by kept(ui.prefs.getBoolean(NUMBER, false)) { putBoolean(NUMBER, it) }
+
+    private fun <T> kept(start: T, write: android.content.SharedPreferences.Editor.(T) -> Unit): MutableState<T> {
+        val state = mutableStateOf(start)
+        return object : MutableState<T> by state {
+            override var value: T
+                get() = state.value
+                set(value) { state.value = value; ui.prefs.edit().apply { write(value) }.apply() }
+        }
+    }
+
+    fun design(details: QrDetails) = CardDesign.find(design) ?: details.design
+
+    private companion object { const val LAYOUT = "trekk.qr.layout"; const val DESIGN = "trekk.qr.design"; const val NUMBER = "trekk.qr.hidesNumber" }
+}
+
+private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLook) {
+    val layout = look.layout
+    val design = look.design(art.details)
+    val hides = look.hidesNumber
+    val file = try {
+        withContext(Dispatchers.Default) {
+            val folder = File(context.cacheDir, "reports")
+            folder.deleteRecursively()
+            folder.mkdirs()
+            File(folder, "${art.details.bank.replace('/', ' ')} QR.png").also { it.writeBytes(art.png(layout, design, hides)) }
+        }
+    } catch (_: IOException) { ui.problem = "Couldn't share" to "Could not make the picture. Please try again."; return }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }, null))
+}
+
+// MARK: On the card
+
+/** In the corner of a card: turns it over to its QR, or adds one. */
+@Composable
+fun CardQrButton(id: String, hasQr: Boolean, sides: CardSides, ink: Color) {
+    val ui = LocalUi.current
+    val shows = sides.hasButton(id) && sides.turned != id
+    val seen by animateFloatAsState(if (sides.hasButton(id)) 1f else 0f, tween(200), label = "QR button")
+    Box(Modifier.requiredSize(48.dp).graphicsLayer { alpha = seen }.clip(CircleShape)
+        .then(if (shows) Modifier.clickable(role = Role.Button) { if (hasQr) sides.turned = id else ui.push { AccountQrPage(id) } } else Modifier.clearAndSetSemantics {}), Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f)), Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_qr_code_2), if (hasQr) "Show QR" else "Add QR", Modifier.size(20.dp), ink)
+        }
+    }
+}
+
+/** Turns a card over in its place. The other side is built when it is first asked for. */
+@Composable
+fun TurningCard(card: CardData, sides: CardSides, modifier: Modifier, front: @Composable () -> Unit) {
+    val isTurned = sides.turned == card.id
+    val details = qrDetails(card.name, card.style, card.extra)
+    LaunchedEffect(details == null) { if (details == null) sides.turnsBack(card.id) }
+    val angle = animateFloatAsState(if (isTurned) 180f else 0f, tween(450), label = "turn")
+    val hasBack by remember { derivedStateOf { angle.value > 0f } }
+    // It gets a little smaller on the way, so the near edge stays inside the deck, which is as high as a card.
+    fun GraphicsLayerScope.side(turn: Float) {
+        rotationY = turn
+        cameraDistance = 16 * density
+        val small = 1 - 0.15f * abs(sin(turn * PI.toFloat() / 180))
+        scaleX = small
+        scaleY = small
+        alpha = if (abs(turn) < 90) 1f else 0f
+    }
+    Box(modifier) {
+        Box(Modifier.graphicsLayer { side(angle.value) }.then(if (isTurned) Modifier.clearAndSetSemantics {} else Modifier)) { front() }
+        if ((isTurned || hasBack) && details != null) Box(Modifier.matchParentSize().graphicsLayer { side(angle.value - 180) }
+            // Takes the touches, which would reach the eye on the front otherwise.
+            .then(if (isTurned) Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Turn back") { sides.turned = null } else Modifier)) { CardBack(card.id, details, isTurned) }
+    }
+}
+
+/** The QR on the other side of a card, with the fastest way to send it. */
+@Composable
+private fun CardBack(id: String, details: QrDetails, active: Boolean) {
+    val ui = LocalUi.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val art = rememberArt(details)
+    val ink = if (details.design.isLight) Color(0xFF17171C) else Color.White
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))) {
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = listOfNotNull("QR code", details.bank, details.holder, details.number).joinToString(", "); role = Role.Image }) {
+            art.card(this, density, details.design, false, 42.dp.toPx())
+        }
+        @Composable fun button(icon: Int, label: String, onClick: () -> Unit) = Box(Modifier.size(width = 40.dp, height = 46.dp).clip(CircleShape).clickable(active, role = Role.Button, onClick = onClick), Alignment.Center) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f)), Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(18.dp), ink) }
+        }
+        Row(Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 16.dp)) {
+            button(R.drawable.ic_share, "Share QR") { scope.launch { share(context, ui, art, QrLook(ui)) } }
+            if (details.number != null) button(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy, if (copied) "Copied" else "Copy account number") {
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Account number", details.number))
+                copied = true
+            }
+            button(R.drawable.ic_edit, "Edit QR") { ui.push { AccountQrPage(id) } }
+        }
+    }
+}
+
+// MARK: The page
+
+/** An account's QR: choosing it, what it is sent with, and how that looks. */
+@Composable
+fun AccountQrPage(id: String) {
+    val ui = LocalUi.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val account = lastKnown(LocalBook.current.account(id)) ?: return
+    val look = remember { QrLook(ui) }
+    var holder by remember { mutableStateOf(account.extra.holder.orEmpty()) }
+    var number by remember { mutableStateOf(account.extra.number.orEmpty()) }
+    /** What is stored of both. Without a change nothing is written, as the other phone may have been used. */
+    var stored by remember { mutableStateOf(listOf(holder, number)) }
+    var reading by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    fun typed(extra: AccountExtra) = extra.copy(holder = holder.trim().ifEmpty { null }, number = number.trim().ifEmpty { null })
+    fun save(change: (AccountExtra) -> AccountExtra = { it }) {
+        val now = listOf(holder, number)
+        ui.write(then = { _: Unit -> stored = now }) { updateDetails(id) { change(typed(it)) } }
+    }
+    LaunchedEffect(holder, number) { if (stored != listOf(holder, number)) { delay(600); save() } }
+    DisposableEffect(Unit) { onDispose { if (stored != listOf(holder, number)) save() } }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            reading = true
+            val image = withContext(Dispatchers.IO) { try { CropPicture.read(ImageDecoder.createSource(context.contentResolver, uri)).image } catch (_: IOException) { null } }
+            val found = image?.let { readQr(it) }
+            reading = false
+            if (found == null) { ui.problem = "No QR found" to "Try another picture."; return@launch }
+            if (holder.isBlank()) PaymentQr.name(found.first)?.let { holder = it }
+            save { it.copy(qr = found.first, qrColor = found.second) }
+        }
+    }
+    fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    val details = qrDetails(account.name, account.style, typed(account.extra))
+    val art = details?.let { rememberArt(it) }
+    Page("Bank QR", bottom = {
+        if (reading) Box(Modifier.fillMaxWidth().height(54.dp), Alignment.Center) { LoadingRow("Reading QR") }
+        else if (art == null) BigButton("Choose QR image") { pick() }
+        else BigButton("Share QR") { scope.launch { share(context, ui, art, look) } }
+    }, gap = 22.dp, moves = false, top = if (art == null) null else { { Segments(QrLayout.entries, look.layout, { it.title }) { look.layout = it } } }) {
+        if (details == null || art == null) return@Page emptyPage("No QR yet", R.drawable.ic_qr_code_2)
+        item("picture") {
+            val layout = look.layout
+            val width = if (layout == QrLayout.POSTER) 252.dp else 324.dp
+            Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                Canvas(Modifier.width(width).aspectRatio(layout.width.toFloat() / layout.height).clip(RoundedCornerShape(21.dp)).semantics { contentDescription = "Preview"; role = Role.Image }) {
+                    art.picture(this, layout, look.design(details), look.hidesNumber)
+                }
+            }
+        }
+        item("background") { Section("Background") { Box(Modifier.padding(vertical = 10.dp)) { DesignChoices(look.design, details.design) { look.design = it } } } }
+        item("details") {
+            Section {
+                FormRow {
+                    Text("Name", style = F.body, color = c.text)
+                    Input(holder, "Optional", Modifier.weight(1f), style = F.body.copy(textAlign = TextAlign.End), label = "Name", caps = KeyboardCapitalization.Words) { holder = it }
+                }
+                FormRow {
+                    Text("Account number", style = F.body, color = c.text)
+                    Input(number, "Optional", Modifier.weight(1f), keyboard = KeyboardType.Phone, style = F.body.copy(textAlign = TextAlign.End), label = "Account number") { number = it }
+                }
+                SwitchRow("Show account number", !look.hidesNumber) { look.hidesNumber = !it }
+            }
+        }
+        item("buttons") {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                BigButton("Remove QR", Modifier.weight(1f), enabled = !reading, fill = c.card, color = c.error) { removing = true }
+                BigButton("Change QR", Modifier.weight(1f), enabled = !reading, fill = c.amberWash, color = c.apricot) { pick() }
+            }
+        }
+    }
+    if (removing) Ask("Remove QR?", "", "Remove", close = { removing = false }) { save { it.copy(qr = null, qrColor = null) } }
+}

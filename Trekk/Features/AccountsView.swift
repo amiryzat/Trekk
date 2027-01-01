@@ -42,12 +42,15 @@ struct AccountsView: View {
     @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var pending: PendingDelete?
     @State private var errorMessage: String?
+    @State private var sides = CardSides(isStack: true)
 
     var body: some View {
         let data = PayLaterSnapshot(accounts: models, profiles: profiles, purchases: purchases, transactions: payments)
         AccountsPage(accounts: data.accounts, figures: AccountFigures.all(data, monthOf: .now), transactions: data.transactions,
                      categories: categoryModels.map(\.value), opened: opened, act: act)
+            .environment(sides)
             .background { Theme.canvas.ignoresSafeArea() }
+            .sheet(item: $sides.editing) { AccountQRSheet(repository: repository, accountID: $0.id) }
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet) { sheet in

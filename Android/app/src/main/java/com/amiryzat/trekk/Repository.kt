@@ -59,6 +59,12 @@ fun Edit.arrangeAccounts(ids: List<String>) = ids.forEachIndexed { place, id ->
     book.account(id)?.takeIf { it.extra.order != place }?.let { put(Kinds.accounts, it.copy(updatedAt = now, extra = it.extra.copy(order = place))) }
 }
 
+/** Changes some of an account's details and leaves the rest as it is now. */
+fun Edit.updateDetails(id: String, change: (AccountExtra) -> AccountExtra) {
+    val account = book.account(id) ?: throw Problem(gone)
+    put(Kinds.accounts, account.copy(updatedAt = now, extra = change(account.extra)))
+}
+
 /** The balance is exactly this from now on. History stays and no record is added. */
 fun Edit.setOpeningBalance(id: String, sen: Long) {
     checkBalance(sen)

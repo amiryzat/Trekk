@@ -297,7 +297,7 @@ fun HoldRow(action: MenuItem, onClick: () -> Unit, modifier: Modifier = Modifier
 fun Ask(title: String, text: String, confirm: String, danger: Boolean = true, close: () -> Unit, action: () -> Unit) = AlertDialog(close,
     { TextButton({ close(); action() }) { Text(confirm, style = F.subhead.semi, color = if (danger) c.error else c.amber) } },
     dismissButton = { TextButton(close) { Text("Cancel", style = F.subhead.semi, color = c.muted) } },
-    title = { Text(title, style = F.title3) }, text = { Text(text, style = F.subhead, color = c.muted) }, containerColor = c.card)
+    title = { Text(title, style = F.title3) }, text = if (text.isEmpty()) null else { { Text(text, style = F.subhead, color = c.muted) } }, containerColor = c.card)
 
 // MARK: Rows
 

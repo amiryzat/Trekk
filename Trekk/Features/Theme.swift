@@ -330,21 +330,30 @@ struct BottomButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.font(.headline, weight: .semibold))
-                .foregroundStyle(Theme.onAction)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Theme.actionFill, in: .rect(cornerRadius: 16))
-        }
-        .buttonStyle(.press)
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .background {
-            Theme.canvas.ignoresSafeArea()
-                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-        }
+        Button(action: action) { Text(title).bottomWords() }
+            .buttonStyle(.press)
+            .bottomPlace()
+    }
+}
+
+extension View {
+    /// The words of the button at the bottom of a page.
+    func bottomWords() -> some View {
+        font(Theme.font(.headline, weight: .semibold))
+            .foregroundStyle(Theme.onAction)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Theme.actionFill, in: .rect(cornerRadius: 16))
+    }
+
+    /// Where that button stands.
+    func bottomPlace() -> some View {
+        padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .background {
+                Theme.canvas.ignoresSafeArea()
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+            }
     }
 }
 

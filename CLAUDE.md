@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Bank QR on account cards: a button turns the card over, with Share, Copy and a page to add and style it | Build 244, Android 0.28.0. Only built, at the user's request. |
 | Debt | Android sets reminders from fresh data after an update or restart | Android 0.27.1. Only built, at the user's request. |
 | Debt | Payment reminders also the day before and on the due date, and for borrowed money; both phones remind 3 days and 1 day before the iPhone's signing ends | Build 243, Android 0.27.0. Only built, at the user's request. |
 | UI | iPhone: schedule cards open and close without laying their rows out on every frame, and the months after Show all move with the others instead of lying over them | Build 242. Only built, at the user's request. |
@@ -213,7 +214,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.27.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.28.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -221,7 +222,7 @@ Version 0.27.1 has the iPhone app's screens and features, sized for the user's X
 - **Different from iPhone on purpose.** No Wallet trigger, so no bare-amount filter or `CardPaymentDuplicate`; linking Google Wallet only produces review items, as there is no sample of its format. Android 15+ may hide alerts it takes for verification codes. What is missing stands under its field, as on iPhone ("Missing fields"); only what belongs to no field is a dialog. Leaving a changed loan form asks before discarding. Deleting an account or category also moves the loan plans that use it.
 - **Local AI** (`LocalAi.kt`, `domain/AiReading.kt`). Gemini Nano through ML Kit GenAI, only while Trekk is open, only on phones that have it; the Xiaomi has `nano-v2`, downloaded. Order for a category: history, `CategoryRules`, then the model. A bank alert Trekk can't read is filled in for Review and never confirmed by the model, because it once read a declined payment as spent. An amount or name must occur in the alert, and an explanation may only use numbers it was given. About 60 quick calls use up the quota, so it works in batches of 8 and rests 5 minutes.
 - **Data.** Database version 3: every record is a JSON row in `records`, with the cloud's column names (`Kinds` in `Records.kt`). Columns this version doesn't know are kept. `onUpgrade` must keep existing data. `Book` is the whole store in memory; every write goes through `Store.write`, which also queues the upload.
-- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `genai-prompt` for Gemini Nano, subject segmentation for pictures, which is a beta that Google Play downloads once), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
+- **Stack.** Kotlin, Compose, Android's own SQLite and HttpURLConnection. No Room, no Supabase library. INTERNET is only for the login and sync. **ML Kit is the one third-party library** (text recognition for receipts, `barcode-scanning` for bank QRs, `genai-prompt` for Gemini Nano, subject segmentation for pictures, which is a beta that Google Play downloads once), because Android has neither of its own. Both run on the phone; the manifest removes its usage-reporting services, and they must stay removed. APK is arm64 only, minimum Android 10.
 - **Keep rules in step.** `Android/app/src/main/java/com/amiryzat/trekk/domain` ports `Trekk/Domain`, and `LoanDraft.kt` ports the sums in `LoanPlanForm.swift`. Change parsers, OTP words, keyword lists, brand names, PayLater rules and money maths in both.
 - **Tests.** The source of 0.21.0 has 166 unit tests and 140 emulator tests, among them SharedBillTest and SplitReceiptTest. Emulator tests (a few need a login): `StoreTest` (writing, upgrading, two-phone sync against a pretend server), `SpacesTest`, `LoginTest` and `LoginPagesTest` (accounts and the sign-in pages, with `PretendServer`), `AiStoreTest` and one class per feature. `SyncLiveTest` needs a throwaway email login: insert one with SQL and delete it afterwards. `UsernameLiveTest` (`-e usernames yes`) makes and deletes its own accounts and switches airplane mode on and off.
 - **Emulator tests never touch the phone.** `connectedDebugAndroidTest` runs on every connected device and uninstalls Trekk afterwards. Start the emulator, then run `adb disconnect` and set `ANDROID_SERIAL=emulator-5554` (with the emulator up, the Mac doesn't reconnect the phone).
@@ -342,7 +343,7 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 
 ## Stack
 
-Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages (the official Supabase clients are allowed if ever needed; the Android app uses ML Kit for receipt text, Gemini Nano and cutting items out of pictures). Financial data may go only to Trekk's Supabase project, and only after the user logs in; that includes raw notification text after OTP/TAC filtering. No analytics or cloud AI.
+Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party packages (the official Supabase clients are allowed if ever needed; the Android app uses ML Kit for receipt text, QR codes, Gemini Nano and cutting items out of pictures). Financial data may go only to Trekk's Supabase project, and only after the user logs in; that includes raw notification text after OTP/TAC filtering. No analytics or cloud AI.
 
 ## Typography
 
@@ -424,6 +425,11 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Only what fits the kind of transaction (build 141).** A transfer has no merchant, payment method, items, splitting or leaving out. Hiding a field never deletes what was recorded. Income says "Received from" and "Leave out of income", and shows items only when it has some. Split this transaction shows only while Expense is chosen; on Android the repayment offers show while the saved type is.
 - **Account cards (build 83, Android 0.9.9).** One card everywhere (`AccountCard`: Home, the accounts screen, the editor): near-black with a glow in the bottom right corner, logo, name, kind, balance, and this month's income and spending. It looks the same in Dark and Light. My Cards on Home is a right-peeking stack; both apps use the same spring (stiffness 280, damping ratio 0.86), and swiping back brings the previous card in over the stack.
 - **Logos, designs, icons.** `CardStyle` (Domain, ported to Kotlin) holds the lists. The choice is in `AccountExtra` (`logo`, `design`, `icon`) and syncs. Nil follows the provider; logo `none` is the plain icon. Ids are stored: never rename or reuse one. The 41 pictures are the institutions' own app icons (`Assets.xcassets/Logos`, `res/drawable-nodpi`), added at the user's request; a test checks that each logo has one. They are trademarks, so think again before publishing Trekk. On an existing account a logo never changes the provider, because that decides which bank alerts belong to it. In the editor these are **Provider** and **Logo** (build 85, Android 0.9.11): the user found "Type" and "Bank or e-wallet" confusing, so keep both names.
+- **Bank QR (build 244, Android 0.28.0).** The user wants to show and send their DuitNow QR without going through settings. The round button on a card turns it over (`TurningCard`, `CardSides`); without a QR it opens the Bank QR page (`AccountQRView`, Kotlin `AccountQrPage`), which Edit account has too. A tap anywhere else still opens the account.
+  - **Only what the QR says is kept** (`AccountExtra.qr`, `qrColor`), never the picture. `QRCode` (iPhone) and `QrCode` (domain/PaymentQr.kt) draw it anew, so it is sharp at any size. So it doesn't go through `ImageCropper`. `holder` and `number` are free text. All four sync: never log them or put real ones in tests or docs.
+  - **Keep `CardSides` an object in the environment.** A closure on `AccountCard` would rebuild every card in every frame of the iPhone's moving deck. In the editor there is none, so its card has no button.
+  - The turning card gets 15% smaller on the way, because the deck clips at the card's height. Reduce Motion fades instead.
+  - Share on the card sends the picture with the look last chosen on the page (`QRLook`, per phone).
 - **Accounts screen.** A wallet stack (`AccountWallet`, Kotlin `AccountScreens.kt`) or a list, remembered per phone. Tapping a card opens it with its actions and latest payments; holding one moves it. Sorting writes the user's own order. A new account can take its opening balance from another one, saved as a transfer in the same save. The cards fan out from the lowest one, moved by `WalletClock` (a display link) and `transformEffect` (build 141): with a `TimelineView` and `.offset` the texts snapped to whole pixels. The list and the stack fade into each other; `@AppStorage` can't be animated, so the choice is a `@State` that is saved.
 - **Empty pages (build 107, Android 0.10.9).** An icon and one short title, nothing else (build 118, Android 0.11.6): the user had the explanations and the Clear All and Show All Time buttons removed, and will say so when they want a message somewhere. Never add one unasked. `emptyPage` (Theme.swift, Parts.kt) puts the message in the middle of a page, `belowCards` (Kotlin `emptyBelow`) in the middle of the room under a card. One page has one button for adding a thing: Accounts' is on the page, Debt's is in the Loans & BNPL card, and Debt's toolbar only records a payment.
 - **The list's amounts (build 89).** The balance is headline size and nothing in `AccountRow` shrinks; from the second largest normal text size the amounts go under the name. `.minimumScaleFactor` together with `.layoutPriority` on a stack made iOS draw the balance tiny even with room to spare.
@@ -667,6 +673,7 @@ Trekk/
     PeriodBar.swift               — which dates the period panel shows and steps to, and the balance over time
     BudgetPlan, NetWorth, Reports, People, Template, TransactionFilter,
     StatementParsing — one file per feature, each ported to Kotlin under the same name
+    PaymentQR.swift               — the name inside a payment QR, and whether its colour can be scanned on white
     CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
     SharedBill.swift              — Bill Splits: people, items, charges, methods and repayments
     SplitReceipt.swift            — a scanned receipt's lines and totals for a bill split
@@ -724,6 +731,8 @@ Trekk/
     ImageCropper.swift            — the crop page, and the button that chooses, adjusts and removes a picture
     ItemCutout.swift              — the item of a picture, alone on white
     AccountCard.swift             — the account card, the Manage cards page, the eye and the figures on a card
+    AccountQR.swift               — a card's other side with the bank QR, the Bank QR page and the picture to share
+    QRCode.swift                  — finds a QR in a picture, and draws one
     AccountWallet.swift           — the wallet stack of the accounts screen and its movement
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
     FormDraft.swift               — what was typed into a form, kept until it is saved or closed (`Kept`)
@@ -824,6 +833,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 244, Android 0.28.0: waiting for the user: adding their real bank QRs on both phones, scanning a shared picture with a bank app, and how the card turns. Only built; neither app was looked at on a screen. VoiceOver, TalkBack and large text weren't tried. Both phones must have this version: an older one drops the QR of an account it edits.
 
 - Build 243, Android 0.27.0: waiting for the user: the new reminders arriving on both phones (none was seen), and whether Android hears of a renewal by the Mac. Only built.
 

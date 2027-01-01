@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -43,13 +44,14 @@ import com.amiryzat.trekk.domain.*
 import java.time.YearMonth
 
 /** What one account's card shows. The amounts are this month's. */
-data class CardData(val id: String, val name: String, val style: CardStyle, val balance: Long = 0, val income: Long = 0, val spending: Long = 0)
+data class CardData(val id: String, val name: String, val style: CardStyle, val balance: Long = 0, val income: Long = 0, val spending: Long = 0,
+    val extra: AccountExtra = AccountExtra(), val takesQr: Boolean = false)
 
 fun accountCards(book: Book, month: YearMonth): List<CardData> {
     val byAccount = book.confirmed.groupBy { it.accountId }
     return book.accounts.map { a ->
         val totals = Ledger.totals(byAccount[a.id].orEmpty(), month)
-        CardData(a.id, a.name, a.style, book.balances[a.id] ?: 0, totals.incomeSen, totals.spendingSen)
+        CardData(a.id, a.name, a.style, book.balances[a.id] ?: 0, totals.incomeSen, totals.spendingSen, a.extra, a.takesQr)
     }
 }
 
@@ -86,9 +88,10 @@ fun CardLogo(style: CardStyle, size: Dp = 40.dp, tile: Color, ink: Color) {
 }
 
 /** By name, because the ids are stored data. CardStyleTest checks that every logo has its picture. */
-@SuppressLint("DiscouragedApi")
 @Composable
-private fun picture(logo: BankLogo): Int = LocalContext.current.let { it.resources.getIdentifier("logo_${logo.id}", "drawable", it.packageName) }
+private fun picture(logo: BankLogo): Int = logoPicture(LocalContext.current, logo)
+@SuppressLint("DiscouragedApi")
+fun logoPicture(context: android.content.Context, logo: BankLogo): Int = context.resources.getIdentifier("logo_${logo.id}", "drawable", context.packageName)
 
 /** Hides or shows the amounts on every card and in the accounts screen. */
 @Composable
@@ -132,12 +135,9 @@ fun CardFace(design: CardDesign, modifier: Modifier = Modifier, radius: Dp = 24.
     val sweep = remember { Animatable(1f) }
     val last = remember { arrayOf(design) }
     LaunchedEffect(design) { if (last[0] != design) { last[0] = design; sweep.snapTo(0f); sweep.animateTo(1f, tween(700)) } }
-    fun tone(night: Long, day: Long) = lerp(Color(night), Color(day), light.coerceIn(0f, 1f))
     Box(modifier.clip(RoundedCornerShape(radius)).drawBehind {
-        val corner = Offset(size.width, size.height)
-        drawRect(Brush.linearGradient(0f to tone(0xFF1A1A1D, 0xFFF3F4F6), 0.4f to tone(0xFF202023, 0xFFE4E7EC), 0.7f to tone(0xFF151517, 0xFFF1F3F6), 1f to tone(0xFF111113, 0xFFD3D8DF), start = Offset.Zero, end = corner))
-        // A soft falloff: few stops would show as rings.
-        drawRect(Brush.radialGradient(*Array(9) { i -> (i / 8f).let { it to glow.copy(alpha = glow.alpha * 0.95f * (1 - it) * (1 - it) * (1 + 2 * it)) } }, center = corner, radius = size.width * 0.57f))
+        fun tone(night: Long, day: Long) = tone(light, night, day)
+        cardSurface(light, glow)
         if (sweep.value < 1) {
             val at = size.width * (sweep.value * 1.8f - 0.4f)
             val half = size.width * 0.22f
@@ -145,12 +145,29 @@ fun CardFace(design: CardDesign, modifier: Modifier = Modifier, radius: Dp = 24.
         }
         val rim = lerp(tone(0xFF38383C, 0xFFFFFFFF), glow.copy(alpha = 1f), 0.75f * glow.alpha)
         drawRoundRect(Brush.verticalGradient(0f to rim, 0.45f to rim.copy(alpha = 0.18f), 1f to rim.copy(alpha = 0.3f)), cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.5.dp.toPx()))
-    }) { content(tone(0xFFFFFFFF, 0xFF17171C), tone(0xFFA1A1A8, 0xFF565A63)) }
+    }) { content(tone(light, 0xFFFFFFFF, 0xFF17171C), tone(light, 0xFFA1A1A8, 0xFF565A63)) }
 }
+private fun tone(light: Float, night: Long, day: Long) = lerp(Color(night), Color(day), light.coerceIn(0f, 1f))
+/** Without the edge. [light] goes from 0, a dark card, to 1. */
+private fun DrawScope.cardSurface(light: Float, glow: Color) {
+    fun tone(night: Long, day: Long) = tone(light, night, day)
+    val corner = Offset(size.width, size.height)
+    drawRect(Brush.linearGradient(0f to tone(0xFF1A1A1D, 0xFFF3F4F6), 0.4f to tone(0xFF202023, 0xFFE4E7EC), 0.7f to tone(0xFF151517, 0xFFF1F3F6), 1f to tone(0xFF111113, 0xFFD3D8DF), start = Offset.Zero, end = corner))
+    // A soft falloff: few stops would show as rings.
+    drawRect(Brush.radialGradient(*Array(9) { i -> (i / 8f).let { it to glow.copy(alpha = glow.alpha * 0.95f * (1 - it) * (1 - it) * (1 + 2 * it)) } }, center = corner, radius = size.width * 0.57f))
+}
+fun DrawScope.cardSurface(design: CardDesign) = cardSurface(if (design.isLight) 1f else 0f, design.glow?.let { Color(0xFF000000 or it.toLong()) } ?: Color.Transparent)
 
 /** An account's card. [eye]: false where another card covers it. [shown]: how much of the text shows. */
 @Composable
-fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, logoSize: Dp = 34.dp) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
+fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = true, shown: () -> Float = { 1f }, logoSize: Dp = 34.dp) {
+    val sides = LocalCardSides.current?.takeIf { card.takesQr }
+    if (sides == null) CardFront(card, modifier, eye, shown, logoSize, null)
+    else TurningCard(card, sides, modifier.fillMaxWidth().height(cardHeight)) { CardFront(card, Modifier, eye, shown, logoSize, sides) }
+}
+
+@Composable
+private fun CardFront(card: CardData, modifier: Modifier, eye: Boolean, shown: () -> Float, logoSize: Dp, sides: CardSides?) = CardFace(card.style.design, modifier.fillMaxWidth().height(cardHeight)) { ink, soft ->
     Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 16.dp)) {
         Row(Modifier.heightIn(min = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             CardLogo(card.style, size = logoSize, tile = ink.copy(alpha = 0.08f), ink = ink)
@@ -158,6 +175,7 @@ fun AccountCard(card: CardData, modifier: Modifier = Modifier, eye: Boolean = tr
                 Text(card.name.ifBlank { accountNameHint }, style = F.subhead.semi, color = if (card.name.isBlank()) soft else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.style.kind, style = F.caption, color = soft, maxLines = 1)
             }
+            if (sides != null) Box(Modifier.size(36.dp), Alignment.Center) { CardQrButton(card.id, card.extra.qr != null, sides, ink) }
         }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             BigMoney(card.balance, ink, Modifier.weight(1f, false))

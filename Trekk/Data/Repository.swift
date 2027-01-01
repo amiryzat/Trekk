@@ -360,6 +360,16 @@ final class Repository {
         try commit()
     }
 
+    /// Changes some of an account's details and leaves the rest as it is now.
+    func updateDetails(ofAccount id: UUID, _ change: (inout AccountExtra) -> Void) throws {
+        guard let model = try accountModel(id) else { throw RepositoryError.notFound }
+        var extra = AccountExtra.read(model.extraData)
+        change(&extra)
+        model.extraData = extra.stored
+        model.updatedAt = now()
+        try commit()
+    }
+
     /// Changes the baseline without adding a transaction to history.
     func setOpeningBalance(accountID: UUID, to balanceSen: Int) throws {
         guard balanceSen.magnitude <= UInt(Money.maxSen) else { throw RepositoryError.balanceOutOfRange }

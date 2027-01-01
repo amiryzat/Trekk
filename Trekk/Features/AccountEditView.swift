@@ -78,6 +78,14 @@ struct AccountEditView: View {
                         .listRowBackground(Color.clear)
                 }
                 details(style)
+                if let latestAccount, latestAccount.provider != .paylater {
+                    Section {
+                        NavigationLink { AccountQRView(repository: repository, accountID: latestAccount.id) } label: {
+                            LabeledContent("Bank QR", value: latestAccount.extra.qr == nil ? "None" : "Added")
+                        }
+                    }
+                    .listRowBackground(Theme.card)
+                }
                 if let latestAccount { balance(of: latestAccount) } else { openingBalance }
                 Section {
                     Toggle("Count in Net Worth", isOn: Binding(get: { extra.leftOutOfNetWorth != true }, set: { extra.leftOutOfNetWorth = $0 ? nil : true }))
@@ -198,17 +206,7 @@ struct AccountEditView: View {
     }
 
     private func designs(_ style: CardStyle) -> some View {
-        let automatic = CardStyle(provider: provider, extra: AccountExtra(logo: extra.logo)).design
-        return choices(extra.design ?? "") {
-            ForEach([CardDesign(id: "", name: "Automatic", glow: automatic.glow)] + CardDesign.all) { design in
-                choice(design.name, isOn: (extra.design ?? "") == design.id) { extra.design = design.id.isEmpty ? nil : design.id } label: {
-                    CardSurface(design: design, radius: 10, reach: 52).frame(width: 78, height: 50)
-                }
-                .id(design.id)
-            }
-        }
-        .padding(.vertical, 12)
-        .listRowInsets(EdgeInsets())
+        designChoices(extra.design ?? "", automatic: CardStyle(provider: provider, extra: AccountExtra(logo: extra.logo)).design) { extra.design = $0.isEmpty ? nil : $0 }
     }
 
     private func icons(_ style: CardStyle) -> some View {
@@ -229,38 +227,6 @@ struct AccountEditView: View {
         }
         .padding(.vertical, 12)
         .listRowInsets(EdgeInsets())
-    }
-
-    /// A row to swipe through, starting at the chosen one.
-    private func choices(_ chosen: String?, @ViewBuilder items: () -> some View) -> some View {
-        let items = items()
-        return ScrollViewReader { reader in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) { items }
-            }
-            .contentMargins(.horizontal, 17, for: .scrollContent)
-            .onAppear { reader.scrollTo(chosen ?? "none", anchor: .center) }
-        }
-        .sensoryFeedback(.selection, trigger: chosen)
-    }
-
-    private func choice(_ title: String, isOn: Bool, pick: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
-        Button(action: pick) {
-            VStack(spacing: 6) {
-                label()
-                    .padding(3)
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.controlAccent, lineWidth: 2).opacity(isOn ? 1 : 0))
-                Text(title).font(Theme.font(.caption2, weight: isOn ? .semibold : .regular))
-                    .foregroundStyle(isOn ? Theme.text : Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(minWidth: 62, maxWidth: 84)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.press)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     // MARK: Balance
@@ -324,6 +290,54 @@ struct AccountEditView: View {
         } catch {
             issue = FormIssue(error, .name, .amount)
         }
+    }
+}
+
+extension View {
+    /// The card designs, each as a small card. Empty is the automatic one.
+    func designChoices(_ chosen: String, automatic: CardDesign, pick: @escaping (String) -> Void) -> some View {
+        choices(chosen) {
+            ForEach([CardDesign(id: "", name: "Automatic", glow: automatic.glow, isLight: automatic.isLight)] + CardDesign.all) { design in
+                choice(design.name, isOn: chosen == design.id) { pick(design.id) } label: {
+                    CardSurface(design: design, radius: 10, reach: 52).frame(width: 78, height: 50)
+                }
+                .id(design.id)
+            }
+        }
+        .padding(.vertical, 12)
+        .listRowInsets(EdgeInsets())
+    }
+
+    /// A row to swipe through, starting at the chosen one.
+    func choices(_ chosen: String?, @ViewBuilder items: () -> some View) -> some View {
+        let items = items()
+        return ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) { items }
+            }
+            .contentMargins(.horizontal, 17, for: .scrollContent)
+            .onAppear { reader.scrollTo(chosen ?? "none", anchor: .center) }
+        }
+        .sensoryFeedback(.selection, trigger: chosen)
+    }
+
+    func choice(_ title: String, isOn: Bool, pick: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button(action: pick) {
+            VStack(spacing: 6) {
+                label()
+                    .padding(3)
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.controlAccent, lineWidth: 2).opacity(isOn ? 1 : 0))
+                Text(title).font(Theme.font(.caption2, weight: isOn ? .semibold : .regular))
+                    .foregroundStyle(isOn ? Theme.text : Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .frame(minWidth: 62, maxWidth: 84)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.press)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

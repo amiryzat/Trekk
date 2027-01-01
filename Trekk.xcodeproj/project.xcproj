@@ -38,7 +38,7 @@
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION" : "243",
+        "CURRENT_PROJECT_VERSION" : "244",
         "DEVELOPMENT_TEAM": "JD4BDAJD6U",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_PREVIEWS": "YES",
@@ -46,6 +46,7 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Trekk-Info.plist",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Scan receipts to suggest expense details on your device.",
+        "INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription": "Save your bank QR picture to Photos.",
         "INFOPLIST_KEY_NSFaceIDUsageDescription": "Unlock Trekk, and confirm it's you before changing your password.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
@@ -88,7 +89,7 @@
       "build-settings": {
         "BUNDLE_LOADER": "$(TEST_HOST)",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION" : "243",
+        "CURRENT_PROJECT_VERSION" : "244",
         "GENERATE_INFOPLIST_FILE": "YES",
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.amiryzat.trekk.tests",
@@ -115,7 +116,7 @@
       ],
       "build-settings": {
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION" : "243",
+        "CURRENT_PROJECT_VERSION" : "244",
         "GENERATE_INFOPLIST_FILE": "YES",
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.amiryzat.trekk.uitests",

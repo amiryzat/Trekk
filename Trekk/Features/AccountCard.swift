@@ -37,7 +37,11 @@ struct AccountCard: View, Identifiable {
     let name: String
     let style: CardStyle
     let figures: AccountFigures
+    private(set) var extra = AccountExtra()
+    private var takesQR = false
     private let logoSize: CGFloat
+    /// Only where a card can be turned over: not in the editor.
+    @Environment(CardSides.self) private var sides: CardSides?
     @AppStorage(HideBalancesButton.key, store: .standard) private var hidden = false
 
     init(id: UUID, name: String, style: CardStyle, figures: AccountFigures, logoSize: CGFloat = 34) {
@@ -50,11 +54,17 @@ struct AccountCard: View, Identifiable {
 
     init(_ account: Account, _ figures: AccountFigures?, logoSize: CGFloat = 34) {
         self.init(id: account.id, name: account.name, style: account.style, figures: figures ?? AccountFigures(), logoSize: logoSize)
+        extra = account.extra
+        takesQR = account.takesQR
     }
 
     var body: some View {
+        if let sides, takesQR { front.modifier(TurningCard(card: self, sides: sides)) } else { front }
+    }
+
+    private var front: some View {
         let ink = style.design.ink
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 AccountLogo(style: style, ink: ink, size: logoSize)
                 VStack(alignment: .leading, spacing: 1) {
@@ -64,6 +74,9 @@ struct AccountCard: View, Identifiable {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
+                if let sides, takesQR {
+                    CardQRButton(card: self, sides: sides).foregroundStyle(ink).padding(.vertical, -4).padding(.trailing, -6)
+                }
             }
             .frame(minHeight: 40)
             Spacer(minLength: 0)
@@ -86,7 +99,12 @@ struct AccountCard: View, Identifiable {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)  // the card keeps its size
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
-        .accessibilityAction(named: hidden ? "Show balances" : "Hide balances") { hidden.toggle() }
+        .accessibilityActions {
+            Button(hidden ? "Show balances" : "Hide balances") { hidden.toggle() }
+            if let sides, takesQR, sides.hasButton(id) {
+                Button(extra.qr == nil ? "Add QR" : "Show QR") { CardQRButton(card: self, sides: sides).act() }
+            }
+        }
     }
 
     private func figure(_ title: String, _ sen: Int, _ ink: Color) -> some View {
