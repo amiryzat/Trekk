@@ -8,6 +8,9 @@ struct ImageCrop: Equatable {
     /// What is in the middle of the square: 0 is the picture's left or top edge, 1 its right or bottom one.
     var x = 0.5, y = 0.5
 
+    /// How much of the white square a cut-out item's longer side takes.
+    static let itemShare = 0.86
+
     /// Four times, and further in a big picture, until the square covers only the 256 pixels a logo has.
     static func maxZoom(width: Int, height: Int) -> Double { max(4, Double(min(width, height)) / 256) }
 

@@ -20,6 +20,10 @@ struct CropPicture: Identifiable, Sendable {
     let id = UUID()
     /// Upright, and small enough to move smoothly.
     let image: CGImage
+    /// The item alone on white, when one stands out. Never for the profile picture.
+    var cutout: CGImage?
+    /// Whether `crop` and `result` are of the cut-out, and whether the user wants that one.
+    var isCutout = false, wantsCutout = true
     var crop = ImageCrop()
     /// The file made of it.
     var result: Data?
@@ -38,8 +42,17 @@ struct CropPicture: Identifiable, Sendable {
         self.image = image
     }
 
+    func extracted(for use: CropUse) -> CropPicture {
+        var picture = self
+        if use == .logo { picture.cutout = ItemCutout.onWhite(image) }
+        return picture
+    }
+
+    func shown(cutout wanted: Bool) -> CGImage { wanted ? cutout ?? image : image }
+
     /// The square as a small new file, so nothing from the original (such as its location) is kept.
     func data(for use: CropUse) -> Data? {
+        let image = shown(cutout: isCutout)
         let part = crop.pixels(width: image.width, height: image.height), side = min(use.side, part.side)
         let alpha: CGImageAlphaInfo = use == .logo ? .premultipliedLast : .noneSkipLast
         guard let square = image.cropping(to: CGRect(x: part.x, y: part.y, width: part.side, height: part.side)),
@@ -73,16 +86,25 @@ struct CropPicture: Identifiable, Sendable {
     /// Opens the crop page again: with the whole picture if it was chosen on this page, else with what was stored of it.
     func adjust(_ stored: Data) {
         if let last, last.result == stored { return open = last }
-        open = CropPicture(stored)
-        open?.result = stored
-        failed = open == nil
+        guard !isLoading else { return }
+        isLoading = true
+        let use = use
+        Task {
+            var picture = await Task.detached { CropPicture(stored)?.extracted(for: use) }.value
+            picture?.result = stored
+            while isCovered, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            isLoading = false
+            open = picture
+            failed = picture == nil
+        }
     }
 
     fileprivate func load() async {
         guard let photo else { isLoading = false; return }
         isLoading = true
         let data = try? await photo.loadTransferable(type: Data.self)
-        let picture = await Task.detached { data.flatMap { CropPicture($0) } }.value
+        let use = use
+        let picture = await Task.detached { data.flatMap { CropPicture($0)?.extracted(for: use) } }.value
         // iOS drops a page that is opened while the photo picker is still closing.
         while isCovered, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
@@ -199,6 +221,7 @@ struct ImageCropper: View {
     let use: CropUse
     let onDone: (CropPicture, Data) -> Void
     @State private var live: LiveCrop
+    @State private var isCutout: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
 
@@ -206,7 +229,9 @@ struct ImageCropper: View {
         self.picture = picture
         self.use = use
         self.onDone = onDone
-        _live = State(initialValue: LiveCrop(picture.crop))
+        let cutout = picture.wantsCutout && picture.cutout != nil
+        _isCutout = State(initialValue: cutout)
+        _live = State(initialValue: LiveCrop(cutout == picture.isCutout ? picture.crop : ImageCrop()))
     }
 
     var body: some View {
@@ -214,7 +239,8 @@ struct ImageCropper: View {
         let layout = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         NavigationStack {
             layout {
-                CropArea(image: picture.image, live: live)
+                CropArea(image: picture.shown(cutout: isCutout), live: live)
+                    .id(isCutout)
                     .background { frame { context, square, _ in context.fill(Path(square), with: .color(use.backdrop)) } }
                     .overlay {
                         frame { context, square, size in
@@ -224,7 +250,18 @@ struct ImageCropper: View {
                             context.stroke(Path(square.insetBy(dx: -0.75, dy: -0.75)), with: .color(Theme.text), lineWidth: 1.5)
                         }
                     }
-                CropPreview(image: picture.image, use: use, live: live).padding(28)
+                VStack(spacing: 20) {
+                    CropPreview(image: picture.shown(cutout: isCutout), use: use, live: live)
+                    if picture.cutout != nil {
+                        Toggle("White background", isOn: Binding { isCutout } set: {
+                            // The two pictures are framed differently.
+                            live.crop = $0 == picture.isCutout ? picture.crop : ImageCrop()
+                            isCutout = $0
+                        })
+                        .font(Theme.font(.body)).tint(Theme.controlAccent).frame(maxWidth: 260)
+                    }
+                }
+                .padding(28)
             }
             .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Crop")
@@ -243,8 +280,10 @@ struct ImageCropper: View {
 
     private func done() {
         // An untouched picture keeps its file, instead of being compressed once more.
-        if picture.result == nil || live.crop != picture.crop {
+        if picture.result == nil || isCutout != picture.isCutout || live.crop != picture.crop {
             var cropped = picture
+            cropped.isCutout = isCutout
+            cropped.wantsCutout = isCutout
             cropped.crop = live.crop
             cropped.result = cropped.data(for: use)
             if let data = cropped.result { onDone(cropped, data) }

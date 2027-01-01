@@ -178,6 +178,7 @@ The brief above is the original direction. What shipped differs in these ways; `
 - The full schedule is a list of folded cards with the title and what is left to pay. The next month is open. After six cards a centred Show all follows.
 - The "Loans & BNPL" add sheet has an Instalment plan / Running balance switch, the amount, provider chips with logos, then Purchase, Tenure, Charges, Schedule, Paid from and Payment. The chosen chip and tile are always scrolled into sight.
 - A new instalment plan has one row under the amount, "Fill in from TikTok screenshots". Its result is one line under the row, muted when the form was filled in and in the warning colour for a problem. With more than one plan in the images a dialog lists each name and total.
+- An item's picture shows the item alone on white, with room around it. The crop page's White background switch keeps the original instead.
 - Deleting or disconnecting asks in a centred alert with Cancel, never in a bubble on the control.
 - An Upcoming row has its title, when it is due, and on a third line the number of instalments or what was paid, so nothing runs into the amount.
 - Work without a known end shows the shared dot loader, beside its words. Form cards filled in by Trekk arrive one after another from the top.

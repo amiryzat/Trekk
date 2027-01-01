@@ -67,9 +67,16 @@ enum class CropUse(val side: Int, val size: Dp, val shape: Shape) { LOGO(256, 52
 
 /** A picture that is being cropped, or was. [image] is upright and small enough to move smoothly, [file] what was made of it.
  *  [halves]: the same picture and ever smaller ones, because a big photo that is shown small would shimmer. */
-class CropPicture private constructor(val image: Bitmap, val halves: List<ImageBitmap>, val crop: ImageCrop = ImageCrop(), val file: String? = null) {
+class CropPicture private constructor(val image: Bitmap, val halves: List<ImageBitmap>, val crop: ImageCrop = ImageCrop(), val file: String? = null,
+    /** The item alone on white, when one stands out. Never for the profile picture. */
+    val cutout: CropPicture? = null,
+    /** Whether [crop] and [file] are of the cut-out, and whether the user wants that one. */
+    val isCutout: Boolean = false, val wantsCutout: Boolean = true) {
+    fun shown(white: Boolean) = if (white) cutout ?: this else this
+    fun with(cutout: Bitmap?) = CropPicture(image, halves, crop, file, cutout?.let { of(it) })
     /** The square as a small new file, so nothing from the original (such as its location) is kept. A logo is a PNG and stays transparent; a JPEG can't, so there it becomes white. */
-    fun cut(crop: ImageCrop, use: CropUse): CropPicture {
+    fun cut(crop: ImageCrop, use: CropUse, white: Boolean = false): CropPicture {
+        val image = shown(white).image
         val part = crop.pixels(image.width, image.height)
         var square = Bitmap.createBitmap(image, part.x, part.y, part.side, part.side)
         // By halves, so that every pixel counts.
@@ -81,7 +88,7 @@ class CropPicture private constructor(val image: Bitmap, val halves: List<ImageB
             drawBitmap(square, null, Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
         }
         val bytes = ByteArrayOutputStream().also { small.compress(if (use == CropUse.LOGO) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
-        return CropPicture(image, halves, crop, Base64.encodeToString(bytes, Base64.NO_WRAP))
+        return CropPicture(this.image, halves, crop, Base64.encodeToString(bytes, Base64.NO_WRAP), cutout, white, white)
     }
 
     companion object {
@@ -95,6 +102,10 @@ class CropPicture private constructor(val image: Bitmap, val halves: List<ImageB
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
+            return of(image, file)
+        }
+
+        private fun of(image: Bitmap, file: String? = null): CropPicture {
             val halves = generateSequence(image) { if (minOf(it.width, it.height) < 512) null else Bitmap.createScaledBitmap(it, it.width / 2, it.height / 2, true) }
             return CropPicture(image, halves.map { it.asImageBitmap() }.toList(), file = file)
         }
@@ -102,7 +113,9 @@ class CropPicture private constructor(val image: Bitmap, val halves: List<ImageB
 }
 
 /** Chooses, crops and readjusts the one picture of a page. */
-class PictureChooser(private val scope: CoroutineScope, private val open: (CropPicture) -> Unit, private val failed: () -> Unit) {
+class PictureChooser(private val scope: CoroutineScope, private val open: (CropPicture) -> Unit, private val failed: () -> Unit,
+    /** Finds the item of a picture, for pictures that are shown on white. */
+    private val extract: (suspend (Bitmap) -> Bitmap?)? = null) {
     /** Opens Android's photo picker, which needs no permission. */
     lateinit var pick: () -> Unit
     var isLoading by mutableStateOf(false)
@@ -120,7 +133,8 @@ class PictureChooser(private val scope: CoroutineScope, private val open: (CropP
         if (isLoading) return
         isLoading = true
         scope.launch {
-            val picture = withContext(Dispatchers.IO) { try { CropPicture.read(source(), stored) } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null } }
+            val read = withContext(Dispatchers.IO) { try { CropPicture.read(source(), stored) } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null } }
+            val picture = if (read != null && extract != null) { val item = extract.invoke(read.image); withContext(Dispatchers.Default) { read.with(item) } } else read
             isLoading = false
             if (picture != null) open(picture) else failed()
         }
@@ -131,15 +145,18 @@ class PictureChooser(private val scope: CoroutineScope, private val open: (CropP
 @Composable
 fun rememberPictureChooser(use: CropUse, onDone: (String) -> Unit): PictureChooser {
     val ui = LocalUi.current
-    val resolver = LocalContext.current.contentResolver
+    val context = LocalContext.current
+    val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(onDone)
     val chooser = remember {
         lateinit var chooser: PictureChooser
-        chooser = PictureChooser(scope, { picture -> ui.push(form = true) { ImageCropper(picture, use) { chooser.last = it; latest(it.file!!) } } }, { ui.problem = "Couldn't load image" to "Try another photo." })
+        chooser = PictureChooser(scope, { picture -> ui.push(form = true) { ImageCropper(picture, use) { chooser.last = it; latest(it.file!!) } } }, { ui.problem = "Couldn't load image" to "Try another photo." },
+            if (use == CropUse.LOGO) { image -> ItemCutout.onWhite(context, image) } else null)
         chooser
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) chooser.load { ImageDecoder.createSource(resolver, uri) } }
+    if (use == CropUse.LOGO) LaunchedEffect(Unit) { ItemCutout.prepare(context) }
     chooser.pick = { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     return chooser
 }
@@ -242,15 +259,18 @@ private fun ImageCropper(picture: CropPicture, use: CropUse, onDone: (CropPictur
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val scope = rememberCoroutineScope()
-    val motion = remember { CropMotion(picture.crop, picture.image.width, picture.image.height, scope) }
+    var white by remember { mutableStateOf(picture.wantsCutout && picture.cutout != null) }
+    val shown = picture.shown(white)
+    // The two pictures are framed differently.
+    val motion = remember(white) { CropMotion(if (white == picture.isCutout) picture.crop else ImageCrop(), shown.image.width, shown.image.height, scope) }
     var saving by remember { mutableStateOf(false) }
     val done: () -> Unit = {
         val crop = motion.rest
         // An untouched picture keeps its file, instead of being compressed once more.
-        if (picture.file != null && crop == picture.crop) ui.close(screen)
+        if (picture.file != null && white == picture.isCutout && crop == picture.crop) ui.close(screen)
         else {
             saving = true
-            scope.launch { onDone(withContext(Dispatchers.Default) { picture.cut(crop, use) }); ui.close(screen) }
+            scope.launch { onDone(withContext(Dispatchers.Default) { picture.cut(crop, use, white) }); ui.close(screen) }
         }
     }
     val backdrop = if (use == CropUse.LOGO) c.badge else Color.White
@@ -274,17 +294,18 @@ private fun ImageCropper(picture: CropPicture, use: CropUse, onDone: (CropPictur
             val thick = 1.5.dp.toPx()
             onDrawBehind {
                 drawRect(backdrop, corner, Size(side, side))
-                draw(picture, motion.shown, side)
+                draw(shown, motion.shown, side)
                 drawPath(outside, dimmed)
                 drawRect(line, corner - Offset(thick / 2, thick / 2), Size(side + thick, side + thick), style = Stroke(thick))
             }
         }
-    val preview = Modifier.padding(28.dp).size(use.size).clip(use.shape).background(backdrop).drawBehind { draw(picture, motion.inside, size.width) }
+    val preview = Modifier.padding(28.dp).size(use.size).clip(use.shape).background(backdrop).drawBehind { draw(shown, motion.inside, size.width) }
     Column(Modifier.fillMaxSize().background(c.background).displaySides().navigationBarsPadding()) {
         Bar("Crop", true, null) { TextButton(done, enabled = !saving) { Text("Done", style = F.headline, color = if (saving) c.muted else c.amber) } }
         // Beside each other when the phone lies on its side.
-        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Spacer(area) }; Spacer(preview) }
-        else { Box(Modifier.weight(1f)) { Spacer(area) }; Spacer(preview.align(Alignment.CenterHorizontally)) }
+        val choice: @Composable () -> Unit = { if (picture.cutout != null) Box(Modifier.width(280.dp).padding(bottom = 16.dp)) { SwitchRow("White background", white) { white = it } } }
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Spacer(area) }; Column(horizontalAlignment = Alignment.CenterHorizontally) { Spacer(preview); choice() } }
+        else { Box(Modifier.weight(1f)) { Spacer(area) }; Spacer(preview.align(Alignment.CenterHorizontally)); Box(Modifier.align(Alignment.CenterHorizontally)) { choice() } }
     }
 }
 

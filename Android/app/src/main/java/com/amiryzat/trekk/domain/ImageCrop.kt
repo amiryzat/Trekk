@@ -46,6 +46,9 @@ data class ImageCrop(
     }
 
     companion object {
+        /** How much of the white square a cut-out item's longer side takes. */
+        const val ITEM_SHARE = 0.86
+
         /** Four times, and further in a big picture, until the square covers only the 256 pixels a logo has. */
         fun maxZoom(width: Int, height: Int): Double = maxOf(4.0, minOf(width, height) / 256.0)
     }
