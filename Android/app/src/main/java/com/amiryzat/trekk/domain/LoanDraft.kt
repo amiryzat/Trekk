@@ -44,12 +44,12 @@ data class LoanDraft(
     }
 
     /** The lender's figures beat the estimate: amounts for each month, then the lender's total, then the monthly and first payments. */
-    fun plan(old: Purchase?, today: LocalDate): Plan {
+    fun plan(old: Purchase?, today: LocalDate, settled: Set<Int> = emptySet()): Plan {
         fun no(text: String) = Plan(emptyList(), AmountMethod.ESTIMATE, Charges(0, 0), text)
         val sen = financedSen ?: return no("Type the amount to see the monthly payment.")
         fun lender(schedule: List<Instalment>, method: AmountMethod) = Plan(schedule, method, Charges(maxOf(schedule.sumOf { it.amountSen } - sen, 0), 0))
-        /** When editing, instalments already due stay as they were and the rest is spread again to keep the total. */
-        fun keepBilled(schedule: List<Instalment>) = if (old == null) schedule else PayLaterMath.rebuild(old.schedule, schedule.sumOf { it.amountSen }, tenure, firstDue, today, step(old))
+        /** When editing, instalments already due or paid stay as they were and the rest is spread again to keep the total. */
+        fun keepBilled(schedule: List<Instalment>) = if (old == null) schedule else PayLaterMath.rebuild(old.schedule, schedule.sumOf { it.amountSen }, tenure, firstDue, today, step(old), settled)
         val billed = "Every instalment is already billed. Turn on Different amount each month to change them."
         if (eachMonth) return lender(rows.mapIndexed { i, (due, text) -> Instalment(i + 1, due, optionalSen(text) ?: return no("Instalment ${i + 1} isn't a valid amount.")) }, AmountMethod.EXACT_SCHEDULE)
         if (total.isNotBlank()) {
@@ -62,7 +62,7 @@ data class LoanDraft(
             val one = optionalSen(first)
             if (every == null || one == null) return no("Enter the monthly and first payment as amounts.")
             val schedule = PayLaterMath.schedule(if (first.isNotBlank()) one else every, if (monthly.isNotBlank()) every else worked.monthlySen, tenure, firstDue, step(old))
-            return lender(schedule.map { line -> old?.schedule?.find { it.number == line.number && it.due < today } ?: line }, AmountMethod.EXACT_SCHEDULE)
+            return lender(schedule.map { line -> old?.schedule?.find { it.number == line.number && (it.due < today || it.number in settled) } ?: line }, AmountMethod.EXACT_SCHEDULE)
         }
         if (mode != ChargeMode.NONE && rateBasisPoints == null) return no("Enter the rate.")
         return Plan(keepBilled(worked.schedule) ?: return no(billed), AmountMethod.ESTIMATE, worked.charges)
@@ -107,6 +107,34 @@ data class LoanDraft(
             rows = if (plan.isRegular) emptyList() else plan.schedule.map { it.due to Money.plain(it.amountSen) }, paidBefore = if (paid > 0) "$paid" else "") to
             listOfNotNull("name".takeIf { plan.name == null || plan.nameIsCut }, "purchase date".takeIf { plan.purchased == null }, "amounts".takeIf { plan.amountsAreUnproven },
                 "first payment date".takeIf { plan.schedule.isEmpty() }, "instalments already paid")
+    }
+
+    /** A saved plan with the lender's own figures, and what that changes. Its name, category, picture and payment settings stay.
+     *  So does the amount of each [settled] instalment: a payment covers exactly that, and what is left is the lender's. */
+    fun corrected(plan: TikTokPlan, saved: Purchase, settled: Set<Int>, today: LocalDate): Pair<LoanDraft, String> {
+        val old = saved.schedule
+        val read = plan.schedule.ifEmpty { PayLaterMath.schedule(plan.totalSen, plan.tenure, firstDue, step(saved)).let { all -> if (all.size == old.size) all.mapIndexed { i, line -> line.copy(due = old[i].due) } else all } }
+        val paid = old.filter { it.number in settled }.associate { it.number to it.amountSen }
+        val lines = read.map { it.copy(amountSen = paid[it.number] ?: it.amountSen) }
+        val sum = lines.sumOf { it.amountSen }
+        // Without a fee the amount was the total, and still is.
+        val hasFee = financedSen?.let { it < sum && it != saved.agreedTotalSen } == true
+        val base = if (hasFee) this else copy(amount = Money.plain(sum), mode = ChargeMode.NONE, rate = "")
+        // The total alone, when the form works out the same from it.
+        val uneven = PayLaterMath.rebuild(old, sum, lines.size, lines[0].due, today, step(saved), settled) != lines
+        val draft = base.copy(purchased = plan.purchased ?: purchased, tenure = lines.size, firstDue = lines[0].due, monthly = "", first = "", ownCharges = true,
+            eachMonth = uneven, total = if (uneven) "" else Money.plain(sum), rows = lines.map { it.due to Money.plain(it.amountSen) })
+
+        val totals = "total from ${Money.format(saved.agreedTotalSen)} to ${Money.format(sum)}"
+        val amounts = old.zip(lines).filter { (a, b) -> a.amountSen != b.amountSen }
+        val changes = when {
+            old.size != lines.size -> listOf("from ${old.size} to ${lines.size} instalments, $totals")
+            amounts.size > 2 -> listOf("${amounts.size} instalments, $totals")
+            else -> amounts.map { (a, b) -> "instalment ${a.number} from ${Money.format(a.amountSen)} to ${Money.format(b.amountSen)}" }
+        } + listOfNotNull("due dates".takeIf { old.zip(lines).any { (a, b) -> a.due != b.due } }, "purchase date".takeIf { draft.purchased != Ledger.day(saved.purchasedAt) })
+        val check = listOfNotNull("amounts".takeIf { plan.amountsAreUnproven }, "your refunds and corrections".takeIf { saved.adjustments.isNotEmpty() })
+        return draft to listOfNotNull(if (changes.isEmpty()) "This plan already matches the screenshots." else "Changed: ${changes.joinToString(", ")}.",
+            "Paid instalments keep the amount you paid.".takeIf { lines != read }, "Check: ${check.joinToString(", ")}.".takeIf { check.isNotEmpty() }).joinToString(" ")
     }
 
     /** One row for each month, keeping what was typed. */

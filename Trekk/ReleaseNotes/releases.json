@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "227",
+    "iosVersion": "1.0",
+    "androidBuild": 151,
+    "androidVersion": "0.23.0",
+    "features": [
+      "Edit plan can correct a TikTok plan from its screenshots and says what changed."
+    ],
+    "fixes": [
+      "Editing a plan no longer changes the amount of an instalment you already paid."
+    ]
+  },
+  {
     "iosBuild": "226",
     "iosVersion": "1.0",
     "androidBuild": 150,

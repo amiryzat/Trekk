@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 226); Android 0.22.0
+- **Version:** 1.0 (build 227); Android 0.23.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 227) and Android 0.23.0, a plan corrected from screenshots
+
+- Edit plan has "Update from TikTok screenshots". It takes over the lender's amounts and dates and lists what that changes before Save.
+- Instalments that are paid keep their amount in every edit, also before their due date, so a payment still covers exactly what it did.
 
 ### 1.0 (build 226) and Android 0.22.0, ticks are said
 

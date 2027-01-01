@@ -15,6 +15,8 @@ data class TikTokPlan(
     /** What the on-device model calls the purchase, when it can. The form falls back on [ProductName.short]. */ val shortName: String? = null) {
     /** Equal amounts and monthly dates, which the form works out by itself. */
     val isRegular get() = schedule.isEmpty() || schedule == PayLaterMath.schedule(totalSen, tenure, schedule.first().due)
+    /** Whether these can be the screenshots of a saved plan whose figures may be wrong. */
+    fun mayBe(saved: Purchase) = tenure == saved.schedule.size || totalSen == saved.agreedTotalSen || purchased == Ledger.day(saved.purchasedAt)
 }
 
 enum class TikTokProblem(val text: String) {
@@ -24,6 +26,7 @@ enum class TikTokProblem(val text: String) {
     NO_TOP("Choose the screenshots again, with the top of the plan's page."),
     AMOUNTS("The amounts don't add up. Add screenshots of every instalment."),
     DATES("The due dates don't fit together. Add screenshots of every instalment."),
+    OTHER_PLAN("These screenshots are of another plan."),
     TWO_PLANS("One screenshot could belong to two plans. Choose the screenshots of one plan."),
 }
 

@@ -208,6 +208,56 @@ struct LoanFormDraft: Codable, Equatable {
         check.append("instalments already paid")
         return (draft, check)
     }
+
+    /// A saved plan with the lender's own figures, and what that changes. Its name, category, picture and payment settings
+    /// stay. So does the amount of each `settled` instalment: a payment covers exactly that, and what is left is the lender's.
+    func corrected(with plan: TikTokPlan, saved: PayLaterPurchase, settled: Set<Int>, every step: Int?, today: Date = .now) -> (draft: LoanFormDraft, note: String) {
+        let old = saved.schedule
+        var lines = plan.schedule
+        if lines.isEmpty {
+            lines = PayLaterMath.schedule(total: plan.totalSen, count: plan.tenure, firstDue: firstDue, every: step)
+            if old.count == lines.count { for i in lines.indices { lines[i].dueDate = old[i].dueDate } }
+        }
+        var keepsPaid = false
+        for paid in old where settled.contains(paid.number) && paid.number <= lines.count && lines[paid.number - 1].amountSen != paid.amountSen {
+            lines[paid.number - 1].amountSen = paid.amountSen
+            keepsPaid = true
+        }
+        let total = lines.reduce(0) { $0 + $1.amountSen }
+
+        var draft = self
+        if let bought = plan.purchased { draft.purchaseDate = bought }
+        draft.tenure = lines.count
+        draft.firstDue = lines[0].dueDate
+        draft.monthlyText = ""
+        draft.firstText = ""
+        // Without a fee the amount was the total, and still is.
+        if case .success(let financed) = Money.parse(amountText), financed < total, financed != saved.agreedTotalSen {} else {
+            draft.amountText = Money.plain(total)
+            draft.chargeMode = .none
+            draft.rateText = ""
+        }
+        draft.ownCharges = true
+        // The total alone, when the form works out the same from it.
+        draft.eachMonth = PayLaterMath.rebuild(existing: old, total: total, count: lines.count, firstDue: lines[0].dueDate,
+                                               today: today, every: step, settled: settled) != lines
+        draft.totalText = draft.eachMonth ? "" : Money.plain(total)
+        draft.rows = lines.map { Row(date: $0.dueDate, amountText: Money.plain($0.amountSen)) }
+
+        let totals = "total from \(Money.format(saved.agreedTotalSen)) to \(Money.format(total))"
+        let amounts = zip(old, lines).filter { $0.amountSen != $1.amountSen }
+        var changes: [String] = []
+        if old.count != lines.count { changes.append("from \(old.count) to \(lines.count) instalments, \(totals)") }
+        else if amounts.count > 2 { changes.append("\(amounts.count) instalments, \(totals)") }
+        else { changes += amounts.map { "instalment \($0.number) from \(Money.format($0.amountSen)) to \(Money.format($1.amountSen))" } }
+        if zip(old, lines).contains(where: { $0.dueDate != $1.dueDate }) { changes.append("due dates") }
+        if !Ledger.calendar.isDate(draft.purchaseDate, inSameDayAs: saved.purchaseDate) { changes.append("purchase date") }
+        var note = changes.isEmpty ? "This plan already matches the screenshots." : "Changed: \(changes.joined(separator: ", "))."
+        if keepsPaid { note += " Paid instalments keep the amount you paid." }
+        let check = (plan.amountsAreUnproven ? ["amounts"] : []) + (saved.adjustments.isEmpty ? [] : ["your refunds and corrections"])
+        if !check.isEmpty { note += " Check: \(check.joined(separator: ", "))." }
+        return (draft, note)
+    }
 }
 
 /// "Loans & BNPL" add sheet (Instalment plan or Running balance) and the Edit plan form.
@@ -476,15 +526,15 @@ struct PayLaterPurchaseForm: View {
         return .success((schedule, .estimate, worked.feeSen, worked.taxSen))
     }
 
-    /// When editing, instalments already due stay as they were. With a `total`, the rest is re-spread to keep it.
+    /// When editing, instalments already due or paid stay as they were. With a `total`, the rest is re-spread to keep it.
     private func keepBilled(_ schedule: [PayLaterInstalment], total: Int?) -> [PayLaterInstalment]? {
         guard let editing else { return schedule }
         if let total {
-            return PayLaterMath.rebuild(existing: editing.schedule, total: total, count: tenure, firstDue: firstDue, today: .now, every: step)
+            return PayLaterMath.rebuild(existing: editing.schedule, total: total, count: tenure, firstDue: firstDue, today: .now, every: step, settled: settled)
         }
         let today = Ledger.calendar.startOfDay(for: .now)
         return schedule.map { line in
-            if let old = editing.schedule.first(where: { $0.number == line.number }), old.dueDate < today { return old }
+            if let old = editing.schedule.first(where: { $0.number == line.number }), old.dueDate < today || settled.contains(old.number) { return old }
             return line
         }
     }
@@ -496,7 +546,7 @@ struct PayLaterPurchaseForm: View {
                     KindSelector("Type", selection: $kind, options: [LoanKind.plan, .runningBalance]) { $0 == .plan ? "Instalment plan" : "Running balance" }
                 }
                 heroSection.arrives(veiled, 0)
-                if editing == nil, kind == .plan { screenshotSection }
+                if kind == .plan, editing == nil || provider == .tiktok { screenshotSection }
                 providerSection.arrives(veiled, 1)
                 if kind == .plan {
                     purchaseSection.arrives(veiled, 2)
@@ -579,7 +629,7 @@ struct PayLaterPurchaseForm: View {
 
     private var screenshotSection: some View {
         Section {
-            Button { picksScreenshots = true } label: { Label("Fill in from TikTok screenshots", glyph: "photo.on.rectangle") }
+            Button { picksScreenshots = true } label: { Label(editing == nil ? "Fill in from TikTok screenshots" : "Update from TikTok screenshots", glyph: "photo.on.rectangle") }
                 .disabled(!screenshots.isEmpty)
             if !screenshots.isEmpty {
                 LoadingLabel("Reading screenshots…")
@@ -801,6 +851,10 @@ struct PayLaterPurchaseForm: View {
         } catch { if Task.isCancelled { return } }
         // The user went on to a running balance meanwhile.
         if kind == .plan {
+            if let editing, case .success(let plans) = result {
+                let its = plans.filter { $0.mayBe(editing) }
+                result = its.isEmpty ? .failure(.otherPlan) : .success(its)
+            }
             switch result {
             case .success(let plans) where plans.count == 1: fill(with: plans[0])
             case .success(let plans): foundPlans = plans
@@ -829,10 +883,22 @@ struct PayLaterPurchaseForm: View {
 
     /// All fields at once: one by one, each would change the others.
     private func fill(with plan: TikTokPlan) {
+        if let editing {
+            let (new, note) = draft.corrected(with: plan, saved: editing, settled: settled, every: step)
+            show(new)
+            return say(note, isProblem: false)
+        }
         let pick = plan.name.flatMap { knownCategory($0) }
         let (new, check) = draft.filled(with: plan, category: pick) {
             Self.suggestedFirstDue(provider: .tiktok, purchase: $0, tenure: $1, profiles: profileModels.map(\.value), preferred: preferredAccount)
         }
+        show(new)
+        // Words that say nothing: the model on the phone reads the name, and the picture if there is one.
+        if pick == nil { Task { await look(at: logo) } }
+        say("Filled in. Check: \(check.joined(separator: ", ")).", isProblem: false)
+    }
+
+    private func show(_ new: LoanFormDraft) {
         filledIn = new
         if !reduceMotion {
             veiled = true
@@ -847,8 +913,6 @@ struct PayLaterPurchaseForm: View {
         item = new.item
         purchaseDate = new.purchaseDate
         if let pick = new.category { category = pick }
-        // Words that say nothing: the model on the phone reads the name, and the picture if there is one.
-        if pick == nil { Task { await look(at: logo) } }
         amountText = new.amountText
         tenure = new.tenure
         firstDue = new.firstDue
@@ -861,7 +925,6 @@ struct PayLaterPurchaseForm: View {
         eachMonth = new.eachMonth
         rows = new.rows.map { Row(date: $0.date, amountText: $0.amountText) }
         paidBeforeText = new.paidBeforeText
-        say("Filled in. Check: \(check.joined(separator: ", ")).", isProblem: false)
     }
 
     private func say(_ text: String, isProblem: Bool) {

@@ -428,25 +428,22 @@ enum PayLaterMath {
         }
     }
 
-    /// Rebuilds a schedule after an edit. Instalments due before `today` were already billed and stay as they
-    /// were; the rest of `total` is spread over the remaining instalments. Nil if every instalment is billed
+    /// Rebuilds a schedule after an edit. Instalments due before `today` were already billed, and a payment covers exactly
+    /// the `settled` ones, so both stay as they were; the rest of `total` is spread over the others. Nil if none is left
     /// but the totals differ (the user then enters the exact schedule).
     static func rebuild(existing: [PayLaterInstalment], total: Int, count: Int, firstDue: Date,
-                        today: Date, every days: Int? = nil, calendar: Calendar = Ledger.calendar) -> [PayLaterInstalment]? {
+                        today: Date, every days: Int? = nil, settled: Set<Int> = [], calendar: Calendar = Ledger.calendar) -> [PayLaterInstalment]? {
         let startOfToday = calendar.startOfDay(for: today)
         let dates = dueDates(from: firstDue, count: count, every: days, calendar: calendar)
-        let kept = existing.sorted { $0.number < $1.number }
-            .prefix { $0.dueDate < startOfToday && $0.number <= count }
+        let kept = existing.filter { $0.number <= count && ($0.dueDate < startOfToday || settled.contains($0.number)) }
         let keptSum = kept.reduce(0) { $0 + $1.amountSen }
-        let remaining = count - kept.count
-        if remaining == 0 { return keptSum == total ? Array(kept) : nil }
-        let futureDates = dates.dropFirst(kept.count)
-        // While the billed ones are as the total splits, so are the rest: the leftover sen stay on the last, as the lender has it.
+        let open = Set(1...max(count, 1)).subtracting(kept.map(\.number)).sorted()
+        if open.isEmpty { return keptSum == total ? kept.sorted { $0.number < $1.number } : nil }
+        // While the kept ones are as the total splits, so are the rest: the leftover sen stay on the last, as the lender has it.
         let whole = split(total, into: count)
-        let parts = kept.map(\.amountSen) == Array(whole.prefix(kept.count)) ? Array(whole.dropFirst(kept.count)) : split(total - keptSum, into: remaining)
-        return Array(kept) + zip(futureDates, parts).enumerated().map {
-            PayLaterInstalment(number: kept.count + $0.offset + 1, dueDate: $0.element.0, amountSen: $0.element.1)
-        }
+        let parts = kept.allSatisfy { whole[$0.number - 1] == $0.amountSen } ? open.map { whole[$0 - 1] } : split(total - keptSum, into: open.count)
+        return (kept + zip(open, parts).map { PayLaterInstalment(number: $0, dueDate: dates[$0 - 1], amountSen: $1) })
+            .sorted { $0.number < $1.number }
     }
 
     /// Applies adjustments in date order. A reduction is spread over instalments due on or after its date;
