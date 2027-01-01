@@ -305,8 +305,7 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             MomentRow("Date", at) { at = it }
             if (transfer) TransferAccounts(book.accounts, account, destination) { from, to -> account = from; destination = to }
             else AccountPicker(if (type == TransactionType.EXPENSE) "Paid from" else "Received in", book.accounts, account) { account = it }
-            if (!transfer) CategoryPicker(pick, income = type == TransactionType.INCOME) { pick = it; automatic = false; picked = true }
-            if (automatic && !transfer) FormText("Auto · Save to confirm", style = F.caption)
+            if (!transfer) CategoryPicker(pick, income = type == TransactionType.INCOME, note = "Auto".takeIf { automatic }) { pick = it; automatic = false; picked = true }
         }
         Section("Details") {
             // Between the user's own accounts there is no shop, and nothing is paid. What was recorded is kept.

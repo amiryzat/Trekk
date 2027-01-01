@@ -9,12 +9,15 @@ struct CategoryPicker: View {
     var none = "None"
     /// Money in: its categories come first.
     var income = false
+    /// A word under the title, such as "Auto" for a suggestion.
+    var note: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// For what counts per main category, such as a budget.
     private var onlyMain = false
     @State private var isOpen = false
 
-    init(title: String = "Category", categories: [Category], selection: Binding<CategoryPick>, none: String = "None", income: Bool = false) {
-        (self.title, self.categories, _selection, self.none, self.income) = (title, categories, selection, none, income)
+    init(title: String = "Category", categories: [Category], selection: Binding<CategoryPick>, none: String = "None", income: Bool = false, note: String? = nil) {
+        (self.title, self.categories, _selection, self.none, self.income, self.note) = (title, categories, selection, none, income, note)
     }
 
     /// Only main categories.
@@ -26,28 +29,52 @@ struct CategoryPicker: View {
     var body: some View {
         let chosen = categories.first { $0.id == selection.categoryID }
         let detail = chosen?.subcategory(of: selection)
+        let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.25)
         Button { isOpen = true } label: {
-            HStack(spacing: 8) {
-                Text(title).foregroundStyle(Theme.text)
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(detail?.name ?? chosen?.name ?? none).foregroundStyle(Theme.muted).lineLimit(1)
-                    if detail != nil, let chosen { Text(chosen.name).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
+            // Room for two lines whatever is shown, so a suggestion that arrives while the user types moves nothing.
+            ZStack(alignment: .leading) {
+                VStack(spacing: 1) {
+                    Text(" ")
+                    Text(" ").font(Theme.font(.caption))
                 }
-                // As it looks on the page that chooses it. One size, so the words always end at the same place.
-                if let chosen {
-                    TrekkGlyph(chosen.symbol(of: selection), size: 20)
-                        .foregroundStyle(Theme.onCategorySwatch)
-                        .frame(width: 32, height: 32)
-                        .background(Color(hex: UInt32(chosen.displayColor)), in: .circle)
+                .hidden()
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).foregroundStyle(Theme.text)
+                        if let note {
+                            Text(note).font(Theme.font(.caption)).foregroundStyle(Theme.muted)
+                                .transition(.offset(y: 6).combined(with: .opacity))
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    // The new category drops into the old one's place.
+                    ZStack(alignment: .trailing) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text(detail?.name ?? chosen?.name ?? none).foregroundStyle(Theme.muted).lineLimit(1)
+                                if detail != nil, let chosen { Text(chosen.name).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
+                            }
+                            // As it looks on the page that chooses it. One size, so the words always end at the same place.
+                            if let chosen {
+                                TrekkGlyph(chosen.symbol(of: selection), size: 20)
+                                    .foregroundStyle(Theme.onCategorySwatch)
+                                    .frame(width: 32, height: 32)
+                                    .background(Color(hex: UInt32(chosen.displayColor)), in: .circle)
+                            }
+                        }
+                        .id(selection)
+                        .transition(.asymmetric(insertion: .offset(y: -12).combined(with: .scale(scale: 0.85, anchor: .trailing)).combined(with: .opacity), removal: .opacity))
+                    }
+                    TrekkGlyph("chevron.right", size: 14).foregroundStyle(Theme.muted)
                 }
-                TrekkGlyph("chevron.right", size: 14).foregroundStyle(Theme.muted)
             }
+            .animation(motion, value: selection)
+            .animation(motion, value: note)
             .contentShape(.rect)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue([detail?.name, chosen?.name ?? none].compactMap(\.self).joined(separator: ", "))
+        .accessibilityValue([detail?.name, chosen?.name ?? none, note].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .sheet(isPresented: $isOpen) {
             CategoryChoice(title: title, categories: categories.inOrder(income: income), selection: selection, none: none, onlyMain: onlyMain) { selection = $0 }

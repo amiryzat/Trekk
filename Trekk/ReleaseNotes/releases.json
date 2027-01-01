@@ -1,5 +1,18 @@
 [
   {
+    "iosBuild": "222",
+    "iosVersion": "1.0",
+    "androidBuild": 146,
+    "androidVersion": "0.20.7",
+    "improvements": [
+      "A suggested category slides into its row, with Auto under Category."
+    ],
+    "fixes": [
+      "The form no longer moves down when a category is suggested while you type.",
+      "Category has more room above the edge of its card."
+    ]
+  },
+  {
     "iosBuild": "221",
     "iosVersion": "1.0",
     "androidBuild": 145,

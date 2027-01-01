@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | A suggested category slides into a row that keeps its height, with Auto under Category | Build 222, Android 0.20.7. Only built, at the user's request. |
 | 2 | Subcategories from words, categories from notes and plan items, pictures read on the phone, the last instalment kept, long plan names in the header | Build 221, Android 0.20.6. Only built, at the user's request. |
 | UI | Plans in Goals: one line for each name, with whole words and no "…"; Android's logos there as large as the iPhone's | Build 220, Android 0.20.5. Only built, at the user's request. |
 | UI | The item of an added picture is cut out and put on white, with a switch on the crop page | Build 219, Android 0.20.4. Only built, at the user's request. |
@@ -189,7 +190,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.20.6 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.20.7 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -456,6 +457,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **120 frames a second.** `Trekk-Info.plist` holds the one key Xcode can't generate, `CADisableMinimumFrameDurationOnPhone`. Without it iOS keeps animations at 60.
 - **Categories (build 119, Android 0.11.7).** `CategoryRules.starters` (both apps) holds the default categories and their subcategories in the order they are offered; `inOrder` (Kotlin `ordered`) puts the user's own after them, then Income, then Other, and Income first for money in. `addLaterStarters` gives existing data the newer ones once (`trekk.didAddLaterStarters`, Kotlin meta `starters.later`), with ids from the name so that two phones add one set. It never brings back an old default the user deleted, and does nothing when another phone has already done it.
 - **Choosing a category (build 119).** `CategoryPicker` (CategoryPicker.swift, CategoryScreens.kt) is the only way in a form: a row that opens a page of coloured icons with a search. The user found the plain dropdown too long. Don't use a menu for categories again. In the form the icon is a coloured circle on the right of the words (build 146), as on the page: beside the word it stood somewhere else for each category.
+- **The Category row keeps its height (build 222, Android 0.20.7).** The user filmed a suggestion pushing the form down and hiding the field they were typing in. The row always has room for two lines (a hidden placeholder), so nothing below moves: never add a row or a line that appears while someone types. A suggestion is the word "Auto" under the title (`note:`), and the new category drops into place, at once with Reduce Motion.
 - **Subcategories (build 144, Android 0.14.0).** `Subcategory` (Domain, ported to Kotlin). A payment always keeps its main category in `categoryID`; `extra.subcategoryID` and `extra.detail` (the name) stand beside it. So every total, budget and chart counts it once in its main category, without knowing about subcategories. Templates, bills and recurring items carry them too. Choosing opens the main category first, then "Use Transport" or one of its subcategories; a main category alone is always enough. The page and `CategoryPick` are the only way.
 - **New default subcategories (build 144).** `CategoryRules.newDetails` are added while a category is read, until its `starters` reaches 1, and are only stored with the user's next change of that category. Ids come from the name, so both phones add one set. For more defaults later, raise `starterVersion` and give the new list its own number. The lists are the same in both apps and each default has its own icon (`detailIcons`). A subcategory the user removes is archived: entries that have it keep showing it.
 - **Life & Entertainment (build 146, Android 0.15.0).** The user wanted this category of the app Wallet, with ours grouped into it. `CategoryRules.grouped` says which old categories it took the place of, and which subcategory (of the 12 in `lifeDetails`) a payment gets that only had the old category. `merged` says what became of their subcategories; the user's own ones move along as they are. Subscriptions stays apart, because the subscription form and the rules use it. `[Category].pick(named:detail:)` (Kotlin `pick`) is how rules and files find their place in there; an own category called Health still comes first.
@@ -768,6 +770,8 @@ The source of build 215 has 476 tests in `TrekkTests`. At build 119 the iPhone t
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 222, Android 0.20.7: waiting for the user: the Category row's spacing and how a suggestion arrives on both phones. Neither was looked at on a screen. VoiceOver, TalkBack and large text weren't tried.
 
 - Build 221, Android 0.20.6: waiting for the user: Edit plan's last instalment, the header of a long name, categories as typed, and what the on-device models make of a picture on both phones (never seen: Apple's model isn't ready on the Mac). The user's saved plan keeps its category until edited.
 

@@ -113,12 +113,8 @@ struct TransactionFormView: View {
                             TransferAccounts(accounts: accounts, from: $accountID, to: $destinationID)
                         } else {
                             AccountPicker(title: accountLabel, accounts: accounts, selection: $accountID)
-                            CategoryPicker(categories: categories, selection: categorySelection, income: type == .income)
-                            if showsAutomaticCategory {
-                                Text("Auto · Save to confirm")
-                                    .font(Theme.font(.caption))
-                                    .foregroundStyle(Theme.muted)
-                            }
+                            CategoryPicker(categories: categories, selection: categorySelection, income: type == .income,
+                                           note: showsAutomaticCategory ? "Auto" : nil)
                         }
                     }
                     .listRowBackground(Theme.card)
