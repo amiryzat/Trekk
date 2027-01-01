@@ -31,8 +31,8 @@ class Reminders : BroadcastReceiver() {
         worker.execute {
             try {
                 val store = Store.get(context)
-                // An alarm: the other phone may have said something since Trekk was last open, such as a new end date.
-                if (intent.action == null) Sync.get(context).nowAndWait()
+                // The other phone may have said something since Trekk was last open, such as a new end date.
+                Sync.get(context).nowAndWait()
                 if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) lookBack(context, store)
                 store.book().let { book -> show(context, book); schedule(context, book) }
             } finally { pending.finish() }
