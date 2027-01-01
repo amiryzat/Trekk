@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 224); Android 0.21.1
+- **Version:** 1.0 (build 225); Android 0.21.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 225) and Android 0.21.2, sharper pictures
+
+- An added logo is stored at 512 px instead of 256, as a JPEG unless part of it is transparent.
+- Pictures are smoothed better when shown small.
+- A picture stored before stays as it was until it is chosen again.
 
 ### 1.0 (build 224) and Android 0.21.1, an i read as "¡"
 

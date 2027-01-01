@@ -12,7 +12,7 @@ struct ProviderBadge: View {
     var body: some View {
         Group {
             if let logo, let image = UIImage(data: logo) {
-                Image(uiImage: image).resizable().scaledToFit()
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
             } else if let name = provider.imageName {
                 Image(name).resizable().scaledToFit()
             } else {
