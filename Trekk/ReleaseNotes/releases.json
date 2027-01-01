@@ -1,5 +1,15 @@
 [
   {
+    "iosBuild": "219",
+    "iosVersion": "1.0",
+    "androidBuild": 143,
+    "androidVersion": "0.20.4",
+    "features": [
+      "A picture you add to a plan, bill or subscription is cut out and put on white. Switch off White background to keep it as it was.",
+      "For a picture you added before, tap it, choose Adjust, then Done."
+    ]
+  },
+  {
     "iosBuild": "218",
     "iosVersion": "1.0",
     "fixes": [

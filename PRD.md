@@ -226,6 +226,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 - A plan's repayment comes from the lender's exact instalments, the lender's total, the lender's monthly and first payment, or a clearly labelled estimate (0%, % per month, % per year, reducing balance) from a versioned provider rule with its source and date. Lender figures always beat estimates.
 - The sheet asks only for what the chosen provider has: its own tenures, 0% or a rate per month, and no down payment for PayLater providers. Another lender has every field. Charges reopen exactly as they were saved.
 - A new plan can be filled in from screenshots of TikTok PayLater's English pages, read on the phone. Figures are used only when they add up, what should be checked is named, and the user still taps Add. Images and their text aren't kept. A long product title is shortened to words from that title, written with even capitals.
+- A picture added for an item is cut out and put on white on the phone, and the user can keep the original instead.
 - A payment for a plan is listed under what was bought, with the plan's picture. An item in a bill opens its plan.
 - A plan has a category and an optional subcategory, which its payments carry.
 - Goals shows what is owed and the plans due next, and adds a plan.

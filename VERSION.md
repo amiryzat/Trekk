@@ -7,11 +7,16 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 218); Android 0.20.3
+- **Version:** 1.0 (build 219); Android 0.20.4
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 219) and Android 0.20.4, items on white
+
+- A picture added to a plan, bill or subscription is cut out and put on a white background, on the phone.
+- The crop page has a White background switch. An older picture is redone with Adjust, then Done.
 
 ### 1.0 (build 218), delete alerts
 
