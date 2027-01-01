@@ -1,5 +1,13 @@
 [
   {
+    "iosBuild": "237",
+    "iosVersion": "1.0",
+    "androidBuild": 161,
+    "androidVersion": "0.25.7",
+    "improvements": ["The full repayment schedule groups each provider's instalments by plan, with pictures and a shortcut to the full plan schedule."],
+    "fixes": ["Schedule cards and Show less fold away without covering neighbouring cards."]
+  },
+  {
     "iosBuild": "236",
     "iosVersion": "1.0",
     "androidBuild": 160,

@@ -297,7 +297,7 @@ internal fun methodNote(p: Purchase) = when (p.method) {
 
 /** One debt: what is left and what comes next. Its schedule, payments and figures unfold. */
 @Composable
-fun PlanPage(id: String) {
+fun PlanPage(id: String, showsSchedule: Boolean = false) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val book = LocalBook.current
@@ -399,7 +399,7 @@ fun PlanPage(id: String) {
             }
         }
         if (dues.size > 1) item("schedule") {
-            FoldCard("Schedule", "${dues.size}") {
+            FoldCard("Schedule", "${dues.size}", opensByItself = showsSchedule) {
                 Rows(inset = 0.dp) {
                     for (due in dues) key(due.number) {
                         val line = lines.find { it.number == due.number }
@@ -594,29 +594,76 @@ private fun SchedulePage() {
     val open = remember(lines, order) { lines.filter { it.remainingSen > 0 }.groupBy(::group).toList() }
     // In the same order as the open ones, so a provider's stay together.
     val paid = remember(lines, order) { lines.filter { it.remainingSen == 0L }.groupBy(::group).values.flatten() }
-    val rows = @Composable { some: List<PayLaterLine> ->
-        Rows(inset = if (order == Order.MONTH) 52.dp else 0.dp) {
-            for (line in some) key(line.key) {
-                val profile = book.profile(line.accountId)
-                ScheduleRow(line.item, line, if (order == Order.MONTH) ({ ProviderBadge(profile?.provider, book[Kinds.purchases][line.purchaseId]?.logo ?: profile?.logo) }) else null) {
-                    ui.push { if (line.isCharge) BillPage(BillId(line.accountId, YearMonth.from(line.due))) else PlanPage(line.purchaseId) }
+    Page("Schedule", moves = false, top = if (hasChoice) ({ Segments(Order.entries, order, { it.title }) { chosen = it } }) else null) {
+        if (lines.isEmpty()) return@Page emptyPage("No instalments", R.drawable.ic_calendar_today)
+        for ((i, group) in open.take(visibleGroups).withIndex()) {
+            item("$order ${group.first}") { ScheduleGroup(group, order, i == 0, today) }
+        }
+        if (open.size > visibleGroups) item("all") {
+            Column {
+                Folds(showsAll, fades = false) {
+                    Column(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+                        for (group in open.drop(visibleGroups)) key(order, group.first) {
+                            ScheduleGroup(group, order, first = false, today)
+                        }
+                    }
                 }
+                Text(if (showsAll) "Show less" else "Show all ${open.size}",
+                    Modifier.fillMaxWidth().clip(CircleShape).clickable(role = Role.Button) { showsAll = !showsAll }.padding(12.dp),
+                    style = F.subhead.semi, color = c.apricot, textAlign = TextAlign.Center)
+            }
+        }
+        if (paid.isNotEmpty()) item("paid") {
+            FoldCard("Paid", "${paid.size}", Modifier.padding(top = 10.dp), foldsInPlace = true) {
+                ScheduleRows(paid, order, paid = true, today)
             }
         }
     }
-    Page("Schedule", top = if (hasChoice) ({ Segments(Order.entries, order, { it.title }) { chosen = it } }) else null) {
-        if (lines.isEmpty()) return@Page emptyPage("No instalments", R.drawable.ic_calendar_today)
-        for ((i, one) in (if (showsAll) open else open.take(visibleGroups)).withIndex()) {
-            val (key, some) = one
-            item("$order $key") {
-                FoldCard(if (order == Order.MONTH) (key as YearMonth).show("MMM yyyy") else book.nameOf(key as String), Money.format(some.sumOf { it.remainingSen }),
-                    opensByItself = order == Order.MONTH && (i == 0 || some.any { it.status(today) == LineStatus.OVERDUE })) { rows(some) }
+}
+
+@Composable
+private fun ScheduleGroup(group: Pair<Any, List<PayLaterLine>>, order: Order, first: Boolean, today: LocalDate) {
+    val book = LocalBook.current
+    val (key, lines) = group
+    FoldCard(if (order == Order.MONTH) (key as YearMonth).show("MMM yyyy") else book.nameOf(key as String),
+        Money.format(lines.sumOf { it.remainingSen }),
+        opensByItself = order == Order.MONTH && (first || lines.any { it.status(today) == LineStatus.OVERDUE }),
+        foldsInPlace = true) { ScheduleRows(lines, order, paid = false, today) }
+}
+
+@Composable
+private fun ScheduleRows(lines: List<PayLaterLine>, order: Order, paid: Boolean, today: LocalDate) {
+    val ui = LocalUi.current
+    val book = LocalBook.current
+    val byPlan = remember(lines, order) {
+        if (order == Order.PROVIDER) lines.filterNot { it.isCharge }.groupBy { it.purchaseId } else emptyMap()
+    }
+    val visible = remember(lines, byPlan) { lines.filter { it.isCharge || byPlan[it.purchaseId]?.firstOrNull()?.key == it.key || it.purchaseId !in byPlan } }
+    Rows(inset = 52.dp) {
+        for (line in visible) key(line.key) {
+            val profile = book.profile(line.accountId)
+            val logo = book[Kinds.purchases][line.purchaseId]?.logo ?: profile?.logo
+            val badge = @Composable { ProviderBadge(profile?.provider, logo) }
+            val parts = byPlan[line.purchaseId].takeUnless { line.isCharge }
+            if (parts == null) {
+                ScheduleRow(line.item, line, badge) {
+                    ui.push { if (line.isCharge) BillPage(BillId(line.accountId, YearMonth.from(line.due))) else PlanPage(line.purchaseId) }
+                }
+            } else {
+                val status = line.status(today)
+                val count = plural(parts.size, "instalment")
+                val due = when (status) {
+                    LineStatus.OVERDUE -> "Overdue since ${line.due.show("d MMM yyyy")}"
+                    LineStatus.DUE_TODAY -> "Due today"
+                    else -> "Next ${line.due.show("d MMM yyyy")}"
+                }
+                val sen = parts.sumOf { if (paid) it.amountSen else it.remainingSen }
+                DueRow(badge, line.item, "$count · ${if (paid) book.nameOf(line.accountId) else due}",
+                    !paid && status == LineStatus.OVERDUE, Money.format(sen),
+                    Modifier.clickable(role = Role.Button) { ui.push { PlanPage(line.purchaseId, showsSchedule = true) } },
+                    quiet = paid, paid = if (paid) "Paid" else null)
             }
         }
-        if (open.size > visibleGroups) item("all") {
-            Text(if (showsAll) "Show less" else "Show all ${open.size}", Modifier.fillMaxWidth().clip(CircleShape).clickable(role = Role.Button) { showsAll = !showsAll }.padding(12.dp), style = F.subhead.semi, color = c.apricot, textAlign = TextAlign.Center)
-        }
-        if (paid.isNotEmpty()) item("paid") { FoldCard("Paid", "${paid.size}", Modifier.padding(top = 10.dp)) { rows(paid) } }
     }
 }
 

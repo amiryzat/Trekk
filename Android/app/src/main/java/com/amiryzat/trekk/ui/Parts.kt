@@ -879,7 +879,7 @@ fun MoreLink(title: String, onClick: () -> Unit) = Row(Modifier.tucked().clip(Ci
 /** A card that shows what is in it when its title is tapped. */
 @Composable
 fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier, /** Until it is tapped. */ opensByItself: Boolean = false,
-    /** Where the page remembers what was tapped, when the card itself can go away. */ kept: MutableState<Boolean?> = rememberSaveable { mutableStateOf(null) }, content: @Composable () -> Unit) {
+    /** Where the page remembers what was tapped, when the card itself can go away. */ kept: MutableState<Boolean?> = rememberSaveable { mutableStateOf(null) }, foldsInPlace: Boolean = false, content: @Composable () -> Unit) {
     var choice by kept
     val open = choice ?: opensByItself
     Column(modifier.movingCard(20.dp).fillMaxWidth()) {
@@ -889,7 +889,7 @@ fun FoldCard(title: String, note: String? = null, modifier: Modifier = Modifier,
             if (note != null) RollingText(note, F.subhead, c.muted)
             DisclosureChevron(open)
         }
-        Folds(open) { Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() } }
+        Folds(open, fades = !foldsInPlace) { Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { content() } }
     }
 }
 

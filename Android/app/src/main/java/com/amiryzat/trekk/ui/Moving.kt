@@ -126,13 +126,15 @@ private val folding = mutableIntStateOf(0)
 /** What a card in a list shows once it is tapped. Its height really changes, frame by frame, and meanwhile the list and the cards in it don't glide but follow its edge.
  *  With the height there at once, the cards from below the screen were in their places while the closing one still lay over them. */
 @Composable
-fun Folds(open: Boolean, content: @Composable () -> Unit) {
+fun Folds(open: Boolean, fades: Boolean = true, content: @Composable () -> Unit) {
     val state = remember { MutableTransitionState(open) }
     state.targetState = open
     if (!state.isIdle) DisposableEffect(Unit) { folding.intValue++; onDispose { folding.intValue-- } }
     // Without a bounce: the edge would go past its place and come back.
-    AnimatedVisibility(state, enter = fadeIn(springy(0.4f)) + expandVertically(springy(0.4f, threshold = IntSize.VisibilityThreshold), Alignment.Top),
-        exit = fadeOut(springy(0.3f)) + shrinkVertically(springy(0.4f, threshold = IntSize.VisibilityThreshold), Alignment.Top)) { content() }
+    val enter = expandVertically(springy(0.4f, threshold = IntSize.VisibilityThreshold), Alignment.Top)
+    val exit = shrinkVertically(springy(0.4f, threshold = IntSize.VisibilityThreshold), Alignment.Top)
+    AnimatedVisibility(state, enter = if (fades) enter + fadeIn(springy(0.4f)) else enter,
+        exit = if (fades) exit + fadeOut(springy(0.3f)) else exit) { content() }
 }
 
 private class MovingRow<T>(val key: Any, var item: T) {
