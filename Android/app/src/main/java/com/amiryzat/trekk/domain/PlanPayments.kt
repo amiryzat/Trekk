@@ -124,6 +124,18 @@ object PlanPayments {
     }
 
     /** Payments to the lender around that day that may include this one. Closest first. */
+    /** What the user is told about instalments Trekk ticked by itself: which payment, and what it covered. */
+    fun report(payments: List<Transaction>, purchases: Collection<Purchase>) = payments.joinToString("\n\n") { payment ->
+        val parts = payment.planParts.ifEmpty { listOfNotNull(payment.payLaterPurchaseId?.let { PlanPart(it, payment.extra.matchedPayment ?: 1, payment.amountSen ?: 0) }) }
+        val lines = parts.take(8).map { part ->
+            val plan = purchases.firstOrNull { it.id == part.purchaseId }
+            "${plan?.title ?: "Instalment"} (${part.instalment} of ${plan?.schedule?.size ?: part.instalment}): ${Money.format(part.amountSen)}"
+        }
+        val more = if (parts.size > 8) listOf("and ${parts.size - 8} more") else emptyList()
+        (listOf("Your ${Money.format(payment.amountSen ?: 0)} payment${payment.merchant?.let { " to $it" }.orEmpty()} paid:") + lines + more).joinToString("\n")
+    }
+
+    /** The offers: payments to the lender around that day that may include this one. */
     fun offers(sen: Long, provider: PayLaterProvider, payer: String, at: Long, transactions: Collection<Transaction>) = transactions.filter {
         isLoose(it) && it.payLaterPurchaseId == null && it.accountId == payer && abs(it.occurredAt - at) <= week && it.freeSen >= sen && provider.isNamed(it.detectedName)
     }.sortedWith(compareBy({ abs(it.occurredAt - at) }, { it.id }))

@@ -182,6 +182,8 @@ struct RootView: View {
     @State private var saves = 0
     @State private var homeIsCovered = false
     @State private var errorMessage: String?
+    /// Payments whose instalments were ticked by Trekk and not yet said.
+    @State private var ticked: [Transaction]?
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
@@ -358,6 +360,23 @@ struct RootView: View {
                 // Picks up what another phone logged while Trekk stays open here.
                 guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
             }
+        }
+        .task(id: [saves, scenePhase == .active ? 1 : 0]) {
+            guard scenePhase == .active else { return }
+            // Not over a form or the lock: it waits until that is gone.
+            repeat {
+                guard (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
+            } while LoggedBar.isCovered
+            let found = repository.untoldPlanPayments()
+            ticked = found.isEmpty ? nil : found
+        }
+        .alert("Marked as paid", isPresented: Binding(get: { ticked != nil }, set: { if !$0 { ticked = nil } }), presenting: ticked) { payments in
+            Button("Undo") {
+                do { try repository.undoPlanTicks(payments.map(\.id)) } catch { errorMessage = userMessage(for: error) }
+            }
+            Button("OK", role: .cancel) { repository.toldPlanPayments(payments.map(\.id)) }
+        } message: { payments in
+            Text(PlanPayments.report(payments, (try? repository.payLaterPurchases()) ?? []))
         }
         .alert("Couldn't set up", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

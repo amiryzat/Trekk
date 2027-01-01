@@ -170,6 +170,21 @@ enum PlanPayments {
         return t
     }
 
+    /// What the user is told about instalments Trekk ticked by itself: which payment, and what it covered.
+    static func report(_ payments: [Transaction], _ purchases: [PayLaterPurchase]) -> String {
+        payments.map { payment in
+            let parts = payment.planParts.isEmpty
+                ? payment.payLaterPurchaseID.map { [PlanPart(purchaseID: $0, instalment: payment.extra.matchedPayment ?? 1, amountSen: payment.amountSen ?? 0)] } ?? []
+                : payment.planParts
+            var lines = parts.prefix(8).map { part in
+                let plan = purchases.first { $0.id == part.purchaseID }
+                return "\(plan?.title ?? "Instalment") (\(part.instalment) of \(plan?.schedule.count ?? part.instalment)): \(Money.format(part.amountSen))"
+            }
+            if parts.count > 8 { lines.append("and \(parts.count - 8) more") }
+            return (["Your \(Money.format(payment.amountSen ?? 0)) payment\(payment.merchant.map { " to \($0)" } ?? "") paid:"] + lines).joined(separator: "\n")
+        }.joined(separator: "\n\n")
+    }
+
     /// Payments to the lender around that day that may include this one. Closest first.
     static func offers(_ amountSen: Int, provider: PayLaterProvider, from accountID: UUID, on date: Date, in transactions: [Transaction]) -> [Transaction] {
         func gap(_ t: Transaction) -> TimeInterval { t.occurredAt.map { abs($0.timeIntervalSince(date)) } ?? .infinity }

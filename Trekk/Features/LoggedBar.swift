@@ -143,10 +143,13 @@ struct LoggedBar: ViewModifier {
     }
 
     /// Only the time it can really be seen counts. With VoiceOver it stays until it is closed.
-    private static var isSeen: Bool {
-        guard !AppLock.shared.isLocked, !UIAccessibility.isVoiceOverRunning,
-              let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return false }
-        return scene.windows.allSatisfy { $0.rootViewController?.presentedViewController == nil }
+    private static var isSeen: Bool { !UIAccessibility.isVoiceOverRunning && !isCovered }
+
+    /// Locked, in the background, or a sheet or question is up.
+    static var isCovered: Bool {
+        guard !AppLock.shared.isLocked,
+              let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return true }
+        return scene.windows.contains { $0.rootViewController?.presentedViewController != nil }
     }
 }
 

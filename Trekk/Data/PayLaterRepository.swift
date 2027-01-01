@@ -515,13 +515,38 @@ extension Repository {
         guard !purchases.isEmpty else { return [] }
         let matches = PlanPayments.find(try transactions(), purchases: purchases, accounts: try payLaterAccounts())
         guard !matches.isEmpty else { return [] }
+        let untold = untoldPlanPayments().map(\.id.uuidString)  // before they change
         for match in matches {
             guard let model = try transactionModel(match.payment) else { continue }
             store(PlanPayments.link(model.value, match.parts, purchases), in: model)
             for id in match.replaced { if let recorded = try transactionModel(id) { context.delete(recorded) } }
         }
         do { try commit() } catch { context.rollback(); throw error }
+        defaults.set(untold + matches.map(\.payment.uuidString), forKey: Self.untoldKey)
         return matches
+    }
+
+    private static let untoldKey = "trekk.planTicks.untold"
+
+    /// Payments whose instalments Trekk ticked by itself, until this phone has told the user.
+    func untoldPlanPayments() -> [Transaction] {
+        let all = (try? transactions()) ?? []
+        // The first time: what was ticked before Trekk said so.
+        let ids = defaults.stringArray(forKey: Self.untoldKey).map(Set.init) ?? Set(all.filter { !$0.planParts.isEmpty }.map(\.id.uuidString))
+        defaults.set(Array(ids), forKey: Self.untoldKey)
+        return all.filter { ids.contains($0.id.uuidString) && (!$0.planParts.isEmpty || $0.extra.matchedPayment != nil) }
+    }
+
+    func toldPlanPayments(_ ids: [UUID]) {
+        let told = Set(ids.map(\.uuidString))
+        defaults.set((defaults.stringArray(forKey: Self.untoldKey) ?? []).filter { !told.contains($0) }, forKey: Self.untoldKey)
+    }
+
+    /// Takes the instalments off again. The payments stay, and Trekk doesn't tick by them again.
+    func undoPlanTicks(_ ids: [UUID]) throws {
+        // One that no longer covers anything would be deleted instead.
+        for payment in untoldPlanPayments() where ids.contains(payment.id) { try reversePayLaterPayment(id: payment.id) }
+        toldPlanPayments(ids)
     }
 
     /// Takes a payment back. One that was already in Transactions when it was linked stays there. With a `plan`, a payment

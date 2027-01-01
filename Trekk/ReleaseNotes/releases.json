@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "226",
+    "iosVersion": "1.0",
+    "androidBuild": 150,
+    "androidVersion": "0.22.0",
+    "features": [
+      "When Trekk ticks instalments by itself, it now tells you which ones, with Undo."
+    ]
+  },
+  {
     "iosBuild": "225",
     "iosVersion": "1.0",
     "androidBuild": 149,

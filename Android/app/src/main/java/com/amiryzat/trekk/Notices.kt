@@ -32,8 +32,13 @@ object Notices {
             t.status == Status.NEEDS_REVIEW && t.reviewReason == FuelHold.waitingReason -> "Needs review" to "Setel charged $amount. Waiting for your bank's alert."
             t.status == Status.NEEDS_REVIEW -> "Needs review" to "A payment alert from ${name(t.accountId)} couldn't be read"
             t.type == TransactionType.TRANSFER -> "Saved as a transfer ✓ $amount" to "${name(t.accountId)} → ${name(t.destinationId)}"
-            else -> "Logged $amount" to listOfNotNull(t.merchant, name(t.accountId)).joinToString(" · ")
+            else -> "Logged $amount" to listOfNotNull(t.merchant, name(t.accountId), ticked(t)).joinToString(" · ")
         }
+    }
+
+    private fun ticked(t: Transaction): String? {
+        val count = t.planParts.size.takeIf { it > 0 } ?: if (t.extra.matchedPayment != null && t.payLaterPurchaseId != null) 1 else return null
+        return "$count instalment${if (count == 1) "" else "s"} marked paid"
     }
 
     fun logged(context: Context, book: Book, t: Transaction) {

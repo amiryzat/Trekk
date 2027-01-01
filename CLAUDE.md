@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | Trekk says which instalments it ticked by itself, with Undo | Build 226, Android 0.22.0. Only built, at the user's request. |
 | UI | Added pictures are kept at 512 px, so they stay sharp in Adjust | Build 225, Android 0.21.2. Only built, at the user's request. |
 | UI | An i read from a picture as "¡" is an i again | Build 224, Android 0.21.1. Only built, at the user's request. |
 | Debt | One payment to TikTok ticks every instalment it covers and replaces earlier ticks; Quantity for identical orders | Build 223, Android 0.21.0. Unit, store and UI tests in both apps, Quantity looked at on simulators, not yet confirmed by the user. |
@@ -193,7 +194,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.21.2 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.22.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -492,6 +493,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **One payment, several instalments (build 223, Android 0.21.0).** TikTok takes one amount for everything due and never says what each item cost, so the bank's row stays the only transaction. `extra.plans` lists its parts (plan, instalment, share); the ledger counts each part, totals count the row once. `PlanPayments` (Domain, ported to Kotlin) has the rules, `combinePlanPayments` runs them after every alert and sync, on opening and when a plan is saved.
   - **The proof** is the lender's name in what the bank wrote plus the exact amount: overdue bills oldest first, else the bill or due date closest to the payment within 35 days. Never loosen it to "about the same": a wrong tick is worse than none.
   - **Ticks made before** (own expenses from Bills & Debt, same account, within 7 days) are deleted in favour of the bank's row, only when they paid nothing else and nothing of the user's hangs on them.
+  - **Never silent (build 226).** The user was confused by ticks that appeared by themselves. `combinePlanPayments` lists every payment it linked (iPhone `trekk.planTicks.untold`, Android meta `plans.untold`, per phone) and Home says it in "Marked as paid" with OK and Undo, once no form or lock covers it. The first time it also lists the combined payments from before. Any new way of ticking by itself goes through `combinePlanPayments`.
   - **`plans` empty and nil differ.** Nil was never touched. Empty means the user undid it or chose to record another, so Trekk never links it by itself again. Both apps must store the empty list.
   - **Larger payments** are offered on ticking ("It's part of this payment") while they have room (`freeSen`).
   - Ask `paysPlan`, never `payLaterPurchaseID == nil`, whether a row is taken. A payment for exactly one instalment still uses `payLaterPurchaseID` and `matchedPayment`.
@@ -783,6 +785,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 226, Android 0.22.0: waiting for the user: the "Marked as paid" message with their January ticks on both phones, and Undo. Only built.
 
 - Build 225, Android 0.21.2: waiting for the user: whether a newly added picture is sharp on both phones. If a fresh pick is still blurry on the crop page, ask for the file's size in Photos: the download itself is probably small.
 

@@ -125,7 +125,7 @@ A draft may have missing fields. A confirmed transaction must have a type, an am
 - Months use the Asia/Kuala_Lumpur time zone.
 - Money is never stored or calculated as `Float` or `Double`. Reducing-balance estimates use Decimal and round half up to the sen; instalments always sum to the plan total (the last instalment carries leftover sen).
 - **BNPL is counted when paid.** Adding a PayLater plan is not spending. Each instalment payment is an expense from the paying account in the plan's category; a down payment is an expense on the purchase date. Refunds, cancellations and fee corrections change what is owed, not past spending.
-- One payment to a lender for several instalments stays one expense and clears each of them for its share. It is linked without asking only when the bank's text names the lender and the amount is exactly what was due; expenses recorded by earlier ticks of those instalments are then removed.
+- One payment to a lender for several instalments stays one expense and clears each of them for its share. It is linked without asking only when the bank's text names the lender and the amount is exactly what was due; expenses recorded by earlier ticks of those instalments are then removed. Trekk then says which instalments it marked as paid, with Undo.
 - PayLater debt = unpaid instalments. Payments clear the instalment they were made for, then the oldest unpaid instalment on that provider. Possible late charges are warnings until the user confirms them.
 - Credit and PayLater limits are never treated as money the user has.
 
