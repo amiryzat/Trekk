@@ -1,5 +1,16 @@
 [
   {
+    "iosBuild": "243",
+    "iosVersion": "1.0",
+    "androidBuild": 164,
+    "androidVersion": "0.27.0",
+    "features": [
+      "Payment reminders also come the day before and on the due date.",
+      "Money you borrowed in Who Owes Who reminds you before its due date.",
+      "Both phones remind you 3 days and 1 day before Trekk on your iPhone stops opening."
+    ]
+  },
+  {
     "iosBuild": "242",
     "iosVersion": "1.0",
     "fixes": [

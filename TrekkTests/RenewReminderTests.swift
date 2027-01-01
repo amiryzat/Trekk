@@ -17,13 +17,14 @@ import Testing
         #expect(RenewReminder.expiry(in: Data()) == nil)
     }
 
-    @Test func itComesAtNineOnTheDayBefore() {
+    @Test func theyComeAtNineThreeDaysAndOneDayBefore() {
         let now = date("2027-01-08T05:47:21Z")
         // 1:47 PM, just after midnight and just before midnight on 15 January in Kuala Lumpur.
         for expiry in ["2027-01-15T05:47:21Z", "2027-01-14T16:05:00Z", "2027-01-15T15:55:00Z"] {
-            #expect(RenewReminder.alert(expiry: date(expiry), now: now)?.fire == date("2027-01-14T01:00:00Z"))
+            #expect(RenewReminder.alerts(expiry: date(expiry), now: now).map(\.fire) == [date("2027-01-12T01:00:00Z"), date("2027-01-14T01:00:00Z")])
         }
         // Too late to plan: iOS would never show it.
-        #expect(RenewReminder.alert(expiry: date("2027-01-15T05:47:21Z"), now: date("2027-01-14T01:00:00Z")) == nil)
+        #expect(RenewReminder.alerts(expiry: date("2027-01-15T05:47:21Z"), now: date("2027-01-12T01:00:00Z")).count == 1)
+        #expect(RenewReminder.alerts(expiry: date("2027-01-15T05:47:21Z"), now: date("2027-01-14T01:00:00Z")).isEmpty)
     }
 }

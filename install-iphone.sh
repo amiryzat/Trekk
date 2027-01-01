@@ -3,13 +3,14 @@
 # The phone must be unlocked, on the same Wi-Fi, and have been paired with this Mac by cable once.
 #   ./install-iphone.sh            build and install
 #   ./install-iphone.sh schedule   once per Mac: from then on the Mac renews Trekk by itself
-#   ./install-iphone.sh auto       what the Mac runs every hour. It does nothing until 3 days are left.
+#   ./install-iphone.sh auto       what the Mac runs every hour. It does nothing until 4 days are left, a day before
+#                                  the phones start to remind.
 # TREKK_RENEW_DAYS=8 in front of it asks Apple for 7 new days now.
 # Apple signs for 7 days with a free account. The log is ~/Library/Logs/trekk-renew.log.
 set -eu
 cd "$(dirname "$0")"
 phone=00008150-00021CC836F3C01C
-soon=$(( $(date +%s) + ${TREKK_RENEW_DAYS:-3} * 86400 ))
+soon=$(( $(date +%s) + ${TREKK_RENEW_DAYS:-4} * 86400 ))
 # When the signing in a profile ends, in seconds since 1970.
 ends() { date -juf %Y-%m-%dT%H:%M:%SZ "$(security cms -D -i "$1" 2>/dev/null | plutil -extract ExpirationDate raw -)" +%s; }
 

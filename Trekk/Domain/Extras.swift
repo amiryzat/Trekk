@@ -154,6 +154,13 @@ enum RepeatCycle: String, CaseIterable, Codable, Sendable {
     }
 }
 
+/// When the build on the iPhone stops opening (`RenewReminder`), so that Android reminds on the same days. It reads `expiry`.
+struct Renewal: SyncedItem {
+    static let kind = "renewal"
+    var id = UUID(stable: kind)
+    var expiry: Date
+}
+
 /// A small record of its own: a template, debt, split, asset and so on. All kinds share one synced table, so a
 /// new kind only needs a Codable struct here and its twin on Android. Give every field added later a default or `?`.
 protocol SyncedItem: Codable, Identifiable, Equatable, Sendable where ID == UUID {

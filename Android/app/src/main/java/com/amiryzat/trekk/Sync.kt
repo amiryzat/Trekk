@@ -389,6 +389,9 @@ class Sync private constructor(private val app: Context) {
 
     fun now() = worker.execute(::run)
 
+    /** One pass, waited for: a reminder must know what the other phone says. A slow network isn't waited out. */
+    fun nowAndWait() { runCatching { worker.submit(Runnable { run() }).get(8, TimeUnit.SECONDS) } }
+
     /** The other half of a transfer may be on another phone that is still uploading it. */
     fun again() { worker.schedule(::run, 30, TimeUnit.SECONDS) }
 
