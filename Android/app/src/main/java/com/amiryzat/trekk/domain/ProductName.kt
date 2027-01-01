@@ -12,9 +12,15 @@ object ProductName {
     private val size = Regex("""x\d+|\d+(\.\d+)?(ml|l|kg|mg|oz|pcs|gb|tb|mah|cm|mm)|\d{2,}g""")
     private val spaces = Regex("""\s+""")
 
+    // Written only one way: abbreviations that would pass for words, and names with capitals of their own.
+    private val spellings = listOf("EDP", "EDT", "EDC", "USB", "LED", "OLED", "AMOLED", "UHD", "UV", "PU", "ABS", "AC", "AI", "AHA", "BHA", "PHA", "PA", "TXA", "SE", "FE",
+        "ASUS", "IKEA", "COSRX", "iPhone", "iPad", "iMac", "MacBook", "AirPods", "eSIM").associateBy { it.lowercase() }
+    private val smallWords = setOf("of", "and", "the", "by", "at", "in", "on", "to", "for", "with", "or", "dan", "untuk")
+    private val side = Regex("""[^-/]+""")
+
     private fun words(text: String) = text.split(spaces).filter { it.isNotEmpty() }
 
-    /** Without tags, sizes and sales words, at most 5 words. Only ever leaves things out. */
+    /** Without tags, sizes and sales words, at most 5 words, in even capitals. Never adds a word. */
     fun short(title: String): String {
         var text = title.replace(tags, " ")
         separator.find(text)?.let { if (words(text.substring(0, it.range.first)).size > 1) text = text.substring(0, it.range.first) }
@@ -29,7 +35,26 @@ object ProductName {
             index++
         }
         val result = kept.take(5).dropLastWhile { it.lowercase() in dangling }.joinToString(" ").trim(' ', ',', '-')
-        return result.ifEmpty { title.trim() }
+        return cased(result.ifEmpty { title.trim() })
+    }
+
+    /** "DUBAI CHEWY cookie" → "Dubai Chewy Cookie". Abbreviations, model numbers and words like "McDonald" stay. */
+    private fun cased(name: String) = words(name).mapIndexed { index, word ->
+        // Each side of a hyphen or slash is a word of its own: "T-SHIRT".
+        word.replace(side) { casedPart(it.value, index == 0) }
+    }.joinToString(" ")
+
+    private fun casedPart(word: String, opens: Boolean): String {
+        val key = word.lowercase().filter { it.isLetterOrDigit() }
+        spellings[key]?.let { return word.lowercase().replace(key, it) }
+        if (word.any { it.isDigit() } || word.any { it.isLowerCase() } && word.drop(1).any { it.isUpperCase() }) return word
+        if (!opens && key in smallWords) return word.lowercase()
+        if (key.length == 1) return if (key == "x") word else word.uppercase()
+        // A short word without a vowel is an abbreviation: SPF, XL, TV.
+        if (key.length <= 4 && key.all { it.code < 128 && it !in "aeiouy" }) return word.uppercase()
+        val lower = word.lowercase()
+        val first = lower.indexOfFirst { it.isLetter() }
+        return if (first < 0) lower else lower.replaceRange(first, first + 1, lower[first].uppercase())
     }
 
     /** The on-device model's answer, only when it is 2 to 4 words of the title in their order, so it can't invent any. */

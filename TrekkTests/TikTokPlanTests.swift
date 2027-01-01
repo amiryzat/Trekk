@@ -62,6 +62,8 @@ struct TikTokPlanTests {
         #expect(ProductName.accepted("SKIN1004 Centella Foam", from: full) == "SKIN1004 Centella Foam")
         #expect(ProductName.accepted("SKIN1004 Face Cleanser", from: full) == nil)
         #expect(ProductName.accepted("Foam Centella", from: full) == nil)
+        #expect(ProductName.short("SAMPLE CHEWY cookie") == "Sample Chewy Cookie")
+        #expect(ProductName.short("sample ROSE edp SPF T-SHIRT for iphone") == "Sample Rose EDP SPF T-Shirt")
     }
 
     @Test func scrolledPageJoinsInAnyOrder() throws {

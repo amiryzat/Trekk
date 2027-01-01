@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| Debt | Even capitals in names from screenshots; Upcoming rows put instalments or what was paid on a third line | Build 217, Android 0.20.3. Only built, at the user's request. |
 | UI | A dot loader for everything that is being worked on, beside its words; cards filled from screenshots arrive one after another | Build 216, Android 0.20.2. Only built, at the user's request. |
 | Debt | PayLater payments show what was bought and its plan's picture; shorter names from screenshots; bill items open their plan; ticks for paid instalments in Edit plan; smaller TikTok logo | Build 215, Android 0.20.1. Only built, at the user's request. |
 | Debt | Fill in a new plan from TikTok PayLater screenshots | Build 214, Android 0.20.0. Unit tests in both apps, looked at on simulators, not yet confirmed by the user. |
@@ -184,7 +185,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.20.2 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.20.3 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -495,7 +496,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - **The plan's total is both the amount and the lender's total,** at 0%, because the screens show no fee. So the green "No charges" tag hides while a lender's total is filled in, and the Monthly payment placeholder follows that total. A typed monthly payment clears the total, which would win otherwise.
   - **iPhone trap.** The form's `onChange` handlers change other fields. `fill(with:)` sets everything at once and remembers it in `filledIn`; the handlers do nothing while the form still equals that.
   - Android's text recognition reads a bold "RM" as "RIM" and "amount" as "amnount" at times. Both parsers accept that and one slip in each word of a label (`EmailAddress.isOneSlip`), never in a figure.
-- **Names from screenshots (build 215, Android 0.20.1).** `ProductName` (Domain, ported to Kotlin) drops tags, sizes and sales words and keeps at most 5 words. The on-device model (`AICategorizer.productName`, Kotlin `LocalAi.productName`) then picks 2 to 4 of the title's words; an answer with any other word, or in another order, is refused. Only screenshot names are cut: never a typed or saved one.
+- **Names from screenshots (build 215, Android 0.20.1).** `ProductName` (Domain, ported to Kotlin) drops tags, sizes and sales words and keeps at most 5 words. The on-device model (`AICategorizer.productName`, Kotlin `LocalAi.productName`) then picks 2 to 4 of the title's words; an answer with any other word, or in another order, is refused. Since build 217 each word also gets one capital: digits, words with capitals inside, short words without a vowel and the abbreviations and brands in `spellings` stay as written. Add a spelling there, in both apps, when one comes out wrong. Only screenshot names are cut or recased: never a typed or saved one.
 - **Payment rows (build 215).** A payment linked to a plan shows that plan's picture (else the provider's logo), and Trekk's own "<account> instalment" note is left out of its title. It is only how `TransactionRow` shows it, so older payments change too and no data does. On iPhone the plans reach every row through `planLooks`, set in `RootView`. A new payment's merchant is the plan's item.
 - **Charges stay as saved (build 154).** `PayLaterChargeChoice.saved` (Kotlin `ChargeChoice`) reads them back. Before, a plan at 0% opened with the provider's usual rate. The usual rate follows the provider and tenure only until the user chooses charges (`ownCharges`). A plan without charges is no estimate (`isEstimate`).
 - **Plans and subcategories (build 154).** `extra.subcategoryID` and `extra.detail` of a plan (server column `pay_later_purchases.extra`) go to its down payment and every payment. One the user gave a single payment stays until the plan's own changes.
@@ -755,6 +756,8 @@ The source of build 215 has 476 tests in `TrekkTests`. At build 119 the iPhone t
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 217, Android 0.20.3: waiting for the user: the capitals of newly read names and the Upcoming rows on both phones. Plans saved before keep their capitals until edited.
 
 - Build 216, Android 0.20.2: waiting for the user: the loader and the arriving cards on both phones. Neither was looked at on a screen. VoiceOver, TalkBack and Reduce Motion weren't tried.
 

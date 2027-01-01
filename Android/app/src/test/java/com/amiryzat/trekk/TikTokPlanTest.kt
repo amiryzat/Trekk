@@ -52,6 +52,8 @@ class TikTokPlanTest {
         assertEquals("SKIN1004 Centella Foam", ProductName.accepted("SKIN1004 Centella Foam", full))
         assertEquals(null, ProductName.accepted("SKIN1004 Face Cleanser", full))
         assertEquals(null, ProductName.accepted("Foam Centella", full))
+        assertEquals("Sample Chewy Cookie", ProductName.short("SAMPLE CHEWY cookie"))
+        assertEquals("Sample Rose EDP SPF T-Shirt", ProductName.short("sample ROSE edp SPF T-SHIRT for iphone"))
     }
 
     @Test fun scrolledPageJoinsInAnyOrder() {
