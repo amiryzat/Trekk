@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 // Port of ImageCropper.swift.
 
 /** Where a cropped picture ends up: the most pixels it is stored with (a smaller picture isn't enlarged), and its size and shape there. */
-enum class CropUse(val side: Int, val size: Dp, val shape: Shape) { LOGO(256, 52.dp, RoundedCornerShape(30)), PROFILE(320, 96.dp, CircleShape) }
+enum class CropUse(val side: Int, val size: Dp, val shape: Shape) { LOGO(512, 52.dp, RoundedCornerShape(30)), PROFILE(320, 96.dp, CircleShape) }
 
 /** A picture that is being cropped, or was. [image] is upright and small enough to move smoothly, [file] what was made of it.
  *  [halves]: the same picture and ever smaller ones, because a big photo that is shown small would shimmer. */
@@ -74,7 +74,7 @@ class CropPicture private constructor(val image: Bitmap, val halves: List<ImageB
     val isCutout: Boolean = false, val wantsCutout: Boolean = true) {
     fun shown(white: Boolean) = if (white) cutout ?: this else this
     fun with(cutout: Bitmap?) = CropPicture(image, halves, crop, file, cutout?.let { of(it) })
-    /** The square as a small new file, so nothing from the original (such as its location) is kept. A logo is a PNG and stays transparent; a JPEG can't, so there it becomes white. */
+    /** The square as a small new file, so nothing from the original (such as its location) is kept. A see-through logo is a PNG and stays so; anything else is a JPEG, which is several times smaller. */
     fun cut(crop: ImageCrop, use: CropUse, white: Boolean = false): CropPicture {
         val image = shown(white).image
         val part = crop.pixels(image.width, image.height)
@@ -87,7 +87,8 @@ class CropPicture private constructor(val image: Bitmap, val halves: List<ImageB
             if (use == CropUse.PROFILE) drawColor(android.graphics.Color.WHITE)
             drawBitmap(square, null, Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        val bytes = ByteArrayOutputStream().also { small.compress(if (use == CropUse.LOGO) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        val seeThrough = use == CropUse.LOGO && IntArray(side * side).also { small.getPixels(it, 0, side, 0, 0, side, side) }.any { it ushr 24 != 255 }
+        val bytes = ByteArrayOutputStream().also { small.compress(if (seeThrough) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (use == CropUse.LOGO) 85 else 80, it) }.toByteArray()
         return CropPicture(this.image, halves, crop, Base64.encodeToString(bytes, Base64.NO_WRAP), cutout, white, white)
     }
 

@@ -69,8 +69,8 @@ struct ImageCropTests {
 
     @Test func aLogoKeepsItsTransparencyAndIsNeverEnlarged() throws {
         let logo = try #require(CropPicture(try file(width: 1200, height: 600))?.data(for: .logo).flatMap(CropPicture.init)).image
-        #expect(logo.width == 256 && logo.height == 256)
-        #expect(try pixel(logo, 10, 128) == (255, 255) && pixel(logo, 245, 128) == (0, 0))
+        #expect(logo.width == 512 && logo.height == 512)
+        #expect(try pixel(logo, 20, 256) == (255, 255) && pixel(logo, 490, 256) == (0, 0))
         let tiny = try #require(CropPicture(try file(width: 80, height: 40))?.data(for: .logo).flatMap(CropPicture.init)).image
         #expect(tiny.width == 40 && tiny.height == 40)
     }

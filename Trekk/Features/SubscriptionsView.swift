@@ -102,7 +102,7 @@ struct SubscriptionLogo: View {
         Theme.badgeFill
             .overlay {
                 if let data, let image = UIImage(data: data) {
-                    Image(uiImage: image).resizable().scaledToFit()
+                    Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
                 } else {
                     TrekkGlyph(empty, size: 23)
                         .foregroundStyle(Theme.accentIcon)

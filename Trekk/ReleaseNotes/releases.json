@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "225",
+    "iosVersion": "1.0",
+    "androidBuild": 149,
+    "androidVersion": "0.21.2",
+    "fixes": [
+      "Pictures you add to plans, bills and subscriptions are kept sharper. Choose an older blurry picture again to improve it."
+    ]
+  },
+  {
     "iosBuild": "224",
     "iosVersion": "1.0",
     "androidBuild": 148,

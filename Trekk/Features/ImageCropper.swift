@@ -7,7 +7,7 @@ enum CropUse {
     case logo, profile
 
     /// Pixels. A smaller picture isn't enlarged.
-    var side: Int { self == .logo ? 256 : 320 }
+    var side: Int { self == .logo ? 512 : 320 }
     /// As large as in the form and on the Profile page.
     var size: CGFloat { self == .logo ? 52 : 80 }
     var shape: AnyShape { self == .logo ? AnyShape(.rect(cornerRadius: 12)) : AnyShape(.circle) }
@@ -64,7 +64,15 @@ struct CropPicture: Identifiable, Sendable {
         context.interpolationQuality = .high
         context.draw(square, in: whole)
         let picture = context.makeImage().map { UIImage(cgImage: $0) }
-        return use == .logo ? picture?.pngData() : picture?.jpegData(compressionQuality: 0.8)
+        // A photo is several times smaller as a JPEG. Only a see-through logo needs a PNG.
+        if use == .logo, Self.isSeeThrough(context) { return picture?.pngData() }
+        return picture?.jpegData(compressionQuality: use == .logo ? 0.85 : 0.8)
+    }
+
+    /// Of a context with its alpha last.
+    private static func isSeeThrough(_ context: CGContext) -> Bool {
+        guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return true }
+        return (0..<context.height).contains { y in (0..<context.width).contains { x in bytes[y * context.bytesPerRow + x * 4 + 3] < 255 } }
     }
 }
 

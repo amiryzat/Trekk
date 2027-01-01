@@ -415,7 +415,7 @@ fun KindTag(kind: AmountKind) {
 /** Logos are kept and synced as Base64 PNG of at most 256 px, see [CropPicture]. */
 @Composable
 fun picture(base64: String?) = remember(base64) {
-    base64?.let { try { Base64.decode(it, Base64.DEFAULT).let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.asImageBitmap() } catch (_: IllegalArgumentException) { null } }
+    base64?.let { try { Base64.decode(it, Base64.DEFAULT).let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }?.apply { setHasMipMap(true) /* or thin lines break up when shown small */ }?.asImageBitmap() } catch (_: IllegalArgumentException) { null } }
 }
 
 /** One that isn't square, as before there was a crop page, fills its tile. */

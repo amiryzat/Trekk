@@ -32,9 +32,9 @@ class CropPictureTest {
 
     @Test fun aLogoKeepsItsTransparencyAndIsNeverEnlarged() {
         val logo = read(file(1200, 600)).made(CropUse.LOGO)
-        assertEquals(256 to 256, logo.width to logo.height)
-        assertEquals(Color.RED, logo.getPixel(10, 128)); assertEquals(0, logo.getPixel(245, 128))
-        assertEquals(Color.RED, read(file(1200, 600)).made(CropUse.LOGO, ImageCrop(2.0, 0.0, 0.5)).getPixel(245, 128))
+        assertEquals(512 to 512, logo.width to logo.height)
+        assertEquals(Color.RED, logo.getPixel(20, 256)); assertEquals(0, logo.getPixel(490, 256))
+        assertEquals(Color.RED, read(file(1200, 600)).made(CropUse.LOGO, ImageCrop(2.0, 0.0, 0.5)).getPixel(490, 256))
         assertEquals(40, read(file(80, 40)).made(CropUse.LOGO).width)
     }
 
