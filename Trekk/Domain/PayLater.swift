@@ -674,7 +674,7 @@ struct PayLaterLedger: Equatable, Sendable {
                 let outside = Set(purchase.reminderPaidNumbers).union(purchase.paidBeforeCount > 0 ? Array(1...purchase.paidBeforeCount) : [])
                 return instalments.map {
                     var line = PayLaterLine(purchaseID: purchase.id, accountID: accountID,
-                                            item: purchase.isCharge ? "Late charge" : purchase.item,
+                                            item: purchase.isCharge ? "Late charge" : purchase.title,
                                             number: $0.number, count: instalments.count,
                                             dueDate: calendar.startOfDay(for: $0.dueDate), amountSen: $0.amountSen,
                                             isEstimate: purchase.isEstimate, isCharge: purchase.isCharge)
@@ -846,20 +846,51 @@ extension Transaction {
     var paidInstalment: Int? { payLaterInstalment ?? extra.matchedPayment.flatMap { $0 > 0 ? $0 : nil } }
 }
 
-/// A bank alert may have logged an instalment's payment before it is recorded here. Trekk only asks; it never links by
-/// itself. Ported to Android in `domain/PayLater.kt`; change both.
+/// A bank alert may have logged an instalment's payment before it is recorded here. Trekk only asks; what it links by
+/// itself is in `PlanPayments`. Ported to Android in `domain/PayLater.kt`; change both.
 struct LoggedPaymentFound: Error {
     /// The user's answer: ask, link this row, or record another payment.
     enum Answer { case ask, this(UUID), another }
 
     /// Closest to the payment's date first.
     let payments: [Transaction]
+    /// What was ticked or typed. A payment of more than that covers other instalments too.
+    var amountSen: Int?
 
     static func candidates(_ amountSen: Int, from accountID: UUID, on date: Date, in transactions: [Transaction]) -> [Transaction] {
         func gap(_ t: Transaction) -> TimeInterval { t.occurredAt.map { abs($0.timeIntervalSince(date)) } ?? .infinity }
         return transactions.filter {
             $0.status == .confirmed && $0.type == .expense && $0.amountSen == amountSen && $0.accountID == accountID
-                && $0.payLaterPurchaseID == nil && $0.subscriptionPayment == nil && $0.extra.debtID == nil && $0.extra.groupID == nil && gap($0) <= 7 * 86_400
+                && !$0.paysPlan && $0.subscriptionPayment == nil && $0.extra.debtID == nil && $0.extra.groupID == nil && gap($0) <= 7 * 86_400
         }.sorted { (gap($0), $0.id.uuidString) < (gap($1), $1.id.uuidString) }
+    }
+}
+
+extension PayLaterLedger {
+    /// Repayments: expenses recorded for a plan (the spending happens when an instalment is paid), plus
+    /// transfers into a PayLater account written by builds before 65.
+    static func payments(from transactions: [Transaction], purchases: [PayLaterPurchase],
+                         accountIDs: Set<UUID>) -> [PayLaterPayment] {
+        let accountFor = Dictionary(purchases.map { ($0.id, $0.accountID) }, uniquingKeysWith: { first, _ in first })
+        return transactions.flatMap { t -> [PayLaterPayment] in
+            guard t.status == .confirmed, let amount = t.amountSen, let date = t.occurredAt else { return [] }
+            // One payment for several instalments counts for each of them.
+            if t.type == .expense, !t.planParts.isEmpty {
+                return t.planParts.compactMap { part in
+                    accountFor[part.purchaseID].map {
+                        PayLaterPayment(id: t.id, accountID: $0, date: date, amountSen: part.amountSen, purchaseID: part.purchaseID, instalment: part.instalment)
+                    }
+                }
+            }
+            if t.type == .expense, let purchaseID = t.payLaterPurchaseID, let account = accountFor[purchaseID] {
+                return [PayLaterPayment(id: t.id, accountID: account, date: date, amountSen: amount,
+                                        purchaseID: purchaseID, instalment: t.paidInstalment)]
+            }
+            if t.type == .transfer, let to = t.destinationAccountID, accountIDs.contains(to) {
+                return [PayLaterPayment(id: t.id, accountID: to, date: date, amountSen: amount,
+                                        purchaseID: t.payLaterPurchaseID, instalment: t.paidInstalment)]
+            }
+            return []
+        }
     }
 }

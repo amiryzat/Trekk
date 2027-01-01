@@ -40,7 +40,7 @@ class Reminders : BroadcastReceiver() {
 
         /** Right after an update, which may have taught Trekk new wordings: the alerts it couldn't read are read again. */
         private fun lookBack(context: Context, store: Store) { try {
-            val read = store.write { pairOwnTransfers(); readReview().also { settleFuelHolds() } }
+            val read = store.write { pairOwnTransfers(); readReview().also { settleFuelHolds(); combinePlanPayments() } }
             store.book().let { book -> read.mapNotNull { book[Kinds.transactions][it] }.forEach { Notices.logged(context, book, it) } }
             if (read.isNotEmpty()) { BudgetAlerts.check(context, store); Sync.get(context).again() }
         } catch (e: Exception) { android.util.Log.e("Trekk", "Alerts not read again: ${e.javaClass.simpleName}") } } // Trekk tries again when it opens

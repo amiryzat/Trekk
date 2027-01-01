@@ -163,7 +163,7 @@ sealed interface BillItem {
         override val paidSen get() = line.paidSen
         override val isPaid get() = line.remainingSen == 0L
         override val accountId get() = plan.paidFromAccountId
-        override val name get() = plan.item
+        override val name get() = plan.title
     }
 }
 

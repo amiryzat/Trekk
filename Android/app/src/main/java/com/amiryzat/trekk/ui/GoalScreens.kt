@@ -793,7 +793,7 @@ private fun BillsHalf(chosen: MutableState<YearMonth>, switch: @Composable () ->
                     val profile = book[Kinds.payLaterAccounts][plan.accountId]
                     val running = profile?.isRunningBalance == true
                     // A running balance's bill is shown under its line's name.
-                    TickRow(done, if (running) book.account(plan.accountId)?.name ?: plan.item else plan.item, done || plan.paymentMode != BillPayment.AUTOMATIC || line.due <= today, {
+                    TickRow(done, if (running) book.account(plan.accountId)?.name ?: plan.title else plan.title, done || plan.paymentMode != BillPayment.AUTOMATIC || line.due <= today, {
                         ui.write(failed, { it: Unit -> if (!done) felt(it) }) { if (done) untickInstalment(plan.id, line.number) else tickInstalment(plan.id, line.number) }
                     }, { ProviderBadge(profile?.provider, plan.logo ?: profile?.logo, 36.dp) }, listOfNotNull(if (running) plan.item else "${line.number} of ${line.count}".takeIf { line.count > 1 },
                         "${Money.format(line.paidSen)} paid".takeIf { !done && line.paidSen > 0 }, if (done) "Paid" else line.due.dueText(today),

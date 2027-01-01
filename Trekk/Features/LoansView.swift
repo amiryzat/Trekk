@@ -161,7 +161,7 @@ struct PayLaterProviderView: View {
                 ForEach(plans.sorted { $0.purchaseDate > $1.purchaseDate }) { plan in
                     let left = ledger.remainingSen(for: plan.id)
                     Button { route = .purchase(plan.id) } label: {
-                        DebtRow(provider: nil, title: plan.item,
+                        DebtRow(provider: nil, title: plan.title,
                                 status: left > 0 ? "\(ledger.paidCount(for: plan.id)) of \(ledger.lines(for: plan.id).count) paid" : plan.endTitle, warns: false,
                                 amount: Money.format(left > 0 ? left : plan.totalRepaymentSen), quiet: left <= 0)
                     }
@@ -241,7 +241,7 @@ struct PayLaterSettleForm: View {
                                                       fromAccountID: fromAccountID, logged: logged)
                 dismiss()
             } catch let found as LoggedPaymentFound {
-                question = LoggedPaymentQuestion(payments: found.payments, record: save)
+                question = LoggedPaymentQuestion(found, record: save)
             } catch { errorMessage = userMessage(for: error) }
         }
     }

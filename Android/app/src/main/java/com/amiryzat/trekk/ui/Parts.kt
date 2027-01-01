@@ -333,7 +333,7 @@ fun CardRow(icon: Int, title: String, subtitle: String? = null, modifier: Modifi
 
 /** One transaction inside a card. Opens the right screen for its kind; hold it to delete it. Swiped to the left it shows Delete, in every list. [duplicates]: in a day card, as on the iPhone, where it can be duplicated too. [inside]: how far the card reaches beyond its rows. */
 @Composable
-fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false, inside: Dp = 18.dp) {
+fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete", duplicates: Boolean = false, hidden: Boolean = false, inside: Dp = 18.dp, /** On a plan's page: a payment for several plans shows its part, and only that is taken back. */ of: String? = null) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val account = book.account(t.accountId)?.name ?: if (t.extra.groupId != null) "Paid by others" else "Unknown account"
@@ -341,6 +341,8 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
     val transfer = t.type == TransactionType.TRANSFER
     // A PayLater payment shows its plan's picture, and what was bought rather than the note Trekk gave it.
     val plan = t.payLaterPurchaseId?.let { book[Kinds.purchases][it] }
+    // One payment for several instalments looks like the lender's.
+    val lender = plan?.accountId ?: t.planParts.firstNotNullOfOrNull { book[Kinds.purchases][it.purchaseId] }?.accountId
     val named = if (plan != null && t.note == "${book.account(plan.accountId)?.name} instalment") t.copy(note = null) else t
     val title = if (transfer) "$account → ${book.account(t.destinationId)?.name ?: "Unknown account"}" else named.title(category?.label(t.extra))
     val detail = when {
@@ -351,10 +353,10 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
         else -> category?.label(t.extra) ?: t.type?.label ?: "Transaction"
     }
     val incoming = t.type == TransactionType.INCOME || t.type == TransactionType.REFUND || t.type == TransactionType.BALANCE_INCREASE
-    val sen = t.amountSen?.let { if (hidden) "••••" else Money.format(it) }
+    val sen = (if (of != null) t.senFor(of) else t.amountSen)?.let { if (hidden) "••••" else Money.format(it) }
     val copy = if (duplicates && t.type?.isAdjustment != true) MenuItem("Duplicate", R.drawable.ic_add) { ui.push(form = true) { TransactionForm(copy = remember { t.duplicate(System.currentTimeMillis()) }) } } else null
     val deletes = remove == "Delete"
-    val gone = { ui.write("Couldn't delete") { if (deletes) deleteTransaction(t.id) else reversePayment(t.id) } }
+    val gone = { ui.write("Couldn't delete") { if (deletes) deleteTransaction(t.id) else reversePayment(t.id, of) } }
     val row = @Composable { HoldRow(MenuItem(remove, if (deletes) R.drawable.ic_delete else R.drawable.ic_undo, color = c.error, action = { gone() }), { ui.open(t) }, first = copy) {
         CardRow(when {
             transfer -> R.drawable.ic_swap_horiz
@@ -368,7 +370,7 @@ fun TransactionRow(t: Transaction, showDate: Boolean, remove: String = "Delete",
             iconColor = category?.let { c.category(it.color) } ?: c.financialHighlight,
             amount = when { sen == null -> "—"; hidden || transfer || t.type == null || t.accountId.isEmpty() -> sen; incoming -> "+$sen"; else -> "-$sen" },
             amountColor = if (incoming) c.income else if (transfer) c.muted else c.text, caption = if (transfer) "Transfer" else account, small = true, aligned = true, shrink = transfer,
-            badge = plan?.let { { book[Kinds.payLaterAccounts][it.accountId].let { profile -> ProviderBadge(profile?.provider, it.logo ?: profile?.logo) } } })
+            badge = lender?.let { { book[Kinds.payLaterAccounts][it].let { profile -> ProviderBadge(profile?.provider, if (plan == null) null else plan.logo ?: profile?.logo) } } })
     } }
     if (deletes) SwipeDelete(title, { gone() }, inside) { row() } else SwipeDelete(title, { gone() }, inside, "Reverse", R.drawable.ic_undo) { row() }
 }

@@ -17,7 +17,7 @@ fun Book.sharedBill(id: String): SharedBill? = item(SharedBillType, id)?.let { b
 
 fun Book.canShare(row: Transaction) = row.status == Status.CONFIRMED && row.extra.leftOut != true && row.extra.matchedPayment == null &&
     row.extra.debtId == null && row.extra.groupId == null && row.extra.splitId == null && row.linkedId == null &&
-    row.subscription == null && row.payLaterPurchaseId == null && !isPlanRecord(row.id) &&
+    row.subscription == null && !row.paysPlan && !isPlanRecord(row.id) &&
     row.amountSen != null && row.amountSen in 1L..Money.maxSen && account(row.accountId)?.provider?.let { it != Provider.PAYLATER } == true &&
     (row.type == TransactionType.EXPENSE || row.type == TransactionType.INCOME) &&
     transactions.none { it.linkedId == row.id }

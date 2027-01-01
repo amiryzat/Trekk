@@ -104,7 +104,7 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
     var balancesHidden get() = hidden; set(value) { hidden = value; prefs.edit().putBoolean("trekk.hideBalances", value).apply() }
     var problem by mutableStateOf<Pair<String, String>?>(null)
     /** A payment that may already be in Transactions, and what to do with the user's answer. */
-    var loggedPayment by mutableStateOf<Pair<List<Transaction>, (String) -> Unit>?>(null)
+    var loggedPayment by mutableStateOf<Pair<LoggedPaymentFound, (String) -> Unit>?>(null)
     /** The filters of the Statistics tab are pulled up, over the place of the bar that says what was logged. */
     var panelOpen by mutableStateOf(false)
     var swiped by mutableStateOf<Swiped?>(null)
@@ -144,7 +144,7 @@ class Ui(private val store: Store, private val scope: CoroutineScope, /** The ph
                 busy = false
                 then(result)
             } catch (e: CancellationException) { throw e } catch (e: LoggedPaymentFound) {
-                loggedPayment = e.payments to { write(failed, then, it, block) }
+                loggedPayment = e to { write(failed, then, it, block) }
             } catch (e: Exception) {
                 problem = failed to if (e is Problem) e.message!! else "Something went wrong saving your data. Please try again."
             } finally { busy = false }
@@ -181,24 +181,27 @@ fun Stack(ui: Ui, root: @Composable BoxScope.() -> Unit) {
         AlertDialog({ ui.problem = null }, { TextButton({ ui.problem = null }) { Text("OK", color = c.amber) } }, title = { Text(title, style = F.title3) },
             text = { Text(text, style = F.subhead, color = c.muted) }, containerColor = c.card)
     }
-    ui.loggedPayment?.let { (payments, record) -> LoggedPaymentQuestion(payments, { ui.loggedPayment = null }, record) }
+    ui.loggedPayment?.let { (found, record) -> LoggedPaymentQuestion(found, { ui.loggedPayment = null }, record) }
 }
 
 /** Asked when a payment may already be in Transactions, such as from a bank alert. */
 @Composable
-private fun LoggedPaymentQuestion(payments: List<Transaction>, close: () -> Unit, record: (String) -> Unit) {
+private fun LoggedPaymentQuestion(found: LoggedPaymentFound, close: () -> Unit, record: (String) -> Unit) {
     val book = LocalBook.current
-    @Composable fun title(t: Transaction) = "${t.title(null)} · ${book.account(t.accountId)?.name.orEmpty()} · ${Ledger.day(t.occurredAt).dayText} ${clock(t.occurredAt)}"
+    val payments = found.payments
+    /** One payment to the lender covered more than this. */
+    val isPart = found.sen != null && payments.any { it.amountSen != found.sen }
+    @Composable fun title(t: Transaction) = (if (isPart && payments.size > 1) "${Money.format(t.amountSen ?: 0)} · " else "") + "${t.title(null)} · ${book.account(t.accountId)?.name.orEmpty()} · ${Ledger.day(t.occurredAt).dayText} ${clock(t.occurredAt)}"
     val amount = Money.format(payments[0].amountSen ?: 0)
     val single = payments.size == 1
     AlertDialog(close, {
         Column(horizontalAlignment = Alignment.End) {
-            for (t in payments) TextButton({ close(); record(t.id) }) { Text(if (single) "This is that payment" else title(t), style = F.subhead.semi, color = c.amber) }
+            for (t in payments) TextButton({ close(); record(t.id) }) { Text(if (!single) title(t) else if (isPart) "It's part of this payment" else "This is that payment", style = F.subhead.semi, color = c.amber) }
             TextButton({ close(); record(ANOTHER_PAYMENT) }) { Text("Record another", style = F.subhead.semi, color = c.amber) }
             TextButton(close) { Text("Cancel", style = F.subhead.semi, color = c.muted) }
         }
     }, title = { Text("Already in Transactions?", style = F.title3) }, containerColor = c.card,
-        text = { Text(if (single) "$amount · ${title(payments[0])}" else "Choose the one that is this payment. Each is $amount.", style = F.subhead, color = c.muted) })
+        text = { Text(if (single) "$amount · ${title(payments[0])}" else if (isPart) "Choose the one that includes this payment." else "Choose the one that is this payment. Each is $amount.", style = F.subhead, color = c.muted) })
 }
 
 @Composable

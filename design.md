@@ -185,6 +185,8 @@ The brief above is the original direction. What shipped differs in these ways; `
 - Deleting or disconnecting asks in a centred alert with Cancel, never in a bubble on the control.
 - An Upcoming row has its title, when it is due, and on a third line the number of instalments or what was paid, so nothing runs into the amount.
 - Work without a known end shows the shared dot loader, beside its words. Form cards filled in by Trekk arrive one after another from the top.
+- A payment for several plans keeps the bank's name and shows the provider's logo. On a plan's own page it shows only that plan's share.
+- A plan for identical orders is titled "2× Name", with the number first so that a cut name keeps it. Quantity is a stepper row under the name; amounts that are typed are then named "per order", and what is worked out is for all of them.
 - A payment for a plan uses the plan's picture in place of the category symbol. The instalments listed in the plan form look like those on the plan's page, with a green tick when paid.
 - BNPL plans don't appear in Recent Activity when added. Each paid instalment shows there as an expense in the plan's category, named after the plan.
 - Bills & Debt uses the solid secondary canvas with shared cards. An estimate says "Estimate" beside its date. A possible late charge is a card of its own with a Charged button, and is in no total until then.

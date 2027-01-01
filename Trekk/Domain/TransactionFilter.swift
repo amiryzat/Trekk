@@ -276,6 +276,7 @@ extension Transaction {
         extra.debtID = nil
         extra.splitID = nil
         extra.matchedPayment = nil
+        extra.plans = nil
         extra.detected = nil
         extra.renamed = nil
         return TransactionDraft(type: type, amountSen: amountSen, occurredAt: date, accountID: accountID,

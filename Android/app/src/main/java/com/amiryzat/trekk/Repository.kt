@@ -403,7 +403,9 @@ fun Edit.saveTransaction(t: Transaction) {
         // The expense a refund was for can have been deleted on another phone.
         linkedId = t.linkedId.takeIf { t.type == TransactionType.REFUND && (it != old?.linkedId || it in book[Kinds.transactions]) }, autoCategory = false.takeIf { !transfer && t.categoryId != null },
         extra = named.extra.with(CategoryPick.of(t.categoryId.takeIf { !transfer }, t.extra))
-            .copy(matchedSubscription = old?.extra?.matchedSubscription.takeIf { cleared == null }),
+            .copy(matchedSubscription = old?.extra?.matchedSubscription.takeIf { cleared == null },
+                // When it no longer covers what it paid, those instalments open again.
+                plans = old?.extra?.plans?.let { parts -> parts.takeIf { t.type == TransactionType.EXPENSE && parts.sumOf { it.amountSen } <= (t.amountSen ?: 0) } ?: emptyList() }),
         csvMetadata = csv, status = Status.CONFIRMED, reviewReason = null, updatedAt = now, createdAt = old?.createdAt ?: now)
     check(saved)
     if (old != null) checkPeople(old, saved)
@@ -482,7 +484,7 @@ fun Edit.readReview(only: String? = null): List<String> {
 /** Automatic logs without a real category that nobody has edited. */
 fun Book.unsorted(): List<Transaction> = confirmed.filter {
     it.type == TransactionType.EXPENSE && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && it.merchant != null &&
-        it.extra.groupId == null && it.payLaterPurchaseId == null && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
+        it.extra.groupId == null && !it.paysPlan && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
 }
 private fun Book.isOther(id: String?) = category(id)?.let { CategoryRules.categoryKey(it.name) == CategoryRules.categoryKey(CategoryRules.other) } ?: true
 

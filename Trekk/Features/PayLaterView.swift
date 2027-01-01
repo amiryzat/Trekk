@@ -46,7 +46,7 @@ struct PayLaterSnapshot: Equatable {
     func payments(for accountID: UUID) -> [Transaction] {
         let plans = Set(purchases.filter { $0.accountID == accountID }.map(\.id))
         return transactions.filter {
-            $0.status == .confirmed && ($0.payLaterPurchaseID.map(plans.contains) == true
+            $0.status == .confirmed && ($0.payLaterPurchaseID.map(plans.contains) == true || $0.planParts.contains { plans.contains($0.purchaseID) }
                 || ($0.type == .transfer && $0.destinationAccountID == accountID))
         }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }
     }
@@ -426,7 +426,7 @@ struct PayLaterView: View {
                     ForEach(plans) { plan in
                         let profile = snapshot.profile(plan.accountID)
                         Button { route = .purchase(plan.id) } label: {
-                            DebtRow(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, title: plan.item,
+                            DebtRow(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, title: plan.title,
                                     status: "\(plan.endTitle) · \(snapshot.name(plan.accountID))", warns: false, amount: Money.format(plan.totalRepaymentSen), quiet: true)
                         }
                         .buttonStyle(.press)
@@ -592,7 +592,7 @@ struct DebtCard: View, Identifiable {
         let plans = snapshot.purchases.filter { snapshot.profile($0.accountID)?.isRunningBalance != true && ledger.remainingSen(for: $0.id) > 0 }.map { plan in
             let profile = snapshot.profile(plan.accountID), lines = ledger.lines(for: plan.id), next = ledger.nextLine(for: plan.id)
             return DebtCard(id: plan.id, kind: plan.isCharge ? .charge(PayLaterBill.ID(accountID: plan.accountID, month: Ledger.startOfMonth(containing: next?.dueDate ?? plan.purchaseDate))) : .plan(plan.id),
-                            provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, title: plan.item, lender: snapshot.name(plan.accountID),
+                            provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, title: plan.title, lender: snapshot.name(plan.accountID),
                             remainingSen: ledger.remainingSen(for: plan.id), next: next, paid: lines.count > 1 ? (ledger.paidCount(for: plan.id), lines.count) : nil)
         }
         let accounts = snapshot.payLaterAccounts.compactMap { account -> DebtCard? in
@@ -717,6 +717,8 @@ struct PaymentsCard: View {
     let title: String
     let payments: [Transaction]
     let accounts: [Account]
+    /// On a plan's page: a payment for several plans shows its part, and only that is taken back.
+    var plan: UUID? = nil
     /// The page shows the form, so that it keeps what is typed while another app is in front.
     let edit: (Transaction) -> Void
     @State private var errorMessage: String?
@@ -732,7 +734,7 @@ struct PaymentsCard: View {
                     VStack(spacing: 0) {
                         if payment.id != payments.first?.id { Rectangle().fill(Theme.divider).frame(height: 0.5) }
                         HoldRow { edit(payment) } label: {
-                            TransactionRow(transaction: payment, accounts: accounts, categories: [],
+                            TransactionRow(transaction: shown(payment), accounts: accounts, categories: [],
                                            showDate: true, grouped: true, compact: true, smallText: true)
                         } menu: { Button("Reverse payment", glyph: "arrow.uturn.backward", role: .destructive) { reverse(payment) } }
                         .swipeToDelete("Reverse", symbol: "arrow.uturn.backward", inCard: true) { reverse(payment) }
@@ -746,8 +748,15 @@ struct PaymentsCard: View {
         } message: { Text(errorMessage ?? "") }
     }
 
+    private func shown(_ payment: Transaction) -> Transaction {
+        guard let plan, !payment.planParts.isEmpty else { return payment }
+        var part = payment
+        part.amountSen = payment.sen(for: plan)
+        return part
+    }
+
     private func reverse(_ payment: Transaction) {
-        do { try repository.reversePayLaterPayment(id: payment.id) } catch { errorMessage = userMessage(for: error) }
+        do { try repository.reversePayLaterPayment(id: payment.id, plan: plan) } catch { errorMessage = userMessage(for: error) }
     }
 }
 
@@ -827,8 +836,8 @@ struct PayLaterPurchaseDetailView: View {
                         FoldCard(title: "Schedule", note: "\(plan.effectiveInstalments.count)") { schedule(plan, lines: lines) }
                     }
                     PaymentsCard(repository: repository, title: "Payments", payments: snapshot.transactions.filter {
-                        $0.status == .confirmed && $0.payLaterPurchaseID == plan.id
-                    }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }, accounts: snapshot.accounts) { sheet = .payment($0) }
+                        $0.status == .confirmed && $0.pays(plan.id)
+                    }.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }, accounts: snapshot.accounts, plan: plan.id) { sheet = .payment($0) }
                     if !plan.adjustments.isEmpty { FoldCard(title: "Changes", note: "\(plan.adjustments.count)") { adjustments(plan) } }
                 }
                 .cardListRow()
@@ -846,21 +855,21 @@ struct PayLaterPurchaseDetailView: View {
         .emptyPage(plan == nil, "Plan not found", glyph: "bag")
         .safeAreaInset(edge: .bottom) { if plan != nil, left > 0 { BottomButton("Record payment") { sheet = .pay } } }
         .debtPages($route, repository: repository)
-        .alert("Delete \(plan?.item ?? "plan")?", isPresented: $confirmingDelete) {
+        .alert("Delete \(plan?.title ?? "plan")?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) {
                 do { try repository.deletePayLaterPurchase(id: purchaseID); dismiss() } catch { errorMessage = userMessage(for: error) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Its payments stay in Transactions.") }
         .sheet(item: $sheet) { sheet in if let plan { form(sheet, plan: plan, snapshot: snapshot) } }
-        .navigationTitle(plan?.item ?? "Plan")
+        .navigationTitle(plan?.title ?? "Plan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let plan {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 10) {
                         ProviderBadge(provider: profile?.provider ?? .custom, logo: plan.logo ?? profile?.logo, size: 34)
-                        PlanHeading(title: plan.item, lender: snapshot.name(plan.accountID))
+                        PlanHeading(title: plan.title, lender: snapshot.name(plan.accountID))
                     }
                     // The bar's buttons stand beside this. Without a width of its own a long name runs under them.
                     .frame(width: 240)

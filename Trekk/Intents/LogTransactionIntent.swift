@@ -90,7 +90,9 @@ enum LogTransactionHandler {
             if noise != nil { return "Skipped: not a payment" }
             if let transfer = pairedTransfer(item.id, repository) { return transfer }
             if let read = try? repository.readReview(only: item.id).first {
-                return settledFuel(read.id, repository) ?? confirm(read, account.name)
+                if let settled = settledFuel(read.id, repository) { return settled }
+                _ = try? repository.combinePlanPayments()
+                return confirm(read, account.name)
             }
             return "Logged for review (\(provider.displayName))"
 
@@ -108,6 +110,7 @@ enum LogTransactionHandler {
             if transaction.type == .transfer { return confirmTransfer(transaction, repository) }
             if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
             if let settled = settledFuel(transaction.id, repository) { return settled }
+            _ = try? repository.combinePlanPayments()
             return confirm(transaction, account.name, provider)
         }
     }
@@ -123,6 +126,7 @@ enum LogTransactionHandler {
         _ = try? repository.pairOwnTransfers()
         let read = (try? repository.readReview()) ?? []
         _ = try? repository.settleFuelHolds()
+        _ = try? repository.combinePlanPayments()
         for id in read.map(\.id) {
             guard let t = (try? repository.transactions())?.first(where: { $0.id == id }) else { continue }
             _ = confirm(t, (try? repository.accounts())?.first { $0.id == t.accountID }?.name ?? "")

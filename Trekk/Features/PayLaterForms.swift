@@ -305,7 +305,7 @@ struct PayLaterPaymentForm: View {
                 Section {
                     MoneyField(text: $amountText, large: true)
                     if let plan {
-                        LabeledContent("Plan", value: plan.item)
+                        LabeledContent("Plan", value: plan.title)
                     } else {
                         AccountPicker(title: "PayLater account", accounts: snapshot.payLaterAccounts, selection: Binding(get: { accountID }, set: { if let id = $0 { accountID = id } }))
                     }
@@ -350,7 +350,7 @@ struct PayLaterPaymentForm: View {
                                                      date: date, note: note, purchaseID: plan?.id, logged: logged)
                 dismiss()
             } catch let found as LoggedPaymentFound {
-                question = LoggedPaymentQuestion(payments: found.payments, record: save)
+                question = LoggedPaymentQuestion(found, record: save)
             } catch { errorMessage = userMessage(for: error) }
         }
     }
@@ -361,7 +361,15 @@ struct PayLaterPaymentForm: View {
 /// Asked when a payment may already be in Transactions, such as from a bank alert.
 struct LoggedPaymentQuestion {
     let payments: [Transaction]
+    /// One payment to the lender covered more than this.
+    let isPart: Bool
     let record: (LoggedPaymentFound.Answer) -> Void
+
+    init(_ found: LoggedPaymentFound, record: @escaping (LoggedPaymentFound.Answer) -> Void) {
+        payments = found.payments
+        isPart = found.amountSen.map { sen in found.payments.contains { $0.amountSen != sen } } ?? false
+        self.record = record
+    }
 }
 
 extension View {
@@ -369,14 +377,15 @@ extension View {
         alert("Already in Transactions?", isPresented: Binding(get: { question.wrappedValue != nil }, set: { if !$0 { question.wrappedValue = nil } }),
               presenting: question.wrappedValue) { asked in
             ForEach(asked.payments) { payment in
-                Button(asked.payments.count == 1 ? "This is that payment" : loggedPaymentTitle(payment)) { asked.record(.this(payment.id)) }
+                Button(asked.payments.count > 1 ? (asked.isPart ? "\(Money.format(payment.amountSen ?? 0)) · " : "") + loggedPaymentTitle(payment)
+                       : asked.isPart ? "It's part of this payment" : "This is that payment") { asked.record(.this(payment.id)) }
             }
             Button("Record another") { asked.record(.another) }
             Button("Cancel", role: .cancel) {}
         } message: { asked in
             let amount = Money.format(asked.payments.first?.amountSen ?? 0)
             Text(asked.payments.count == 1 ? "\(amount) · \(loggedPaymentTitle(asked.payments[0]))"
-                 : "Choose the one that is this payment. Each is \(amount).")
+                 : asked.isPart ? "Choose the one that includes this payment." : "Choose the one that is this payment. Each is \(amount).")
         }
     }
 }

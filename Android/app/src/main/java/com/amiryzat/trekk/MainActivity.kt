@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
 /** What falls due while Trekk is closed. Each step saves on its own, so one bad record can't hold up the rest. Returns what went wrong. */
 private fun dailyWork(store: Store): String? {
     store.book()
-    return listOf<Edit.() -> Unit>({ mergeDuplicateCategories() }, { tidyNames() }, { addLaterStarters() }, { groupLife() }, { generateDueRecurring() }, { payDueSubscriptions() }, { payDueInstalments() }, { categorizeLogged() }, { pairOwnTransfers() }, { settleFuelHolds() }, { readReview() }, { filterReview() })
+    return listOf<Edit.() -> Unit>({ mergeDuplicateCategories() }, { tidyNames() }, { addLaterStarters() }, { groupLife() }, { generateDueRecurring() }, { payDueSubscriptions() }, { payDueInstalments() }, { categorizeLogged() }, { pairOwnTransfers() }, { settleFuelHolds() }, { readReview() }, { combinePlanPayments() }, { filterReview() })
         .mapNotNull { step ->
             try { store.write { step() }; null }
             catch (e: Exception) { if (e is Problem) e.message else "Something went wrong saving your data. Please try again." }

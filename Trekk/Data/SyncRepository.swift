@@ -409,6 +409,7 @@ extension Repository {
             try resolveCrossPhone(newTransactions)
             try pairOwnTransfers()
             try settleFuelHolds()
+            try combinePlanPayments()
         }
         try tidyNames()
     }
