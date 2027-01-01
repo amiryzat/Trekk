@@ -306,7 +306,7 @@ A declined card payment never counts. Fuel paid through Setel counts at the fina
 ## 9. Privacy and security
 
 - Financial data may go only to Trekk's own Supabase project, and only after the user logs in. This includes the text of alerts kept in Review. It is not end-to-end encrypted: whoever manages the project can read it. No analytics. No Private Cloud Compute or third-party AI in version 1. The optional AI explainer uses the on-device model only and receives only figures Trekk already calculated. Background categorising sends the on-device model only a merchant name and the user's category names.
-- PayLater provider logos and brand artwork are not used; providers appear as neutral initial badges. (Account cards do show bank logos, at the user's request.)
+- PayLater providers and banks are shown with their own app icons, at the user's request; another lender has a bank icon. They are trademarks, so review this before publishing.
 - Check for OTP, TAC and verification codes **before** parsing, AI, logging or saving. Discard matches.
 - Only recognised payment, transfer, reload or refund messages are parsed. A message that looks financial but is not plainly a completed payment creates a review item with the provider, received time and filtered raw text. A message without an amount isn't stored. Promotions with an amount are kept as discarded rows, so Trekk can learn from them.
 - Raw notification text may be stored in review items for parser development. It must not appear in logs, exports, or error messages outside the review inbox.
@@ -340,7 +340,7 @@ TestFlight requires the paid Apple Developer Program.
 - Is Foundation Models available and accurate enough on the test iPhone, including for BM text?
 - Final app name.
 - TikTok PayLater's buyer fee is read as 1.5% per month of tenure plus 8% SST on the fee; the source table was unreadable. Check against a real checkout.
-- Atome, Grab PayLater, Lazada PayLater and Boost PayFlex: find published rates before adding defaults.
+- Atome, Grab PayLater, Lazada PayLater and Boost PayFlex have defaults from published pages and articles. None has been checked against a real checkout.
 - Instalment payments logged by a bank notification and by a Bills tick would count twice; should Trekk match them automatically?
 
 Bills and subscriptions without a picture display their selected category or subcategory icon.
