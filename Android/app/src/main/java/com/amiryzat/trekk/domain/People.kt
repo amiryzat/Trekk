@@ -6,13 +6,13 @@ import java.time.LocalDate
 
 /** Why a change to a debt or a split can't be made, in the app's words. */
 object PeopleProblem {
-    const val debtRow = "This belongs to Who Owes Who, so its type can't change. Edit the debt there."
+    const val debtRow = "This belongs to Paybacks, so its type can't change. Change or delete it there."
     const val refundRow = "This is a friend's share from Bill Split, so its type can't change. Untick them there instead."
     const val paidBack = "Someone has already paid you back for this. Untick them in Bill Split first."
     const val stillPaid = "Someone you removed has already paid you back. Untick them in Bill Split first."
 }
 
-// MARK: Who Owes Who
+// MARK: Loans
 
 /** [start] is the type of the row that lent or borrowed it, [back] of the rows that pay it back. They also tell the two apart. */
 enum class Direction(val label: String, val start: TransactionType, val back: TransactionType) {
@@ -22,43 +22,31 @@ enum class Direction(val label: String, val start: TransactionType, val back: Tr
 /** Paid back without an account in Trekk. */
 data class DebtPayment(val id: String, val amountSen: Long, val at: Long)
 
-/** [amountSen] is only used while no transaction says what was lent or borrowed. See [DebtLedger.totalSen]. */
+/** [amountSen] is only used while no transaction says what was lent or borrowed. See [DebtLedger.totalSen]. [personId]: who it is ([Payee]); null on those from before 0.34.0, then the name says it. */
 data class Debt(override val id: String, val person: String, val direction: Direction, val amountSen: Long, val at: Long, val due: LocalDate? = null, val note: String? = null,
-    val payments: List<DebtPayment> = emptyList()) : Record
+    val payments: List<DebtPayment> = emptyList(), val personId: String? = null) : Record
 
 /**
- * What is still owed, always worked out from the rows, so editing or deleting one is enough. Rows are told apart by
+ * What is still owed of each loan, always worked out from the rows, so editing or deleting one is enough. Rows are told apart by
  * type. A debt whose own row was deleted keeps its amount: the money was still lent.
  */
 class DebtLedger(val debts: List<Debt>, transactions: List<Transaction>) {
     /** [transaction] is null when no account was used. */
     data class Entry(val id: String, val debt: Debt, val at: Long, val amountSen: Long, val isPayment: Boolean, val transaction: Transaction? = null)
 
-    /** [lentSen] is still to come from them, [borrowedSen] still to pay them. */
-    data class Person(val id: String, val name: String, val debts: List<Debt>, val lentSen: Long, val borrowedSen: Long) {
-        val netSen get() = lentSen - borrowedSen
-        val isSettled get() = lentSen == 0L && borrowedSen == 0L
-    }
-
     private val rows = transactions.filter { it.status == Status.CONFIRMED && it.extra.debtId != null }.groupBy { it.extra.debtId }
     private fun rows(debt: Debt, type: TransactionType) = rows[debt.id].orEmpty().filter { it.type == type }
 
     fun totalSen(debt: Debt): Long = rows(debt, debt.direction.start).let { start -> if (start.isEmpty()) debt.amountSen else start.sumOf { it.amountSen ?: 0 } }
     fun paidSen(debt: Debt): Long = rows(debt, debt.direction.back).sumOf { it.amountSen ?: 0 } + debt.payments.sumOf { it.amountSen }
-    /** Never negative: too much paid back doesn't turn a loan around. [extraSen] says how much too much. */
+    /** Never negative: too much paid back doesn't turn a loan around. [netSen] has it too. */
     fun leftSen(debt: Debt): Long = maxOf(totalSen(debt) - paidSen(debt), 0)
-    fun extraSen(debt: Debt): Long = maxOf(paidSen(debt) - totalSen(debt), 0)
+    /** Above zero when they owe the user, also after too much was paid back. */
+    fun netSen(debt: Debt): Long = (totalSen(debt) - paidSen(debt)) * if (debt.direction == Direction.LENT) 1 else -1
 
     private fun left(debts: List<Debt>, direction: Direction) = debts.sumOf { if (it.direction == direction) leftSen(it) else 0 }
     val lentSen get() = left(debts, Direction.LENT)
     val borrowedSen get() = left(debts, Direction.BORROWED)
-
-    /** By name. Capitals, accents and spaces around it don't make somebody else. */
-    val people: List<Person> by lazy {
-        debts.groupBy { NameRules.fold(it.person) }.map { (key, all) ->
-            Person(key, all.last().person, all.sortedWith(compareByDescending<Debt> { it.at }.thenByDescending { it.id }), left(all, Direction.LENT), left(all, Direction.BORROWED))
-        }.sortedBy { it.id }
-    }
 
     /** Everything that happened, newest first. */
     fun history(debts: List<Debt>): List<Entry> = debts.flatMap { debt ->

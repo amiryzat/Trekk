@@ -48,7 +48,7 @@ object AlertPipeline {
         if (!OwnTransfers.isMove(p.type, p.method, p.merchant, names)) return null
         val opposite = if (p.type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
         val candidates = transactions.filter {
-            it.status == Status.CONFIRMED && it.extra.groupId == null && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.detectedName, names) &&
+            it.status == Status.CONFIRMED && !it.extra.isBetweenPeople && it.source == Source.NOTIFICATION && OwnTransfers.isMove(it.type, it.method, it.detectedName, names) &&
                 (if (p.type == TransactionType.EXPENSE) OwnTransfers.fits(p.method, it.detectedName, names) else OwnTransfers.fits(it.method, p.merchant, names)) &&
                 it.type == opposite && it.amountSen == p.amountSen && it.accountId != accountId && !it.paysPlan &&
                 abs(it.occurredAt - at) <= transferWindowMs
@@ -81,7 +81,7 @@ object AlertPipeline {
         fun isSame(name: String?) = key != null && name != null && asked.getOrPut(name) { CategoryRules.merchantKey(name) == key }
         val (keyword, words) = CategoryRules.category(merchant, note)
         val subscriptions = CategoryRules.categoryKey("Subscriptions")
-        val history = transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && !CategoryRules.isOther(byId[it.categoryId]) }
+        val history = transactions.filter { it.status == Status.CONFIRMED && it.autoCategory != true && !it.extra.isRepayment && !CategoryRules.isOther(byId[it.categoryId]) }
             .sortedWith(compareByDescending<Transaction> { it.updatedAt }.thenByDescending { it.createdAt })
         fun chosen(matches: (Transaction) -> Boolean): CategoryPick? {
             // Older automatic logs on the iPhone only ever assigned Subscriptions, and didn't record that it was automatic.

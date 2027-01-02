@@ -19,6 +19,7 @@ struct HomeView: View {
     @Query private var subscriptionModels: [SubscriptionModel]
     @Query private var payLaterProfiles: [PayLaterAccountModel]
     @Query private var payLaterPurchases: [PayLaterPurchaseModel]
+    @Query private var itemModels: [ItemModel]
     @Environment(\.tabRest) private var tabRest
     @State private var resting = Resting<HomeData>()
 
@@ -32,7 +33,8 @@ struct HomeView: View {
         return HomeData(data: data, confirmed: confirmed,
                         recent: Array(confirmed.sorted { ($0.occurredAt ?? .distantPast) > ($1.occurredAt ?? .distantPast) }.prefix(5)),
                         categories: categoryModels.map(\.value).sorted { $0.name < $1.name },
-                        budget: budgetModels.first { $0.categoryID == nil }?.value, subscriptions: subscriptionModels.map(\.value))
+                        budget: budgetModels.first { $0.categoryID == nil }?.value, subscriptions: subscriptionModels.map(\.value),
+                        paybacks: PaybackLedger(itemModels, data.transactions))
     }
 }
 
@@ -44,6 +46,7 @@ private struct HomeData: Equatable {
     /// The one for everything.
     let budget: Budget?
     let subscriptions: [Subscription]
+    let paybacks: PaybackLedger
 }
 
 private struct HomePage: View, @MainActor Equatable {
@@ -56,6 +59,7 @@ private struct HomePage: View, @MainActor Equatable {
     @State private var errorMessage: String?
     @State private var showingReviewInbox = false
     @State private var showingBills = false
+    @State private var showingPaybacks = false
     @Environment(PageOverTabs.self) private var page: PageOverTabs?
     @State private var accountsPage: AccountsTarget?
     @State private var sides = CardSides()
@@ -93,6 +97,8 @@ private struct HomePage: View, @MainActor Equatable {
                     budgetLeft
                     billsCard
                         .homeRow()
+                    paybacksCard
+                        .homeRow()
 
                     spendingTrend(shown.confirmed)
                         .homeRow()
@@ -124,10 +130,11 @@ private struct HomePage: View, @MainActor Equatable {
                 }
                 .environment(\.tabRest, nil)
             }
-            .onChange(of: showingBills || showingReviewInbox || sides.editing != nil) { page?.homeHasSheet = $1 }
+            .onChange(of: showingBills || showingPaybacks || showingReviewInbox || sides.editing != nil) { page?.homeHasSheet = $1 }
             .sheet(isPresented: $showingBills) {
                 BillsAndDebtSheet(repository: repository).environment(\.tabRest, nil)
             }
+            .sheet(isPresented: $showingPaybacks) { PaybacksSheet(repository: repository).environment(\.tabRest, nil) }
             .sheet(item: $sides.editing) { AccountQRSheet(repository: repository, accountID: $0.id) }
             .task(id: payLaterReminderKey(shown.data)) {
                 PayLaterReminders.schedule(bills: shown.data.ledger.bills, profiles: shown.data.profiles, names: names(shown.data),
@@ -201,20 +208,37 @@ private struct HomePage: View, @MainActor Equatable {
                                   purchases: data.purchases, ledger: data.ledger)
         let next = data.ledger.nextBill()
         let overdue = next?.status(today: .now) == .overdue
-        return Button { showingBills = true } label: {
+        return linkCard("Bills & Debt", symbol: "calendar.badge.checkmark",
+                        bills.leftSen > 0 ? "\(Money.format(bills.leftSen)) left to pay this month" : bills.paid.isEmpty ? "No bills this month" : "All paid this month",
+                        next.map { "\(Money.format(data.ledger.outstandingSen)) owed · \(Money.format($0.remainingSen)) \(overdue ? "overdue" : "due \(PayLaterFormat.day($0.dueDate))")" },
+                        warns: overdue) { showingBills = true }
+            .accessibilityIdentifier("open-bills")
+    }
+
+    private var paybacksCard: some View {
+        let ledger = shown.paybacks, open = ledger.open
+        let sums = [(ledger.collectSen, "to collect"), (ledger.oweSen, "to pay")].filter { $0.0 > 0 }.map { "\(Money.format($0.0)) \($0.1)" }
+        return linkCard("Paybacks", symbol: "person.2", sums.isEmpty ? "All settled" : sums.joined(separator: " · "),
+                        open.isEmpty ? nil : open.prefix(2).map(\.name).joined(separator: ", ") + (open.count > 2 ? " and \(open.count - 2) more" : "")) { showingPaybacks = true }
+            .accessibilityIdentifier("open-paybacks")
+    }
+
+    private func linkCard(_ title: String, symbol: String, _ first: String, _ second: String?, warns: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                IconBadge(symbol: "calendar.badge.checkmark", highlighted: true)
+                IconBadge(symbol: symbol, highlighted: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Bills & Debt")
+                    Text(title)
                         .font(Theme.font(.headline, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                    Text(bills.leftSen > 0 ? "\(Money.format(bills.leftSen)) left to pay this month" : bills.paid.isEmpty ? "No bills this month" : "All paid this month")
+                    Text(first)
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.muted)
-                    if let next {
-                        Text("\(Money.format(data.ledger.outstandingSen)) owed · \(Money.format(next.remainingSen)) \(overdue ? "overdue" : "due \(PayLaterFormat.day(next.dueDate))")")
+                    if let second {
+                        Text(second)
                             .font(Theme.font(.caption))
-                            .foregroundStyle(overdue ? Theme.warning : Theme.muted)
+                            .foregroundStyle(warns ? Theme.warning : Theme.muted)
+                            .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 4)
@@ -228,7 +252,6 @@ private struct HomePage: View, @MainActor Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.press)
-        .accessibilityIdentifier("open-bills")
     }
 
     private func payLaterReminderKey(_ data: PayLaterSnapshot) -> String {

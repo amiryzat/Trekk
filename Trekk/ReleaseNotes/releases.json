@@ -1,5 +1,18 @@
 [
   {
+    "iosBuild": "255",
+    "iosVersion": "1.0",
+    "androidBuild": 177,
+    "androidVersion": "0.34.0",
+    "features": [
+      "Paybacks shows who owes you and whom you owe, with one card for each person. It is on Home and in More.",
+      "Choose a payment that is already in Transactions instead of recording it again.",
+      "When a bank payment looks like a friend paying you back, Trekk asks. Once it knows the name, it adds an exact amount by itself, with Undo.",
+      "Ask for payment with a message and the QR of the account you choose."
+    ],
+    "improvements": ["Bill Splits are now inside Paybacks."]
+  },
+  {
     "iosBuild": "254",
     "iosVersion": "1.0",
     "androidBuild": 176,

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Trekk
 
-/// Who Owes Who and Bill Split. Every name and amount is synthetic. Android's `PeopleTest` and `PeopleStoreTest`
+/// Loans and the earlier Bill Split. Every name and amount is synthetic. Android's `PeopleTest` and `PeopleStoreTest`
 /// check the same rules.
 @MainActor @Suite("People") struct PeopleTests {
     let server = FakeServer()
@@ -56,10 +56,10 @@ import Testing
         #expect(try ledger().borrowedSen == 0)
         #expect(try repo.balanceSen(for: bank.id) == 11_000)
 
-        // Too much paid back never turns it around.
+        // Too much paid back never turns the loan around, but the extra is owed.
         try repo.payBack(debtID: lent.id, amountSen: 9_000, date: clock.time, accountID: nil)
-        #expect(try (ledger().lentSen, ledger().borrowedSen, ledger().extraSen(debt())) == (0, 0, 3_500))
-        #expect(try ledger().people.map(\.isSettled) == [true])
+        #expect(try (ledger().lentSen, ledger().borrowedSen, ledger().netSen(debt())) == (0, 0, -3_500))
+        #expect(try repo.paybacks().people.map(\.netSen) == [-3_500])
 
         // The other direction turns every row around. A form that was open doesn't lose the payments.
         lent.direction = .borrowed; lent.amountSen = 20_000; lent.person = "Synthetic B"

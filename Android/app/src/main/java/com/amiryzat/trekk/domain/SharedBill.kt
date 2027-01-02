@@ -14,7 +14,8 @@ enum class BillChargeType(val label: String) {
 }
 
 data class BillPerson(val id: String = UUID.randomUUID().toString(), val name: String = "", val isMe: Boolean = false,
-    val amountSen: Long = 0, val basisPoints: Int = 0, val paidSen: Long = 0, val favourite: Boolean = false)
+    val amountSen: Long = 0, val basisPoints: Int = 0, val paidSen: Long = 0, val favourite: Boolean = false,
+    /** Who it is in Paybacks ([Payee]). Null on those from before 0.34.0: then the name says it. */ val personId: String? = null)
 
 data class BillLine(val id: String = UUID.randomUUID().toString(), val name: String = "", val quantity: Int = 1, val unitSen: Long = 0,
     val discountSen: Long = 0, val weights: Map<String, Int> = emptyMap(), val byQuantity: Boolean = false) {
@@ -196,7 +197,8 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
         return BillResult(shares, net, dues, breakdown)
     }
 
-    fun shareText(summary: Boolean = false, person: String? = null): String {
+    /** [open]: what Paybacks says is still to pay. */
+    fun shareText(summary: Boolean = false, person: String? = null, open: List<BillDue>? = null): String {
         val result = try { calculate() } catch (_: Problem) { return "" }
         if (person != null && person !in result.shares) return ""
         val heading = title.ifEmpty { merchant.ifEmpty { "Shared bill" } }
@@ -212,7 +214,7 @@ data class SharedBill(override val id: String = UUID.randomUUID().toString(), va
                 text.add("• ${row.name}$count  ${Money.format(row.amountSen)}")
             }
         }
-        val dues = result.dues.filter { person == null || it.from == person || it.to == person }
+        val dues = (open ?: result.dues).filter { person == null || it.from == person || it.to == person }
         text.add(if (dues.isNotEmpty()) "\nStill to pay" else if (person == null) "\nEveryone settled" else "\nShare settled")
         for (due in dues) text.add("${name(due.from)} → ${name(due.to)}: ${Money.format(due.amountSen)}")
         text.add("\nSplit with Trekk")

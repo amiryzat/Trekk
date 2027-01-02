@@ -8,13 +8,13 @@ struct PeopleProblem: Error, Equatable {
     var message: String
     init(_ message: String) { self.message = message }
 
-    static let debtRow = PeopleProblem("This belongs to Who Owes Who, so its type can't change. Edit the debt there.")
+    static let debtRow = PeopleProblem("This belongs to Paybacks, so its type can't change. Change or delete it there.")
     static let refundRow = PeopleProblem("This is a friend's share from Bill Split, so its type can't change. Untick them there instead.")
     static let paidBack = PeopleProblem("Someone has already paid you back for this. Untick them in Bill Split first.")
     static let stillPaid = PeopleProblem("Someone you removed has already paid you back. Untick them in Bill Split first.")
 }
 
-// MARK: - Who Owes Who
+// MARK: - Loans
 
 struct Debt: SyncedItem {
     static let kind = "debt"
@@ -36,6 +36,8 @@ struct Debt: SyncedItem {
 
     var id = UUID()
     var person: String
+    /// Who it is (`Payee`). Nil on those from before build 255: then the name says it.
+    var personID: UUID?
     var direction: Direction
     /// Only used while no transaction says what was lent or borrowed. See `DebtLedger.totalSen`.
     var amountSen: Int
@@ -45,7 +47,7 @@ struct Debt: SyncedItem {
     var payments: [Payment]?
 }
 
-/// What is still owed, always worked out from the rows, so editing or deleting one is enough.
+/// What is still owed of each loan, always worked out from the rows, so editing or deleting one is enough.
 /// Rows are told apart by type. A debt whose own row was deleted keeps its amount: the money was still lent.
 struct DebtLedger {
     struct Entry: Identifiable, Equatable {
@@ -56,17 +58,6 @@ struct DebtLedger {
         var isPayment: Bool
         /// Nil when no account was used.
         var transaction: Transaction?
-    }
-
-    struct Person: Identifiable, Equatable {
-        var id: String
-        var name: String
-        var debts: [Debt]
-        /// Still to come from them, and still to pay them.
-        var lentSen: Int
-        var borrowedSen: Int
-        var netSen: Int { lentSen - borrowedSen }
-        var isSettled: Bool { lentSen == 0 && borrowedSen == 0 }
     }
 
     let debts: [Debt]
@@ -87,23 +78,15 @@ struct DebtLedger {
     func paidSen(_ debt: Debt) -> Int {
         sum(rows(debt, debt.direction.back)) + (debt.payments ?? []).reduce(0) { $0 + $1.amountSen }
     }
-    /// Never negative: too much paid back doesn't turn a loan around. `extraSen` says how much too much.
+    /// Never negative: too much paid back doesn't turn a loan around. `netSen` has it too.
     func leftSen(_ debt: Debt) -> Int { max(totalSen(debt) - paidSen(debt), 0) }
-    func extraSen(_ debt: Debt) -> Int { max(paidSen(debt) - totalSen(debt), 0) }
+    /// Above zero when they owe the user, also after too much was paid back.
+    func netSen(_ debt: Debt) -> Int { (totalSen(debt) - paidSen(debt)) * (debt.direction == .lent ? 1 : -1) }
 
     var lentSen: Int { debts.reduce(0) { $0 + ($1.direction == .lent ? leftSen($1) : 0) } }
     var borrowedSen: Int { debts.reduce(0) { $0 + ($1.direction == .borrowed ? leftSen($1) : 0) } }
 
-    /// By name. Capitals, accents and spaces around it don't make somebody else.
-    var people: [Person] {
-        Dictionary(grouping: debts) { Self.key($0.person) }.map { key, debts in
-            func left(_ direction: Debt.Direction) -> Int { debts.reduce(0) { $0 + ($1.direction == direction ? leftSen($1) : 0) } }
-            return Person(id: key, name: debts.last!.person, debts: debts.sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) },
-                          lentSen: left(.lent), borrowedSen: left(.borrowed))
-        }
-        .sorted { $0.id < $1.id }
-    }
-
+    /// Capitals, accents and spaces around a name don't make somebody else.
     static func key(_ name: String) -> String {
         name.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }

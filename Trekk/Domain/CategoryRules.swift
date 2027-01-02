@@ -35,6 +35,9 @@ enum CategoryRules {
         "finance": ["Professional Advice"],
         "income": ["Interest", "Grants & Aid", "Cashback & Vouchers", "Winnings", "Tax Refund", "Child Support", "Gifts"],
     ]
+    /// Those of version 4: what Paybacks gives its payments.
+    static let laterDetails = ["finance": [repayment, lending]]
+    static let repayment = "Repayment", lending = "Lent & Borrowed"
     /// Subcategories that said nearly the same became one (version 2), by the category's key. The old names as `normalizedName` leaves
     /// them. Nothing is rewritten: `Category.subcategories` shows the new one and `Category.subcategory(of:)` finds it for older entries.
     static let merged: [String: [(name: String, old: [String])]] = [
@@ -80,7 +83,7 @@ enum CategoryRules {
     }
     /// Defaults with a new name (version 3), by the category's key. They stay the same subcategory, so their entries follow.
     static let renamed = ["transport": ["car maintenance": "Maintenance"]]
-    static let starterVersion = 3
+    static let starterVersion = 4
 
     // MARK: Life & Entertainment (build 146)
 
@@ -641,6 +644,7 @@ enum CategoryRules {
         ("wallet.bifold", ["allowance", "elaun"]),
         ("storefront", ["sale", "sales", "jualan"]),
         ("house", ["rental"]),
+        ("person.2", ["lent", "borrowed", "hutang"]),
         ("arrow.uturn.backward", ["cashback", "vouchers", "voucher"]),
         ("trophy", ["winnings", "prize", "prizes"]),
     ]

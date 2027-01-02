@@ -858,7 +858,7 @@ struct LoggedPaymentFound: Error {
         func gap(_ t: Transaction) -> TimeInterval { t.occurredAt.map { abs($0.timeIntervalSince(date)) } ?? .infinity }
         return transactions.filter {
             $0.status == .confirmed && $0.type == .expense && $0.amountSen == amountSen && $0.accountID == accountID
-                && !$0.paysPlan && $0.subscriptionPayment == nil && $0.extra.debtID == nil && $0.extra.groupID == nil && gap($0) <= 7 * 86_400
+                && !$0.paysPlan && $0.subscriptionPayment == nil && !$0.extra.isBetweenPeople && gap($0) <= 7 * 86_400
         }.sorted { (gap($0), $0.id.uuidString) < (gap($1), $1.id.uuidString) }
     }
 }

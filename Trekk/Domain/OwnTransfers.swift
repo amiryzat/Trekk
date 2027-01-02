@@ -19,14 +19,22 @@ enum OwnTransfers {
     }
 
     /// Who past moves between the user's own accounts were sent to: the user, as each bank spells them.
-    static func ownNames(_ transactions: [Transaction]) -> Set<String> {
-        Set(transactions.filter { $0.type == .transfer && $0.status == .confirmed && $0.source == .notification }
-            .compactMap { letters($0.detectedName) })
+    static func ownNames(_ transactions: [Transaction]) -> Names {
+        let rows = transactions.filter { $0.status == .confirmed }
+        return Names(own: Set(rows.filter { $0.type == .transfer && $0.source == .notification }.compactMap { letters($0.detectedName) }),
+                     others: Set(rows.filter(\.extra.isRepayment).compactMap { letters($0.extra.detected) }))
+    }
+
+    struct Names {
+        var own: Set<String>
+        /// People in Paybacks, as their banks' payments name them. Money to or from them is never a move between the user's accounts.
+        var others: Set<String>
     }
 
     /// Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name:
     /// any other is a shop. One that says neither how nor to whom (AEON) might be; `fits` then looks at the other half.
-    static func isMove(_ type: TransactionType?, _ method: PaymentMethod?, _ merchant: String?, _ ownNames: Set<String>) -> Bool {
+    static func isMove(_ type: TransactionType?, _ method: PaymentMethod?, _ merchant: String?, _ ownNames: Names) -> Bool {
+        if isOther(merchant, ownNames) { return false }
         switch method {
         case .bankTransfer: return true
         case .qr:
@@ -39,13 +47,18 @@ enum OwnTransfers {
 
     /// Whether two halves belong together. When the outgoing one names nobody, money that came from somebody else
     /// isn't its other half.
-    static func fits(_ outMethod: PaymentMethod?, sender: String?, _ ownNames: Set<String>) -> Bool {
+    static func fits(_ outMethod: PaymentMethod?, sender: String?, _ ownNames: Names) -> Bool {
         outMethod != nil || sender == nil || isOwn(sender, ownNames)
     }
 
-    private static func isOwn(_ name: String?, _ ownNames: Set<String>) -> Bool {
+    static func isOwn(_ name: String?, _ ownNames: Names) -> Bool {
         guard let who = letters(name) else { return false }
-        return ownNames.contains { same($0, who) }
+        return ownNames.own.contains { same($0, who) }
+    }
+
+    private static func isOther(_ name: String?, _ ownNames: Names) -> Bool {
+        guard !ownNames.others.isEmpty, !isOwn(name, ownNames), let who = letters(name) else { return false }
+        return ownNames.others.contains { same($0, who) }
     }
 
     /// Banks cut a long name off at different lengths, and some leave the spaces out.
@@ -81,8 +94,8 @@ enum OwnTransfers {
     }
 
     /// One side of a bank transfer, or nil. For an unread alert, what its text says.
-    private static func leg(_ t: Transaction, _ names: Set<String>) -> Transaction? {
-        guard t.extra.groupID == nil, t.source == .notification, t.accountID != nil, t.occurredAt != nil, t.destinationAccountID == nil,
+    private static func leg(_ t: Transaction, _ names: Names) -> Transaction? {
+        guard !t.extra.isBetweenPeople, t.source == .notification, t.accountID != nil, t.occurredAt != nil, t.destinationAccountID == nil,
               !t.paysPlan, t.subscriptionPayment == nil else { return nil }
         if t.status == .confirmed {
             return isMove(t.type, t.paymentMethod, t.detectedName, names) && t.amountSen != nil && (t.type == .expense || t.type == .income) ? t : nil

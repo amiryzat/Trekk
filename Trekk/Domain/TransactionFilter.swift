@@ -270,10 +270,15 @@ extension Transaction {
     func duplicate(at date: Date) -> TransactionDraft {
         var extra = extra
         // Left out because it was a debt; the copy isn't one.
-        if extra.debtID != nil || extra.groupID != nil { extra.leftOut = nil }
+        if extra.isBetweenPeople { extra.leftOut = nil }
         extra.groupID = nil
         extra.personalSen = nil
         extra.debtID = nil
+        extra.personID = nil
+        extra.person = nil
+        extra.linkedPerson = nil
+        extra.before = nil
+        extra.notPayback = nil
         extra.splitID = nil
         extra.matchedPayment = nil
         extra.plans = nil

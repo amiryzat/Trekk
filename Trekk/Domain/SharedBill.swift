@@ -29,6 +29,8 @@ struct BillPerson: Codable, Equatable, Identifiable, Sendable {
     /// Original contribution at the till. Repayments are separate records.
     var paidSen = 0
     var favourite = false
+    /// Who it is in Paybacks (`Payee`). Nil on those from before build 255: then the name says it.
+    var personID: UUID?
 }
 
 struct BillLine: Codable, Equatable, Identifiable, Sendable {
@@ -293,7 +295,8 @@ struct SharedBill: SyncedItem, Subcategorised {
         return BillResult(shares: shares, net: net, dues: dues, breakdown: breakdown)
     }
 
-    func shareText(summary: Bool = false, person: UUID? = nil) -> String {
+    /// `dues`: what Paybacks says is still to pay.
+    func shareText(summary: Bool = false, person: UUID? = nil, dues open: [BillDue]? = nil) -> String {
         guard let result = try? calculate(), person.map({ result.shares[$0] != nil }) ?? true else { return "" }
         let heading = title.isEmpty ? (merchant.isEmpty ? "Shared bill" : merchant) : title
         var text = [heading]
@@ -310,7 +313,7 @@ struct SharedBill: SyncedItem, Subcategorised {
                 }
             }
         }
-        let dues = result.dues.filter { person == nil || $0.from == person || $0.to == person }
+        let dues = (open ?? result.dues).filter { person == nil || $0.from == person || $0.to == person }
         text.append(dues.isEmpty ? (person == nil ? "\nEveryone settled" : "\nShare settled") : "\nStill to pay")
         for due in dues { text.append("\(name(due.from)) → \(name(due.to)): \(Money.format(due.amountSen))") }
         text.append("\nSplit with Trekk")

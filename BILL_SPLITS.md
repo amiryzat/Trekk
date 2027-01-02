@@ -1,5 +1,7 @@
 # Bill Splits delivery checklist
 
+Since build 255 and Android 0.34.0 Bill Splits open from Paybacks. What friends still owe comes from `PaybackLedger`, so money paid back without naming a bill counts there too. See Paybacks in CLAUDE.md.
+
 Goal — scan or enter a bill, split every sen, save once, settle and share it on either phone while preserving old bills and balances.
 
 - [x] Read project guidance and Fable, inventory existing Bill Split, ledger, storage and sync. Baseline clean main at build 119. Connected iPhone and Android, tests restricted to simulators.

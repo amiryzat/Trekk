@@ -36,6 +36,16 @@ struct TransactionExtra: Extra, Subcategorised {
     /// A shared purchase or settlement. Only the purchase carries the user's personal expense.
     var groupID: UUID?
     var personalSen: Int?
+    /// This row paid that person back, or was paid by them (`PaybackLedger`).
+    var personID: UUID?
+    /// Their name in Paybacks. `merchant` is the bank's.
+    var person: String?
+    /// It was in Transactions before it was linked to a person or a loan, so unlinking keeps it.
+    var linkedPerson: Bool?
+    /// The category the user had chosen before it was linked, which comes back with unlinking.
+    var before: CategoryPick?
+    /// The user said it isn't somebody paying back, or took it out of Paybacks: Trekk never links it by itself (`PaybackMatch`).
+    var notPayback: Bool?
     var items: [ReceiptLine]?
     /// Already in Transactions when the user linked it to a plan, so undoing the payment keeps it. The instalment it
     /// paid, or 0 for the plan as a whole. It isn't in `payLaterInstalment`, because app versions before this delete
@@ -49,6 +59,11 @@ struct TransactionExtra: Extra, Subcategorised {
     var detected: String?
     /// The user named this row, or removed its name: it no longer follows `detected`.
     var renamed: Bool?
+
+    /// It belongs to Paybacks. Nothing that works by itself may turn it into something else.
+    var isBetweenPeople: Bool { debtID != nil || groupID != nil || personID != nil }
+    /// Only money between people, not something that was bought.
+    var isRepayment: Bool { debtID != nil || personID != nil || (groupID != nil && personalSen == nil) }
 }
 
 struct CategoryExtra: Extra {

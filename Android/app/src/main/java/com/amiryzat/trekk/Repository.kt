@@ -490,7 +490,7 @@ fun Edit.readReview(only: String? = null): List<String> {
 /** Automatic logs without a real category that nobody has edited. */
 fun Book.unsorted(): List<Transaction> = confirmed.filter {
     it.type == TransactionType.EXPENSE && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) && it.merchant != null &&
-        it.extra.groupId == null && !it.paysPlan && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
+        !it.extra.isBetweenPeople && !it.paysPlan && it.subscription == null && it.updatedAt == it.createdAt && isOther(it.categoryId) && (it.categoryId == null || it.autoCategory == true)
 }
 fun Book.isOther(id: String?) = CategoryRules.isOther(category(id))
 

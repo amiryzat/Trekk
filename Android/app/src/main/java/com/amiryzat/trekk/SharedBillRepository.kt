@@ -3,7 +3,7 @@ package com.amiryzat.trekk
 import com.amiryzat.trekk.domain.*
 import kotlin.math.abs
 
-const val editSplitInstead = "Manage this payment in Bill Splits."
+const val editSplitInstead = "Manage this payment in Paybacks."
 private const val changed = "This split or a linked payment changed. Open the split again after syncing."
 
 /** Payments are separate synced items. Account and category reassignments follow the actual purchase. */
@@ -16,11 +16,14 @@ fun Book.sharedBill(id: String): SharedBill? = item(SharedBillType, id)?.let { b
 }
 
 fun Book.canShare(row: Transaction) = row.status == Status.CONFIRMED && row.extra.leftOut != true && row.extra.matchedPayment == null &&
-    row.extra.debtId == null && row.extra.groupId == null && row.extra.splitId == null && row.linkedId == null &&
+    !row.extra.isBetweenPeople && row.extra.splitId == null && row.linkedId == null &&
     row.subscription == null && !row.paysPlan && !isPlanRecord(row.id) &&
     row.amountSen != null && row.amountSen in 1L..Money.maxSen && account(row.accountId)?.provider?.let { it != Provider.PAYLATER } == true &&
     (row.type == TransactionType.EXPENSE || row.type == TransactionType.INCOME) &&
     transactions.none { it.linkedId == row.id }
+
+/** With what the lender and the friends have paid of them. */
+val Book.sharedBills get() = items(SharedBillType).mapNotNull { sharedBill(it.id) }
 
 /** Match the bank movement, never an allocated share. The user always chooses. */
 fun Book.billMatches(type: TransactionType, amount: Long, at: Long, account: String?, merchant: String? = null) =
@@ -79,7 +82,11 @@ fun Edit.saveSharedBill(input: SharedBill, previous: SharedBill? = null): String
         requireCurrent(previous)
         if (input.id != previous.id || input.me?.id != previous.me?.id || input.expenseId != previous.expenseId || input.linked != previous.linked) throw Problem(changed)
     } else if (input.id in book[Kinds.items]) throw Problem(changed)
-    val bill = input.copy(payments = previous?.payments.orEmpty(), people = input.people.map { it.copy(name = it.name.trim()) })
+    val ledger = book.paybacks
+    val bill = input.copy(payments = previous?.payments.orEmpty(), people = input.people.map { one ->
+        val name = one.name.trim()
+        one.copy(name = name, personId = if (one.isMe || name.isEmpty()) null else ledger.payee(name).id)
+    })
     val result = bill.calculate()
     val me = bill.me ?: throw Problem("Add yourself to this split.")
     val share = result.shares.getValue(me.id)

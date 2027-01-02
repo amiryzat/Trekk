@@ -135,12 +135,12 @@ class Report(val period: ReportPeriod, transactions: Collection<Transaction>, ac
         }
         barParts = parts(spending, Ledger::spendingSen)
         incomeBarParts = parts(income) { it.incomeSen }
-        val groups = rows.filter { it.extra.groupId != null }
+        val groups = rows.filter { it.extra.groupId != null || it.extra.personId != null }
         cashInBars = if (groups.isEmpty()) incomeBars else bars(rows) {
-            if (it.extra.groupId != null && it.type == TransactionType.INCOME) it.amountSen ?: 0 else it.incomeSen
+            if ((it.extra.groupId != null || it.extra.personId != null) && it.type == TransactionType.INCOME) it.amountSen ?: 0 else it.incomeSen
         }
         cashOutBars = if (groups.isEmpty()) this.bars else bars(rows) {
-            if (it.extra.groupId != null) it.amountSen?.takeIf { _ -> it.type == TransactionType.EXPENSE && it.accountId.isNotEmpty() } ?: 0 else Ledger.spendingSen(it)
+            if (it.extra.groupId != null || it.extra.personId != null) it.amountSen?.takeIf { _ -> it.type == TransactionType.EXPENSE && it.accountId.isNotEmpty() } ?: 0 else Ledger.spendingSen(it)
         }
     }
 

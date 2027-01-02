@@ -34,7 +34,22 @@ data class TransactionExtra(
     val matchedSubscription: Boolean? = null,
     /** Several instalments this one payment covered ([PlanPayments]). Empty: the user said it isn't for them, so it is never linked by itself. */
     val plans: List<PlanPart>? = null,
-) : Subcategorised
+    /** This row paid that person back, or was paid by them ([PaybackLedger]). */
+    val personId: String? = null,
+    /** Their name in Paybacks. `merchant` is the bank's. */
+    val person: String? = null,
+    /** It was in Transactions before it was linked to a person or a loan, so unlinking keeps it. */
+    val linkedPerson: Boolean? = null,
+    /** The category the user had chosen before it was linked, which comes back with unlinking. */
+    val before: CategoryPick? = null,
+    /** The user said it isn't somebody paying back, or took it out of Paybacks: Trekk never links it by itself ([PaybackMatch]). */
+    val notPayback: Boolean? = null,
+) : Subcategorised {
+    /** It belongs to Paybacks. Nothing that works by itself may turn it into something else. */
+    val isBetweenPeople get() = debtId != null || groupId != null || personId != null
+    /** Only money between people, not something that was bought. */
+    val isRepayment get() = debtId != null || personId != null || groupId != null && personalSen == null
+}
 
 /**
  * Its subcategories ([Category.subcategories]): [details] are the names of those on offer, for app versions before 0.14.0. No [subs] means

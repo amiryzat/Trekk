@@ -19,8 +19,8 @@ class SplitScreenTest : PretendScreen() {
             sees(label)
         }
         org.junit.Assert.assertNull(find("Bill Splits"))
-        tap("More")
-        reveal("Bill Splits")
+        reveal("Paybacks")
+        tap("Paybacks")
         tap("Bill Splits")
         tap("Scan receipt")
         sees("Import Receipt Image")
@@ -43,8 +43,8 @@ class SplitScreenTest : PretendScreen() {
         open()
         sees("Spent this week")
         org.junit.Assert.assertNull(find("Bill Splits"))
-        tap("More")
-        reveal("Bill Splits")
+        reveal("Paybacks")
+        tap("Paybacks")
         tap("Bill Splits")
         sees("Everyone settled")
     }

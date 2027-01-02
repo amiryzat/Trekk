@@ -182,7 +182,7 @@ private struct AccountCardBack: View {
 
 extension [ItemModel] {
     /// The account's own. Until it has one, it takes the layout, design and hidden number that all accounts had, but not the photo.
-    fileprivate func qrLook(_ account: UUID) -> QRLook {
+    func qrLook(_ account: UUID) -> QRLook {
         let looks = values(QRLook.self), id = QRLook.id(of: account)
         if let own = looks.first(where: { $0.id == id }) { return own }
         var look = looks.first { $0.id == UUID(stable: QRLook.kind) } ?? QRLook()
@@ -191,7 +191,7 @@ extension [ItemModel] {
         (look.blur, look.poster, look.card) = (nil, nil, nil)
         return look
     }
-    fileprivate func qrPhoto(_ account: UUID) -> ItemModel? {
+    func qrPhoto(_ account: UUID) -> ItemModel? {
         let id = QRBackground.id(of: account)
         return first { $0.id == id }
     }
@@ -386,7 +386,7 @@ private struct QRCardFace<Buttons: View>: View {
 }
 
 /// What is sent: the bank on top, the QR, and whose it is.
-private struct QRPoster: View {
+struct QRPoster: View {
     let details: QRDetails
     let layout: QRLayout
     /// A `CardDesign`, or empty for the card's own.
@@ -432,7 +432,7 @@ private struct QRPoster: View {
 
 /// What the picture that is sent is made from. It is made before the tap: made at the tap, it froze the page until the
 /// share sheet came.
-private struct QRPicture: Equatable {
+struct QRPicture: Equatable {
     let details: QRDetails
     let look: QRLook
     /// The photo's item as stored, opened only when a picture is made.
@@ -463,29 +463,29 @@ private struct QRPicture: Equatable {
 
 /// Sends the made picture; faint and without effect for the moment in which there is none. The system's own share
 /// sheet gets the file itself: WhatsApp and Telegram could not open one wrapped by `ShareLink` (black, or nothing at all).
-private struct QRShareLink<Label: View>: View {
+struct QRShareLink<Label: View>: View {
     let file: URL?
     @ViewBuilder let label: Label
 
     var body: some View {
         // A button also while there is no picture, or the tap would reach the card below.
-        Button { if let file { share(file) } } label: { label.opacity(file == nil ? 0.4 : 1) }
+        Button { if let file { shareSheet(file) } } label: { label.opacity(file == nil ? 0.4 : 1) }
     }
+}
 
-    /// Presented over whatever is on screen: a `.sheet` on a card in a list is built anew when Trekk comes back.
-    private func share(_ file: URL) {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-        guard var top = scene?.keyWindow?.rootViewController else { return }
-        while let next = top.presentedViewController { top = next }
-        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        sheet.popoverPresentationController?.sourceView = top.view
-        top.present(sheet, animated: true)
-    }
+/// Presented over whatever is on screen: a `.sheet` on a card in a list is built anew when Trekk comes back.
+@MainActor func shareSheet(_ item: Any) {
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+    guard var top = scene?.keyWindow?.rootViewController else { return }
+    while let next = top.presentedViewController { top = next }
+    let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = top.view
+    top.present(sheet, animated: true)
 }
 
 extension View {
     /// Keeps `file` the picture of `picture`, made once the page has come to rest.
-    fileprivate func makes(_ picture: QRPicture?, into file: Binding<URL?>) -> some View {
+    func makes(_ picture: QRPicture?, into file: Binding<URL?>) -> some View {
         task(id: picture) {
             if let old = file.wrappedValue { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
             file.wrappedValue = nil

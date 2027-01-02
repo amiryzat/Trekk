@@ -191,7 +191,9 @@ object Kinds {
         set("pay_later_purchase_id", it.payLaterPurchaseId); set("pay_later_instalment", it.payLaterInstalment)
         set("logged_by", it.loggedBy); set("created_at", time(it.createdAt)); set("edited_at", time(it.updatedAt))
         extra { putOpt("leftOut", it.extra.leftOut); putPick(it.extra); putId("debtID", it.extra.debtId); putId("splitID", it.extra.splitId); putOpt("items", it.extra.items?.let(::linesJson)); putOpt("matchedPayment", it.extra.matchedPayment)
-            putId("groupID", it.extra.groupId); putOpt("personalSen", it.extra.personalSen); putOpt("detected", it.extra.detected); putOpt("renamed", it.extra.renamed); putOpt("matchedSubscription", it.extra.matchedSubscription); putOpt("plans", it.extra.plans?.let(::plansJson)) }
+            putId("groupID", it.extra.groupId); putOpt("personalSen", it.extra.personalSen); putOpt("detected", it.extra.detected); putOpt("renamed", it.extra.renamed); putOpt("matchedSubscription", it.extra.matchedSubscription); putOpt("plans", it.extra.plans?.let(::plansJson))
+            putId("personID", it.extra.personId); putOpt("person", it.extra.person); putOpt("linkedPerson", it.extra.linkedPerson); putOpt("notPayback", it.extra.notPayback)
+            it.extra.before?.let { old -> put("before", JSONObject().putId("categoryID", old.categoryId).putPick(old)) } }
     }, {
         val created = ms("created_at") ?: 0
         val billed = day("subscription_billing_date")
@@ -201,7 +203,8 @@ object Kinds {
             text("linked_transaction_id"), text("logged_by"), text("provider_reference"), text("csv_metadata"), text("csv_import_key"),
             text("subscription_id")?.let { id -> billed?.let { SubscriptionLink(id, it, text("previous_subscription_payment_id"), bool("automatic_subscription_payment") ?: false) } },
             text("pay_later_purchase_id"), int("pay_later_instalment"),
-            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen"), text("detected"), bool("renamed"), id("subcategoryID"), bool("matchedSubscription"), plans("plans")) })
+            extra(TransactionExtra()) { TransactionExtra(bool("leftOut"), text("detail"), id("debtID"), id("splitID"), lines("items"), int("matchedPayment"), id("groupID"), long("personalSen"), text("detected"), bool("renamed"), id("subcategoryID"), bool("matchedSubscription"), plans("plans"), id("personID"), text("person"), bool("linkedPerson"),
+                optJSONObject("before")?.run { CategoryPick(id("categoryID"), id("subcategoryID"), text("detail")) }, bool("notPayback")) })
     })
 
     val settings = Kind<MoneySetting>("money_settings", { set("setting", it.name); set("value_sen", it.sen); set("edited_at", time(it.updatedAt)) },
@@ -245,6 +248,8 @@ class Book(val tables: Map<Kind<*>, Map<String, Record>> = emptyMap(), val apps:
         a.id to if (a.id in this[Kinds.payLaterAccounts]) (ledger.creditSen[a.id] ?: 0) - ledger.outstandingSen(a.id) else Ledger.balanceSen(a, confirmed)
     } }
     /** What the user can spend: no credit cards or PayLater, and nothing left out of Net Worth. */
+    /** Who owes whom, from everything between people. */
+    val paybacks by lazy { PaybackLedger(items(DebtType), sharedBills, items(PersonPaymentType), confirmed) }
     val availableSen by lazy { payable.filter { it.provider != Provider.CREDIT_CARD && it.extra.leftOutOfNetWorth != true }.sumOf { balances[it.id] ?: 0 } }
 
     /** Oldest first. One this version can't read is skipped. */

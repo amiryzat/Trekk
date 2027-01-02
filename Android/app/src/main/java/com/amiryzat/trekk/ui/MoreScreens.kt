@@ -212,8 +212,7 @@ fun MoreTab(dark: Boolean, setDark: (Boolean) -> Unit) {
             CardRow(symbolIcon("square.on.square"), "Templates", "Save time on repeat entries", grouped = true) { ui.push { TemplatesPage() } }
         }
         group("People") {
-            CardRow(symbolIcon("person.2"), "Who Owes Who", "Money lent and borrowed", grouped = true) { ui.push { PeoplePage() } }
-            CardRow(symbolIcon("divide.circle"), "Bill Splits", "Scan a receipt or share a payment", grouped = true) { ui.push { BillSplitPage() } }
+            CardRow(symbolIcon("person.2"), "Paybacks", "Who owes you, and whom you owe", grouped = true) { ui.push { PaybacksPage() } }
         }
         group("Insights") {
             CardRow(R.drawable.ic_lightbulb, "Monthly Report", "How last month went, and your health score", grouped = true) { ui.push { MonthlyReportPage() } }

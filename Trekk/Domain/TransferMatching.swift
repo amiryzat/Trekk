@@ -10,7 +10,7 @@ enum TransferMatcher {
     static let window: TimeInterval = 10 * 60
 
     /// `ownNames` comes from all payments when `transactions` holds only some of them.
-    static func match(_ draft: TransactionDraft, against transactions: [Transaction], ownNames: Set<String>? = nil) -> TransferMatch {
+    static func match(_ draft: TransactionDraft, against transactions: [Transaction], ownNames: OwnTransfers.Names? = nil) -> TransferMatch {
         let names = ownNames ?? OwnTransfers.ownNames(transactions)
         guard draft.source == .notification,
               OwnTransfers.isMove(draft.type, draft.paymentMethod, draft.merchant, names),
@@ -31,7 +31,7 @@ enum TransferMatcher {
             $0.accountID != nil &&
             $0.accountID != accountID &&
             $0.destinationAccountID == nil &&
-            !$0.paysPlan && $0.extra.groupID == nil &&
+            !$0.paysPlan && !$0.extra.isBetweenPeople &&
             $0.occurredAt.map { abs($0.timeIntervalSince(occurredAt)) <= window } == true
         }
 

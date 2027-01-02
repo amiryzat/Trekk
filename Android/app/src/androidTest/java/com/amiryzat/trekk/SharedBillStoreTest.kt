@@ -27,7 +27,7 @@ class SharedBillStoreTest {
         assertEquals(cash - 10000, report.cashInSen - report.cashOutSen)
         assertEquals(spent, Ledger.categorySpending(rows, book.categories).second)
         assertEquals(spent, BudgetPlan.status(Budget(newId(), food, 5000, 0, 0), today, rows).spentSen)
-        assertEquals(cash + position, NetWorth(book.accounts, rows, emptyList(), emptyList(), emptySet(), emptyList(), emptyList(), today).totalSen)
+        assertEquals(cash + position, NetWorth(book.accounts, rows, emptyList(), emptyList(), emptySet(), emptyList(), emptyList(), today, book.sharedBills).totalSen)
     }
 
     @Test fun paidByMe() {

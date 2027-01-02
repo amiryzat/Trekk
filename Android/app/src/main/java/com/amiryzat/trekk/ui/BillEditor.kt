@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.abs
 
-private fun Book.newBill(scan: SplitReceipt?, row: Transaction?): SharedBill {
+internal fun Book.newBill(scan: SplitReceipt?, row: Transaction?): SharedBill {
     val total = row?.amountSen ?: scan?.totalSen ?: 0L
     val recorded = row?.extra?.items.orEmpty()
     val lines = scan?.items?.map { BillLine(name = it.name, quantity = it.quantity, unitSen = it.unitSen, discountSen = it.discountSen) }
@@ -57,9 +57,9 @@ private fun SharedBill.paidBy(id: String, total: Long = totalSen) =
 
 private fun Book.recentPeople(): List<BillPerson> {
     val recent = items(SharedBillType).sortedByDescending { this[Kinds.items][it.id]?.updatedAt }.flatMap { it.people }
-        .filterNot { it.isMe }.distinctBy { it.id }.map { BillPerson(id = it.id, name = it.name, favourite = it.favourite) }
-    val names = (items(DebtType).asReversed().map { it.person } + items(SplitType).flatMap { it.parts }.filterNot { it.isMe }.map { it.name }).distinct()
-    return recent.sortedByDescending { it.favourite } + names.filter { name -> recent.none { it.name == name } }.map { BillPerson(name = it) }
+        .filterNot { it.isMe }.distinctBy { NameRules.fold(it.name) }.map { BillPerson(id = it.id, name = it.name, favourite = it.favourite) }
+    val names = (paybacks.people.map { it.name } + items(SplitType).flatMap { it.parts }.filterNot { it.isMe }.map { it.name }).distinct()
+    return recent.sortedByDescending { it.favourite } + names.filter { name -> recent.none { NameRules.fold(it.name) == NameRules.fold(name) } }.map { BillPerson(name = it) }
 }
 
 @Composable
@@ -190,7 +190,7 @@ fun BillEditor(previous: SharedBill? = null, expense: Transaction? = null, scan:
                 }
             }
             Asked(asking, Spot.PEOPLE, bill.people) { ActionRow("Add person", icon = R.drawable.ic_add) { bill = bill.copy(people = bill.people + BillPerson()) } }
-            val reuse = recent.filter { p -> bill.people.none { it.id == p.id } }
+            val reuse = recent.filter { p -> bill.people.none { NameRules.fold(it.name) == NameRules.fold(p.name) } }
             if (reuse.isNotEmpty()) Picker("Recent people", reuse + null, null, { p -> p?.let { (if (p.favourite) "★ " else "") + p.name } ?: "Choose" }) {
                 if (it != null) bill = bill.copy(people = bill.people + it)
             }
@@ -421,7 +421,7 @@ private fun BillItems(bill: SharedBill, receiptTotal: Long?, total: (Long) -> Un
 }
 
 @Composable
-private fun MultiChoice(ids: List<String>, selectedIds: List<String>, label: (String) -> String, tapped: (String) -> Unit) {
+internal fun MultiChoice(ids: List<String>, selectedIds: List<String>, label: (String) -> String, tapped: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
         for (id in ids) {
             val on = id in selectedIds

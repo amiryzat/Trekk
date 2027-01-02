@@ -501,11 +501,19 @@ fun FormDisclosureRow(title: String, value: String? = null, detail: String? = nu
 /** A label with an input on the right. */
 @Composable
 fun LabelRow(label: String, detail: String? = null, content: @Composable () -> Unit) = FormRow {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = F.body, color = c.text)
-        if (detail != null) Text(detail, style = F.caption, color = c.muted)
-    }
-    Box(Modifier.width(170.dp)) { content() }
+    Labelled({
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = F.body, color = c.text)
+            if (detail != null) Text(detail, style = F.caption, color = c.muted)
+        }
+    }) { Box(Modifier.width(170.dp)) { content() } }
+}
+
+/** What a row is called and what it holds: beside each other, or with very large text below, where no word has to break. */
+@Composable
+private fun RowScope.Labelled(label: @Composable () -> Unit, content: @Composable () -> Unit) {
+    if (LocalDensity.current.fontScale < 1.5f) { Box(Modifier.weight(1f)) { label() }; content() }
+    else Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { label(); content() }
 }
 
 @Composable
@@ -531,7 +539,7 @@ fun Input(value: String, hint: String, modifier: Modifier = Modifier, keyboard: 
     if (secret) Clear(if (seen) "Hide password" else "Show password", if (seen) R.drawable.ic_visibility_off else R.drawable.ic_visibility, 48.dp) { seen = !seen }
     else if (clearable && value.isNotEmpty()) Clear("Clear $label") { onChange("") }
 }
-@Composable fun InputRow(value: String, hint: String, lines: Int = 1, onChange: (String) -> Unit) = Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), lines = lines, onChange = onChange)
+@Composable fun InputRow(value: String, hint: String, lines: Int = 1, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) = Input(value, hint, Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(16.dp, 10.dp), lines = lines, onDone = onDone, onChange = onChange)
 
 /** The page-level search field used by transactions and other searchable lists. */
 @Composable
@@ -791,9 +799,12 @@ fun MomentRow(label: String, ms: Long, onChange: (Long) -> Unit) = FormRow {
     var picking by remember { mutableStateOf(false) }
     val now = kl(ms)
     val set = { day: LocalDate, time: LocalTime -> onChange(day.atTime(time).atZone(Ledger.zone).toInstant().toEpochMilli()) }
-    Text(label, Modifier.weight(1f), style = F.body, color = c.text)
-    DateButton(now.toLocalDate()) { set(it, now.toLocalTime()) }
-    Value(clock(ms)) { picking = true }
+    Labelled({ Text(label, style = F.body, color = c.text) }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DateButton(now.toLocalDate()) { set(it, now.toLocalTime()) }
+            Value(clock(ms)) { picking = true }
+        }
+    }
     if (picking) {
         val state = rememberTimePickerState(now.hour, now.minute, android.text.format.DateFormat.is24HourFormat(LocalContext.current))
         AlertDialog({ picking = false }, { TextButton({ picking = false; set(now.toLocalDate(), LocalTime.of(state.hour, state.minute)) }) { Text("OK", color = c.amber) } },

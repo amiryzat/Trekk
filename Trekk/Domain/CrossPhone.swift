@@ -56,9 +56,9 @@ enum CrossPhone {
                 .sorted { gap($0, new) < gap($1, new) }.dropFirst(spent)
             if let old = same.first {
                 used.insert(old.id)
-                if old.extra.groupID != nil || new.extra.groupID != nil {
-                    guard old.extra.groupID == nil || new.extra.groupID == nil else { continue }
-                    let other = old.extra.groupID == nil ? old : new
+                if old.extra.isBetweenPeople || new.extra.isBetweenPeople {
+                    guard !old.extra.isBetweenPeople || !new.extra.isBetweenPeople else { continue }
+                    let other = !old.extra.isBetweenPeople ? old : new
                     if old.type == new.type && old.amountSen == new.amountSen && isClear(old, new) {
                         result.discard.append(other.id)
                     } else if other.type != .transfer { result.review.append(other.id) }
@@ -73,7 +73,7 @@ enum CrossPhone {
                 }
                 continue
             }
-            guard new.extra.groupID == nil else { continue }
+            guard !new.extra.isBetweenPeople else { continue }
             let draft = TransactionDraft(type: new.type, amountSen: new.amountSen, occurredAt: new.occurredAt,
                                          accountID: new.accountID, merchant: new.detectedName, source: new.source,
                                          paymentMethod: new.paymentMethod)
@@ -106,13 +106,13 @@ enum CrossPhone {
 
     private static func isNear(_ a: Transaction, _ b: Transaction, _ window: TimeInterval) -> Bool { gap(a, b) <= window }
 
-    private static func isSamePayment(_ a: Transaction, _ b: Transaction, _ names: Set<String>) -> Bool {
+    private static func isSamePayment(_ a: Transaction, _ b: Transaction, _ names: OwnTransfers.Names) -> Bool {
         guard let x = a.amountSen, let y = b.amountSen else { return false }
         // One phone may have the amount on hold and the other the final price.
         if x != y { return FuelHold.isFuel(a) && FuelHold.isFuel(b) && a.accountID == b.accountID && isHold(a) != isHold(b) }
         if a.type == b.type { return a.accountID == b.accountID && a.destinationAccountID == b.destinationAccountID }
         guard let transfer = [a, b].first(where: { $0.type == .transfer }),
-              let leg = [a, b].first(where: { $0.type != .transfer }), leg.extra.groupID == nil, OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.detectedName, names) else { return false }
+              let leg = [a, b].first(where: { $0.type != .transfer }), !leg.extra.isBetweenPeople, OwnTransfers.isMove(leg.type, leg.paymentMethod, leg.detectedName, names) else { return false }
         return leg.type == .expense ? leg.accountID == transfer.accountID
             : leg.type == .income && leg.accountID == transfer.destinationAccountID
     }

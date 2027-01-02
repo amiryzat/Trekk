@@ -16,7 +16,7 @@ data class Asset(override val id: String, val name: String = "", val isDebt: Boo
 
 /** [payLaterIds]: accounts whose balance is what their plans still owe, as on Home. */
 class NetWorth(accounts: List<Account>, transactions: Collection<Transaction>, purchases: List<Purchase>, payments: List<PayLaterPayment>, payLaterIds: Set<String>,
-    assets: List<Asset>, debts: List<Debt>, today: LocalDate) {
+    assets: List<Asset>, debts: List<Debt>, today: LocalDate, /** With their payments. */ bills: List<SharedBill> = emptyList(), repayments: List<PersonPayment> = emptyList()) {
     /** [sen] is never negative in [own] and [owe]: the list says whether it is owned or owed. */
     data class Line(val id: String, val name: String, val sen: Long, val isAsset: Boolean = false)
     /** [day]: the last day of a month, or today. */
@@ -33,16 +33,13 @@ class NetWorth(accounts: List<Account>, transactions: Collection<Transaction>, p
         val debt = PayLaterLedger(purchases, payments)
         fun balance(account: Account) = if (account.id in payLaterIds) (debt.creditSen[account.id] ?: 0) - debt.outstandingSen(account.id) else Ledger.balanceSen(account, transactions)
         val order = compareByDescending<Line> { it.sen }.thenBy { it.name }.thenBy { it.id }
-        val groups = transactions.filter { it.extra.groupId != null && it.status == Status.CONFIRMED }.groupBy { it.extra.groupId!! }
-        val lines = groups.map { (id, rows) -> Line(id, rows.find { it.extra.personalSen != null }?.title("Bill split") ?: "Bill split", rows.sumOf { it.billPositionSen }) }
-            .filter { it.sen != 0L } + counted.map { Line(it.id, it.name, balance(it)) } +
+        val lines = counted.map { Line(it.id, it.name, balance(it)) } +
             assets.map { a -> Line(a.id, a.name, (a.valueSen(today.plusDays(1)) ?: 0) * if (a.isDebt) -1 else 1, true) }
         val debtIds = assets.filter { it.isDebt }.map { it.id }.toSet()
         val (minus, plus) = lines.partition { it.sen < 0 || it.id in debtIds }
-        // Money between people, from Who Owes Who.
-        val people = DebtLedger(debts, transactions.toList())
-        val lent = Line(stableId("networth|lent"), "Lent to people", people.lentSen)
-        val borrowed = Line(stableId("networth|borrowed"), "Borrowed from people", people.borrowedSen)
+        val people = PaybackLedger(debts, bills, repayments, transactions)
+        val lent = Line(stableId("networth|lent"), "Owed to you", people.collectSen)
+        val borrowed = Line(stableId("networth|borrowed"), "You owe people", people.oweSen)
         own = (plus + listOf(lent).filter { it.sen > 0 }).sortedWith(order)
         owe = (minus.map { it.copy(sen = -it.sen) } + listOf(borrowed).filter { it.sen > 0 }).sortedWith(order)
         leftOut = out.map { Line(it.id, it.name, balance(it)) }.sortedWith(order)
@@ -51,7 +48,7 @@ class NetWorth(accounts: List<Account>, transactions: Collection<Transaction>, p
         val first = (transactions.filter { it.status == Status.CONFIRMED }.map { Ledger.day(it.occurredAt) } + purchases.map { Ledger.day(it.purchasedAt) } +
             assets.flatMap { a -> a.values.map { it.date } } + debts.map { Ledger.day(it.at) }).minOrNull()
         val past = generateSequence(ReportPeriod.of(ReportPeriod.Kind.MONTH, today).moved(-1)) { it.moved(-1) }.takeWhile { first != null && it.end > first }.take(monthsShown)
-            .map { month -> total(month.end, counted, transactions, purchases, payments, payLaterIds, assets, debts)?.let { Point(month.lastDay, it) } }.takeWhile { it != null }.toList()
+            .map { month -> total(month.end, counted, transactions, purchases, payments, payLaterIds, assets, debts, repayments)?.let { Point(month.lastDay, it) } }.takeWhile { it != null }.toList()
         points = past.filterNotNull().reversed() + Point(today, totalSen)
     }
 
@@ -63,10 +60,11 @@ class NetWorth(accounts: List<Account>, transactions: Collection<Transaction>, p
         const val monthsShown = 24
 
         private fun total(end: LocalDate, accounts: List<Account>, transactions: Collection<Transaction>, purchases: List<Purchase>, payments: List<PayLaterPayment>,
-            payLaterIds: Set<String>, assets: List<Asset>, debts: List<Debt>): Long? {
+            payLaterIds: Set<String>, assets: List<Asset>, debts: List<Debt>, repayments: List<PersonPayment>): Long? {
             val debt = PayLaterLedger(purchases.mapNotNull { it.asOf(end) }, payments.filter { it.at < end.startMs })
             val people = people(debts, transactions, end)
-            var total = people.lentSen - people.borrowedSen + transactions.filter { it.occurredAt < end.startMs }.sumOf { it.billPositionSen }
+            var total = people.debts.sumOf(people::netSen) + transactions.filter { it.occurredAt < end.startMs }.sumOf { it.billPositionSen } +
+                PaybackLedger.paidSen(repayments, transactions, end.startMs)
             for (account in accounts) total += if (account.id in payLaterIds) (debt.creditSen[account.id] ?: 0) - debt.outstandingSen(account.id)
                 else balanceSen(account, end, transactions) ?: return null
             for (asset in assets) if (asset.values.isNotEmpty()) total += (asset.valueSen(end) ?: return null) * if (asset.isDebt) -1 else 1

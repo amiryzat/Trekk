@@ -66,8 +66,7 @@ struct MoreView: View {
                         row("Templates", "Save time on repeat entries", "square.on.square") { TemplatesView(repository: repository) }
                     }
                     SettingsGroup("People") {
-                        row("Who Owes Who", "Money lent and borrowed", "person.2") { PeopleView(repository: repository) }
-                        row("Bill Split", "Share a bill with friends", "divide.circle") { BillSplitView(repository: repository) }
+                        row("Paybacks", "Who owes you, and whom you owe", "person.2") { PaybacksView(repository: repository) }
                     }
                     SettingsGroup("Insights") {
                         row("Monthly Report", "How last month went, and your health score", "sparkles") { MonthlyReportView(repository: repository) }

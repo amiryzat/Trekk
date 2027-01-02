@@ -46,7 +46,7 @@ class Reminders : BroadcastReceiver() {
 
         /** Right after an update, which may have taught Trekk new wordings: the alerts it couldn't read are read again. */
         private fun lookBack(context: Context, store: Store) { try {
-            val read = store.write { pairOwnTransfers(); readReview().also { settleFuelHolds(); combinePlanPayments() } }
+            val read = store.write { pairOwnTransfers(); readReview().also { settleFuelHolds(); combinePlanPayments(); matchPaybacks() } }
             store.book().let { book -> read.mapNotNull { book[Kinds.transactions][it] }.forEach { Notices.logged(context, book, it) } }
             if (read.isNotEmpty()) { BudgetAlerts.check(context, store); Sync.get(context).again() }
         } catch (e: Exception) { android.util.Log.e("Trekk", "Alerts not read again: ${e.javaClass.simpleName}") } } // Trekk tries again when it opens
@@ -87,10 +87,10 @@ class Reminders : BroadcastReceiver() {
             }
         }
 
-        /** Money borrowed in Who Owes Who, with a date to pay it back by. */
+        /** Money borrowed in Paybacks, with a date to pay it back by. */
         private fun owed(book: Book): List<Alert> {
-            val ledger = DebtLedger(book.items(DebtType), book.confirmed)
-            return ledger.debts.flatMap { debt ->
+            val ledger = book.paybacks
+            return book.items(DebtType).flatMap { debt ->
                 val date = debt.due?.takeIf { debt.direction == Direction.BORROWED && ledger.leftSen(debt) > 0 } ?: return@flatMap emptyList()
                 due(date, 3, "owed ${debt.id}", "${debt.person} · ${date.dayText} · ${Money.format(ledger.leftSen(debt))} left to pay.", null)
             }

@@ -40,6 +40,10 @@ object CategoryRules {
      * Subcategories that came after those above, by the category's key. [Category.subcategories] adds them, also to existing data.
      * More later: a new list with its own number, or removed ones come back.
      */
+    /** Those of version 4: what Paybacks gives its payments. */
+    const val repayment = "Repayment"
+    const val lending = "Lent & Borrowed"
+    val laterDetails = mapOf("finance" to listOf(repayment, lending))
     val newDetails: Map<String, List<String>> = mapOf(
         "food" to listOf("Fast Food"),
         "transport" to listOf("Car Insurance", "Car Loan", "Car Rental"),
@@ -98,7 +102,7 @@ object CategoryRules {
     fun mergedName(name: String, categoryKey: String) = normalized(name).let { key -> merged[categoryKey]?.find { key in it.second }?.first }
     /** Defaults with a new name (version 3), by the category's key. They stay the same subcategory, so their entries follow. */
     val renamed = mapOf("transport" to mapOf("car maintenance" to "Maintenance"))
-    const val starterVersion = 3
+    const val starterVersion = 4
     /** Those that came later (0.11.7). Existing data gets them once. */
     val laterStarters = listOf("Home", "Family", "Finance", "Income")
     fun starter(name: String, now: Long, id: String = java.util.UUID.randomUUID().toString()) = Category(id, name, now, extra = CategoryExtra(details = starters[name]?.ifEmpty { null }))
@@ -526,6 +530,7 @@ object CategoryRules {
      * use them: their icons stay as they are.
      */
     private val detailIcons = listOf(
+        "person.2" to listOf("lent", "borrowed", "hutang"),
         "car.side.rear.and.collision.and.car.side.front" to listOf("car insurance", "motor insurance"),
         "lock.shield" to listOf("home insurance", "house insurance"),
         "licenseplate" to listOf("road tax", "roadtax", "cukai jalan"),

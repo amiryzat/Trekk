@@ -426,7 +426,7 @@ fun bringOverQrLook(context: Context, prefs: SharedPreferences, store: Store) {
     }
 }
 
-private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLookItem, photo: String?) {
+private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLookItem, photo: String?, message: String? = null) {
     val layout = look.shape
     val design = look.design(art.details)
     val isPhoto = look.design == QrPhoto.ID
@@ -441,8 +441,30 @@ private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLookItem
         }
     } catch (_: IOException) { ui.problem = "Couldn't share" to "Could not make the picture. Please try again."; return }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, message)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }, null))
+}
+
+/** The picture that an account sends, for pages other than its own. [send] takes the words that go with it. */
+class QrPicture(val details: QrDetails, val hidesNumber: Boolean, val layout: QrLayout, val draw: DrawScope.() -> Unit, val send: (String) -> Unit)
+
+/** Null without a QR. */
+@Composable
+fun rememberQrPicture(account: Account): QrPicture? {
+    val details = qrDetails(account.name, account.style, account.extra) ?: return null
+    val context = LocalContext.current
+    val ui = LocalUi.current
+    val scope = rememberCoroutineScope()
+    val book = LocalBook.current
+    val art = rememberArt(details)
+    val look = remember(book, account.id) { book.qrLook(account.id) }
+    val photo = remember(book[Kinds.items][QrBackground.idOf(account.id)]) { book.qrPhoto(account.id) }
+    val layout = look.shape
+    val isPhoto = look.design == QrPhoto.ID
+    val backdrop by produceState<ImageBitmap?>(null, photo, look) {
+        value = if (!isPhoto) null else withContext(Dispatchers.Default) { QrPhoto.decode(photo)?.let { blurred(QrPhoto.framed(it, look.crop(layout), layout), (look.blur ?: 0.0).toFloat()) } }
+    }
+    return QrPicture(details, look.hidesNumber == true, layout, { art.picture(this, layout, look.design(details), look.hidesNumber == true, backdrop) }) { scope.launch { share(context, ui, art, look, photo, it) } }
 }
 
 // MARK: On the card
