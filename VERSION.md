@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 253); Android 0.32.2
+- **Version:** 1.0 (build 254); Android 0.33.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 254) and Android 0.33.0, each account has its own QR picture
+
+- The background photo, its framing, the blur and the other choices of the shared bank QR were one for all accounts. Each account now has its own, synced between the phones.
+- An account without a photo shows a plus on the Photo tile.
+- The photo chosen before isn't shown any more and has to be added again where it is wanted. Layout, card design and the hidden account number carry over.
 
 ### Android 0.32.2, the keyboard stays while scrolling
 

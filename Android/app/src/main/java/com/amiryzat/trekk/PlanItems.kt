@@ -19,9 +19,9 @@ private fun JSONObject.numbers(name: String) = optJSONArray(name)?.let { list ->
 val QrLookType = ItemType<QrLookItem>("qrLook", {
     putOpt("design", it.design); putOpt("layout", it.layout); putOpt("hidesNumber", it.hidesNumber); putOpt("blur", it.blur)
     putOpt("poster", it.poster?.let { list -> JSONArray(list) }); putOpt("card", it.card?.let { list -> JSONArray(list) })
-}, {
+}, { id ->
     QrLookItem(if (has("design")) getString("design") else null, if (has("layout")) getString("layout") else null,
-        if (has("hidesNumber")) getBoolean("hidesNumber") else null, if (has("blur")) getDouble("blur") else null, numbers("poster"), numbers("card"))
+        if (has("hidesNumber")) getBoolean("hidesNumber") else null, if (has("blur")) getDouble("blur") else null, numbers("poster"), numbers("card"), id)
 })
 
-val QrBackgroundType = ItemType<QrBackground>("qrPhoto", { put("photo", it.photo) }, { QrBackground(getString("photo")) })
+val QrBackgroundType = ItemType<QrBackground>("qrPhoto", { put("photo", it.photo) }, { id -> QrBackground(getString("photo"), id) })

@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "254",
+    "iosVersion": "1.0",
+    "androidBuild": 176,
+    "androidVersion": "0.33.0",
+    "improvements": ["Each account's Bank QR now has its own background and settings. Add your background photo again on each account that should have one."]
+  },
+  {
     "androidBuild": 175,
     "androidVersion": "0.32.2",
     "fixes": ["On your Bank QR page, the keyboard stays open while you scroll to the other fields."]
