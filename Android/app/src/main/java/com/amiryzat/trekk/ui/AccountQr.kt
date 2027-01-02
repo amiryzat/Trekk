@@ -335,10 +335,10 @@ private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, priv
     }
 
     /** Three pixels for each dp of the layout: the poster is an Instagram post, 1080 × 1350. */
-    fun png(layout: QrLayout, design: CardDesign, hidesNumber: Boolean, photo: ImageBitmap?): ByteArray {
+    fun jpg(layout: QrLayout, design: CardDesign, hidesNumber: Boolean, photo: ImageBitmap?): ByteArray {
         val image = ImageBitmap(layout.width * 3, layout.height * 3)
         CanvasDrawScope().draw(Density(3f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) { picture(this, layout, design, hidesNumber, photo) }
-        return ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        return ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 }
 
@@ -392,11 +392,11 @@ private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLook) {
             val folder = File(context.cacheDir, "reports")
             folder.deleteRecursively()
             folder.mkdirs()
-            File(folder, "${art.details.bank.replace('/', ' ')} QR.png").also { it.writeBytes(art.png(layout, design, hides, if (isPhoto) QrPhoto.read(context)?.let { blurred(QrPhoto.framed(it, look.crop(layout), layout), blur) } else null)) }
+            File(folder, "${art.details.bank.replace('/', ' ')} QR.jpg").also { it.writeBytes(art.jpg(layout, design, hides, if (isPhoto) QrPhoto.read(context)?.let { blurred(QrPhoto.framed(it, look.crop(layout), layout), blur) } else null)) }
         }
     } catch (_: IOException) { ui.problem = "Couldn't share" to "Could not make the picture. Please try again."; return }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri(null, uri) }, null))
 }
 
