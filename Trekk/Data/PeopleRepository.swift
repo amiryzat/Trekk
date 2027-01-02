@@ -55,16 +55,17 @@ extension Repository {
         extra.before = before
         extra.leftOut = true
         extra.linkedPerson = true
+        extra.notPayback = nil
         change(&extra)
         row.extraData = extra.stored
         row.updatedAt = now()
     }
 
-    /// It counts normally again. Doesn't save.
+    /// It counts normally again, and Trekk doesn't link it by itself any more. Doesn't save.
     private func unlink(_ row: TransactionModel) throws {
         var extra = row.details
         let before = extra.before, wasFilledIn = [CategoryRules.repayment, CategoryRules.lending].contains(extra.detail)
-        extra.before = nil; extra.leftOut = nil; extra.linkedPerson = nil; extra.personID = nil; extra.person = nil; extra.debtID = nil
+        extra.notPayback = true; extra.before = nil; extra.leftOut = nil; extra.linkedPerson = nil; extra.personID = nil; extra.person = nil; extra.debtID = nil
         row.extraData = extra.stored
         if wasFilledIn, let before, try categories().contains(where: { $0.id == before.categoryID }) {
             row.take(before)
@@ -95,6 +96,82 @@ extension Repository {
         extra.take(pick)
         try addTransaction(TransactionDraft(type: type, amountSen: amountSen, occurredAt: date, accountID: accountID, categoryID: pick?.categoryID,
                                             merchant: payee.name, note: "Paid back", extra: extra))
+    }
+
+    // MARK: The bank's alerts
+
+    /// The bank's payments of the last week that may belong to somebody in Paybacks (`PaybackMatch`).
+    func paybackMatches() throws -> [PaybackMatch.Match] {
+        let all = try transactions(), since = now().addingTimeInterval(-7 * PaybackMatch.day)
+        let fresh = try all.filter { t in
+            guard t.source == .notification, t.extra.notPayback != true, t.availableForSplit, t.occurredAt! > since else { return false }
+            return try !all.contains { $0.linkedTransactionID == t.id } && !isPayLaterRecord(t.id)
+        }
+        guard !fresh.isEmpty else { return [] }
+        return PaybackMatch.find(fresh, ledger: try paybacks(), outside: try items(PersonPayment.self), all: all)
+    }
+
+    private static let untoldPaybacksKey = "trekk.paybacks.untold"
+    private var untoldPaybackIDs: [String] {
+        get { defaults.stringArray(forKey: Self.untoldPaybacksKey) ?? [] }
+        set { defaults.set(newValue, forKey: Self.untoldPaybacksKey) }
+    }
+
+    /// Links the payments that surely paid somebody back. Runs after every alert and sync and when Trekk opens, because what
+    /// it pays can be recorded last.
+    @discardableResult
+    func matchPaybacks() throws -> [UUID] {
+        var linked: [UUID] = []
+        while let match = try paybackMatches().first(where: \.sure) {
+            try settleUp(with: match.person.name, incoming: match.incoming, amountSen: 0, date: now(), accountID: nil, transactionID: match.payment.id)
+            untoldPaybackIDs.append(match.payment.id.uuidString)
+            linked.append(match.payment.id)
+        }
+        return linked
+    }
+
+    /// Those Trekk linked by itself, until this phone has told the user.
+    func untoldPaybacks() -> [Transaction] {
+        let ids = Set(untoldPaybackIDs)
+        guard !ids.isEmpty else { return [] }
+        return ((try? transactions()) ?? []).filter { ids.contains($0.id.uuidString) && $0.extra.personID != nil && $0.extra.linkedPerson == true }
+    }
+
+    func toldPaybacks(_ ids: [UUID]) { untoldPaybackIDs.removeAll { ids.map(\.uuidString).contains($0) } }
+
+    func undoPaybacks(_ ids: [UUID]) throws {
+        for payment in untoldPaybacks() where ids.contains(payment.id) { if let row = try transactionModel(payment.id) { try unlink(row) } }
+        try commit()
+        toldPaybacks(ids)
+    }
+
+    /// The user's answer to a question of `PaybackMatch`. Yes links the payment, and its name teaches Trekk who that is.
+    func answerPayback(_ match: PaybackMatch.Match, yes: Bool) throws {
+        guard let row = try transactionModel(match.payment.id), row.value.availableForSplit else { return }
+        if !yes {
+            var extra = row.details
+            extra.notPayback = true
+            row.extraData = extra.stored
+            row.updatedAt = now()
+            return try commit()
+        }
+        guard let id = match.recorded, let typed = try transactionModel(id) else {
+            if let id = match.recorded, try items(PersonPayment.self).contains(where: { $0.id == id }) { try deleteItem(id) }
+            return try settleUp(with: match.person.name, incoming: match.incoming, amountSen: 0, date: now(), accountID: nil, transactionID: row.id)
+        }
+        // Loans, splits and repayments point at the user's own row, so that one stays and takes the bank's name.
+        var extra = typed.details
+        extra.detected = row.value.detectedName ?? typed.merchant ?? match.person.name
+        extra.renamed = true
+        if extra.groupID == nil { extra.linkedPerson = true }
+        typed.extraData = extra.stored
+        typed.paymentMethodRaw = typed.paymentMethodRaw ?? row.paymentMethodRaw
+        typed.updatedAt = now()
+        // Discarded, not deleted: its text is kept for the parsers.
+        row.statusRaw = TransactionStatus.discarded.rawValue
+        row.reviewReason = PaybackMatch.sameReason
+        row.updatedAt = now()
+        try commit()
     }
 
     /// The name in every record. One that somebody else has makes them one person.

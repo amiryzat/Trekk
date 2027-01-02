@@ -61,7 +61,7 @@ Supabase's own mail only reaches the project's team, two an hour, and without a 
 - `items` holds the newer kinds of record (`kind` + JSON), and `extra` holds newer fields of older tables. Adding to those needs no migration, only the same name in both apps.
 - The `qrPhoto` item is the user's own picture behind the shared bank QR, a JPEG in base64 of up to about 700 KB. The apps download it only when it changed.
 - Bill Splits use `sharedBill` and one `billPayment` item per repayment. Transaction extras `groupID` and `personalSen` separate cash and personal spending. The existing owner policy and conflict rules apply. Images, raw OCR and assignment prompts are excluded. Participant names, items and accepted receipt details sync with the bill.
-- Paybacks (build 255, Android 0.34.0) adds the kind `personPayment` (`personID`, `person`, `incoming`, `amountSen`, `date`), `personID` on debts and on the people of a bill, and the transaction extras `personID`, `person`, `linkedPerson` and `before`. No migration.
+- Paybacks (build 255, Android 0.34.0) adds the kind `personPayment` (`personID`, `person`, `incoming`, `amountSen`, `date`), `personID` on debts and on the people of a bill, and the transaction extras `personID`, `person`, `linkedPerson`, `before` and `notPayback`. No migration.
 - New column: add a migration, the field in `SyncModels.swift`, and the field in `Records.kt` on Android. Enum values are the iPhone's raw strings; add new cases to both apps.
 
 ## Setting a balance from here

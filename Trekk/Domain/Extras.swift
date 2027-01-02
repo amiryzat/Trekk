@@ -44,6 +44,8 @@ struct TransactionExtra: Extra, Subcategorised {
     var linkedPerson: Bool?
     /// The category the user had chosen before it was linked, which comes back with unlinking.
     var before: CategoryPick?
+    /// The user said it isn't somebody paying back, or took it out of Paybacks: Trekk never links it by itself (`PaybackMatch`).
+    var notPayback: Bool?
     var items: [ReceiptLine]?
     /// Already in Transactions when the user linked it to a plan, so undoing the payment keeps it. The instalment it
     /// paid, or 0 for the plan as a whole. It isn't in `payLaterInstalment`, because app versions before this delete

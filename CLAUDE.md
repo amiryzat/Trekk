@@ -10,7 +10,8 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
-| People | Paybacks: one card for each person in place of Who Owes Who, on Home too, with payments that are already in Transactions linked to them | Build 255, Android 0.34.0. TESTLINE |
+| People | Paybacks: one card for each person in place of Who Owes Who, on Home too, with payments that are already in Transactions linked to them | Build 255, Android 0.34.0. Unit, store and UI tests, looked at on simulators, not yet confirmed by the user. |
+| People | Bank payments matched to people in Paybacks, and Ask for payment with a message and a chosen account's QR | Same. Only built, at the user's request. |
 | UI | Each account's Bank QR has its own background photo and settings; without a photo its tile shows a plus | Build 254, Android 0.33.0. Only built, at the user's request. |
 | UI | Android: the keyboard stays open while a page is scrolled to its other fields, as on Bank QR | Android 0.32.2. Awaiting phone check. |
 | UI | Smaller QR on the back of the account card | Build 253, Android 0.32.1. Awaiting phone check. |
@@ -226,7 +227,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.33.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.34.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -304,7 +305,11 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
   - **Linking.** A payment already in Transactions, such as one from a bank alert, can be chosen in the forms ("Already recorded?"), or opened and given to a person (Paid for someone, I paid someone back, Someone paid me back). `extra.linkedPerson` marks it: it keeps its money, date and bank name, and counts again when it is taken out of Paybacks. The category the user had chosen is kept in `extra.before` and comes back then. Only rows Trekk made are deleted.
   - **What counts.** Lending, borrowing and repayments count as neither spending nor income (`isRepayment`, `leftOut`). Of a bill only the user's own share counts, also when a friend paid. They get Finance → Repayment or Lent & Borrowed (`CategoryRules.laterDetails`, `starterVersion` 4) and never teach categories.
   - **`isBetweenPeople`** is the one question whether a row belongs to Paybacks. Everything that works by itself (own transfers, duplicates, fuel holds, plan payments) must leave such rows alone.
-  - **Not done yet:** linking a bank alert to a person by itself, and asking for payment with a chosen account's QR.
+  - **Matching bank payments.** `PaybackMatch` (Domain, ported to Kotlin) looks at the bank's free payments of the last 7 days, `matchPaybacks` runs after every alert and sync and on opening, always after `combinePlanPayments`. Trekk links one by itself only when the bank wrote a name from an earlier repayment of that one person and the amount is exactly what is open, in total or for one entry. It says so on Home with OK and Undo and in the notification. Never loosen that.
+  - **Otherwise it asks** on Home, one at a time: a known name with another amount, the person's name inside the bank's, or only the amount (never for a QR payment to a shop). A record the user made before the alert is asked about first ("Already recorded?"); Yes keeps the user's row, which loans and bills point at, and discards the bank's. Answering Yes is also how Trekk learns a name: there is no list of names, only the linked rows.
+  - **`extra.notPayback`** is No, Undo or taken out of Paybacks: never asked or linked by itself again. Linking clears it.
+  - **Own transfers** leave people alone: `OwnTransfers.Names.others` holds the names of linked repayments, so money from a friend is never half of a transfer.
+  - **Ask for payment** (`PaybackAskView`, Kotlin `AskPage`) shows while they owe the user. The QR is the account's own picture (`QRPicture`, Kotlin `rememberQrPicture`), only accounts with a QR are offered, and the last choice stays on the phone (`trekk.paybacks.qr`). The message follows the amount and account until it is edited, and never has the account number when the QR hides it. Android sends picture and message together. The iPhone sends only the picture and has Copy message, because WhatsApp there is reported to drop one of the two (from forums, not tried).
 - **Loans and the earlier Bill Split.** Their money never counts as spending or income, except a friend's refund in an earlier split, which lowers spending to the user's own share. What is owed is worked out from transactions, so editing or deleting a row updates it. While friends have paid, the expense can't be deleted or change type. Repayments of one loan without an account are stored inside the debt: two phones adding one before they sync keep the later only. Earlier splits (kind `split`) stay on the Bill Splits page and aren't in the ledger.
 - **Entry.** Templates fill the form and never save by themselves. Typing a payment as a sentence was removed in build 142, as the user asked: don't bring it back. Categories have optional subcategories.
 - **Statement Import** reads PDFs or screenshots without any bank's format. Every row is checked before saving, likely repeats start unticked, and the file isn't kept. Android below 15 can't open a password-protected PDF.
@@ -682,6 +687,7 @@ Trekk/
     FuelHold.swift                — Setel's final price replaces the amount the bank had on hold
     CardPaymentDuplicate.swift    — drops the second log of one Apple Pay purchase (Wallet trigger vs bank notification)
     PayLater.swift                — PayLater providers, versioned rules, instalment maths, adjustments, bills and payment allocation
+    PaybackMatch.swift            — which bank payments belong to a person in Paybacks, and the message that asks for one
     PlanPayments.swift            — which instalments one payment to a lender covered, and identical orders in one plan
     TikTokPlan.swift              — TikTok PayLater plans read from screenshots: joining images, checking the sums, the years of due dates
     CashForecast.swift            — day-by-day cash forecast
@@ -731,6 +737,7 @@ Trekk/
     LoggedBar.swift               — the bar that says what was logged, and the page behind Review
     PaybacksView.swift            — Paybacks and a person's page
     PaybackForms.swift            — New payback and Paid back
+    PaybackAskView.swift          — Ask for payment: the message and the QR of the chosen account
     SharedBillEditor.swift        — the Bill Split form
     SharedBillView.swift          — a split bill's card, sharing preview and settlement
     SplitReceiptScan.swift        — receipt photos and assignment suggestions for a bill split
@@ -864,6 +871,8 @@ The source of build 255 has 500 tests in `TrekkTests`; all passed there. `./test
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 255, Android 0.34.0: waiting for the user: Paybacks with real friends on both phones; the first real repayment being asked about, the second linked by itself, and Undo; Ask for payment to WhatsApp and Telegram from both phones. Matching and asking were only built. At the largest text size on the iPhone a very large amount in Paid back can run off the screen. VoiceOver, TalkBack and Reduce Motion weren't tried. Both phones must have this version.
 
 - Build 254, Android 0.33.0: waiting for the user: a plus on accounts without a photo, a different photo on two accounts, and each arriving on the other phone. The one photo from before must be added again on each account that should have it. Only built.
 

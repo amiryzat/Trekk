@@ -37,13 +37,13 @@ object PaybackMatch {
     fun find(fresh: List<Transaction>, ledger: PaybackLedger, outside: List<PersonPayment>, all: Collection<Transaction>): List<Match> {
         if (fresh.isEmpty() || ledger.people.isEmpty()) return emptyList()
         val own = OwnTransfers.ownNames(all)
-        // How a bank writes each of them, learned from the payments that are theirs already.
+        // How a bank writes each of them, learned from the repayments that are theirs already. A loan may name the shop.
         val known = HashMap<String, MutableSet<String>>()
         val whose = HashMap<String, PaybackLedger.Person>()
         for (person in ledger.people) for (entry in person.entries) {
             val row = entry.transaction ?: continue
             whose.getOrPut(row.id) { person }
-            if (entry.source !is PaybackLedger.Source.Bill) row.extra.detected?.let { known.getOrPut(SmartName.key(it)) { mutableSetOf() } += person.id }
+            if (entry.isPayment) row.extra.detected?.let { known.getOrPut(SmartName.key(it)) { mutableSetOf() } += person.id }
         }
         val typed = all.filter { it.status == Status.CONFIRMED && it.source == Source.MANUAL && it.extra.detected == null && it.id in whose }
         return fresh.sortedWith(compareBy({ it.occurredAt }, { it.id })).mapNotNull { match(it, ledger, typed, outside, whose, known, own) }

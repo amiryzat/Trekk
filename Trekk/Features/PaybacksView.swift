@@ -151,6 +151,12 @@ private struct PersonView: View {
                 .card(radius: 22)
                 .cardListRow()
                 buttons.cardListRow()
+                if person.netSen > 0 {
+                    NavigationLink { PaybackAskView(person: person) } label: { Text("Ask for payment").besideButton(Theme.text) }
+                        .buttonStyle(.press)
+                        .navigationLinkIndicatorVisibility(.hidden)
+                        .cardListRow()
+                }
                 Section { historyCard(person) } header: { Text("History").foregroundStyle(Theme.muted).cardAlignedHeader() }
             }
         }

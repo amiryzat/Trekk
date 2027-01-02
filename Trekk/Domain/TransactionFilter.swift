@@ -278,6 +278,7 @@ extension Transaction {
         extra.person = nil
         extra.linkedPerson = nil
         extra.before = nil
+        extra.notPayback = nil
         extra.splitID = nil
         extra.matchedPayment = nil
         extra.plans = nil

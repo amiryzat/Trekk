@@ -91,7 +91,7 @@ enum LogTransactionHandler {
             if let transfer = pairedTransfer(item.id, repository) { return transfer }
             if let read = try? repository.readReview(only: item.id).first {
                 if let settled = settledFuel(read.id, repository) { return settled }
-                return confirm(read, account.name, ticked: tick(read.id, repository))
+                return confirm(read, account.name, ticked: tick(read.id, repository), isPayback: isPayback(read.id, repository))
             }
             return "Logged for review (\(provider.displayName))"
 
@@ -109,7 +109,7 @@ enum LogTransactionHandler {
             if transaction.type == .transfer { return confirmTransfer(transaction, repository) }
             if let transfer = pairedTransfer(transaction.id, repository) { return transfer }
             if let settled = settledFuel(transaction.id, repository) { return settled }
-            return confirm(transaction, account.name, provider, ticked: tick(transaction.id, repository))
+            return confirm(transaction, account.name, provider, ticked: tick(transaction.id, repository), isPayback: isPayback(transaction.id, repository))
         }
     }
 
@@ -118,9 +118,12 @@ enum LogTransactionHandler {
         (try? repository.combinePlanPayments())?.first { $0.payment == id }?.parts.count ?? 0
     }
 
-    private static func confirm(_ payment: Transaction, _ account: String, _ provider: Provider? = nil, ticked: Int = 0) -> String {
+    /// Links what surely paid somebody back, and says whether this payment did.
+    private static func isPayback(_ id: UUID, _ repository: Repository) -> Bool { (try? repository.matchPaybacks())?.contains(id) == true }
+
+    private static func confirm(_ payment: Transaction, _ account: String, _ provider: Provider? = nil, ticked: Int = 0, isPayback: Bool = false) -> String {
         let who = payment.merchant ?? provider?.displayName ?? account
-        TrekkNotification.post(amountSen: payment.amountSen ?? 0, counterparty: who, accountName: account, ticked: ticked)
+        TrekkNotification.post(amountSen: payment.amountSen ?? 0, counterparty: who, accountName: account, ticked: ticked, isPayback: isPayback)
         return "Logged \(Money.format(payment.amountSen ?? 0)) — \(who)"
     }
 
@@ -130,9 +133,10 @@ enum LogTransactionHandler {
         let read = (try? repository.readReview()) ?? []
         _ = try? repository.settleFuelHolds()
         _ = try? repository.combinePlanPayments()
+        let paybacks = (try? repository.matchPaybacks()) ?? []
         for id in read.map(\.id) {
             guard let t = (try? repository.transactions())?.first(where: { $0.id == id }) else { continue }
-            _ = confirm(t, (try? repository.accounts())?.first { $0.id == t.accountID }?.name ?? "")
+            _ = confirm(t, (try? repository.accounts())?.first { $0.id == t.accountID }?.name ?? "", isPayback: paybacks.contains(id))
         }
         if !read.isEmpty { BudgetAlerts.check(repository) }
     }
@@ -190,9 +194,9 @@ enum LogTransactionHandler {
 }
 
 enum TrekkNotification {
-    static func post(amountSen: Int, counterparty: String, accountName: String, ticked: Int = 0) {
+    static func post(amountSen: Int, counterparty: String, accountName: String, ticked: Int = 0, isPayback: Bool = false) {
         let paid = ticked == 0 ? "" : " · \(ticked) instalment\(ticked == 1 ? "" : "s") marked paid"
-        post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)\(paid)")
+        post(title: "Logged RM \(Money.format(amountSen).dropFirst(2))", body: "\(counterparty) · \(accountName)\(paid)\(isPayback ? " · added to Paybacks" : "")")
     }
 
     static func post(title: String, body: String, identifier: String = UUID().uuidString) {

@@ -149,7 +149,10 @@ struct PaybackForm: View {
     private var type: TransactionType? { kind == .paid ? .expense : kind == .loan ? direction.start : nil }
     private var row: Transaction? { type == nil ? nil : payments.first { $0.id == rowID } }
     private var sen: Int { row?.amountSen ?? (try? Money.parse(amountText).get()) ?? 0 }
-    private var names: [String] { PeopleField.names(people, typed, many: kind == .paid) }
+    /// As they are written in Paybacks, or an amount typed for them is lost once their chip is there.
+    private var names: [String] {
+        PeopleField.names(people, typed, many: kind == .paid).map { one in ledger.people.first { DebtLedger.key($0.name) == DebtLedger.key(one) }?.name ?? one }
+    }
     /// Its transaction is the bank's, so only the rest of the loan can change.
     private var isFixed: Bool { given != nil || (debt != nil && row?.extra.linkedPerson == true) }
 

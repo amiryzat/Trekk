@@ -184,6 +184,18 @@ struct RootView: View {
     @State private var errorMessage: String?
     /// Payments whose instalments were ticked by Trekk and not yet said.
     @State private var ticked: [Transaction]?
+    /// Payments Trekk linked to people by itself and not yet said, and one it isn't sure about.
+    @State private var paidBack: [Transaction]?
+    @State private var asked: PaybackMatch.Match?
+    /// Answered later: asked again the next time Trekk starts.
+    @State private var notNow: Set<UUID> = []
+    /// Grows with every answer, so that the next message follows.
+    @State private var answers = 0
+
+    private func answer(_ change: () throws -> Void) {
+        do { try change() } catch { errorMessage = userMessage(for: error) }
+        answers += 1
+    }
 
     private var accounts: [Account] { accountModels.map(\.value).inOrder }
     private var categories: [Category] { categoryModels.map(\.value).sorted { $0.name < $1.name } }
@@ -351,6 +363,7 @@ struct RootView: View {
             _ = try? repository.settleFuelHolds()
             _ = try? repository.readReview()
             _ = try? repository.combinePlanPayments()
+            _ = try? repository.matchPaybacks()
             try? repository.filterReview()
             _ = try? repository.removeDeclinedPayments()
             try? repository.tidyNames()
@@ -364,22 +377,36 @@ struct RootView: View {
                 guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
             }
         }
-        .task(id: [saves, scenePhase == .active ? 1 : 0]) {
+        .task(id: [saves, answers, scenePhase == .active ? 1 : 0]) {
             guard scenePhase == .active else { return }
             // Not over a form or the lock: it waits until that is gone.
             repeat {
                 guard (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
             } while LoggedBar.isCovered
             let found = repository.untoldPlanPayments()
-            ticked = found.isEmpty ? nil : found
+            if !found.isEmpty { return ticked = found }
+            let linked = repository.untoldPaybacks()
+            if !linked.isEmpty { return paidBack = linked }
+            asked = (try? repository.paybackMatches())?.first { !$0.sure && !notNow.contains($0.payment.id) }
         }
         .alert("Marked as paid", isPresented: Binding(get: { ticked != nil }, set: { if !$0 { ticked = nil } }), presenting: ticked) { payments in
             Button("Undo") {
-                do { try repository.undoPlanTicks(payments.map(\.id)) } catch { errorMessage = userMessage(for: error) }
+                answer { try repository.undoPlanTicks(payments.map(\.id)) }
             }
-            Button("OK", role: .cancel) { repository.toldPlanPayments(payments.map(\.id)) }
+            Button("OK", role: .cancel) { answer { repository.toldPlanPayments(payments.map(\.id)) } }
         } message: { payments in
             Text(PlanPayments.report(payments, (try? repository.payLaterPurchases()) ?? []))
+        }
+        .alert("Added to Paybacks", isPresented: Binding(get: { paidBack != nil }, set: { if !$0 { paidBack = nil } }), presenting: paidBack) { payments in
+            Button("Undo") { answer { try repository.undoPaybacks(payments.map(\.id)) } }
+            Button("OK", role: .cancel) { answer { repository.toldPaybacks(payments.map(\.id)) } }
+        } message: { Text(PaybackMatch.report($0)) }
+        .alert(asked?.question ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { match in
+            Button("Yes") { answer { try repository.answerPayback(match, yes: true) } }
+            Button("No") { answer { try repository.answerPayback(match, yes: false) } }
+            Button("Not now", role: .cancel) { answer { notNow.insert(match.payment.id) } }
+        } message: { match in
+            Text(match.text(account: accounts.first { $0.id == match.payment.accountID }?.name ?? ""))
         }
         .alert("Couldn't set up", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

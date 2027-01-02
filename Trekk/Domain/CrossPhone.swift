@@ -106,7 +106,7 @@ enum CrossPhone {
 
     private static func isNear(_ a: Transaction, _ b: Transaction, _ window: TimeInterval) -> Bool { gap(a, b) <= window }
 
-    private static func isSamePayment(_ a: Transaction, _ b: Transaction, _ names: Set<String>) -> Bool {
+    private static func isSamePayment(_ a: Transaction, _ b: Transaction, _ names: OwnTransfers.Names) -> Bool {
         guard let x = a.amountSen, let y = b.amountSen else { return false }
         // One phone may have the amount on hold and the other the final price.
         if x != y { return FuelHold.isFuel(a) && FuelHold.isFuel(b) && a.accountID == b.accountID && isHold(a) != isHold(b) }

@@ -187,9 +187,9 @@ struct SharedBillCard: View {
 
     @ViewBuilder private var actions: some View {
         Group {
-            Button("Share", glyph: "square.and.arrow.up") { sharing = true }
+            Button("Share", glyph: "square.and.arrow.up") { sharing = true }.fixedSize()
             Spacer(minLength: 8)
-            Button("Edit", glyph: "pencil") { editing = true }
+            Button("Edit", glyph: "pencil") { editing = true }.fixedSize()
             Spacer(minLength: 8)
             Menu("More", glyph: "ellipsis.circle") {
                 if let a = bill.people.first, let b = bill.people.dropFirst().first {
@@ -197,6 +197,7 @@ struct SharedBillCard: View {
                 }
                 Button("Delete split", glyph: "trash", role: .destructive) { deleting = true }
             }
+            .fixedSize()
         }
         .lineLimit(1).buttonStyle(.press).foregroundStyle(Theme.apricot).frame(minHeight: 44)
     }

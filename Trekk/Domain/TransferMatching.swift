@@ -10,7 +10,7 @@ enum TransferMatcher {
     static let window: TimeInterval = 10 * 60
 
     /// `ownNames` comes from all payments when `transactions` holds only some of them.
-    static func match(_ draft: TransactionDraft, against transactions: [Transaction], ownNames: Set<String>? = nil) -> TransferMatch {
+    static func match(_ draft: TransactionDraft, against transactions: [Transaction], ownNames: OwnTransfers.Names? = nil) -> TransferMatch {
         let names = ownNames ?? OwnTransfers.ownNames(transactions)
         guard draft.source == .notification,
               OwnTransfers.isMove(draft.type, draft.paymentMethod, draft.merchant, names),

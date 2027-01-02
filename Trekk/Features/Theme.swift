@@ -565,7 +565,7 @@ struct CardRow: View {
                     GeometryReader { Capsule().fill(shareColor).frame(width: max(4, $0.size.width * min(max(share, 0), 1))) }
                         .frame(height: 4).padding(.vertical, 2).accessibilityHidden(true)
                 }
-                if stacked { amounts(.leading, column: nil) }
+                if stacked { amounts(.leading, column: nil).minimumScaleFactor(0.5) }
             }
             .lineLimit(stacked ? titleLines.map { max(2, $0) } : titleLines)
             Spacer(minLength: 8)

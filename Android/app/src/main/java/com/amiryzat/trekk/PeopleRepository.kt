@@ -100,7 +100,8 @@ fun Edit.matchPaybacks(): List<String> {
     val linked = mutableListOf<String>()
     while (true) {
         val match = book.paybackMatches(now).firstOrNull { it.sure } ?: break
-        settleUp(match.person.name, match.incoming, 0, 0, null, match.payment.id)
+        // Never in the way of logging or a sync.
+        try { settleUp(match.person.name, match.incoming, 0, 0, null, match.payment.id) } catch (_: Problem) { break }
         linked += match.payment.id
     }
     if (linked.isNotEmpty()) db.setMeta(untoldPaybacksKey, (db.meta(untoldPaybacksKey).orEmpty().split(",").filter { it.isNotEmpty() } + linked).joinToString(","))

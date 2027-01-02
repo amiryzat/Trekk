@@ -410,6 +410,7 @@ extension Repository {
             try pairOwnTransfers()
             try settleFuelHolds()
             try combinePlanPayments()
+            _ = try? matchPaybacks()  // tried again after the next one
         }
         try tidyNames()
     }

@@ -22,7 +22,10 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 - New subcategories Repayment and Lent & Borrowed in Finance.
 - A person can be renamed; a name already in use joins two people.
 - Bill Splits open from Paybacks. Net worth shows Owed to you and You owe people.
+- Bank payments are matched to people. Trekk links one by itself when the name was linked to that person before and the amount is exactly what is open, and says so with Undo. Otherwise it asks on Home. A payment the user had already recorded isn't counted twice.
+- Ask for payment on a person's page: the amount, a message that can be edited, and the QR of the account to pay to.
 - Both phones need this version: an older one doesn't know who a payment belongs to.
+- Matching and Ask for payment were only built, not tested.
 
 ### 1.0 (build 254) and Android 0.33.0, each account has its own QR picture
 
