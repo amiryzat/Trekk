@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(store) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) { // when Trekk opens, and again at midnight
-                        withContext(Dispatchers.IO) { dailyWork(store) }?.let { ui.problem = "Couldn't set up" to it }
+                        withContext(Dispatchers.IO) { dailyWork(store).also { bringOverQrLook(applicationContext, prefs, store) } }?.let { ui.problem = "Couldn't set up" to it }
                         initialized = true
                         delay((Ledger.today().plusDays(1).startMs - System.currentTimeMillis()).coerceAtLeast(1000))
                     }

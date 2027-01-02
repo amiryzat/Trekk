@@ -324,6 +324,7 @@ struct RootView: View {
                 try repository.seedDefaultCategoriesIfNeeded()
                 try repository.mergeDuplicateCategories()
                 try repository.migratePayLaterToPaidAsSpent()
+                QRPhoto.bringOver(repository)
                 initialized = true
             } catch { errorMessage = userMessage(for: error) }
         }

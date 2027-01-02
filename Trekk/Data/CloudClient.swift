@@ -124,12 +124,18 @@ struct LoginInfo: Equatable {
 @MainActor protocol SyncServer {
     /// Every row changed at or after `since`, oldest first.
     func rows(in table: SyncTable, since: String?) async throws -> [SyncRow]
+    /// The same, without the QR's photo unless it changed after `photoSeen`: it is large, and the look back would fetch it every minute.
+    func rows(in table: SyncTable, since: String?, photoSeen: String?) async throws -> [SyncRow]
     func save(_ rows: [SyncRow], in table: SyncTable) async throws
     func markDeleted(_ rows: [SyncRow], in table: SyncTable) async throws
     /// The login's reserved username.
     func username() async throws -> String?
     /// Reserves it, in place of the one before. Throws `nameTaken` when it's someone else's.
     func claim(_ username: String) async throws
+}
+
+extension SyncServer {
+    func rows(in table: SyncTable, since: String?, photoSeen: String?) async throws -> [SyncRow] { try await rows(in: table, since: since) }
 }
 
 /// Google login (browser, PKCE) and table access over HTTPS. No third-party packages.
@@ -362,7 +368,9 @@ struct LoginInfo: Equatable {
 
     // MARK: Tables
 
-    func rows(in table: SyncTable, since: String?) async throws -> [SyncRow] {
+    func rows(in table: SyncTable, since: String?) async throws -> [SyncRow] { try await rows(in: table, since: since, photoSeen: nil) }
+
+    func rows(in table: SyncTable, since: String?, photoSeen: String?) async throws -> [SyncRow] {
         let user = session?.userID
         var result: [SyncRow] = []
         // A row saved by a slower request can get an earlier time than one already seen, so look back a minute.
@@ -371,6 +379,7 @@ struct LoginInfo: Equatable {
             var query: [URLQueryItem] = [.init(name: "select", value: "*"), .init(name: "order", value: "updated_at.asc,id.asc"),
                                          .init(name: "limit", value: "500")]
             if let filter { query.append(.init(name: "or", value: filter)) }
+            if let photoSeen { query.append(.init(name: "and", value: "(or(kind.neq.\(QRBackground.kind),updated_at.gt.\"\(photoSeen)\"))")) }
             let data = try await sendAuthorized(request("rest/v1/\(table.rawValue)", query: query), of: user)
             let page = try JSONDecoder().decode([SyncRow].self, from: data)
             result += page

@@ -167,6 +167,28 @@ struct Renewal: SyncedItem {
     var expiry: Date
 }
 
+/// How the shared bank QR looks: the same on every phone.
+struct QRLook: SyncedItem {
+    static let kind = "qrLook"
+    var id = UUID(stable: kind)
+    /// A card design, `photo`, or nil for the card's own.
+    var design: String?
+    var layout: String?
+    var hidesNumber: Bool?
+    /// Of the photo, from 0 to 1.
+    var blur: Double?
+    /// Zoom, x and y of the part of the photo each layout shows.
+    var poster: [Double]?
+    var card: [Double]?
+}
+
+/// The user's own picture behind it. A JPEG of at most about half a megabyte: Android can't read a database row over 2 MB.
+struct QRBackground: SyncedItem {
+    static let kind = "qrPhoto"
+    var id = UUID(stable: kind)
+    var photo: Data
+}
+
 /// A small record of its own: a template, debt, split, asset and so on. All kinds share one synced table, so a
 /// new kind only needs a Codable struct here and its twin on Android. Give every field added later a default or `?`.
 protocol SyncedItem: Codable, Identifiable, Equatable, Sendable where ID == UUID {

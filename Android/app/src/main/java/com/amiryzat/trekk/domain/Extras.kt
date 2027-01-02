@@ -83,3 +83,25 @@ enum class RepeatCycle(val label: String) {
             .let { it.withDayOfMonth(minOf(anchorDay, it.lengthOfMonth())) }
     }
 }
+
+/** How the shared bank QR looks: the same on every phone. The twin of `QRLook` in Swift. */
+data class QrLookItem(
+    /** A card design, `photo`, or null for the card's own. */
+    val design: String? = null,
+    val layout: String? = null,
+    val hidesNumber: Boolean? = null,
+    /** Of the photo, from 0 to 1. */
+    val blur: Double? = null,
+    /** Zoom, x and y of the part of the photo each layout shows. */
+    val poster: List<Double>? = null,
+    val card: List<Double>? = null,
+) : Record {
+    override val id get() = ID
+    companion object { val ID = stableId("qrLook") }
+}
+
+/** The user's own picture behind it: a JPEG in base64, small enough for one database row, which is read only under 2 MB. */
+data class QrBackground(val photo: String) : Record {
+    override val id get() = ID
+    companion object { val ID = stableId("qrPhoto") }
+}

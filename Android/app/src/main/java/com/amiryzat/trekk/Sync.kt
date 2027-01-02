@@ -213,12 +213,14 @@ class Cloud(private val keep: (Session?) -> Unit, @Volatile var session: Session
     fun deleteAccount() { authorized("POST", "rest/v1/rpc/delete_my_account", "{}"); use(null) }
 
     /** Every row changed since [cursor], oldest first. */
-    fun rows(table: String, cursor: String?): JSONArray {
+    /** [photoSeen]: leave out the QR's photo unless it changed after that. It is large, and the look back would fetch it every minute. */
+    fun rows(table: String, cursor: String?, photoSeen: String? = null): JSONArray {
         val result = JSONArray()
         // A row saved by a slower request can get an earlier time than one already seen, so look back a minute.
         var filter = cursor?.let { "(updated_at.gte.\"${OffsetDateTime.parse(it).minusSeconds(60).toInstant()}\")" }
         while (true) {
-            val parts = listOfNotNull("select" to "*", "order" to "updated_at.asc,id.asc", "limit" to "$page", filter?.let { "or" to it })
+            val parts = listOfNotNull("select" to "*", "order" to "updated_at.asc,id.asc", "limit" to "$page", filter?.let { "or" to it },
+                photoSeen?.let { "and" to "(or(kind.neq.qrPhoto,updated_at.gt.\"$it\"))" })
             val rows = JSONArray(authorized("GET", "rest/v1/$table?" + query(*parts.toTypedArray())))
             for (i in 0 until rows.length()) result.put(rows.get(i))
             if (rows.length() < page) return result
@@ -789,7 +791,7 @@ class Sync private constructor(private val app: Context) {
         while (true) {
             val remote = linkedMapOf<String, JSONArray>()
             // Children first, so what a row refers to is never older than the row.
-            for (kind in Kinds.all.reversed()) remote[kind.table] = cloud.rows(kind.table, data.cursor(kind.table))
+            for (kind in Kinds.all.reversed()) remote[kind.table] = cloud.rows(kind.table, data.cursor(kind.table), if (kind == Kinds.items) data.cursor("qrPhoto") else null)
             if (data.apply(remote, keepUsed)) break
             keepUsed = true
         }

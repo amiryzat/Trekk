@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 251); Android 0.31.2
+- **Version:** 1.0 (build 252); Android 0.32.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 252) and Android 0.32.0, one QR background on both phones
+
+- The photo behind the shared QR, each layout's framing, the blur, the chosen background, Poster or Card and Show account number were kept on each phone. They are now two synced items, `qrLook` and `qrPhoto`; no server migration.
+- The photo is stored as a JPEG of at most about 500 KB. A download fetches it again only when it changes.
+- What each phone had is brought over once. The iPhone's wins.
+- Checks: compiled only, at the user's request. The server accepts the new download filter (tried without a login). Syncing a photo between the phones was not run.
 
 ### Android 0.31.2, bold QR words, one ring, live blur
 
