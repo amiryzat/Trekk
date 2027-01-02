@@ -255,7 +255,8 @@ private struct QRBackdrop: View {
     var body: some View {
         if let photo {
             Color.clear
-                .overlay { Image(uiImage: photo).resizable().scaledToFill().blur(radius: blur * 16, opaque: true) }
+                // What fills past the edges is hidden but would still take touches, such as those of the switch above.
+                .overlay { Image(uiImage: photo).resizable().scaledToFill().blur(radius: blur * 16, opaque: true).allowsHitTesting(false) }
                 .clipped()
                 .overlay { Color.black.opacity(0.45) }  // white words stay readable on any picture
         } else {
@@ -532,7 +533,7 @@ struct AccountQRView: View {
     private var photoChoice: some View {
         choice("Photo", isOn: design == QRPhoto.id, pick: pickPhoto) {
             Group {
-                if let backdrop { Image(uiImage: backdrop).resizable().scaledToFill() }
+                if let backdrop { Image(uiImage: backdrop).resizable().scaledToFill().allowsHitTesting(false) }
                 else { TrekkGlyph("photo").foregroundStyle(Theme.muted) }
             }
             .frame(width: 78, height: 50)

@@ -1,5 +1,10 @@
 [
   {
+    "iosBuild": "248",
+    "iosVersion": "1.0",
+    "fixes": ["On the Bank QR page, a tall photo background no longer stops Poster and Card from responding."]
+  },
+  {
     "iosBuild": "247",
     "iosVersion": "1.0",
     "androidBuild": 169,
