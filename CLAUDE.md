@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | The shared QR picture: 4:5, smaller QR, green waves, no edge, Montserrat | Build 245, Android 0.28.1. Only built, at the user's request. |
 | UI | Bank QR on account cards: a button turns the card over, with Share, Copy and a page to add and style it | Build 244, Android 0.28.0. Only built, at the user's request. |
 | Debt | Android sets reminders from fresh data after an update or restart | Android 0.27.1. Only built, at the user's request. |
 | Debt | Payment reminders also the day before and on the due date, and for borrowed money; both phones remind 3 days and 1 day before the iPhone's signing ends | Build 243, Android 0.27.0. Only built, at the user's request. |
@@ -214,7 +215,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.28.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.28.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -334,7 +335,7 @@ Login and sync, backed by Supabase. An account is needed since build 98. Setup a
 - **Work only in this folder** (`/Users/amirv/VsCode Project/Trekk`). Do not create git worktrees or copy the repo; changes made elsewhere do not show in the user's Source Control and drift from `main`.
 - **Renew the iPhone app when a session starts.** The user wants every session that codes or fixes to give it 7 new days. Claude Code does this with the `SessionStart` hook in `.claude/settings.json`; **every other agent runs `./install-iphone.sh renew` first.** It removes `.iphone-ends` and starts the Mac's renewal job, which works in the background and tries every hour until it has renewed. Don't wait for it. The log is `~/Library/Logs/trekk-renew.log`.
 - **Start from current `main`.** First run `git status` and `git branch --show-current`. If the tree has uncommitted changes you did not make, stop and ask. Otherwise `git checkout main`, then `git checkout -b <type>/<short-name>` (one branch per feature or fix). Never continue on an old feature branch for new work.
-- **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat font, Stitch layout, gradient cards).
+- **Read before you build.** Read this file, then the files you will touch. The UI here is the glass/bloom design described in "UI decisions". Do not restore older styles (Montserrat in the app, Stitch layout, gradient cards).
 - **Verification.** Review modified source code. The owner validates interactions on their phones. Conduct automated or manual application testing only if the owner explicitly requests it.
 - **Required delivery.** Building, compiling, signing, packaging, pushing and installing are required for delivery even when testing is prohibited. Bump the affected platform's build or version, update release notes and relevant Markdown, build the affected platform, commit, merge to `main` with `--no-ff`, and push to `origin/main`. Install the updated build on the connected physical phone with `./install-iphone.sh` or `Android/install.sh`. Confirm the installed version. Keep existing app data and use in-place updates. If delivery is blocked, report which steps completed and the exact blocker. Follow any explicit instruction to hold. Never rebase or force-push `main`.
 - **Installs come from this folder**, never from another one. If a build or install fails, fix or report it; if a phone is locked or offline, say so.
@@ -347,7 +348,7 @@ Swift 6.4, SwiftUI, SwiftData, Swift Testing. Minimum iOS 27.0. No third-party p
 
 ## Typography
 
-- App text uses the system font (San Francisco). No bundled fonts. Access it through `Theme.font(_:weight:)`.
+- App text uses the system font (San Francisco). Access it through `Theme.font(_:weight:)`. The one bundled font is Montserrat, only for the words of the shared bank QR picture, as the user asked (build 245): don't use it anywhere else.
 - When adding UI text, use `Theme.font(_:weight:)` so typography stays consistent and scales with its text style.
 
 ## UI/UX Design Consistency
@@ -430,6 +431,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - **Keep `CardSides` an object in the environment.** A closure on `AccountCard` would rebuild every card in every frame of the iPhone's moving deck. In the editor there is none, so its card has no button.
   - The turning card gets 15% smaller on the way, because the deck clips at the card's height. Reduce Motion fades instead.
   - Share on the card sends the picture with the look last chosen on the page (`QRLook`, per phone).
+  - **The shared picture (build 245, Android 0.28.1).** The user disliked the line around it and the large QR. Poster 360 × 450 drawn at 3 (1080 × 1350, Instagram's 4:5), QR tile 224, green waves over the design's glow, no edge, Montserrat. The card layout stays card shaped, with the same backdrop and font. The cards in the app keep their edge and the system font. Change `QRBackdrop` and Kotlin's `backdrop` together.
 - **Accounts screen.** A wallet stack (`AccountWallet`, Kotlin `AccountScreens.kt`) or a list, remembered per phone. Tapping a card opens it with its actions and latest payments; holding one moves it. Sorting writes the user's own order. A new account can take its opening balance from another one, saved as a transfer in the same save. The cards fan out from the lowest one, moved by `WalletClock` (a display link) and `transformEffect` (build 141): with a `TimelineView` and `.offset` the texts snapped to whole pixels. The list and the stack fade into each other; `@AppStorage` can't be animated, so the choice is a `@State` that is saved.
 - **Empty pages (build 107, Android 0.10.9).** An icon and one short title, nothing else (build 118, Android 0.11.6): the user had the explanations and the Clear All and Show All Time buttons removed, and will say so when they want a message somewhere. Never add one unasked. `emptyPage` (Theme.swift, Parts.kt) puts the message in the middle of a page, `belowCards` (Kotlin `emptyBelow`) in the middle of the room under a card. One page has one button for adding a thing: Accounts' is on the page, Debt's is in the Loans & BNPL card, and Debt's toolbar only records a payment.
 - **The list's amounts (build 89).** The balance is headline size and nothing in `AccountRow` shrinks; from the second largest normal text size the amounts go under the name. `.minimumScaleFactor` together with `.layoutPriority` on a stack made iOS draw the balance tiny even with room to spare.
@@ -833,6 +835,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Build 245, Android 0.28.1: waiting for the user: the shared picture from both phones, above all the strength of the green and that Montserrat shows. Only the iPhone's drawing was looked at, on a Mac.
 
 - Build 244, Android 0.28.0: waiting for the user: adding their real bank QRs on both phones, scanning a shared picture with a bank app, and how the card turns. Only built; neither app was looked at on a screen. VoiceOver, TalkBack and large text weren't tried. Both phones must have this version: an older one drops the QR of an account it edits.
 

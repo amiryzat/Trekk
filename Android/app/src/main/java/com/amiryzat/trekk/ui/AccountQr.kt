@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
@@ -41,8 +42,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -127,7 +132,27 @@ private suspend fun readQr(image: Bitmap): Pair<String, Int>? {
 
 // MARK: Drawing
 
-enum class QrLayout(val id: String, val title: String, val width: Int, val height: Int) { POSTER("poster", "Poster", 360, 480), CARD("card", "Card", 360, 226) }
+enum class QrLayout(val id: String, val title: String, val width: Int, val height: Int) { POSTER("poster", "Poster", 360, 450), CARD("card", "Card", 360, 226) }
+
+/** The shared picture has a font of its own, as the user asked. The app keeps the system's. */
+@OptIn(ExperimentalTextApi::class)
+private val montserrat = FontFamily(listOf(400, 500, 600).map { Font(R.font.montserrat, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
+private fun TextStyle.picture(weight: Int = 600) = copy(fontFamily = montserrat, fontWeight = FontWeight(weight))
+
+/** Behind the shared picture: the design with its glow, under fine green waves. */
+private fun DrawScope.backdrop(u: Float, design: CardDesign) {
+    cardSurface(design)
+    val waves = Path()
+    for (i in 0..((size.height / u + 40) / 13).toInt()) {
+        val row = -20f + i * 13
+        for (j in 0..((size.width / u + 4) / 4).toInt()) {
+            val x = j * 4f
+            val y = row + 11 * sin(x / 52 + row / 61) + 5 * sin(x / 23 - row / 37)
+            if (j == 0) waves.moveTo(x * u, y * u) else waves.lineTo(x * u, y * u)
+        }
+    }
+    drawPath(waves, Color(0xFF22C58A).copy(alpha = 0.38f), style = Stroke(u))
+}
 
 /** A QR's squares as one shape, each 1 wide, with soft corners where a square has no neighbour. */
 private fun squares(code: QrCode) = Path().apply {
@@ -178,9 +203,10 @@ private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, priv
 
     private fun ink(design: CardDesign) = if (design.isLight) Color(0xFF17171C) else Color.White
 
-    /** Lying like a card: the words on the left, the QR on the right. [below] is the room that buttons take. */
-    fun card(scope: DrawScope, u: Float, design: CardDesign, hidesNumber: Boolean, below: Float = 0f) = with(scope) {
-        cardSurface(design)
+    /** Lying like a card: the words on the left, the QR on the right. [below] is the room that buttons take. [shared]: to be sent, not the other side of a card. */
+    fun card(scope: DrawScope, u: Float, design: CardDesign, hidesNumber: Boolean, below: Float = 0f, shared: Boolean = false) = with(scope) {
+        if (shared) backdrop(u, design) else cardSurface(design)
+        fun TextStyle.own(weight: Int) = if (shared) picture(weight) else this
         val ink = ink(design)
         val side = size.height - 44 * u
         val top = 22 * u
@@ -189,40 +215,40 @@ private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, priv
         val width = size.width - 48 * u - side
         var y = top
         if (logo != null) { mark(Offset(left, y), 32 * u); y += 40 * u }
-        drawText(words(details.bank, F.subhead.semi, width, u), ink, Offset(left, y))
+        drawText(words(details.bank, F.subhead.semi.own(600), width, u), ink, Offset(left, y))
         var end = top + side - below
-        if (!hidesNumber) details.number?.let { val set = words(it, F.caption, width, u); end -= set.size.height; drawText(set, ink.copy(alpha = 0.72f), Offset(left, end)) }
-        details.holder?.let { val set = words(it, F.caption.copy(fontWeight = FontWeight.Medium), width, u, 2); end -= set.size.height + 2 * u; drawText(set, ink, Offset(left, end)) }
+        if (!hidesNumber) details.number?.let { val set = words(it, F.caption.own(400), width, u); end -= set.size.height; drawText(set, ink.copy(alpha = 0.72f), Offset(left, end)) }
+        details.holder?.let { val set = words(it, F.caption.copy(fontWeight = FontWeight.Medium).own(500), width, u, 2); end -= set.size.height + 2 * u; drawText(set, ink, Offset(left, end)) }
     }
 
     /** The bank on top, the QR, and whose it is. */
     private fun poster(scope: DrawScope, u: Float, design: CardDesign, hidesNumber: Boolean) = with(scope) {
-        cardSurface(design)
+        backdrop(u, design)
         val ink = ink(design)
-        val side = 268 * u
+        val side = 224 * u // 0.62 of the width, about the golden section
         val most = size.width - 48 * u
-        val mark = if (logo == null) 0f else 46 * u
-        val bank = words(details.bank, F.title3, most - mark, u)
+        val mark = if (logo == null) 0f else 44 * u
+        val bank = words(details.bank, F.title3.picture(), most - mark, u)
         val left = (size.width - mark - bank.size.width) / 2
-        mark(Offset(left, 32 * u), 36 * u)
-        drawText(bank, ink, Offset(left + mark, 50 * u - bank.size.height / 2))
-        val holder = details.holder?.let { words(it, F.headline, most, u) }
-        val number = details.number?.takeIf { !hidesNumber }?.let { words(it, F.title3.copy(fontWeight = FontWeight.Medium), most, u) }
-        val below = (holder?.size?.height ?: 0) + (number?.let { it.size.height + 4 * u } ?: 0f)
+        mark(Offset(left, 40 * u), 34 * u)
+        drawText(bank, ink, Offset(left + mark, 57 * u - bank.size.height / 2))
+        val holder = details.holder?.let { words(it, F.callout.picture(), most, u) }
+        val number = details.number?.takeIf { !hidesNumber }?.let { words(it, F.subhead.picture(500), most, u) }
+        val below = (holder?.size?.height ?: 0) + (number?.let { it.size.height + 5 * u } ?: 0f)
         // In the middle of what the words leave.
-        tile(Offset((size.width - side) / 2, 68 * u + (size.height - 100 * u - below - side) / 2), side)
-        var y = size.height - 32 * u - below
+        tile(Offset((size.width - side) / 2, 74 * u + (size.height - 114 * u - below - side) / 2), side)
+        var y = size.height - 40 * u - below
         if (holder != null) { drawText(holder, ink, Offset((size.width - holder.size.width) / 2, y)); y += holder.size.height }
-        if (number != null) drawText(number, ink, Offset((size.width - number.size.width) / 2, y + 4 * u))
+        if (number != null) drawText(number, ink.copy(alpha = 0.8f), Offset((size.width - number.size.width) / 2, y + 5 * u))
     }
 
     fun picture(scope: DrawScope, layout: QrLayout, design: CardDesign, hidesNumber: Boolean) =
-        (scope.size.width / layout.width).let { u -> if (layout == QrLayout.CARD) card(scope, u, design, hidesNumber) else poster(scope, u, design, hidesNumber) }
+        (scope.size.width / layout.width).let { u -> if (layout == QrLayout.CARD) card(scope, u, design, hidesNumber, shared = true) else poster(scope, u, design, hidesNumber) }
 
-    /** Four pixels for each dp of the layout. */
+    /** Three pixels for each dp of the layout: the poster is an Instagram post, 1080 × 1350. */
     fun png(layout: QrLayout, design: CardDesign, hidesNumber: Boolean): ByteArray {
-        val image = ImageBitmap(layout.width * 4, layout.height * 4)
-        CanvasDrawScope().draw(Density(4f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) { picture(this, layout, design, hidesNumber) }
+        val image = ImageBitmap(layout.width * 3, layout.height * 3)
+        CanvasDrawScope().draw(Density(3f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) { picture(this, layout, design, hidesNumber) }
         return ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 }
