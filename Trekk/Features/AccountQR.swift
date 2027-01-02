@@ -362,7 +362,7 @@ private struct QRCardFace<Buttons: View>: View {
             .minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 168)
-            QRTile(details: details, side: 168)
+            QRTile(details: details, side: isPicture ? 168 : 136)
         }
         .foregroundStyle(design.ink)
         .padding(.leading, 16)

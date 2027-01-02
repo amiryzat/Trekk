@@ -7,11 +7,15 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 252); Android 0.32.0
+- **Version:** 1.0 (build 253); Android 0.32.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 253) and Android 0.32.1, smaller account card QR
+
+- The QR tile on the back of a card is 136 points on iPhone and up to 136 dp on Android.
 
 ### 1.0 (build 252) and Android 0.32.0, one QR background on both phones
 

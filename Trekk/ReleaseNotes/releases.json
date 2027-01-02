@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "253",
+    "iosVersion": "1.0",
+    "androidBuild": 174,
+    "androidVersion": "0.32.1",
+    "improvements": ["The QR tile on the back of an account card is smaller, with more space for the account details."]
+  },
+  {
     "iosBuild": "252",
     "androidBuild": 173,
     "iosVersion": "1.0",

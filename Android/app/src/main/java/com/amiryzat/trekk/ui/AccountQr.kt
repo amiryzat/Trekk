@@ -321,9 +321,10 @@ private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, priv
         val ink = ink(design)
         val side = size.height - 44 * u
         val top = 22 * u
-        tile(Offset(size.width - 20 * u - side, top), side)
+        val tileSide = if (shared) side else minOf(side, 136 * u)
+        tile(Offset(size.width - 20 * u - tileSide, (size.height - tileSide) / 2), tileSide)
         val left = 16 * u
-        val width = size.width - 48 * u - side
+        val width = size.width - 48 * u - tileSide
         var y = top
         if (logo != null) { mark(Offset(left, y), 32 * u); y += 40 * u }
         drawText(words(details.bank, F.subhead.semi.own(600), width, u), ink, Offset(left, y))
