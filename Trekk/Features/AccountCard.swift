@@ -259,6 +259,8 @@ struct CardSurface: View {
     var radius: CGFloat = 24
     /// How far the glow comes.
     var reach: CGFloat = 200
+    /// The thin line around a card.
+    var isEdged = true
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius)
@@ -277,9 +279,11 @@ struct CardSurface: View {
                                           center: .bottomTrailing, startRadius: 0, endRadius: reach))
             }
             .overlay {
-                shape.strokeBorder(LinearGradient(colors: design.isLight ? [.white, .black.opacity(0.12)]
-                                                  : [glow.opacity(0.2 + 0.4 * light), glow.opacity(0.08), glow.opacity(0.08 + 0.2 * light)],
-                                                  startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+                if isEdged {
+                    shape.strokeBorder(LinearGradient(colors: design.isLight ? [.white, .black.opacity(0.12)]
+                                                      : [glow.opacity(0.2 + 0.4 * light), glow.opacity(0.08), glow.opacity(0.08 + 0.2 * light)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+                }
             }
     }
 }

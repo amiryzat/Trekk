@@ -1,5 +1,12 @@
 [
   {
+    "iosBuild": "245",
+    "iosVersion": "1.0",
+    "androidBuild": 167,
+    "androidVersion": "0.28.1",
+    "improvements": ["The shared QR picture is an Instagram post size, with a smaller QR, green waves behind it, a new font and no line around the edge."]
+  },
+  {
     "iosBuild": "244",
     "iosVersion": "1.0",
     "androidBuild": 166,

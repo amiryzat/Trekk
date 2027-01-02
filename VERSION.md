@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 244); Android 0.28.0
+- **Version:** 1.0 (build 245); Android 0.28.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 245) and Android 0.28.1, the shared QR picture
+
+- The poster is 4:5, 1080 × 1350 (before 3:4). The QR tile is 0.62 of its width (before 0.74), with even room around the bank, the QR and the name.
+- Fine green waves lie behind it, over the chosen design and its glow. The line around the edge is gone. The card layout has both changes too.
+- The picture's words are in Montserrat (SIL Open Font License, bundled in both apps). The app itself keeps the system font. The cards in the app didn't change.
+- Checks: no app tests were run, at the user's request. The iPhone's picture was drawn on a Mac with made-up details and looked at; Android's was only built.
 
 ### 1.0 (build 244) and Android 0.28.0, bank QR on account cards
 

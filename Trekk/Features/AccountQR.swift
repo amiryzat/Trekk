@@ -189,8 +189,8 @@ enum QRLayout: String, CaseIterable, Sendable {
     case poster, card
 
     var title: String { self == .poster ? "Poster" : "Card" }
-    /// Points, drawn four times as large.
-    var size: CGSize { self == .poster ? CGSize(width: 360, height: 480) : CGSize(width: 360, height: 226) }
+    /// Points, drawn three times as large: the poster is an Instagram post, 1080 × 1350.
+    var size: CGSize { self == .poster ? CGSize(width: 360, height: 450) : CGSize(width: 360, height: 226) }
 }
 
 /// The QR on white, with the room around it that scanners need.
@@ -222,23 +222,50 @@ private struct QRLogo: View {
     }
 }
 
+/// The shared picture has a font of its own, as the user asked. The app keeps the system's.
+private func pictureFont(_ size: CGFloat, _ weight: String = "SemiBold") -> Font { .custom("Montserrat-\(weight)", fixedSize: size) }
+
+/// Behind the shared picture: the design with its glow but no edge, under fine green waves.
+private struct QRBackdrop: View {
+    let design: CardDesign
+    var reach: CGFloat = 200
+
+    var body: some View {
+        CardSurface(design: design, radius: 0, reach: reach, isEdged: false)
+            .overlay {
+                Canvas { context, size in
+                    var waves = Path()
+                    for row in stride(from: -20.0, through: size.height + 20, by: 13) {
+                        for x in stride(from: 0.0, through: size.width + 4, by: 4) {
+                            let point = CGPoint(x: x, y: row + 11 * sin(x / 52 + row / 61) + 5 * sin(x / 23 - row / 37))
+                            if x == 0 { waves.move(to: point) } else { waves.addLine(to: point) }
+                        }
+                    }
+                    context.stroke(waves, with: .color(Color(hex: 0x22C58A).opacity(0.38)), lineWidth: 1)
+                }
+            }
+            .clipped()
+    }
+}
+
 /// Lying like a card: the words on the left, the QR on the right.
 private struct QRCardFace<Buttons: View>: View {
     let details: QRDetails
     let design: CardDesign
     var hidesNumber = false
-    var radius: CGFloat = 24
+    /// To be shared, not the other side of a card in the app.
+    var isPicture = false
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 if let logo = details.logo { QRLogo(logo: logo, size: 32).padding(.bottom, 8) }
-                Text(details.bank).font(Theme.font(.subheadline, weight: .semibold)).lineLimit(1)
+                Text(details.bank).font(isPicture ? pictureFont(15) : Theme.font(.subheadline, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
-                if let holder = details.holder { Text(holder).font(Theme.font(.caption, weight: .medium)).lineLimit(2) }
+                if let holder = details.holder { Text(holder).font(isPicture ? pictureFont(12, "Medium") : Theme.font(.caption, weight: .medium)).lineLimit(2) }
                 if !hidesNumber, let number = details.number {
-                    Text(number).font(Theme.font(.caption)).monospacedDigit().opacity(0.72).lineLimit(1).padding(.top, 2)
+                    Text(number).font(isPicture ? pictureFont(12, "Regular") : Theme.font(.caption)).monospacedDigit().opacity(0.72).lineLimit(1).padding(.top, 2)
                 }
                 buttons.padding(.bottom, -5)  // they are touched in more room than they show
             }
@@ -251,7 +278,7 @@ private struct QRCardFace<Buttons: View>: View {
         .padding(.leading, 16)
         .padding(.trailing, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(CardSurface(design: design, radius: radius))
+        .background { if isPicture { QRBackdrop(design: design) } else { CardSurface(design: design) } }
     }
 }
 
@@ -267,28 +294,28 @@ private struct QRPoster: View {
         let design = CardDesign.find(design) ?? details.design
         Group {
             switch layout {
-            case .card: QRCardFace(details: details, design: design, hidesNumber: hidesNumber, radius: 0) { EmptyView() }
+            case .card: QRCardFace(details: details, design: design, hidesNumber: hidesNumber, isPicture: true) { EmptyView() }
             case .poster:
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
-                        if let logo = details.logo { QRLogo(logo: logo, size: 36) }
-                        Text(details.bank).font(Theme.font(.title3, weight: .semibold))
+                        if let logo = details.logo { QRLogo(logo: logo, size: 34) }
+                        Text(details.bank).font(pictureFont(20))
                     }
                     Spacer(minLength: 16)
-                    QRTile(details: details, side: 268)
+                    QRTile(details: details, side: 224)  // 0.62 of the width, about the golden section
                     Spacer(minLength: 16)
-                    if let holder = details.holder { Text(holder).font(Theme.font(.headline, weight: .semibold)) }
+                    if let holder = details.holder { Text(holder).font(pictureFont(16)) }
                     if !hidesNumber, let number = details.number {
-                        Text(number).font(Theme.font(.title3, weight: .medium)).monospacedDigit().padding(.top, 4)
+                        Text(number).font(pictureFont(15, "Medium")).monospacedDigit().opacity(0.8).padding(.top, 5)
                     }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(design.ink)
-                .padding(.vertical, 32)
+                .padding(.vertical, 40)
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(CardSurface(design: design, radius: 0, reach: 330))
+                .background(QRBackdrop(design: design, reach: 320))
             }
         }
         .frame(width: layout.size.width, height: layout.size.height)
@@ -310,7 +337,7 @@ private struct QRPicture: Transferable {
 
     @MainActor private func png() throws -> Data {
         let renderer = ImageRenderer(content: QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber))
-        renderer.scale = 4
+        renderer.scale = 3
         renderer.isOpaque = true
         guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
         return data
