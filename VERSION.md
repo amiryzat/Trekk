@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 248); Android 0.30.0
+- **Version:** 1.0 (build 249); Android 0.31.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 249) and Android 0.31.0, crop the QR photo, share to Telegram
+
+- A new photo opens the crop page in the shape of the layout on screen. Poster and Card each keep their own framing; the other starts in the middle. The whole picture is stored, at most 2048 px, with the framing beside it, so it can be framed again without losing quality.
+- Tapping Photo while it is chosen offers **Choose Another** and **Adjust**.
+- iPhone: sharing to Telegram sends the picture. The share handed over raw bytes, which Telegram's share extension takes for an already decoded image; it is a PNG file now. Android was not changed for this.
+- Checks: no app tests were run, at the user's request. On a Mac, the crop sums matched the old square ones for logos and profile pictures and stayed inside the picture for both new shapes, and a file share arrived as a file where the old one arrived as bytes. The crop page wasn't looked at, and nothing was sent to Telegram.
 
 ### 1.0 (build 248), the QR page answers again with a photo background
 

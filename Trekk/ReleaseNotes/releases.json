@@ -1,5 +1,16 @@
 [
   {
+    "iosBuild": "249",
+    "iosVersion": "1.0",
+    "features": ["Crop your QR background photo. Poster and Card each keep their own framing."],
+    "fixes": ["You can send your QR picture to Telegram."]
+  },
+  {
+    "androidBuild": 170,
+    "androidVersion": "0.31.0",
+    "features": ["Crop your QR background photo. Poster and Card each keep their own framing."]
+  },
+  {
     "iosBuild": "248",
     "iosVersion": "1.0",
     "fixes": ["On the Bank QR page, a tall photo background no longer stops Poster and Card from responding."]

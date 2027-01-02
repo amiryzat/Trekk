@@ -230,17 +230,37 @@ private func pictureFont(_ size: CGFloat, _ weight: String = "SemiBold") -> Font
 enum QRPhoto {
     static let id = "photo"
     private static var file: URL { .applicationSupportDirectory.appending(path: "qr-background.jpg") }
+    private static func cropKey(_ layout: QRLayout) -> String { "trekk.qr.crop.\(layout.rawValue)" }
 
-    static func read() -> UIImage? { UIImage(contentsOfFile: file.path) }
+    static func data() -> Data? { try? Data(contentsOf: file) }
+    static func read() -> UIImage? { UIImage(contentsOfFile: file.path)?.preparingForDisplay() }
 
-    /// Kept upright and no larger than the shared picture needs.
+    /// A new photo, which each layout then frames in its middle.
     static func save(_ data: Data) throws {
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                       kCGImageSourceThumbnailMaxPixelSize: 2048] as CFDictionary
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
-              let small = UIImage(cgImage: image).jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileReadCorruptFile) }
         try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-        try small.write(to: file, options: .atomic)
+        try data.write(to: file, options: .atomic)
+        for layout in QRLayout.allCases { UserDefaults.standard.removeObject(forKey: cropKey(layout)) }
+    }
+
+    /// Where a layout frames it.
+    static func crop(_ layout: QRLayout) -> ImageCrop {
+        var crop = ImageCrop()
+        if let kept = UserDefaults.standard.array(forKey: cropKey(layout)) as? [Double], kept.count == 3 {
+            crop = ImageCrop(zoom: kept[0], x: kept[1], y: kept[2])
+        }
+        crop.aspect = layout.size.width / layout.size.height
+        return crop
+    }
+
+    static func setCrop(_ crop: ImageCrop, _ layout: QRLayout) {
+        UserDefaults.standard.set([crop.zoom, crop.x, crop.y], forKey: cropKey(layout))
+    }
+
+    /// The part of the photo inside a crop.
+    static func framed(_ photo: UIImage, _ crop: ImageCrop) -> UIImage {
+        guard let image = photo.cgImage else { return photo }
+        let part = crop.part(width: image.width, height: image.height)
+        return image.cropping(to: CGRect(x: part.x, y: part.y, width: part.width, height: part.height)).map { UIImage(cgImage: $0) } ?? photo
     }
 }
 
@@ -373,13 +393,18 @@ private struct QRPicture: Transferable {
     let blur: Double
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { try await $0.png() }
-            .suggestedFileName { "\($0.details.bank) QR.png" }
+        // A file, not bytes: Telegram takes what it gets from bytes for a picture already decoded, and sends nothing.
+        FileRepresentation(exportedContentType: .png) { picture in
+            let name = "\(picture.details.bank.replacingOccurrences(of: "/", with: " ")) QR.png"
+            let file = URL.temporaryDirectory.appending(path: name)
+            try await picture.png().write(to: file, options: .atomic)
+            return SentTransferredFile(file)
+        }
     }
 
     @MainActor private func png() throws -> Data {
         let renderer = ImageRenderer(content: QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber,
-                                                      photo: design == QRPhoto.id ? QRPhoto.read() : nil, blur: blur))
+                                                      photo: design == QRPhoto.id ? QRPhoto.read().map { QRPhoto.framed($0, QRPhoto.crop(layout)) } : nil, blur: blur))
         renderer.scale = 3
         renderer.isOpaque = true
         guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
@@ -402,16 +427,16 @@ struct AccountQRView: View {
     @AppStorage(QRLook.blurKey, store: .standard) private var blur = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var backdrop: UIImage?
-    /// The photo picker is for the background, not for the QR.
-    @State private var picksBackdrop = false
+    @State private var crops: [QRLayout: ImageCrop] = [:]
+    /// Picks the background and frames it. The other picker is for the QR.
+    @State private var chooser = PictureChooser(.backdrop(aspect: 1))
     @State private var holder = ""
     @State private var number = ""
     /// What is stored of both fields. Nil until they are filled in. Without a change nothing is written, as the other phone may have been used.
     @State private var stored: [String]?
     @State private var isPicking = false
     @State private var photo: PhotosPickerItem?
-    /// What is being done with a picked picture.
-    @State private var working: String?
+    @State private var isReading = false
     @State private var isRemoving = false
     @State private var problem: String?
 
@@ -425,10 +450,10 @@ struct AccountQRView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let working {
-                LoadingLabel(working).frame(maxWidth: .infinity, minHeight: 56).bottomPlace()
+            if isReading || chooser.isLoading {
+                LoadingLabel(isReading ? "Reading QR" : "Adding photo").frame(maxWidth: .infinity, minHeight: 56).bottomPlace()
             } else if details == nil {
-                BottomButton("Choose QR image") { pick(backdrop: false) }
+                BottomButton("Choose QR image") { isPicking = true }
             }
         }
         .toolbar {
@@ -436,7 +461,7 @@ struct AccountQRView: View {
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink(item: QRPicture(details: details, layout: layout, design: design, hidesNumber: hidesNumber, blur: blur),
                               preview: SharePreview("\(details.bank) QR")) { Label("Share QR", glyph: "square.and.arrow.up") }
-                        .disabled(working != nil)
+                        .disabled(isReading || chooser.isLoading)
                 }
             }
         }
@@ -451,7 +476,7 @@ struct AccountQRView: View {
         .onChange(of: layout) { UserDefaults.standard.set($1.rawValue, forKey: QRLook.layoutKey) }
         .onAppear {
             guard stored == nil else { return }
-            backdrop = QRPhoto.read()
+            loadPhoto()
             holder = account?.extra.holder ?? ""
             number = account?.extra.number ?? ""
             stored = [holder, number]
@@ -473,7 +498,8 @@ struct AccountQRView: View {
             VStack(spacing: 22) {
                 SegmentedSelector("Layout", selection: $layout, options: QRLayout.allCases, onPage: true) { $0.title }
                 ZStack(alignment: .top) {
-                    QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber, photo: design == QRPhoto.id ? backdrop : nil, blur: blur)
+                    QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber,
+                             photo: design == QRPhoto.id ? backdrop.map { QRPhoto.framed($0, crops[layout] ?? QRPhoto.crop(layout)) } : nil, blur: blur)
                         .clipShape(.rect(cornerRadius: 30))
                         .scaleEffect(scale)
                         .frame(width: layout.size.width * scale, height: layout.size.height * scale)
@@ -513,7 +539,7 @@ struct AccountQRView: View {
                 .card(radius: 22)
                 HStack(spacing: 12) {
                     Button { isRemoving = true } label: { Text("Remove QR").besideButton(Theme.error) }
-                    Button { pick(backdrop: false) } label: { Text("Change QR").besideButton(Theme.apricot, fill: Theme.amberWash) }
+                    Button { isPicking = true } label: { Text("Change QR").besideButton(Theme.apricot, fill: Theme.amberWash) }
                 }
                 .buttonStyle(.press)
             }
@@ -526,7 +552,8 @@ struct AccountQRView: View {
         .tint(Theme.amber)
         .solidTop(Theme.background)
         .background { Theme.background.ignoresSafeArea() }
-        .disabled(working != nil)
+        .disabled(isReading || chooser.isLoading)
+        .crops(chooser) { keep($0) }
     }
 
     /// The first of the backgrounds.
@@ -540,17 +567,51 @@ struct AccountQRView: View {
             .background(Theme.raised)
             .clipShape(.rect(cornerRadius: 10))
         }
+        // A photo that is already chosen offers what to do with it.
+        .accessibilityHidden(design == QRPhoto.id && backdrop != nil)
+        .overlay {
+            if design == QRPhoto.id, backdrop != nil {
+                Menu {
+                    Button("Choose Another", glyph: "photo", action: choosePhoto)
+                    Button("Adjust", glyph: "crop", action: adjustPhoto)
+                } label: { Color.clear.contentShape(.rect) }
+                    .accessibilityLabel("Photo")
+                    .accessibilityAddTraits(.isSelected)
+            }
+        }
         .id(QRPhoto.id)
     }
 
-    private func pick(backdrop: Bool) {
-        picksBackdrop = backdrop
-        isPicking = true
+    /// Takes the photo that is there; asks for one when there is none.
+    private func pickPhoto() {
+        if backdrop != nil { design = QRPhoto.id } else { choosePhoto() }
     }
 
-    /// Takes the photo that is there; a second tap, or none yet, asks for one.
-    private func pickPhoto() {
-        if design != QRPhoto.id, backdrop != nil { design = QRPhoto.id } else { pick(backdrop: true) }
+    /// The crop page frames it as the layout on screen shows it.
+    private func choosePhoto() {
+        chooser.use = .backdrop(aspect: layout.size.width / layout.size.height)
+        chooser.isPicking = true
+    }
+
+    private func adjustPhoto() {
+        guard let stored = QRPhoto.data() else { return choosePhoto() }
+        chooser.use = .backdrop(aspect: layout.size.width / layout.size.height)
+        chooser.adjust(stored, crop: QRPhoto.crop(layout))
+    }
+
+    private func loadPhoto() {
+        backdrop = QRPhoto.read()
+        crops = Dictionary(uniqueKeysWithValues: QRLayout.allCases.map { ($0, QRPhoto.crop($0)) })
+    }
+
+    private func keep(_ data: Data) {
+        guard let cropped = chooser.last else { return }
+        if data != QRPhoto.data() {
+            guard (try? QRPhoto.save(data)) != nil else { return problem = "Couldn't add photo" }
+        }
+        QRPhoto.setCrop(cropped.crop, layout)
+        loadPhoto()
+        design = QRPhoto.id
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
@@ -584,12 +645,11 @@ struct AccountQRView: View {
 
     private func read() async {
         guard let photo else { return }
-        working = picksBackdrop ? "Adding photo" : "Reading QR"
+        isReading = true
         let data = try? await photo.loadTransferable(type: Data.self)
-        if picksBackdrop { return await keep(data) }
         let found = await Task.detached { data.flatMap { CropPicture($0) }.flatMap { QRReader.read($0.image) } }.value
         if found == nil { try? await Task.sleep(for: .seconds(0.5)) }  // iOS drops an alert while the photo picker is still closing
-        working = nil
+        isReading = false
         self.photo = nil  // so that the same photo can be chosen again
         guard let found else { return problem = "No QR found" }
         if holder.isEmpty, let name = PaymentQR.name(in: found.text) { holder = name }
@@ -598,16 +658,6 @@ struct AccountQRView: View {
             $0.qr = found.text
             $0.qrColor = found.color
         }
-    }
-
-    private func keep(_ data: Data?) async {
-        let isSaved = await Task.detached { data.flatMap { try? QRPhoto.save($0) } != nil }.value
-        if !isSaved { try? await Task.sleep(for: .seconds(0.5)) }
-        working = nil
-        photo = nil
-        guard isSaved else { return problem = "Couldn't add photo" }
-        backdrop = QRPhoto.read()
-        design = QRPhoto.id
     }
 }
 

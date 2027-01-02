@@ -3,8 +3,13 @@ import PhotosUI
 import SwiftUI
 
 /// Where a cropped picture ends up: its shape, what is behind it, and the file that is stored and synced.
-enum CropUse {
+enum CropUse: Equatable {
     case logo, profile
+    /// Behind a shared QR. The whole picture is kept, with where it is framed.
+    case backdrop(aspect: Double)
+
+    var aspect: Double { if case .backdrop(let aspect) = self { aspect } else { 1 } }
+    var isBackdrop: Bool { if case .backdrop = self { true } else { false } }
 
     /// Pixels. A smaller picture isn't enlarged.
     var side: Int { self == .logo ? 512 : 320 }
@@ -52,6 +57,8 @@ struct CropPicture: Identifiable, Sendable {
 
     /// The square as a small new file, so nothing from the original (such as its location) is kept.
     func data(for use: CropUse) -> Data? {
+        // Only where it is framed changes: the whole picture is the file, made once.
+        if use.isBackdrop { return result ?? whole(atMost: 2048) }
         let image = shown(cutout: isCutout)
         let part = crop.pixels(width: image.width, height: image.height), side = min(use.side, part.side)
         let alpha: CGImageAlphaInfo = use == .logo ? .premultipliedLast : .noneSkipLast
@@ -69,6 +76,17 @@ struct CropPicture: Identifiable, Sendable {
         return picture?.jpegData(compressionQuality: use == .logo ? 0.85 : 0.8)
     }
 
+    private func whole(atMost side: CGFloat) -> Data {
+        let scale = min(1, side / CGFloat(max(image.width, image.height)))
+        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { _ in
+            UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     /// Of a context with its alpha last.
     private static func isSeeThrough(_ context: CGContext) -> Bool {
         guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return true }
@@ -78,7 +96,8 @@ struct CropPicture: Identifiable, Sendable {
 
 /// Chooses, crops and readjusts the one picture of a page. The page keeps it as a `@State` and has `.crops`.
 @MainActor @Observable final class PictureChooser {
-    let use: CropUse
+    /// Changed only while nothing is open.
+    var use: CropUse
     fileprivate var photo: PhotosPickerItem?
     /// Opens the photo library.
     var isPicking = false
@@ -86,20 +105,21 @@ struct CropPicture: Identifiable, Sendable {
     fileprivate var open: CropPicture?
     fileprivate var failed = false
     /// The picture that was cropped last, whole, until the page closes. It is never stored.
-    @ObservationIgnored fileprivate var last: CropPicture?
+    @ObservationIgnored fileprivate(set) var last: CropPicture?
     @ObservationIgnored fileprivate weak var page: UIView?
 
     init(_ use: CropUse) { self.use = use }
 
     /// Opens the crop page again: with the whole picture if it was chosen on this page, else with what was stored of it.
-    func adjust(_ stored: Data) {
-        if let last, last.result == stored { return open = last }
+    func adjust(_ stored: Data, crop: ImageCrop? = nil) {
+        if crop == nil, let last, last.result == stored { return open = last }
         guard !isLoading else { return }
         isLoading = true
         let use = use
         Task {
             var picture = await Task.detached { CropPicture(stored)?.extracted(for: use) }.value
             picture?.result = stored
+            if let crop { picture?.crop = crop }
             while isCovered, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
             isLoading = false
             open = picture
@@ -239,7 +259,9 @@ struct ImageCropper: View {
         self.onDone = onDone
         let cutout = picture.wantsCutout && picture.cutout != nil
         _isCutout = State(initialValue: cutout)
-        _live = State(initialValue: LiveCrop(cutout == picture.isCutout ? picture.crop : ImageCrop()))
+        var crop = cutout == picture.isCutout ? picture.crop : ImageCrop()
+        crop.aspect = use.aspect
+        _live = State(initialValue: LiveCrop(crop))
     }
 
     var body: some View {
@@ -258,7 +280,8 @@ struct ImageCropper: View {
                             context.stroke(Path(square.insetBy(dx: -0.75, dy: -0.75)), with: .color(Theme.text), lineWidth: 1.5)
                         }
                     }
-                VStack(spacing: 20) {
+                // The frame itself shows what a background keeps.
+                if !use.isBackdrop { VStack(spacing: 20) {
                     CropPreview(image: picture.shown(cutout: isCutout), use: use, live: live)
                     if picture.cutout != nil {
                         Toggle("White background", isOn: Binding { isCutout } set: {
@@ -269,7 +292,7 @@ struct ImageCropper: View {
                         .font(Theme.font(.body)).tint(Theme.controlAccent).frame(maxWidth: 260)
                     }
                 }
-                .padding(28)
+                .padding(28) }
             }
             .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Crop")
@@ -282,7 +305,7 @@ struct ImageCropper: View {
     }
 
     private func frame(_ draw: @escaping (GraphicsContext, CGRect, CGSize) -> Void) -> some View {
-        Canvas { context, size in draw(context, CropScroll.square(in: size), size) }
+        Canvas { context, size in draw(context, CropScroll.kept(in: size, aspect: use.aspect), size) }
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 
@@ -368,12 +391,13 @@ private final class CropScroll: UIScrollView, UIScrollViewDelegate {
 
     required init?(coder: NSCoder) { nil }
 
-    static func square(in size: CGSize) -> CGRect {
-        let side = max(1, min(size.width, size.height) - 40)
-        return CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
+    /// Where the part that is kept lies.
+    static func kept(in size: CGSize, aspect: CGFloat) -> CGRect {
+        let width = max(1, min(size.width - 40, (size.height - 40) * aspect)), height = width / aspect
+        return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
     }
 
-    private var square: CGRect { Self.square(in: bounds.size) }
+    private var square: CGRect { Self.kept(in: bounds.size, aspect: live.crop.aspect) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -381,7 +405,7 @@ private final class CropScroll: UIScrollView, UIScrollViewDelegate {
         guard bounds.size != laidOut, bounds.width > 0, bounds.height > 0 else { return }
         laidOut = bounds.size
         isPlacing = true
-        let scale = square.width / CGFloat(min(width, height))
+        let scale = square.height / min(CGFloat(height), CGFloat(width) / live.crop.aspect)
         zoomScale = 1
         picture.frame = CGRect(x: 0, y: 0, width: CGFloat(width) * scale, height: CGFloat(height) * scale)
         contentSize = picture.frame.size
@@ -401,7 +425,8 @@ private final class CropScroll: UIScrollView, UIScrollViewDelegate {
 
     private func follow() {
         guard !isPlacing, contentSize.width > 0, contentSize.height > 0 else { return }
-        let crop = ImageCrop(zoom: zoomScale, x: (contentOffset.x + square.midX) / contentSize.width, y: (contentOffset.y + square.midY) / contentSize.height)
+        let crop = ImageCrop(zoom: zoomScale, x: (contentOffset.x + square.midX) / contentSize.width, y: (contentOffset.y + square.midY) / contentSize.height,
+                             aspect: live.crop.aspect)
             .clamped(width: width, height: height)
         if crop != live.crop { live.crop = crop }
     }
@@ -409,7 +434,7 @@ private final class CropScroll: UIScrollView, UIScrollViewDelegate {
     @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
         guard live.crop.zoom < 1.01 else { return zoom(by: 1 / live.crop.zoom) }
         let point = tap.location(in: self)  // counted from the picture's corner, not the page's
-        zoom(by: 2.5, right: (point.x - contentOffset.x - square.midX) / square.width, down: (point.y - contentOffset.y - square.midY) / square.width)
+        zoom(by: 2.5, right: (point.x - contentOffset.x - square.midX) / square.width, down: (point.y - contentOffset.y - square.midY) / square.height)
     }
 
     private func zoom(by factor: Double, right: Double = 0, down: Double = 0) {
