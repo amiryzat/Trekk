@@ -1,5 +1,10 @@
 [
   {
+    "iosBuild": "250",
+    "iosVersion": "1.0",
+    "fixes": ["Tapping Share on your QR no longer freezes the screen."]
+  },
+  {
     "iosBuild": "249",
     "iosVersion": "1.0",
     "features": ["Crop your QR background photo. Poster and Card each keep their own framing."],

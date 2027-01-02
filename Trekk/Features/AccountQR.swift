@@ -138,6 +138,8 @@ private struct AccountCardBack: View {
     @AppStorage(QRLook.designKey, store: .standard) private var design = ""
     @AppStorage(QRLook.numberKey, store: .standard) private var hidesNumber = false
     @AppStorage(QRLook.blurKey, store: .standard) private var blur = 0.0
+    @AppStorage(QRLook.photoKey, store: .standard) private var photoVersion = 0
+    @State private var shared: URL?
     @Environment(\.cardIsDragged) private var isDragged
     @State private var copied = false
 
@@ -145,8 +147,7 @@ private struct AccountCardBack: View {
         let ink = details.design.ink
         QRCardFace(details: details, design: details.design) {
             HStack(spacing: 6) {
-                ShareLink(item: QRPicture(details: details, layout: layout, design: design, hidesNumber: hidesNumber, blur: blur),
-                          preview: SharePreview("\(details.bank) QR")) { icon("square.and.arrow.up", ink) }
+                QRShareLink(file: shared, bank: details.bank) { icon("square.and.arrow.up", ink) }
                     .accessibilityLabel("Share QR")
                 if let number = details.number {
                     Button {
@@ -170,6 +171,7 @@ private struct AccountCardBack: View {
         .contentShape(.rect(cornerRadius: 24))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
+        .makes(QRPicture(details: details, layout: layout, design: design, hidesNumber: hidesNumber, blur: blur, photoVersion: photoVersion), into: $shared)
     }
 
     private func icon(_ name: String, _ ink: Color) -> some View {
@@ -183,7 +185,7 @@ private struct AccountCardBack: View {
 
 /// What was last chosen for a shared picture, on this phone.
 enum QRLook {
-    static let layoutKey = "trekk.qr.layout", designKey = "trekk.qr.design", numberKey = "trekk.qr.hidesNumber", blurKey = "trekk.qr.blur"
+    static let layoutKey = "trekk.qr.layout", designKey = "trekk.qr.design", numberKey = "trekk.qr.hidesNumber", blurKey = "trekk.qr.blur", photoKey = "trekk.qr.photoVersion"
 }
 
 enum QRLayout: String, CaseIterable, Sendable {
@@ -254,6 +256,7 @@ enum QRPhoto {
 
     static func setCrop(_ crop: ImageCrop, _ layout: QRLayout) {
         UserDefaults.standard.set([crop.zoom, crop.x, crop.y], forKey: cropKey(layout))
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: QRLook.photoKey) + 1, forKey: QRLook.photoKey)
     }
 
     /// The part of the photo inside a crop.
@@ -384,31 +387,72 @@ private struct QRPoster: View {
     }
 }
 
-/// The picture that is sent. It is made when the user has chosen where it goes.
-private struct QRPicture: Transferable {
+/// What the picture that is sent is made from. It is made before the tap: made at the tap, it froze the page until the
+/// share sheet came.
+private struct QRPicture: Equatable {
     let details: QRDetails
     let layout: QRLayout
     let design: String
     let hidesNumber: Bool
     let blur: Double
+    /// `QRLook.photoKey`: another photo, or another framing of it.
+    let photoVersion: Int
 
-    static var transferRepresentation: some TransferRepresentation {
-        // A file, not bytes: Telegram takes what it gets from bytes for a picture already decoded, and sends nothing.
-        FileRepresentation(exportedContentType: .png) { picture in
-            let name = "\(picture.details.bank.replacingOccurrences(of: "/", with: " ")) QR.png"
-            let file = URL.temporaryDirectory.appending(path: name)
-            try await picture.png().write(to: file, options: .atomic)
-            return SentTransferredFile(file)
-        }
-    }
-
-    @MainActor private func png() throws -> Data {
-        let renderer = ImageRenderer(content: QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber,
-                                                      photo: design == QRPhoto.id ? QRPhoto.read().map { QRPhoto.framed($0, QRPhoto.crop(layout)) } : nil, blur: blur))
+    /// Drawn here, as it must be; read and compressed away from the main thread.
+    @MainActor func file() async throws -> URL {
+        let isPhoto = design == QRPhoto.id, layout = layout
+        let photo = await Task.detached { isPhoto ? QRPhoto.read().map { QRPhoto.framed($0, QRPhoto.crop(layout)) } : nil }.value
+        let renderer = ImageRenderer(content: QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber, photo: photo, blur: blur))
         renderer.scale = 3
         renderer.isOpaque = true
-        guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
-        return data
+        guard let image = renderer.uiImage else { throw CocoaError(.fileWriteUnknown) }
+        // A folder of its own: two accounts at one bank have the same file name, and one must never send the other's QR.
+        let folder = URL.temporaryDirectory.appending(path: "qr-\(UUID().uuidString)")
+        let file = folder.appending(path: "\(details.bank.replacingOccurrences(of: "/", with: " ")) QR.png")
+        try await Task.detached {
+            guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file, options: .atomic)
+        }.value
+        return file
+    }
+}
+
+/// The made picture. A file, not bytes: Telegram takes what it gets from bytes for a picture already decoded, and sends nothing.
+private struct QRFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .png) { SentTransferredFile($0.url) }
+    }
+}
+
+/// Sends the made picture; faint and without effect for the moment in which there is none.
+private struct QRShareLink<Label: View>: View {
+    let file: URL?
+    let bank: String
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        if let file {
+            ShareLink(item: QRFile(url: file), preview: SharePreview("\(bank) QR")) { label }
+        } else {
+            // A button all the same, or the tap would reach the card below.
+            Button {} label: { label.opacity(0.4) }
+        }
+    }
+}
+
+extension View {
+    /// Keeps `file` the picture of `picture`, made once the page has come to rest.
+    fileprivate func makes(_ picture: QRPicture?, into file: Binding<URL?>) -> some View {
+        task(id: picture) {
+            if let old = file.wrappedValue { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
+            file.wrappedValue = nil
+            guard let picture, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
+            let made = try? await picture.file()
+            if !Task.isCancelled { file.wrappedValue = made }
+        }
     }
 }
 
@@ -425,6 +469,8 @@ struct AccountQRView: View {
     @AppStorage(QRLook.designKey, store: .standard) private var design = ""
     @AppStorage(QRLook.numberKey, store: .standard) private var hidesNumber = false
     @AppStorage(QRLook.blurKey, store: .standard) private var blur = 0.0
+    @AppStorage(QRLook.photoKey, store: .standard) private var photoVersion = 0
+    @State private var shared: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var backdrop: UIImage?
     @State private var crops: [QRLayout: ImageCrop] = [:]
@@ -459,12 +505,12 @@ struct AccountQRView: View {
         .toolbar {
             if let details {
                 ToolbarItem(placement: .primaryAction) {
-                    ShareLink(item: QRPicture(details: details, layout: layout, design: design, hidesNumber: hidesNumber, blur: blur),
-                              preview: SharePreview("\(details.bank) QR")) { Label("Share QR", glyph: "square.and.arrow.up") }
+                    QRShareLink(file: shared, bank: details.bank) { Label("Share QR", glyph: "square.and.arrow.up") }
                         .disabled(isReading || chooser.isLoading)
                 }
             }
         }
+        .makes(details.map { QRPicture(details: $0, layout: layout, design: design, hidesNumber: hidesNumber, blur: blur, photoVersion: photoVersion) }, into: $shared)
         .navigationTitle("Bank QR")
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $isPicking, selection: $photo, matching: .images, preferredItemEncoding: .current)
