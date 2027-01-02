@@ -595,11 +595,12 @@ private fun Looks(provider: Provider, extra: AccountExtra, style: CardStyle, onC
 
 /** The card designs, each as a small card. Null is the [automatic] one. */
 @Composable
-fun DesignChoices(chosen: String?, automatic: CardDesign, /** Before the designs. */ leading: (@Composable () -> Unit)? = null, onChange: (String?) -> Unit) =
+fun DesignChoices(chosen: String?, automatic: CardDesign, /** Before the designs. */ leading: (@Composable () -> Unit)? = null,
+    /** What is chosen is in [leading], so no design is: an id that names none would otherwise pass for Automatic. */ elsewhere: Boolean = false, onChange: (String?) -> Unit) =
     LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(CardDesign.all.indexOfFirst { it.id == chosen }.coerceAtLeast(0)), PaddingValues(horizontal = 12.dp)) {
         if (leading != null) item { leading() }
         items(listOf(null) + CardDesign.all) { design ->
-            Choice(design?.name ?: "Automatic", CardDesign.find(chosen) == design, { onChange(design?.id) }, 104.dp) { CardFace(design ?: automatic, Modifier.size(88.dp, 56.dp), 12.dp) }
+            Choice(design?.name ?: "Automatic", !elsewhere && CardDesign.find(chosen) == design, { onChange(design?.id) }, 104.dp) { CardFace(design ?: automatic, Modifier.size(88.dp, 56.dp), 12.dp) }
         }
     }
 

@@ -7,11 +7,19 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 251); Android 0.31.1
+- **Version:** 1.0 (build 251); Android 0.31.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.31.2, bold QR words, one ring, live blur
+
+- The shared QR picture and its preview were drawn hairline: the Montserrat file is a variable font that is Thin by default, and Compose's settings for it did not take. Android's own font builder makes the three weights now.
+- With the photo chosen, Automatic had a ring too: an id that names no design passed for it.
+- The blur only caught up when the finger rested, because every movement cancelled the copy being made. Each copy is now finished and shown, then the newest amount is taken, from a copy of the photo shrunk once.
+- The iPhone has none of the three and is unchanged.
+- Checks: compiled only, at the user's request. None of it was looked at on a screen.
 
 ### 1.0 (build 251) and Android 0.31.1, the QR picture sends again
 
