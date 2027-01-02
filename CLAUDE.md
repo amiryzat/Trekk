@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | QR picture with a grain instead of waves, a photo background, and a smooth switch between Poster and Card | Build 246, Android 0.29.0. Only built, at the user's request. |
 | UI | The shared QR picture: 4:5, smaller QR, green waves, no edge, Montserrat | Build 245, Android 0.28.1. Only built, at the user's request. |
 | UI | Bank QR on account cards: a button turns the card over, with Share, Copy and a page to add and style it | Build 244, Android 0.28.0. Only built, at the user's request. |
 | Debt | Android sets reminders from fresh data after an update or restart | Android 0.27.1. Only built, at the user's request. |
@@ -215,7 +216,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.28.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.29.0 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -431,7 +432,8 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - **Keep `CardSides` an object in the environment.** A closure on `AccountCard` would rebuild every card in every frame of the iPhone's moving deck. In the editor there is none, so its card has no button.
   - The turning card gets 15% smaller on the way, because the deck clips at the card's height. Reduce Motion fades instead.
   - Share on the card sends the picture with the look last chosen on the page (`QRLook`, per phone).
-  - **The shared picture (build 245, Android 0.28.1).** The user disliked the line around it and the large QR. Poster 360 × 450 drawn at 3 (1080 × 1350, Instagram's 4:5), QR tile 224, green waves over the design's glow, no edge, Montserrat. The card layout stays card shaped, with the same backdrop and font. The cards in the app keep their edge and the system font. Change `QRBackdrop` and Kotlin's `backdrop` together.
+  - **The shared picture (build 246, Android 0.29.0).** The user disliked the line around it, the large QR and the green waves of build 245: they want a plain grain with the card's glow, so don't add lines or patterns. Poster 360 × 450 drawn at 3 (1080 × 1350, Instagram's 4:5), QR tile 224, no edge, Montserrat. The card layout stays card shaped, with the same backdrop and font. **Photo** puts the user's own picture there instead, darkened 45% with white words; it is a file on that phone (`qr-background.jpg`), never synced. The cards in the app keep their edge and the system font. Change `QRBackdrop` and Kotlin's `backdrop` together.
+  - **The QR page isn't a `Form` on iPhone:** a form gives the preview's row its new height at once, and the switch between Poster and Card jumped.
 - **Accounts screen.** A wallet stack (`AccountWallet`, Kotlin `AccountScreens.kt`) or a list, remembered per phone. Tapping a card opens it with its actions and latest payments; holding one moves it. Sorting writes the user's own order. A new account can take its opening balance from another one, saved as a transfer in the same save. The cards fan out from the lowest one, moved by `WalletClock` (a display link) and `transformEffect` (build 141): with a `TimelineView` and `.offset` the texts snapped to whole pixels. The list and the stack fade into each other; `@AppStorage` can't be animated, so the choice is a `@State` that is saved.
 - **Empty pages (build 107, Android 0.10.9).** An icon and one short title, nothing else (build 118, Android 0.11.6): the user had the explanations and the Clear All and Show All Time buttons removed, and will say so when they want a message somewhere. Never add one unasked. `emptyPage` (Theme.swift, Parts.kt) puts the message in the middle of a page, `belowCards` (Kotlin `emptyBelow`) in the middle of the room under a card. One page has one button for adding a thing: Accounts' is on the page, Debt's is in the Loans & BNPL card, and Debt's toolbar only records a payment.
 - **The list's amounts (build 89).** The balance is headline size and nothing in `AccountRow` shrinks; from the second largest normal text size the amounts go under the name. `.minimumScaleFactor` together with `.layoutPriority` on a stack made iOS draw the balance tiny even with room to spare.
@@ -836,7 +838,7 @@ Each phone sees only its own apps' alerts, so a transfer between the two groups 
 
 ## Open items (handoff)
 
-- Build 245, Android 0.28.1: waiting for the user: the shared picture from both phones, above all the strength of the green and that Montserrat shows. Only the iPhone's drawing was looked at, on a Mac.
+- Build 246, Android 0.29.0: waiting for the user: the grain, a photo background and the switch between Poster and Card on both phones. Only the iPhone's pictures were looked at, on a Mac. VoiceOver, TalkBack and Reduce Motion weren't tried.
 
 - Build 244, Android 0.28.0: waiting for the user: adding their real bank QRs on both phones, scanning a shared picture with a bank app, and how the card turns. Only built; neither app was looked at on a screen. VoiceOver, TalkBack and large text weren't tried. Both phones must have this version: an older one drops the QR of an account it edits.
 

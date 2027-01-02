@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 245); Android 0.28.1
+- **Version:** 1.0 (build 246); Android 0.29.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 246) and Android 0.29.0, grain, photo background and a smooth layout switch
+
+- The green waves are gone. The shared QR picture has a fine grain over the chosen design and its corner glow.
+- **Photo** beside the backgrounds puts a picture from the gallery behind the QR, filling it, darkened by 45% so white words stay readable. Tapping it again picks another. It is kept on that phone only, at most 2048 px.
+- Poster and Card now fade over each other and the cards below glide. The iPhone's page was a form, which gives a row its new height at once; it is a scrolling page now, and the layout is a `@State`, because `@AppStorage` can't be animated.
+- Checks: no app tests were run, at the user's request. The iPhone's pictures were drawn on a Mac with made-up details and looked at. The new movement and Android's picture weren't looked at.
 
 ### 1.0 (build 245) and Android 0.28.1, the shared QR picture
 

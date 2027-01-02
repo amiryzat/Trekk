@@ -225,27 +225,58 @@ private struct QRLogo: View {
 /// The shared picture has a font of its own, as the user asked. The app keeps the system's.
 private func pictureFont(_ size: CGFloat, _ weight: String = "SemiBold") -> Font { .custom("Montserrat-\(weight)", fixedSize: size) }
 
-/// Behind the shared picture: the design with its glow but no edge, under fine green waves.
+/// The user's own picture behind a shared QR. It stays on this phone.
+enum QRPhoto {
+    static let id = "photo"
+    private static var file: URL { .applicationSupportDirectory.appending(path: "qr-background.jpg") }
+
+    static func read() -> UIImage? { UIImage(contentsOfFile: file.path) }
+
+    /// Kept upright and no larger than the shared picture needs.
+    static func save(_ data: Data) throws {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                       kCGImageSourceThumbnailMaxPixelSize: 2048] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
+              let small = UIImage(cgImage: image).jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileReadCorruptFile) }
+        try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+        try small.write(to: file, options: .atomic)
+    }
+}
+
+/// Behind the shared picture: the user's photo, or the design's glow without an edge under a fine grain.
 private struct QRBackdrop: View {
     let design: CardDesign
+    var photo: UIImage?
     var reach: CGFloat = 200
 
     var body: some View {
-        CardSurface(design: design, radius: 0, reach: reach, isEdged: false)
-            .overlay {
-                Canvas { context, size in
-                    var waves = Path()
-                    for row in stride(from: -20.0, through: size.height + 20, by: 13) {
-                        for x in stride(from: 0.0, through: size.width + 4, by: 4) {
-                            let point = CGPoint(x: x, y: row + 11 * sin(x / 52 + row / 61) + 5 * sin(x / 23 - row / 37))
-                            if x == 0 { waves.move(to: point) } else { waves.addLine(to: point) }
-                        }
-                    }
-                    context.stroke(waves, with: .color(Color(hex: 0x22C58A).opacity(0.38)), lineWidth: 1)
-                }
-            }
-            .clipped()
+        if let photo {
+            Color.clear
+                .overlay { Image(uiImage: photo).resizable().scaledToFill() }
+                .clipped()
+                .overlay { Color.black.opacity(0.45) }  // white words stay readable on any picture
+        } else {
+            CardSurface(design: design, radius: 0, reach: reach, isEdged: false)
+                .overlay { Image(decorative: Self.grain, scale: 2).resizable(resizingMode: .tile) }
+        }
     }
+
+    /// Light and dark specks, made once.
+    private static let grain: CGImage = {
+        let side = 256
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        for i in 0..<side * side {
+            let value = Int.random(in: -34...34)
+            let alpha = UInt8(abs(value)), light = value > 0 ? alpha : 0
+            pixels[i * 4] = light
+            pixels[i * 4 + 1] = light
+            pixels[i * 4 + 2] = light
+            pixels[i * 4 + 3] = alpha
+        }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: CGDataProvider(data: Data(pixels) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    }()
 }
 
 /// Lying like a card: the words on the left, the QR on the right.
@@ -255,6 +286,7 @@ private struct QRCardFace<Buttons: View>: View {
     var hidesNumber = false
     /// To be shared, not the other side of a card in the app.
     var isPicture = false
+    var photo: UIImage?
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
@@ -278,7 +310,7 @@ private struct QRCardFace<Buttons: View>: View {
         .padding(.leading, 16)
         .padding(.trailing, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { if isPicture { QRBackdrop(design: design) } else { CardSurface(design: design) } }
+        .background { if isPicture { QRBackdrop(design: design, photo: photo) } else { CardSurface(design: design) } }
     }
 }
 
@@ -289,12 +321,15 @@ private struct QRPoster: View {
     /// A `CardDesign`, or empty for the card's own.
     let design: String
     let hidesNumber: Bool
+    /// In place of the design.
+    var photo: UIImage?
 
     var body: some View {
-        let design = CardDesign.find(design) ?? details.design
+        // On a photo the words are white, as on a dark card.
+        let design = photo == nil ? CardDesign.find(design) ?? details.design : CardDesign.all[0]
         Group {
             switch layout {
-            case .card: QRCardFace(details: details, design: design, hidesNumber: hidesNumber, isPicture: true) { EmptyView() }
+            case .card: QRCardFace(details: details, design: design, hidesNumber: hidesNumber, isPicture: true, photo: photo) { EmptyView() }
             case .poster:
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
@@ -315,7 +350,7 @@ private struct QRPoster: View {
                 .padding(.vertical, 40)
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(QRBackdrop(design: design, reach: 320))
+                .background(QRBackdrop(design: design, photo: photo, reach: 320))
             }
         }
         .frame(width: layout.size.width, height: layout.size.height)
@@ -336,7 +371,8 @@ private struct QRPicture: Transferable {
     }
 
     @MainActor private func png() throws -> Data {
-        let renderer = ImageRenderer(content: QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber))
+        let renderer = ImageRenderer(content: QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber,
+                                                      photo: design == QRPhoto.id ? QRPhoto.read() : nil))
         renderer.scale = 3
         renderer.isOpaque = true
         guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
@@ -352,17 +388,22 @@ struct AccountQRView: View {
     let accountID: UUID
 
     @Query private var models: [AccountModel]
-    @AppStorage(QRLook.layoutKey, store: .standard) private var layout = QRLayout.poster
+    /// Not `@AppStorage`, whose changes can't be animated.
+    @State private var layout = QRLayout(rawValue: UserDefaults.standard.string(forKey: QRLook.layoutKey) ?? "") ?? .poster
     @AppStorage(QRLook.designKey, store: .standard) private var design = ""
     @AppStorage(QRLook.numberKey, store: .standard) private var hidesNumber = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var backdrop: UIImage?
+    /// The photo picker is for the background, not for the QR.
+    @State private var picksBackdrop = false
     @State private var holder = ""
     @State private var number = ""
     /// What is stored of both fields. Nil until they are filled in. Without a change nothing is written, as the other phone may have been used.
     @State private var stored: [String]?
     @State private var isPicking = false
     @State private var photo: PhotosPickerItem?
-    @State private var isReading = false
+    /// What is being done with a picked picture.
+    @State private var working: String?
     @State private var isRemoving = false
     @State private var problem: String?
 
@@ -376,15 +417,15 @@ struct AccountQRView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if isReading {
-                LoadingLabel("Reading QR").frame(maxWidth: .infinity, minHeight: 56).bottomPlace()
+            if let working {
+                LoadingLabel(working).frame(maxWidth: .infinity, minHeight: 56).bottomPlace()
             } else if let details {
                 ShareLink(item: QRPicture(details: details, layout: layout, design: design, hidesNumber: hidesNumber),
                           preview: SharePreview("\(details.bank) QR")) { Text("Share QR").bottomWords() }
                     .buttonStyle(.press)
                     .bottomPlace()
             } else {
-                BottomButton("Choose QR image") { isPicking = true }
+                BottomButton("Choose QR image") { pick(backdrop: false) }
             }
         }
         .navigationTitle("Bank QR")
@@ -395,8 +436,10 @@ struct AccountQRView: View {
             guard stored != nil, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
             save()
         }
+        .onChange(of: layout) { UserDefaults.standard.set($1.rawValue, forKey: QRLook.layoutKey) }
         .onAppear {
             guard stored == nil else { return }
+            backdrop = QRPhoto.read()
             holder = account?.extra.holder ?? ""
             number = account?.extra.number ?? ""
             stored = [holder, number]
@@ -411,48 +454,79 @@ struct AccountQRView: View {
         }
     }
 
+    /// A scrolling page and not a form, which gives a row its new height at once: the preview and the cards below glide here.
     private func page(_ details: QRDetails) -> some View {
-        Form {
-            KindSelector("Layout", selection: $layout, options: QRLayout.allCases) { $0.title }
-            Section {
-                let scale = layout == .poster ? 0.7 : 0.9
-                QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber)
-                    .clipShape(.rect(cornerRadius: 30))
-                    .scaleEffect(scale)
-                    .frame(width: layout.size.width * scale, height: layout.size.height * scale)
-                    .id(layout)
-                    .transition(.swap)
-                    .frame(maxWidth: .infinity)
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: design)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            Section {
-                designChoices(design, automatic: details.design) { design = $0 }
-            } header: {
-                Text("Background").foregroundStyle(Theme.muted)
-            }
-            .listRowBackground(Theme.card)
-            Section {
-                field("Name", $holder).textInputAutocapitalization(.words)
-                field("Account number", $number).keyboardType(.numbersAndPunctuation)
-                Toggle("Show account number", isOn: Binding(get: { !hidesNumber }, set: { hidesNumber = !$0 })).tint(Theme.controlAccent)
-            }
-            .listRowBackground(Theme.card)
-            Section {
+        let scale = layout == .poster ? 0.7 : 0.9
+        return ScrollView {
+            VStack(spacing: 22) {
+                SegmentedSelector("Layout", selection: $layout, options: QRLayout.allCases, onPage: true) { $0.title }
+                ZStack(alignment: .top) {
+                    QRPoster(details: details, layout: layout, design: design, hidesNumber: hidesNumber, photo: design == QRPhoto.id ? backdrop : nil)
+                        .clipShape(.rect(cornerRadius: 30))
+                        .scaleEffect(scale)
+                        .frame(width: layout.size.width * scale, height: layout.size.height * scale)
+                        .id(layout)
+                        .transition(.swap)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: layout.size.height * scale, alignment: .top)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: design)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Background").font(Theme.font(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .padding(.leading, 16).accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .top, spacing: 0) {
+                        // Beside the row that scrolls, so it is always there.
+                        choice("Photo", isOn: design == QRPhoto.id, pick: pickPhoto) {
+                            Group {
+                                if let backdrop { Image(uiImage: backdrop).resizable().scaledToFill() }
+                                else { TrekkGlyph("photo").foregroundStyle(Theme.muted) }
+                            }
+                            .frame(width: 78, height: 50)
+                            .background(Theme.raised)
+                            .clipShape(.rect(cornerRadius: 10))
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.leading, 12)
+                        designChoices(design, automatic: details.design) { design = $0 }
+                    }
+                    .card(radius: 22)
+                    .clipShape(.rect(cornerRadius: 22))
+                }
+                VStack(spacing: 0) {
+                    field("Name", $holder).textInputAutocapitalization(.words).frame(minHeight: 52)
+                    field("Account number", $number).keyboardType(.numbersAndPunctuation).frame(minHeight: 52)
+                    Toggle("Show account number", isOn: Binding(get: { !hidesNumber }, set: { hidesNumber = !$0 }))
+                        .tint(Theme.controlAccent).frame(minHeight: 52)
+                }
+                .font(Theme.font(.body))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 16)
+                .card(radius: 22)
                 HStack(spacing: 12) {
                     Button { isRemoving = true } label: { Text("Remove QR").besideButton(Theme.error) }
-                    Button { isPicking = true } label: { Text("Change QR").besideButton(Theme.apricot, fill: Theme.amberWash) }
+                    Button { pick(backdrop: false) } label: { Text("Change QR").besideButton(Theme.apricot, fill: Theme.amberWash) }
                 }
                 .buttonStyle(.press)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .background { FormBackgroundTap() }
         .tint(Theme.amber)
-        .themedForm()
-        .contentMargins(.top, 12, for: .scrollContent)
-        .disabled(isReading)
+        .solidTop(Theme.background)
+        .background { Theme.background.ignoresSafeArea() }
+        .disabled(working != nil)
+    }
+
+    private func pick(backdrop: Bool) {
+        picksBackdrop = backdrop
+        isPicking = true
+    }
+
+    /// Takes the photo that is there; a second tap, or none yet, asks for one.
+    private func pickPhoto() {
+        if design != QRPhoto.id, backdrop != nil { design = QRPhoto.id } else { pick(backdrop: true) }
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
@@ -486,11 +560,12 @@ struct AccountQRView: View {
 
     private func read() async {
         guard let photo else { return }
-        isReading = true
+        working = picksBackdrop ? "Adding photo" : "Reading QR"
         let data = try? await photo.loadTransferable(type: Data.self)
+        if picksBackdrop { return await keep(data) }
         let found = await Task.detached { data.flatMap { CropPicture($0) }.flatMap { QRReader.read($0.image) } }.value
         if found == nil { try? await Task.sleep(for: .seconds(0.5)) }  // iOS drops an alert while the photo picker is still closing
-        isReading = false
+        working = nil
         self.photo = nil  // so that the same photo can be chosen again
         guard let found else { return problem = "No QR found" }
         if holder.isEmpty, let name = PaymentQR.name(in: found.text) { holder = name }
@@ -499,6 +574,16 @@ struct AccountQRView: View {
             $0.qr = found.text
             $0.qrColor = found.color
         }
+    }
+
+    private func keep(_ data: Data?) async {
+        let isSaved = await Task.detached { data.flatMap { try? QRPhoto.save($0) } != nil }.value
+        if !isSaved { try? await Task.sleep(for: .seconds(0.5)) }
+        working = nil
+        photo = nil
+        guard isSaved else { return problem = "Couldn't add photo" }
+        backdrop = QRPhoto.read()
+        design = QRPhoto.id
     }
 }
 

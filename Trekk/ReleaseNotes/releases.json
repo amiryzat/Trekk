@@ -1,5 +1,16 @@
 [
   {
+    "iosBuild": "246",
+    "iosVersion": "1.0",
+    "androidBuild": 168,
+    "androidVersion": "0.29.0",
+    "features": ["Choose a photo from your gallery as the background of your QR picture."],
+    "improvements": [
+      "The QR picture has a fine grain with the card colour glow in place of the green lines.",
+      "Switching between Poster and Card moves smoothly."
+    ]
+  },
+  {
     "iosBuild": "245",
     "iosVersion": "1.0",
     "androidBuild": 167,
