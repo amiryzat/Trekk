@@ -101,7 +101,7 @@ struct TurningCard: ViewModifier {
                 .accessibilityHidden(isTurned)
             ZStack {
                 if isTurned || wasTurned, let details = QRDetails(name: card.name, style: card.style, extra: card.extra) {
-                    AccountCardBack(details: details, edit: { sides.editing = QRTarget(id: card.id) }).transition(.identity)
+                    AccountCardBack(accountID: card.id, details: details, edit: { sides.editing = QRTarget(id: card.id) }).transition(.identity)
                 }
             }
             .modifier(CardSide(angle: isTurned ? 0 : -180, isFlat: reduceMotion))
@@ -132,6 +132,7 @@ private struct CardSide: ViewModifier, @MainActor Animatable {
 
 /// The QR on the other side of a card, with the fastest way to send it.
 private struct AccountCardBack: View {
+    let accountID: UUID
     let details: QRDetails
     let edit: () -> Void
     @Query private var items: [ItemModel]
@@ -167,7 +168,7 @@ private struct AccountCardBack: View {
         .contentShape(.rect(cornerRadius: 24))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
-        .makes(QRPicture(details: details, look: items.qrLook, photo: items.qrPhoto?.data), into: $shared)
+        .makes(QRPicture(details: details, look: items.qrLook(accountID), photo: items.qrPhoto(accountID)?.data), into: $shared)
     }
 
     private func icon(_ name: String, _ ink: Color) -> some View {
@@ -180,8 +181,20 @@ private struct AccountCardBack: View {
 // MARK: The looks
 
 extension [ItemModel] {
-    fileprivate var qrLook: QRLook { values(QRLook.self).first ?? QRLook() }
-    fileprivate var qrPhoto: ItemModel? { first { $0.kind == QRBackground.kind } }
+    /// The account's own. Until it has one, it takes the layout, design and hidden number that all accounts had, but not the photo.
+    fileprivate func qrLook(_ account: UUID) -> QRLook {
+        let looks = values(QRLook.self), id = QRLook.id(of: account)
+        if let own = looks.first(where: { $0.id == id }) { return own }
+        var look = looks.first { $0.id == UUID(stable: QRLook.kind) } ?? QRLook()
+        look.id = id
+        if look.design == QRPhoto.id { look.design = nil }
+        (look.blur, look.poster, look.card) = (nil, nil, nil)
+        return look
+    }
+    fileprivate func qrPhoto(_ account: UUID) -> ItemModel? {
+        let id = QRBackground.id(of: account)
+        return first { $0.id == id }
+    }
 }
 
 extension QRLook {
@@ -228,7 +241,7 @@ private struct QRLogo: View {
 /// The shared picture has a font of its own, as the user asked. The app keeps the system's.
 private func pictureFont(_ size: CGFloat, _ weight: String = "SemiBold") -> Font { .custom("Montserrat-\(weight)", fixedSize: size) }
 
-/// The user's own picture behind a shared QR. It is the same on every phone.
+/// The user's own picture behind a shared QR. Each account has its own, the same on every phone.
 enum QRPhoto {
     static let id = "photo"
 
@@ -533,7 +546,7 @@ struct AccountQRView: View {
                 }
             }
         }
-        .makes(details.map { QRPicture(details: $0, look: look, photo: items.qrPhoto?.data) }, into: $shared)
+        .makes(details.map { QRPicture(details: $0, look: look, photo: items.qrPhoto(accountID)?.data) }, into: $shared)
         .navigationTitle("Bank QR")
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $isPicking, selection: $photo, matching: .images, preferredItemEncoding: .current)
@@ -546,8 +559,8 @@ struct AccountQRView: View {
             guard chosen != nil, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
             keepLook()
         }
-        .onChange(of: items.qrLook) { if chosen == $1 { chosen = nil } }
-        .onChange(of: items.qrPhoto?.updatedAt) { loadPhoto() }  // also when the other phone's arrives
+        .onChange(of: items.qrLook(accountID)) { if chosen == $1 { chosen = nil } }
+        .onChange(of: items.qrPhoto(accountID)?.updatedAt) { loadPhoto() }  // also when the other phone's arrives
         .onAppear {
             guard stored == nil else { return }
             loadPhoto()
@@ -568,7 +581,7 @@ struct AccountQRView: View {
         }
     }
 
-    private var look: QRLook { chosen ?? items.qrLook }
+    private var look: QRLook { chosen ?? items.qrLook(accountID) }
 
     private func choose(_ change: (inout QRLook) -> Void) {
         var next = look
@@ -579,7 +592,7 @@ struct AccountQRView: View {
     private func keepLook() {
         guard let next = chosen else { return }
         do {
-            if next != (try repository.items(QRLook.self).first ?? QRLook()) { try repository.save(next) } else { chosen = nil }
+            if try repository.items(QRLook.self).contains(next) { chosen = nil } else { try repository.save(next) }
         } catch { problem = userMessage(for: error) }
     }
 
@@ -655,7 +668,7 @@ struct AccountQRView: View {
         return choice("Photo", isOn: design == QRPhoto.id, pick: pickPhoto) {
             Group {
                 if let backdrop { Image(uiImage: backdrop).resizable().scaledToFill().allowsHitTesting(false) }
-                else { TrekkGlyph("photo").foregroundStyle(Theme.muted) }
+                else { TrekkGlyph("plus").foregroundStyle(Theme.muted) }
             }
             .frame(width: 78, height: 50)
             .background(Theme.raised)
@@ -688,20 +701,20 @@ struct AccountQRView: View {
     }
 
     private func adjustPhoto() {
-        guard let stored = QRPhoto.data(items.qrPhoto?.data) else { return choosePhoto() }
+        guard let stored = QRPhoto.data(items.qrPhoto(accountID)?.data) else { return choosePhoto() }
         chooser.use = .backdrop(aspect: look.shape.size.width / look.shape.size.height)
         chooser.adjust(stored, crop: QRPhoto.crop(look.shape, in: look))
     }
 
-    private func loadPhoto() { backdrop = QRPhoto.image(items.qrPhoto?.data) }
+    private func loadPhoto() { backdrop = QRPhoto.image(items.qrPhoto(accountID)?.data) }
 
     private func keep(_ data: Data) {
         guard let cropped = chooser.last else { return }
         var next = look
         do {
-            if data != QRPhoto.data(items.qrPhoto?.data) {  // a new photo, which the other layout frames in its middle
+            if data != QRPhoto.data(items.qrPhoto(accountID)?.data) {  // a new photo, which the other layout frames in its middle
                 guard let packed = QRPhoto.packed(data) else { return problem = "Couldn't add photo" }
-                try repository.save(QRBackground(photo: packed))
+                try repository.save(QRBackground(id: QRBackground.id(of: accountID), photo: packed))
                 (next.poster, next.card) = (nil, nil)
                 backdrop = UIImage(data: packed)
             }

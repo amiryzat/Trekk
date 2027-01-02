@@ -167,10 +167,11 @@ struct Renewal: SyncedItem {
     var expiry: Date
 }
 
-/// How the shared bank QR looks: the same on every phone.
+/// How an account's shared bank QR looks: the same on every phone. The one with the plain id is from when all accounts had one look.
 struct QRLook: SyncedItem {
     static let kind = "qrLook"
     var id = UUID(stable: kind)
+    static func id(of account: UUID) -> UUID { UUID(stable: "\(kind) \(account.uuidString)") }
     /// A card design, `photo`, or nil for the card's own.
     var design: String?
     var layout: String?
@@ -186,6 +187,7 @@ struct QRLook: SyncedItem {
 struct QRBackground: SyncedItem {
     static let kind = "qrPhoto"
     var id = UUID(stable: kind)
+    static func id(of account: UUID) -> UUID { UUID(stable: "\(kind) \(account.uuidString)") }
     var photo: Data
 }
 

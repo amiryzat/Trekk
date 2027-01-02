@@ -84,7 +84,7 @@ enum class RepeatCycle(val label: String) {
     }
 }
 
-/** How the shared bank QR looks: the same on every phone. The twin of `QRLook` in Swift. */
+/** How an account's shared bank QR looks: the same on every phone. The one with [ID] is from when all accounts had one look. The twin of `QRLook` in Swift. */
 data class QrLookItem(
     /** A card design, `photo`, or null for the card's own. */
     val design: String? = null,
@@ -95,13 +95,18 @@ data class QrLookItem(
     /** Zoom, x and y of the part of the photo each layout shows. */
     val poster: List<Double>? = null,
     val card: List<Double>? = null,
+    override val id: String = ID,
 ) : Record {
-    override val id get() = ID
-    companion object { val ID = stableId("qrLook") }
+    companion object {
+        val ID = stableId("qrLook")
+        fun idOf(account: String) = stableId("qrLook ${account.uppercase()}")
+    }
 }
 
 /** The user's own picture behind it: a JPEG in base64, small enough for one database row, which is read only under 2 MB. */
-data class QrBackground(val photo: String) : Record {
-    override val id get() = ID
-    companion object { val ID = stableId("qrPhoto") }
+data class QrBackground(val photo: String, override val id: String = ID) : Record {
+    companion object {
+        val ID = stableId("qrPhoto")
+        fun idOf(account: String) = stableId("qrPhoto ${account.uppercase()}")
+    }
 }

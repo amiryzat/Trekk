@@ -388,8 +388,14 @@ private fun QrLookItem.crop(layout: QrLayout): ImageCrop {
 
 private fun QrLookItem.framing(layout: QrLayout, crop: ImageCrop) = listOf(crop.zoom, crop.x, crop.y).let { if (layout == QrLayout.POSTER) copy(poster = it) else copy(card = it) }
 private fun QrLookItem.design(details: QrDetails) = CardDesign.find(design) ?: details.design
-private fun Book.qrLook() = item(QrLookType, QrLookItem.ID) ?: QrLookItem()
-private fun Book.qrPhoto() = item(QrBackgroundType, QrBackground.ID)?.photo
+/** The account's own. Until it has one, it takes the layout, design and hidden number that all accounts had, but not the photo. */
+private fun Book.qrLook(account: String): QrLookItem {
+    val id = QrLookItem.idOf(account)
+    return item(QrLookType, id) ?: (item(QrLookType, QrLookItem.ID) ?: QrLookItem()).let {
+        it.copy(design = it.design.takeIf { design -> design != QrPhoto.ID }, blur = null, poster = null, card = null, id = id)
+    }
+}
+private fun Book.qrPhoto(account: String) = item(QrBackgroundType, QrBackground.idOf(account))?.photo
 
 /**
  * Until 0.32 the look and the photo stayed on each phone. This phone's go to the account only where it has none, and as
@@ -499,7 +505,7 @@ private fun CardBack(id: String, details: QrDetails, active: Boolean) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f)), Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(18.dp), ink) }
         }
         Row(Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 16.dp)) {
-            button(R.drawable.ic_share, "Share QR") { scope.launch { share(context, ui, art, book.qrLook(), book.qrPhoto()) } }
+            button(R.drawable.ic_share, "Share QR") { scope.launch { share(context, ui, art, book.qrLook(id), book.qrPhoto(id)) } }
             if (details.number != null) button(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy, if (copied) "Copied" else "Copy account number") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Account number", details.number))
                 copied = true
@@ -519,13 +525,13 @@ fun AccountQrPage(id: String) {
     val scope = rememberCoroutineScope()
     val book = LocalBook.current
     val account = lastKnown(book.account(id)) ?: return
-    val saved by rememberUpdatedState(book.qrLook())
+    val saved by rememberUpdatedState(book.qrLook(id))
     /** What was changed here and isn't stored yet: a moving slider writes once it rests. */
     var chosen by remember { mutableStateOf<QrLookItem?>(null) }
     val look = chosen ?: saved
     fun choose(change: QrLookItem.() -> QrLookItem) { chosen = (chosen ?: saved).change() }
-    val photoItem = book[Kinds.items][QrBackground.ID]
-    val photo = remember(photoItem) { book.qrPhoto() }
+    val photoItem = book[Kinds.items][QrBackground.idOf(id)]
+    val photo = remember(photoItem) { book.qrPhoto(id) }
     var holder by remember { mutableStateOf(account.extra.holder.orEmpty()) }
     var number by remember { mutableStateOf(account.extra.number.orEmpty()) }
     /** What is stored of both. Without a change nothing is written, as the other phone may have been used. */
@@ -604,7 +610,7 @@ fun AccountQrPage(id: String) {
                     next = next.framing(layout, cropped.crop).copy(design = QrPhoto.ID)
                     chosen = next
                     ui.write("Couldn't add photo") {
-                        added?.let { saveItem(QrBackgroundType, QrBackground(it)) }
+                        added?.let { saveItem(QrBackgroundType, QrBackground(it, QrBackground.idOf(id))) }
                         saveItem(QrLookType, next)
                     }
                 }
@@ -658,7 +664,7 @@ fun AccountQrPage(id: String) {
                             Choice("Photo", look.design == QrPhoto.ID, { pickPhoto() }, 104.dp) {
                                 Box(Modifier.size(88.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(c.raised), Alignment.Center) {
                                     backdrop?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                                        ?: Icon(painterResource(R.drawable.ic_image), null, Modifier.size(22.dp), c.muted)
+                                        ?: Icon(painterResource(R.drawable.ic_add), null, Modifier.size(22.dp), c.muted)
                                 }
                             }
                             Menu(photoMenu, { photoMenu = false }, listOf(MenuItem("Choose Another", R.drawable.ic_image) { choosePhoto() },
