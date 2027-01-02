@@ -537,10 +537,11 @@ import UIKit
             var cursors = repository.syncCursors
             // Children before parents, the reverse of the upload: what a row refers to is never older than the row.
             for table in SyncTable.allCases.reversed() {
-                let rows = try await server.rows(in: table, since: cursors[table.rawValue])
+                let rows = try await server.rows(in: table, since: cursors[table.rawValue], photoSeen: table == .items ? cursors[QRBackground.kind] : nil)
                 try check()
                 remote[table] = rows
                 if case .string(let time)? = rows.last?["updated_at"] { cursors[table.rawValue] = time }
+                if case .string(let time)? = rows.last(where: { $0["kind"] == .string(QRBackground.kind) })?["updated_at"] { cursors[QRBackground.kind] = time }
             }
             let applied = try repository.applyRemote(remote, keepingUsed: keepingUsed)
             if applied.heldDeletions { keepingUsed = true; continue }

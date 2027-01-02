@@ -4,9 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,11 +72,22 @@ import androidx.core.content.FileProvider
 import com.amiryzat.trekk.R
 import com.amiryzat.trekk.domain.ImageCrop
 import com.amiryzat.trekk.domain.*
+import com.amiryzat.trekk.Book
+import com.amiryzat.trekk.ItemType
+import com.amiryzat.trekk.Kinds
+import com.amiryzat.trekk.QrBackgroundType
+import com.amiryzat.trekk.QrLookType
+import com.amiryzat.trekk.Store
+import com.amiryzat.trekk.item
+import com.amiryzat.trekk.meta
+import com.amiryzat.trekk.saveItem
 import com.amiryzat.trekk.updateDetails
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.nio.ByteBuffer
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -154,14 +167,13 @@ private fun montserrat(context: Context, weight: Int) = faces.getOrPut(weight) {
     FontFamily(face)
 }
 
-/** The user's own picture behind a shared QR. It stays on this phone. */
+/** The user's own picture behind a shared QR. It is the same on every phone. */
 private object QrPhoto {
     const val ID = "photo"
-    private fun file(context: Context) = File(context.filesDir, "qr-background.jpg")
 
-    fun read(context: Context): ImageBitmap? = BitmapFactory.decodeFile(file(context).path)?.asImageBitmap()
-
-    fun source(context: Context) = ImageDecoder.createSource(file(context))
+    private fun bytes(photo: String) = Base64.decode(photo, Base64.DEFAULT)
+    fun decode(photo: String?): ImageBitmap? = photo?.let { bytes(it) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    fun source(photo: String) = ImageDecoder.createSource(ByteBuffer.wrap(bytes(photo)))
 
     /** The part of the photo that [layout] shows. */
     fun framed(photo: ImageBitmap, crop: ImageCrop, layout: QrLayout): ImageBitmap {
@@ -172,14 +184,16 @@ private object QrPhoto {
 
     fun shape(layout: QrLayout) = layout.width.toDouble() / layout.height
 
-    /** No larger than the shared picture needs. */
-    fun save(context: Context, image: Bitmap) {
-        val scale = minOf(1f, 2048f / maxOf(image.width, image.height))
+    /** Small enough to travel, and for one database row (see `QrBackground`). */
+    fun packed(image: Bitmap): String {
+        val scale = minOf(1f, 1600f / maxOf(image.width, image.height))
         val small = if (scale >= 1) image else Bitmap.createScaledBitmap(image, (image.width * scale).toInt().coerceAtLeast(1), (image.height * scale).toInt().coerceAtLeast(1), true)
-        val file = file(context)
-        val next = File(context.filesDir, "qr-background.tmp")
-        next.outputStream().use { if (!small.compress(Bitmap.CompressFormat.JPEG, 85, it)) throw IOException() }
-        if (!next.renameTo(file)) throw IOException()
+        var jpeg = ByteArray(0)
+        for (quality in listOf(80, 60, 40)) {
+            jpeg = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+            if (jpeg.size <= 500_000) break
+        }
+        return Base64.encodeToString(jpeg, Base64.NO_WRAP)
     }
 }
 
@@ -362,49 +376,61 @@ private fun rememberArt(details: QrDetails): QrArt {
     return remember(details, logo) { QrArt(details, logo, measurer, faces) }
 }
 
-/** What was last chosen for a shared picture, on this phone. */
-private class QrLook(private val ui: Ui) {
-    var layout by kept(QrLayout.entries.find { it.id == ui.prefs.getString(LAYOUT, null) } ?: QrLayout.POSTER) { putString(LAYOUT, it.id) }
-    /** A [CardDesign], or null for the card's own. */
-    var design by kept(ui.prefs.getString(DESIGN, null)) { putString(DESIGN, it) }
-    var hidesNumber by kept(ui.prefs.getBoolean(NUMBER, false)) { putBoolean(NUMBER, it) }
-    /** Of the photo, from 0 to 1. */
-    var blur by kept(ui.prefs.getFloat(BLUR, 0f)) { putFloat(BLUR, it) }
-    /** Where each layout frames the photo, in the order of [QrLayout]. */
-    private val crops = QrLayout.entries.map { layout ->
-        val saved = ui.prefs.getString(CROP + layout.id, null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }
-        val crop = if (saved?.size == 3) ImageCrop(saved[0], saved[1], saved[2]) else ImageCrop()
-        kept(crop.copy(aspect = QrPhoto.shape(layout))) { putString(CROP + layout.id, "${it.zoom},${it.x},${it.y}") }
-    }
-    fun crop(layout: QrLayout) = crops[layout.ordinal].value
-    fun frame(layout: QrLayout, crop: ImageCrop) { crops[layout.ordinal].value = crop }
+private val QrLookItem.shape get() = QrLayout.entries.find { it.id == layout } ?: QrLayout.POSTER
 
-    private fun <T> kept(start: T, write: android.content.SharedPreferences.Editor.(T) -> Unit): MutableState<T> {
-        val state = mutableStateOf(start)
-        return object : MutableState<T> by state {
-            override var value: T
-                get() = state.value
-                set(value) { state.value = value; ui.prefs.edit().apply { write(value) }.apply() }
-        }
-    }
-
-    fun design(details: QrDetails) = CardDesign.find(design) ?: details.design
-
-    private companion object { const val LAYOUT = "trekk.qr.layout"; const val DESIGN = "trekk.qr.design"; const val NUMBER = "trekk.qr.hidesNumber"; const val BLUR = "trekk.qr.blur"; const val CROP = "trekk.qr.crop." }
+/** Where a layout frames the photo. */
+private fun QrLookItem.crop(layout: QrLayout): ImageCrop {
+    val kept = if (layout == QrLayout.POSTER) poster else card
+    val crop = if (kept?.size == 3) ImageCrop(kept[0], kept[1], kept[2]) else ImageCrop()
+    return crop.copy(aspect = QrPhoto.shape(layout))
 }
 
-private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLook) {
-    val layout = look.layout
+private fun QrLookItem.framing(layout: QrLayout, crop: ImageCrop) = listOf(crop.zoom, crop.x, crop.y).let { if (layout == QrLayout.POSTER) copy(poster = it) else copy(card = it) }
+private fun QrLookItem.design(details: QrDetails) = CardDesign.find(design) ?: details.design
+private fun Book.qrLook() = item(QrLookType, QrLookItem.ID) ?: QrLookItem()
+private fun Book.qrPhoto() = item(QrBackgroundType, QrBackground.ID)?.photo
+
+/**
+ * Until 0.32 the look and the photo stayed on each phone. This phone's go to the account only where it has none, and as
+ * the oldest edit: the iPhone's lead.
+ */
+fun bringOverQrLook(context: Context, prefs: SharedPreferences, store: Store) {
+    if (prefs.getBoolean("trekk.qr.synced", false)) return
+    val file = File(context.filesDir, "qr-background.jpg")
+    if (!file.exists() && prefs.all.keys.none { it.startsWith("trekk.qr.") }) return
+    runCatching { // tried again at the next start
+        val photo = if (file.exists()) BitmapFactory.decodeFile(file.path)?.let { QrPhoto.packed(it) } else null
+        fun crop(layout: String) = prefs.getString("trekk.qr.crop.$layout", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 3 }
+        val look = QrLookItem(prefs.getString("trekk.qr.design", null), prefs.getString("trekk.qr.layout", null),
+            prefs.getBoolean("trekk.qr.hidesNumber", false).takeIf { prefs.contains("trekk.qr.hidesNumber") },
+            if (prefs.contains("trekk.qr.blur")) prefs.getFloat("trekk.qr.blur", 0f).toDouble() else null, crop("poster"), crop("card"))
+        val linked = store.write {
+            if (db.meta("user") == null) return@write false // never into what belongs to nobody yet
+            fun <T : Record> add(type: ItemType<T>, value: T) {
+                if (value.id in book[Kinds.items]) return
+                val data = JSONObject().put("id", value.id.uppercase()).also { type.write(it, value) }.toString()
+                put(Kinds.items, Item(value.id, type.kind, data, now, 1))
+            }
+            photo?.let { add(QrBackgroundType, QrBackground(it)) }
+            add(QrLookType, look)
+            true
+        }
+        if (linked) prefs.edit().putBoolean("trekk.qr.synced", true).apply()
+    }
+}
+
+private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLookItem, photo: String?) {
+    val layout = look.shape
     val design = look.design(art.details)
     val isPhoto = look.design == QrPhoto.ID
-    val hides = look.hidesNumber
-    val blur = look.blur
+    val hides = look.hidesNumber == true
+    val blur = (look.blur ?: 0.0).toFloat()
     val file = try {
         withContext(Dispatchers.Default) {
             val folder = File(context.cacheDir, "reports")
             folder.deleteRecursively()
             folder.mkdirs()
-            File(folder, "${art.details.bank.replace('/', ' ')} QR.jpg").also { it.writeBytes(art.jpg(layout, design, hides, if (isPhoto) QrPhoto.read(context)?.let { blurred(QrPhoto.framed(it, look.crop(layout), layout), blur) } else null)) }
+            File(folder, "${art.details.bank.replace('/', ' ')} QR.jpg").also { it.writeBytes(art.jpg(layout, design, hides, if (isPhoto) QrPhoto.decode(photo)?.let { blurred(QrPhoto.framed(it, look.crop(layout), layout), blur) } else null)) }
         }
     } catch (_: IOException) { ui.problem = "Couldn't share" to "Could not make the picture. Please try again."; return }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -460,6 +486,7 @@ private fun CardBack(id: String, details: QrDetails, active: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val art = rememberArt(details)
+    val book = LocalBook.current
     val ink = if (details.design.isLight) Color(0xFF17171C) else Color.White
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
@@ -471,7 +498,7 @@ private fun CardBack(id: String, details: QrDetails, active: Boolean) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f)), Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(18.dp), ink) }
         }
         Row(Modifier.align(Alignment.BottomStart).padding(start = 13.dp, bottom = 16.dp)) {
-            button(R.drawable.ic_share, "Share QR") { scope.launch { share(context, ui, art, QrLook(ui)) } }
+            button(R.drawable.ic_share, "Share QR") { scope.launch { share(context, ui, art, book.qrLook(), book.qrPhoto()) } }
             if (details.number != null) button(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy, if (copied) "Copied" else "Copy account number") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Account number", details.number))
                 copied = true
@@ -489,8 +516,15 @@ fun AccountQrPage(id: String) {
     val ui = LocalUi.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val account = lastKnown(LocalBook.current.account(id)) ?: return
-    val look = remember { QrLook(ui) }
+    val book = LocalBook.current
+    val account = lastKnown(book.account(id)) ?: return
+    val saved by rememberUpdatedState(book.qrLook())
+    /** What was changed here and isn't stored yet: a moving slider writes once it rests. */
+    var chosen by remember { mutableStateOf<QrLookItem?>(null) }
+    val look = chosen ?: saved
+    fun choose(change: QrLookItem.() -> QrLookItem) { chosen = (chosen ?: saved).change() }
+    val photoItem = book[Kinds.items][QrBackground.ID]
+    val photo = remember(photoItem) { book.qrPhoto() }
     var holder by remember { mutableStateOf(account.extra.holder.orEmpty()) }
     var number by remember { mutableStateOf(account.extra.number.orEmpty()) }
     /** What is stored of both. Without a change nothing is written, as the other phone may have been used. */
@@ -498,7 +532,7 @@ fun AccountQrPage(id: String) {
     /** What is being done with a picked picture. */
     var working by remember { mutableStateOf<String?>(null) }
     var backdrop by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(Unit) { backdrop = withContext(Dispatchers.IO) { QrPhoto.read(context) } }
+    LaunchedEffect(photo) { backdrop = withContext(Dispatchers.Default) { QrPhoto.decode(photo) } } // also when the other phone's arrives
     // Each layout's part of the photo. While the slider moves, each soft copy is finished and shown, then the newest amount is
     // taken: cancelled for every movement, none was shown until the finger rested.
     val soft = remember { mutableStateMapOf<QrLayout, ImageBitmap>() }
@@ -508,7 +542,7 @@ fun AccountQrPage(id: String) {
             val photo = backdrop ?: return@LaunchedEffect
             val (framed, small) = withContext(Dispatchers.Default) { QrPhoto.framed(photo, crop, layout).let { it to shrunk(it) } }
             // The 16 steps that [blurred] tells apart. The sharp one is not shrunk.
-            snapshotFlow { (look.blur * 16).toInt() }.collect { step ->
+            snapshotFlow { (((chosen ?: saved).blur ?: 0.0) * 16).toInt() }.collect { step ->
                 soft[layout] = if (step < 1) framed else withContext(Dispatchers.Default) { blurred(small, step / 16f) }
             }
         }
@@ -520,7 +554,24 @@ fun AccountQrPage(id: String) {
         ui.write(then = { _: Unit -> stored = now }) { updateDetails(id) { change(typed(it)) } }
     }
     LaunchedEffect(holder, number) { if (stored != listOf(holder, number)) { delay(600); save() } }
-    DisposableEffect(Unit) { onDispose { if (stored != listOf(holder, number)) save() } }
+    LaunchedEffect(chosen) {
+        if (chosen == null) return@LaunchedEffect
+        delay(600)
+        val next = chosen ?: return@LaunchedEffect
+        if (next != saved) ui.write { saveItem(QrLookType, next) } else chosen = null
+    }
+    LaunchedEffect(saved) { if (chosen == saved) chosen = null }
+    // One write for both: a second one made while the first runs would be dropped.
+    DisposableEffect(Unit) {
+        onDispose {
+            val text = stored != listOf(holder, number)
+            val next = chosen?.takeIf { it != saved }
+            if (text || next != null) ui.write {
+                if (text) updateDetails(id) { typed(it) }
+                if (next != null) saveItem(QrLookType, next)
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -536,21 +587,25 @@ fun AccountQrPage(id: String) {
     fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     /** The crop page frames [picture] as the layout on screen shows it. A new picture has no file yet. */
     fun frame(picture: CropPicture) {
-        val layout = look.layout
+        val layout = look.shape
         val shape = QrPhoto.shape(layout)
         ui.push(form = true) {
             ImageCropper(picture.framed(look.crop(layout)), CropUse.BACKDROP, shape) { cropped ->
                 scope.launch {
-                    if (cropped.file == null) {
+                    var next = chosen ?: saved
+                    var added: String? = null
+                    if (cropped.file == null) { // a new photo, which the other layout frames in its middle
                         working = "Adding photo"
-                        val saved = withContext(Dispatchers.IO) { try { QrPhoto.save(context, cropped.image); QrPhoto.read(context) } catch (_: IOException) { null } }
+                        added = withContext(Dispatchers.Default) { QrPhoto.packed(cropped.image) }
                         working = null
-                        if (saved == null) { ui.problem = "Couldn't add photo" to "Try another picture."; return@launch }
-                        backdrop = saved
-                        for (each in QrLayout.entries) look.frame(each, ImageCrop(aspect = QrPhoto.shape(each)))
+                        next = next.copy(poster = null, card = null)
                     }
-                    look.frame(layout, cropped.crop)
-                    look.design = QrPhoto.ID
+                    next = next.framing(layout, cropped.crop).copy(design = QrPhoto.ID)
+                    chosen = next
+                    ui.write("Couldn't add photo") {
+                        added?.let { saveItem(QrBackgroundType, QrBackground(it)) }
+                        saveItem(QrLookType, next)
+                    }
                 }
             }
         }
@@ -568,7 +623,7 @@ fun AccountQrPage(id: String) {
     // A photo that is already chosen offers what to do with it.
     var photoMenu by remember { mutableStateOf(false) }
     fun pickPhoto() {
-        if (backdrop == null) choosePhoto() else if (look.design == QrPhoto.ID) photoMenu = true else look.design = QrPhoto.ID
+        if (backdrop == null) choosePhoto() else if (look.design == QrPhoto.ID) photoMenu = true else choose { copy(design = QrPhoto.ID) }
     }
 
     val details = qrDetails(account.name, account.style, typed(account.extra))
@@ -580,16 +635,16 @@ fun AccountQrPage(id: String) {
         else -> null
     }
     Page("Bank QR", bottom = bottom, actions = {
-        if (art != null) IconButton({ scope.launch { share(context, ui, art, look) } }, enabled = busy == null) { Icon(painterResource(R.drawable.ic_share), "Share QR", tint = c.amber) }
-    }, gap = 22.dp, moves = false, top = if (art == null) null else { { Segments(QrLayout.entries, look.layout, { it.title }) { look.layout = it } } }) {
+        if (art != null) IconButton({ scope.launch { share(context, ui, art, look, photo) } }, enabled = busy == null) { Icon(painterResource(R.drawable.ic_share), "Share QR", tint = c.amber) }
+    }, gap = 22.dp, moves = false, top = if (art == null) null else { { Segments(QrLayout.entries, look.shape, { it.title }) { choose { copy(layout = it.id) } } } }) {
         if (details == null || art == null) return@Page emptyPage("No QR yet", R.drawable.ic_qr_code_2)
         item("picture") {
             // The old layout fades away while the new one fades in, and the cards below glide to their places.
-            AnimatedContent(look.layout, Modifier.fillMaxWidth(), { fadeIn(tween(240, 60)) togetherWith fadeOut(tween(100)) using SizeTransform(clip = false) { _, _ -> snappy() } }, Alignment.TopCenter, label = "layout") { layout ->
+            AnimatedContent(look.shape, Modifier.fillMaxWidth(), { fadeIn(tween(240, 60)) togetherWith fadeOut(tween(100)) using SizeTransform(clip = false) { _, _ -> snappy() } }, Alignment.TopCenter, label = "layout") { layout ->
                 val width = if (layout == QrLayout.POSTER) 252.dp else 324.dp
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
                     Canvas(Modifier.width(width).aspectRatio(layout.width.toFloat() / layout.height).clip(RoundedCornerShape(21.dp)).semantics { contentDescription = "Preview"; role = Role.Image }) {
-                        art.picture(this, layout, look.design(details), look.hidesNumber, (soft[layout] ?: backdrop).takeIf { look.design == QrPhoto.ID })
+                        art.picture(this, layout, look.design(details), look.hidesNumber == true, (soft[layout] ?: backdrop).takeIf { look.design == QrPhoto.ID })
                     }
                 }
             }
@@ -606,14 +661,14 @@ fun AccountQrPage(id: String) {
                                 }
                             }
                             Menu(photoMenu, { photoMenu = false }, listOf(MenuItem("Choose Another", R.drawable.ic_image) { choosePhoto() },
-                                MenuItem("Adjust", R.drawable.ic_crop) { open("") { QrPhoto.source(context) } }))
+                                MenuItem("Adjust", R.drawable.ic_crop) { photo?.let { open("") { QrPhoto.source(it) } } }))
                         }
-                    }, elsewhere = look.design == QrPhoto.ID) { look.design = it }
+                    }, elsewhere = look.design == QrPhoto.ID) { choose { copy(design = it) } }
                 }
                 Unfold(look.design == QrPhoto.ID && backdrop != null) {
                     FormRow {
                         Text("Blur", style = F.body, color = c.text)
-                        Slider(look.blur, { look.blur = it }, Modifier.weight(1f).semantics { contentDescription = "Blur" },
+                        Slider((look.blur ?: 0.0).toFloat(), { choose { copy(blur = it.toDouble()) } }, Modifier.weight(1f).semantics { contentDescription = "Blur" },
                             colors = SliderDefaults.colors(thumbColor = c.controlAccent, activeTrackColor = c.controlAccent, inactiveTrackColor = c.raised))
                     }
                 }
@@ -629,7 +684,7 @@ fun AccountQrPage(id: String) {
                     Text("Account number", style = F.body, color = c.text)
                     Input(number, "Optional", Modifier.weight(1f), keyboard = KeyboardType.Phone, style = F.body.copy(textAlign = TextAlign.End), label = "Account number") { number = it }
                 }
-                SwitchRow("Show account number", !look.hidesNumber) { look.hidesNumber = !it }
+                SwitchRow("Show account number", look.hidesNumber != true) { choose { copy(hidesNumber = !it) } }
             }
         }
         item("buttons") {

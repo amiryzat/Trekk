@@ -59,6 +59,7 @@ Supabase's own mail only reaches the project's team, two an hour, and without a 
 - The free plan pauses unused projects and has no downloadable backups. While paused, the apps keep working and sync after it is restored.
 - The app holds only the project URL and the publishable key. Never add a `service_role` key.
 - `items` holds the newer kinds of record (`kind` + JSON), and `extra` holds newer fields of older tables. Adding to those needs no migration, only the same name in both apps.
+- The `qrPhoto` item is the user's own picture behind the shared bank QR, a JPEG in base64 of up to about 700 KB. The apps download it only when it changed.
 - Bill Splits use `sharedBill` and one `billPayment` item per repayment. Transaction extras `groupID` and `personalSen` separate cash and personal spending. The existing owner policy and conflict rules apply. Images, raw OCR and assignment prompts are excluded. Participant names, items and accepted receipt details sync with the bill.
 - New column: add a migration, the field in `SyncModels.swift`, and the field in `Records.kt` on Android. Enum values are the iPhone's raw strings; add new cases to both apps.
 

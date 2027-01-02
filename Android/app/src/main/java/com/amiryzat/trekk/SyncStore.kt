@@ -202,6 +202,7 @@ class SyncStore(private val store: Store) {
                     true
                 }
                 for ((table, all) in remote) if (all.length() > 0) db.setMeta("cursor.$table", all.getJSONObject(all.length() - 1).getString("updated_at"))
+                rows(Kinds.items).lastOrNull { it.optString("kind") == "qrPhoto" }?.let { db.setMeta("cursor.qrPhoto", it.getString("updated_at")) }
                 mergeDuplicateCategories(resolvingBudgets = true)
                 mergeAccounts()
                 tidyGoals()

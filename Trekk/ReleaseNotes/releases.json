@@ -1,5 +1,14 @@
 [
   {
+    "iosBuild": "252",
+    "androidBuild": 173,
+    "iosVersion": "1.0",
+    "androidVersion": "0.32.0",
+    "improvements": [
+      "Your QR picture's background photo, its framing, the blur and your other choices are now the same on both phones."
+    ]
+  },
+  {
     "androidBuild": 172,
     "androidVersion": "0.31.2",
     "fixes": [
