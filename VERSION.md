@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 250); Android 0.31.0
+- **Version:** 1.0 (build 251); Android 0.31.1
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 251) and Android 0.31.1, the QR picture sends again
+
+- iPhone: WhatsApp showed a black picture and Telegram didn't open. The picture itself was fine (read back from the phone); the app wrapped the file in a share type of its own (since build 249), which their share extensions couldn't open. The system's share sheet now gets the file itself.
+- The picture is a JPG at quality 85 on both phones, about half the size of the PNG.
+- Checks: no tests, at the user's request. Sending to WhatsApp and Telegram wasn't tried; the user checks it on the phone.
 
 ### 1.0 (build 250), Share on the QR no longer freezes
 

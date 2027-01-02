@@ -147,7 +147,7 @@ private struct AccountCardBack: View {
         let ink = details.design.ink
         QRCardFace(details: details, design: details.design) {
             HStack(spacing: 6) {
-                QRShareLink(file: shared, bank: details.bank) { icon("square.and.arrow.up", ink) }
+                QRShareLink(file: shared) { icon("square.and.arrow.up", ink) }
                     .accessibilityLabel("Share QR")
                 if let number = details.number {
                     Button {
@@ -408,9 +408,10 @@ private struct QRPicture: Equatable {
         guard let image = renderer.uiImage else { throw CocoaError(.fileWriteUnknown) }
         // A folder of its own: two accounts at one bank have the same file name, and one must never send the other's QR.
         let folder = URL.temporaryDirectory.appending(path: "qr-\(UUID().uuidString)")
-        let file = folder.appending(path: "\(details.bank.replacingOccurrences(of: "/", with: " ")) QR.png")
+        let file = folder.appending(path: "\(details.bank.replacingOccurrences(of: "/", with: " ")) QR.jpg")
         try await Task.detached {
-            guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
+            // A JPEG is about half the PNG's size, and chat apps make one of it anyway.
+            guard let data = image.jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileWriteUnknown) }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)
         }.value
@@ -418,28 +419,25 @@ private struct QRPicture: Equatable {
     }
 }
 
-/// The made picture. A file, not bytes: Telegram takes what it gets from bytes for a picture already decoded, and sends nothing.
-private struct QRFile: Transferable {
-    let url: URL
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .png) { SentTransferredFile($0.url) }
-    }
-}
-
-/// Sends the made picture; faint and without effect for the moment in which there is none.
+/// Sends the made picture; faint and without effect for the moment in which there is none. The system's own share
+/// sheet gets the file itself: WhatsApp and Telegram could not open one wrapped by `ShareLink` (black, or nothing at all).
 private struct QRShareLink<Label: View>: View {
     let file: URL?
-    let bank: String
     @ViewBuilder let label: Label
 
     var body: some View {
-        if let file {
-            ShareLink(item: QRFile(url: file), preview: SharePreview("\(bank) QR")) { label }
-        } else {
-            // A button all the same, or the tap would reach the card below.
-            Button {} label: { label.opacity(0.4) }
-        }
+        // A button also while there is no picture, or the tap would reach the card below.
+        Button { if let file { share(file) } } label: { label.opacity(file == nil ? 0.4 : 1) }
+    }
+
+    /// Presented over whatever is on screen: a `.sheet` on a card in a list is built anew when Trekk comes back.
+    private func share(_ file: URL) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.keyWindow?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view
+        top.present(sheet, animated: true)
     }
 }
 
@@ -503,9 +501,9 @@ struct AccountQRView: View {
             }
         }
         .toolbar {
-            if let details {
+            if details != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    QRShareLink(file: shared, bank: details.bank) { Label("Share QR", glyph: "square.and.arrow.up") }
+                    QRShareLink(file: shared) { Label("Share QR", glyph: "square.and.arrow.up") }
                         .disabled(isReading || chooser.isLoading)
                 }
             }
