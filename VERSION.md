@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 247); Android 0.30.0
+- **Version:** 1.0 (build 248); Android 0.30.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 248), the QR page answers again with a photo background
+
+- With a tall photo, Poster and Card stopped responding while Card was chosen. The photo fills the short preview past its edges; that part is clipped from view but still took the touches over the switch. The picture and its thumbnail now take none.
+- Android is unchanged: it doesn't have the problem.
+- Checks: no app tests were run. On a Mac, a small copy of the layout with a tall picture didn't answer a click on the switch before the change, and did after it.
 
 ### 1.0 (build 247) and Android 0.30.0, blur for the QR photo
 
