@@ -1,5 +1,17 @@
 [
   {
+    "iosBuild": "247",
+    "iosVersion": "1.0",
+    "androidBuild": 169,
+    "androidVersion": "0.30.0",
+    "features": ["Blur your photo behind the QR with a slider."],
+    "improvements": [
+      "Your name shows in capitals on the QR.",
+      "Share is now an icon at the top of the Bank QR page."
+    ],
+    "fixes": ["The Photo background scrolls along with the other backgrounds instead of covering them."]
+  },
+  {
     "iosBuild": "246",
     "iosVersion": "1.0",
     "androidBuild": 168,

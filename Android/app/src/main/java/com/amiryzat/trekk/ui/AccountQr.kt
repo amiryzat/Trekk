@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -106,7 +109,7 @@ val Account.takesQr get() = extra.qr != null || provider !in listOf(Provider.CAS
 /** What the other side of a card and a shared picture say. */
 data class QrDetails(val bank: String, val logo: BankLogo?, val holder: String?, val number: String?, val text: String, val color: Int, val design: CardDesign)
 /** Null without a QR. */
-fun qrDetails(name: String, style: CardStyle, extra: AccountExtra) = extra.qr?.let { QrDetails(style.logo?.name ?: name, style.logo, extra.holder, extra.number, it, extra.qrColor ?: 0, style.design) }
+fun qrDetails(name: String, style: CardStyle, extra: AccountExtra) = extra.qr?.let { QrDetails(style.logo?.name ?: name, style.logo, extra.holder?.uppercase(), extra.number, it, extra.qrColor ?: 0, style.design) }
 
 // MARK: Reading
 
@@ -172,6 +175,42 @@ private val grain by lazy {
         android.graphics.Color.argb(abs(value), if (value > 0) 255 else 0, if (value > 0) 255 else 0, if (value > 0) 255 else 0)
     }
     ShaderBrush(ImageShader(Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+}
+
+/** A soft copy of a photo, [amount] from 0 to 1: made small, then averaged three times over each way. Drawn large again it is smooth. */
+private fun blurred(photo: ImageBitmap, amount: Float): ImageBitmap {
+    val radius = (amount * 16).toInt()
+    if (radius < 1) return photo
+    val source = photo.asAndroidBitmap()
+    val scale = minOf(1f, 480f / maxOf(source.width, source.height))
+    val width = (source.width * scale).toInt().coerceAtLeast(1)
+    val height = (source.height * scale).toInt().coerceAtLeast(1)
+    val small = Bitmap.createScaledBitmap(source, width, height, true)
+    var pixels = IntArray(width * height).also { small.getPixels(it, 0, width, 0, 0, width, height) }
+    var next = IntArray(width * height)
+    repeat(3) {
+        for (across in listOf(true, false)) {
+            val lines = if (across) height else width
+            val length = if (across) width else height
+            val step = if (across) 1 else width
+            for (line in 0..<lines) {
+                val start = if (across) line * width else line
+                var red = 0; var green = 0; var blue = 0
+                fun add(at: Int, sign: Int) {
+                    val pixel = pixels[start + at.coerceIn(0, length - 1) * step]
+                    red += sign * (pixel shr 16 and 255); green += sign * (pixel shr 8 and 255); blue += sign * (pixel and 255)
+                }
+                for (at in -radius..radius) add(at, 1)
+                val count = radius * 2 + 1
+                for (at in 0..<length) {
+                    next[start + at * step] = android.graphics.Color.rgb(red / count, green / count, blue / count)
+                    add(at - radius, -1); add(at + radius + 1, 1)
+                }
+            }
+            pixels = next.also { next = pixels }
+        }
+    }
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 /** Behind the shared picture: the user's photo, filling it, or the design's glow under a fine grain. */
@@ -305,6 +344,8 @@ private class QrLook(private val ui: Ui) {
     /** A [CardDesign], or null for the card's own. */
     var design by kept(ui.prefs.getString(DESIGN, null)) { putString(DESIGN, it) }
     var hidesNumber by kept(ui.prefs.getBoolean(NUMBER, false)) { putBoolean(NUMBER, it) }
+    /** Of the photo, from 0 to 1. */
+    var blur by kept(ui.prefs.getFloat(BLUR, 0f)) { putFloat(BLUR, it) }
 
     private fun <T> kept(start: T, write: android.content.SharedPreferences.Editor.(T) -> Unit): MutableState<T> {
         val state = mutableStateOf(start)
@@ -317,7 +358,7 @@ private class QrLook(private val ui: Ui) {
 
     fun design(details: QrDetails) = CardDesign.find(design) ?: details.design
 
-    private companion object { const val LAYOUT = "trekk.qr.layout"; const val DESIGN = "trekk.qr.design"; const val NUMBER = "trekk.qr.hidesNumber" }
+    private companion object { const val LAYOUT = "trekk.qr.layout"; const val DESIGN = "trekk.qr.design"; const val NUMBER = "trekk.qr.hidesNumber"; const val BLUR = "trekk.qr.blur" }
 }
 
 private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLook) {
@@ -325,12 +366,13 @@ private suspend fun share(context: Context, ui: Ui, art: QrArt, look: QrLook) {
     val design = look.design(art.details)
     val isPhoto = look.design == QrPhoto.ID
     val hides = look.hidesNumber
+    val blur = look.blur
     val file = try {
         withContext(Dispatchers.Default) {
             val folder = File(context.cacheDir, "reports")
             folder.deleteRecursively()
             folder.mkdirs()
-            File(folder, "${art.details.bank.replace('/', ' ')} QR.png").also { it.writeBytes(art.png(layout, design, hides, if (isPhoto) QrPhoto.read(context) else null)) }
+            File(folder, "${art.details.bank.replace('/', ' ')} QR.png").also { it.writeBytes(art.png(layout, design, hides, if (isPhoto) QrPhoto.read(context)?.let { blurred(it, blur) } else null)) }
         }
     } catch (_: IOException) { ui.problem = "Couldn't share" to "Could not make the picture. Please try again."; return }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -425,6 +467,9 @@ fun AccountQrPage(id: String) {
     var working by remember { mutableStateOf<String?>(null) }
     var backdrop by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) { backdrop = withContext(Dispatchers.IO) { QrPhoto.read(context) } }
+    // The one before stays on screen while the next is made; a newer blur cancels it.
+    var soft by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(backdrop, look.blur) { soft = backdrop?.let { photo -> withContext(Dispatchers.Default) { blurred(photo, look.blur) } } }
     var removing by remember { mutableStateOf(false) }
     fun typed(extra: AccountExtra) = extra.copy(holder = holder.trim().ifEmpty { null }, number = number.trim().ifEmpty { null })
     fun save(change: (AccountExtra) -> AccountExtra = { it }) {
@@ -463,11 +508,14 @@ fun AccountQrPage(id: String) {
 
     val details = qrDetails(account.name, account.style, typed(account.extra))
     val art = details?.let { rememberArt(it) }
-    Page("Bank QR", bottom = {
-        val busy = working
-        if (busy != null) Box(Modifier.fillMaxWidth().height(54.dp), Alignment.Center) { LoadingRow(busy) }
-        else if (art == null) BigButton("Choose QR image") { pick() }
-        else BigButton("Share QR") { scope.launch { share(context, ui, art, look) } }
+    val busy = working
+    val bottom: (@Composable () -> Unit)? = when {
+        busy != null -> { { Box(Modifier.fillMaxWidth().height(54.dp), Alignment.Center) { LoadingRow(busy) } } }
+        art == null -> { { BigButton("Choose QR image") { pick() } } }
+        else -> null
+    }
+    Page("Bank QR", bottom = bottom, actions = {
+        if (art != null) IconButton({ scope.launch { share(context, ui, art, look) } }, enabled = busy == null) { Icon(painterResource(R.drawable.ic_share), "Share QR", tint = c.amber) }
     }, gap = 22.dp, moves = false, top = if (art == null) null else { { Segments(QrLayout.entries, look.layout, { it.title }) { look.layout = it } } }) {
         if (details == null || art == null) return@Page emptyPage("No QR yet", R.drawable.ic_qr_code_2)
         item("picture") {
@@ -476,24 +524,29 @@ fun AccountQrPage(id: String) {
                 val width = if (layout == QrLayout.POSTER) 252.dp else 324.dp
                 Box(Modifier.fillMaxWidth(), Alignment.Center) {
                     Canvas(Modifier.width(width).aspectRatio(layout.width.toFloat() / layout.height).clip(RoundedCornerShape(21.dp)).semantics { contentDescription = "Preview"; role = Role.Image }) {
-                        art.picture(this, layout, look.design(details), look.hidesNumber, backdrop.takeIf { look.design == QrPhoto.ID })
+                        art.picture(this, layout, look.design(details), look.hidesNumber, (soft ?: backdrop).takeIf { look.design == QrPhoto.ID })
                     }
                 }
             }
         }
         item("background") {
             Section("Background") {
-                Row(Modifier.padding(vertical = 10.dp)) {
-                    // Beside the row that scrolls, so it is always there.
-                    Box(Modifier.padding(start = 12.dp)) {
+                Box(Modifier.padding(vertical = 10.dp)) {
+                    DesignChoices(look.design, details.design, leading = {
                         Choice("Photo", look.design == QrPhoto.ID, { pickPhoto() }, 104.dp) {
                             Box(Modifier.size(88.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(c.raised), Alignment.Center) {
                                 backdrop?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                                     ?: Icon(painterResource(R.drawable.ic_image), null, Modifier.size(22.dp), c.muted)
                             }
                         }
+                    }) { look.design = it }
+                }
+                Unfold(look.design == QrPhoto.ID && backdrop != null) {
+                    FormRow {
+                        Text("Blur", style = F.body, color = c.text)
+                        Slider(look.blur, { look.blur = it }, Modifier.weight(1f).semantics { contentDescription = "Blur" },
+                            colors = SliderDefaults.colors(thumbColor = c.controlAccent, activeTrackColor = c.controlAccent, inactiveTrackColor = c.raised))
                     }
-                    DesignChoices(look.design, details.design) { look.design = it }
                 }
             }
         }

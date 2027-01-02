@@ -7,11 +7,20 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 246); Android 0.29.0
+- **Version:** 1.0 (build 247); Android 0.30.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 247) and Android 0.30.0, blur for the QR photo
+
+- A **Blur** slider under the backgrounds, while Photo is chosen. The amount is kept on that phone with the other looks.
+- Photo is the first tile of the scrolling row. Beside it, the other designs slid under it.
+- The name is shown in capitals on the card's other side and the shared picture. It is stored as typed.
+- The Share QR button at the bottom is now a share icon at the top right of the page.
+- Android makes the soft copy itself (a small picture, averaged three times), because its blur effect needs Android 12 and doesn't reach the exported picture.
+- Checks: no app tests were run, at the user's request. The iPhone's picture with blur was drawn on a Mac. Android's wasn't looked at.
 
 ### 1.0 (build 246) and Android 0.29.0, grain, photo background and a smooth layout switch
 
