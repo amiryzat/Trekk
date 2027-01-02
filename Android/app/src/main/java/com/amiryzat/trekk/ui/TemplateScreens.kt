@@ -40,7 +40,7 @@ fun TemplatePicker(choose: (Template) -> Unit) {
     var search by remember { mutableStateOf("") }
     val typed = SearchText(search)
     val found = templates.filter { t -> typed.finds(listOfNotNull(t.name, templateSubtitle(book, t), t.merchant, t.note, t.amountSen?.let(Money::format)).joinToString(" ")) }
-    Page("Templates") {
+    Page("Templates", dragClosesKeyboard = true) {
         item("search") { SearchField(search) { search = it } }
         items(found, { it.id }) { t -> TemplateRow(t) { choose(t) } }
         if (found.isEmpty()) item { Text("No templates found", Modifier.fillMaxWidth().padding(top = 40.dp), style = F.subhead, color = c.muted, textAlign = TextAlign.Center) }

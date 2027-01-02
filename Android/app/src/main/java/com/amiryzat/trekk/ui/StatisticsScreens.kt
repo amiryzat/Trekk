@@ -313,7 +313,7 @@ private fun SpendingRankingPage(chosen: MutableState<TransactionFilter>) {
             SpendingOrder.COUNT -> matches.sortedWith(compareByDescending<ReportLine> { it.count }.thenBy { it.name })
             SpendingOrder.NAME -> matches.sortedBy { it.name.lowercase() }
         }
-        Page("Where you spend", room = panelHeight, gap = 0.dp) {
+        Page("Where you spend", room = panelHeight, gap = 0.dp, dragClosesKeyboard = true) {
             chips(figures, chosen)
             if (figures.filter.removing(FilterPart.Dates).isOn) item("chipSpace") { Spacer(Modifier.height(10.dp)) }
             item("search") { Box(Modifier.padding(bottom = 10.dp)) { SearchField(search) { search = it } } }

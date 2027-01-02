@@ -1,5 +1,10 @@
 [
   {
+    "androidBuild": 175,
+    "androidVersion": "0.32.2",
+    "fixes": ["On your Bank QR page, the keyboard stays open while you scroll to the other fields."]
+  },
+  {
     "iosBuild": "253",
     "iosVersion": "1.0",
     "androidBuild": 174,

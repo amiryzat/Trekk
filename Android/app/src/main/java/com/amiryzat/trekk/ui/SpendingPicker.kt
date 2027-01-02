@@ -33,7 +33,7 @@ fun SpendingPicker(title: String, rows: List<Transaction>, isOn: (Transaction) -
                 iconColor = category?.let { c.category(it.color) } ?: c.financialHighlight, amount = Money.format(-Ledger.spendingSen(t)), caption = book.account(t.accountId)?.name, small = true, aligned = true)
         }
     }
-    Page(title) {
+    Page(title, dragClosesKeyboard = true) {
         item("search") {
             SearchField(search) { search = it }
         }
