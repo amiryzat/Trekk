@@ -63,7 +63,9 @@ import kotlin.math.roundToInt
 // Port of ImageCropper.swift.
 
 /** Where a cropped picture ends up: the most pixels it is stored with (a smaller picture isn't enlarged), and its size and shape there. */
-enum class CropUse(val side: Int, val size: Dp, val shape: Shape) { LOGO(512, 52.dp, RoundedCornerShape(30)), PROFILE(320, 96.dp, CircleShape) }
+enum class CropUse(val side: Int, val size: Dp, val shape: Shape) { LOGO(512, 52.dp, RoundedCornerShape(30)), PROFILE(320, 96.dp, CircleShape),
+    /** Behind a shared QR. The whole picture is kept, with where it is framed. */
+    BACKDROP(0, 0.dp, RectangleShape) }
 
 /** A picture that is being cropped, or was. [image] is upright and small enough to move smoothly, [file] what was made of it.
  *  [halves]: the same picture and ever smaller ones, because a big photo that is shown small would shimmer. */
@@ -73,9 +75,12 @@ class CropPicture private constructor(val image: Bitmap, val halves: List<ImageB
     /** Whether [crop] and [file] are of the cut-out, and whether the user wants that one. */
     val isCutout: Boolean = false, val wantsCutout: Boolean = true) {
     fun shown(white: Boolean) = if (white) cutout ?: this else this
+    fun framed(crop: ImageCrop) = CropPicture(image, halves, crop, file)
     fun with(cutout: Bitmap?) = CropPicture(image, halves, crop, file, cutout?.let { of(it) })
     /** The square as a small new file, so nothing from the original (such as its location) is kept. A see-through logo is a PNG and stays so; anything else is a JPEG, which is several times smaller. */
     fun cut(crop: ImageCrop, use: CropUse, white: Boolean = false): CropPicture {
+        // Nothing is made of a background: only where it is framed changes.
+        if (use == CropUse.BACKDROP) return CropPicture(this.image, halves, crop, file)
         val image = shown(white).image
         val part = crop.pixels(image.width, image.height)
         var square = Bitmap.createBitmap(image, part.x, part.y, part.side, part.side)
@@ -207,12 +212,12 @@ private class CropMotion(start: ImageCrop, private val width: Int, private val h
     val inside get() = free.clamped(width, height)
     val shown: ImageCrop get() {
         val zoom = if (free.zoom < 1) 1 - give(1 - free.zoom) else if (free.zoom > most) most * (1 + give(free.zoom / most - 1)) else free.zoom
-        val (wide, tall) = ImageCrop(zoom).span(width, height)
+        val (wide, tall) = free.copy(zoom = zoom).span(width, height)
         fun soft(middle: Double, span: Double): Double {
             val edge = minOf(span / 2, 0.5)
             return if (middle < edge) edge - give((edge - middle) / span) * span else if (middle > 1 - edge) 1 - edge + give((middle - 1 + edge) / span) * span else middle
         }
-        return ImageCrop(zoom, soft(free.x, wide), soft(free.y, tall))
+        return free.copy(zoom = zoom, x = soft(free.x, wide), y = soft(free.y, tall))
     }
     /** How far something gives that was pulled [past] its end, as in iOS's scroll views. */
     private fun give(past: Double) = 1 - 1 / (past * 0.55 + 1)
@@ -222,7 +227,7 @@ private class CropMotion(start: ImageCrop, private val width: Int, private val h
     /** [pan] and [at], from the middle, are in sides of the square. */
     fun drag(pan: Offset, zoom: Float, at: Offset) {
         val old = free
-        val next = ImageCrop((old.zoom * zoom).coerceIn(0.2, most * 4))
+        val next = old.copy(zoom = (old.zoom * zoom).coerceIn(0.2, most * 4))
         val (oldWide, oldTall) = old.span(width, height)
         val (wide, tall) = next.span(width, height)
         // What was under the fingers before is under them now.
@@ -248,7 +253,7 @@ private class CropMotion(start: ImageCrop, private val width: Int, private val h
         if (!moves) { free = end; return }
         if (free == end) return
         spring = scope.launch {
-            animate(itself, free.vector, end.vector, speed, settling) { now, _ -> free = ImageCrop(now.v1.toDouble(), now.v2.toDouble() / now.v1, now.v3.toDouble() / now.v1) }
+            animate(itself, free.vector, end.vector, speed, settling) { now, _ -> free = end.copy(zoom = now.v1.toDouble(), x = now.v2.toDouble() / now.v1, y = now.v3.toDouble() / now.v1) }
             free = end
         }
     }
@@ -256,14 +261,14 @@ private class CropMotion(start: ImageCrop, private val width: Int, private val h
 
 /** The square of a picture that is kept: moved and zoomed with the fingers, with a preview of what it becomes. */
 @Composable
-private fun ImageCropper(picture: CropPicture, use: CropUse, onDone: (CropPicture) -> Unit) {
+fun ImageCropper(picture: CropPicture, use: CropUse, aspect: Double = 1.0, onDone: (CropPicture) -> Unit) {
     val ui = LocalUi.current
     val screen = LocalScreen.current
     val scope = rememberCoroutineScope()
     var white by remember { mutableStateOf(picture.wantsCutout && picture.cutout != null) }
     val shown = picture.shown(white)
     // The two pictures are framed differently.
-    val motion = remember(white) { CropMotion(if (white == picture.isCutout) picture.crop else ImageCrop(), shown.image.width, shown.image.height, scope) }
+    val motion = remember(white) { CropMotion((if (white == picture.isCutout) picture.crop else ImageCrop()).copy(aspect = aspect), shown.image.width, shown.image.height, scope) }
     var saving by remember { mutableStateOf(false) }
     val done: () -> Unit = {
         val crop = motion.rest
@@ -285,22 +290,23 @@ private fun ImageCropper(picture: CropPicture, use: CropUse, onDone: (CropPictur
             setProgress { motion.zoom(it.coerceIn(1f, motion.most.toFloat()) / motion.rest.zoom); true }
         }
         .pointerInput(motion) {
-            detectTapGestures(onDoubleTap = { at -> if (motion.rest.zoom < 1.01) motion.zoom(2.5, (at - size.toSize().toRect().center) / square(size.toSize())) else motion.zoom(1 / motion.rest.zoom) })
+            detectTapGestures(onDoubleTap = { at -> if (motion.rest.zoom < 1.01) motion.zoom(2.5, (at - size.toSize().toRect().center).per(kept(size.toSize(), aspect))) else motion.zoom(1 / motion.rest.zoom) })
         }
         .pointerInput(motion) { fingers(motion) }
         .drawWithCache {
-            val side = square(size)
-            val corner = Offset((size.width - side) / 2, (size.height - side) / 2)
-            val outside = Path().apply { fillType = PathFillType.EvenOdd; addRect(size.toRect()); addRect(androidx.compose.ui.geometry.Rect(corner, Size(side, side))) }
+            val frame = kept(size, aspect)
+            val corner = Offset((size.width - frame.width) / 2, (size.height - frame.height) / 2)
+            val outside = Path().apply { fillType = PathFillType.EvenOdd; addRect(size.toRect()); addRect(androidx.compose.ui.geometry.Rect(corner, frame)) }
             val thick = 1.5.dp.toPx()
             onDrawBehind {
-                drawRect(backdrop, corner, Size(side, side))
-                draw(shown, motion.shown, side)
+                drawRect(backdrop, corner, frame)
+                draw(shown, motion.shown, frame.height)
                 drawPath(outside, dimmed)
-                drawRect(line, corner - Offset(thick / 2, thick / 2), Size(side + thick, side + thick), style = Stroke(thick))
+                drawRect(line, corner - Offset(thick / 2, thick / 2), Size(frame.width + thick, frame.height + thick), style = Stroke(thick))
             }
         }
-    val preview = Modifier.padding(28.dp).size(use.size).clip(use.shape).background(backdrop).drawBehind { draw(shown, motion.inside, size.width) }
+    // The frame itself shows what a background keeps.
+    val preview = if (use == CropUse.BACKDROP) Modifier else Modifier.padding(28.dp).size(use.size).clip(use.shape).background(backdrop).drawBehind { draw(shown, motion.inside, size.height) }
     Column(Modifier.fillMaxSize().background(c.background).displaySides().navigationBarsPadding()) {
         Bar("Crop", true, null) { TextButton(done, enabled = !saving) { Text("Done", style = F.headline, color = if (saving) c.muted else c.amber) } }
         // Beside each other when the phone lies on its side.
@@ -310,18 +316,25 @@ private fun ImageCropper(picture: CropPicture, use: CropUse, onDone: (CropPictur
     }
 }
 
-private fun androidx.compose.ui.unit.Density.square(size: Size) = maxOf(1f, size.minDimension - 40.dp.toPx())
+/** The part of the page that is kept. */
+private fun androidx.compose.ui.unit.Density.kept(size: Size, aspect: Double): Size {
+    val width = maxOf(1f, minOf(size.width - 40.dp.toPx(), (size.height - 40.dp.toPx()) * aspect.toFloat()))
+    return Size(width, width / aspect.toFloat())
+}
 
-/** The whole picture, with [crop] in the middle, where it is [side] wide. */
-private fun DrawScope.draw(picture: CropPicture, crop: ImageCrop, side: Float) {
-    val scale = (side * crop.zoom / minOf(picture.image.width, picture.image.height)).toFloat()
+/** In widths and heights of [size]. */
+private fun Offset.per(size: Size) = Offset(x / size.width, y / size.height)
+
+/** The whole picture, with [crop] in the middle, where the kept part is [tall] high. */
+private fun DrawScope.draw(picture: CropPicture, crop: ImageCrop, tall: Float) {
+    val scale = (tall * crop.zoom / minOf(picture.image.height.toDouble(), picture.image.width / crop.aspect)).toFloat()
     val wide = picture.image.width * scale
-    val tall = picture.image.height * scale
+    val high = picture.image.height * scale
     // The smallest one that still has a pixel for each on the screen.
     val image = picture.halves.last { it === picture.halves[0] || it.width >= wide }
     withTransform({
-        translate(center.x - crop.x.toFloat() * wide, center.y - crop.y.toFloat() * tall)
-        scale(wide / image.width, tall / image.height, Offset.Zero)
+        translate(center.x - crop.x.toFloat() * wide, center.y - crop.y.toFloat() * high)
+        scale(wide / image.width, high / image.height, Offset.Zero)
     }) { drawImage(image) }
 }
 
@@ -339,11 +352,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.fingers(
         val zoom = event.calculateZoom()
         way += pan
         speed.addPosition(event.changes[0].uptimeMillis, way)
-        val side = square(size.toSize())
+        val frame = kept(size.toSize(), motion.rest.aspect)
         // A tap trembles a little.
-        if (!moving) { stretch *= zoom; moving = way.getDistance() > viewConfiguration.touchSlop || abs(1 - stretch) * side / 2 > viewConfiguration.touchSlop }
-        else if (pan != Offset.Zero || zoom != 1f) motion.drag(pan / side, zoom, (event.calculateCentroid() - size.toSize().toRect().center) / side)
+        if (!moving) { stretch *= zoom; moving = way.getDistance() > viewConfiguration.touchSlop || abs(1 - stretch) * frame.width / 2 > viewConfiguration.touchSlop }
+        else if (pan != Offset.Zero || zoom != 1f) motion.drag(pan.per(frame), zoom, (event.calculateCentroid() - size.toSize().toRect().center).per(frame))
         if (moving) for (change in event.changes) if (change.positionChanged()) change.consume()
     } while (event.changes.any { it.pressed })
-    motion.release(if (moving) speed.calculateVelocity().let { Offset(it.x, it.y) } / square(size.toSize()) else Offset.Zero)
+    motion.release(if (moving) speed.calculateVelocity().let { Offset(it.x, it.y) }.per(kept(size.toSize(), motion.rest.aspect)) else Offset.Zero)
 }
