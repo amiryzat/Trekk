@@ -7,11 +7,18 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 249); Android 0.31.0
+- **Version:** 1.0 (build 250); Android 0.31.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 250), Share on the QR no longer freezes
+
+- The picture was drawn and compressed on the main thread at the tap, while the share sheet was opening. It is now made 0.6 s after what it shows has come to rest, compressed away from the main thread, and the share only hands over the file. Share is faint for that moment.
+- Each made picture has a folder of its own in the temporary folder, so two accounts at one bank can't send each other's.
+- Android already makes it away from the main thread and is unchanged.
+- Checks: built only, at the user's request. On a Mac, compressing took most of the time; the fix wasn't tried on a phone.
 
 ### 1.0 (build 249) and Android 0.31.0, crop the QR photo, share to Telegram
 
