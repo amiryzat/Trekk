@@ -51,12 +51,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -144,10 +141,18 @@ private suspend fun readQr(image: Bitmap): Pair<String, Int>? {
 
 enum class QrLayout(val id: String, val title: String, val width: Int, val height: Int) { POSTER("poster", "Poster", 360, 450), CARD("card", "Card", 360, 226) }
 
-/** The shared picture has a font of its own, as the user asked. The app keeps the system's. */
-@OptIn(ExperimentalTextApi::class)
-private val montserrat = FontFamily(listOf(400, 500, 600).map { Font(R.font.montserrat, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
-private fun TextStyle.picture(weight: Int = 600) = copy(fontFamily = montserrat, fontWeight = FontWeight(weight))
+/**
+ * The shared picture has a font of its own, as the user asked. The app keeps the system's.
+ * The file is a variable font, Thin unless told otherwise, and Compose's settings for it did not take: the words came out
+ * hairline. So Android's own builder makes each weight.
+ */
+private val faces = HashMap<Int, FontFamily>()
+private fun montserrat(context: Context, weight: Int) = faces.getOrPut(weight) {
+    val font = android.graphics.fonts.Font.Builder(context.resources, R.font.montserrat).setWeight(weight).setFontVariationSettings("'wght' $weight").build()
+    val face = android.graphics.Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(font).build())
+        .setStyle(android.graphics.fonts.FontStyle(weight, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT)).build()
+    FontFamily(face)
+}
 
 /** The user's own picture behind a shared QR. It stays on this phone. */
 private object QrPhoto {
@@ -189,15 +194,20 @@ private val grain by lazy {
     ShaderBrush(ImageShader(Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
 }
 
+/** As small as the soft copy is made. */
+private fun shrunk(photo: ImageBitmap): ImageBitmap {
+    val source = photo.asAndroidBitmap()
+    val scale = minOf(1f, 480f / maxOf(source.width, source.height))
+    return Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true).asImageBitmap()
+}
+
 /** A soft copy of a photo, [amount] from 0 to 1: made small, then averaged three times over each way. Drawn large again it is smooth. */
 private fun blurred(photo: ImageBitmap, amount: Float): ImageBitmap {
     val radius = (amount * 16).toInt()
     if (radius < 1) return photo
-    val source = photo.asAndroidBitmap()
-    val scale = minOf(1f, 480f / maxOf(source.width, source.height))
-    val width = (source.width * scale).toInt().coerceAtLeast(1)
-    val height = (source.height * scale).toInt().coerceAtLeast(1)
-    val small = Bitmap.createScaledBitmap(source, width, height, true)
+    val small = shrunk(photo).asAndroidBitmap()
+    val width = small.width
+    val height = small.height
     var pixels = IntArray(width * height).also { small.getPixels(it, 0, width, 0, 0, width, height) }
     var next = IntArray(width * height)
     repeat(3) {
@@ -257,7 +267,8 @@ private fun squares(code: QrCode) = Path().apply {
 }
 
 /** Draws a QR with its words, for the other side of a card and for a picture to share. [u] is how many pixels a dp has there. */
-private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, private val measurer: TextMeasurer) {
+private class QrArt(val details: QrDetails, private val logo: ImageBitmap?, private val measurer: TextMeasurer, private val faces: Map<Int, FontFamily>) {
+    private fun TextStyle.picture(weight: Int = 600) = copy(fontFamily = faces.getValue(weight), fontWeight = FontWeight(weight))
     private val code = QrCode.of(details.text)
     private val shape = code?.let(::squares)
 
@@ -347,7 +358,8 @@ private fun rememberArt(details: QrDetails): QrArt {
     val context = LocalContext.current
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val logo = remember(details.logo) { details.logo?.let { BitmapFactory.decodeResource(context.resources, logoPicture(context, it))?.asImageBitmap() } }
-    return remember(details, logo) { QrArt(details, logo, measurer) }
+    val faces = remember { listOf(400, 500, 600).associateWith { montserrat(context, it) } }
+    return remember(details, logo) { QrArt(details, logo, measurer, faces) }
 }
 
 /** What was last chosen for a shared picture, on this phone. */
@@ -487,13 +499,18 @@ fun AccountQrPage(id: String) {
     var working by remember { mutableStateOf<String?>(null) }
     var backdrop by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(Unit) { backdrop = withContext(Dispatchers.IO) { QrPhoto.read(context) } }
-    // Each layout's part of the photo. The one before stays on screen while the next is made; a newer blur cancels it.
+    // Each layout's part of the photo. While the slider moves, each soft copy is finished and shown, then the newest amount is
+    // taken: cancelled for every movement, none was shown until the finger rested.
     val soft = remember { mutableStateMapOf<QrLayout, ImageBitmap>() }
     for (layout in QrLayout.entries) {
         val crop = look.crop(layout)
-        LaunchedEffect(backdrop, crop, look.blur) {
+        LaunchedEffect(backdrop, crop) {
             val photo = backdrop ?: return@LaunchedEffect
-            soft[layout] = withContext(Dispatchers.Default) { blurred(QrPhoto.framed(photo, crop, layout), look.blur) }
+            val (framed, small) = withContext(Dispatchers.Default) { QrPhoto.framed(photo, crop, layout).let { it to shrunk(it) } }
+            // The 16 steps that [blurred] tells apart. The sharp one is not shrunk.
+            snapshotFlow { (look.blur * 16).toInt() }.collect { step ->
+                soft[layout] = if (step < 1) framed else withContext(Dispatchers.Default) { blurred(small, step / 16f) }
+            }
         }
     }
     var removing by remember { mutableStateOf(false) }
@@ -591,7 +608,7 @@ fun AccountQrPage(id: String) {
                             Menu(photoMenu, { photoMenu = false }, listOf(MenuItem("Choose Another", R.drawable.ic_image) { choosePhoto() },
                                 MenuItem("Adjust", R.drawable.ic_crop) { open("") { QrPhoto.source(context) } }))
                         }
-                    }) { look.design = it }
+                    }, elsewhere = look.design == QrPhoto.ID) { look.design = it }
                 }
                 Unfold(look.design == QrPhoto.ID && backdrop != null) {
                     FormRow {

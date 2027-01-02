@@ -1,5 +1,14 @@
 [
   {
+    "androidBuild": 172,
+    "androidVersion": "0.31.2",
+    "fixes": [
+      "The words on the shared QR picture are bold, as on the iPhone.",
+      "Choosing your photo no longer leaves a ring around Automatic.",
+      "The blur follows the slider while you drag."
+    ]
+  },
+  {
     "iosBuild": "251",
     "iosVersion": "1.0",
     "fixes": ["Your QR picture sends to WhatsApp and Telegram again, as a smaller JPG."]

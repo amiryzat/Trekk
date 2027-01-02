@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Android: bold words on the QR picture, no ring around Automatic with a photo, blur that follows the slider | Android 0.31.2. Only built, at the user's request. |
 | UI | The shared QR picture is a JPG and sends to WhatsApp and Telegram again | Build 251, Android 0.31.1. Only built, at the user's request. |
 | UI | Share on the QR no longer freezes the iPhone | Build 250. Only built, at the user's request. |
 | UI | Crop the QR photo, framed for Poster and Card separately; the iPhone can send the QR to Telegram | Build 249, Android 0.31.0. Only built, at the user's request. |
@@ -220,7 +221,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.31.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.31.2 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -437,6 +438,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
   - The turning card gets 15% smaller on the way, because the deck clips at the card's height. Reduce Motion fades instead.
   - Share on the card sends the picture with the look last chosen on the page (`QRLook`, per phone).
   - **The shared picture (build 246, Android 0.29.0).** The user disliked the line around it, the large QR and the green waves of build 245: they want a plain grain with the card's glow, so don't add lines or patterns. Poster 360 × 450 drawn at 3 (1080 × 1350, Instagram's 4:5), QR tile 224, no edge, Montserrat. The card layout stays card shaped, with the same backdrop and font. **Photo** puts the user's own picture there instead, darkened 45% with white words; it is a file on that phone (`qr-background.jpg`), never synced. The whole picture is kept and each layout has its own `ImageCrop` (`trekk.qr.crop.poster` / `.card`), made on the crop page; tapping the chosen tile offers Choose Another and Adjust. A slider blurs it (`trekk.qr.blur`; Kotlin `blurred`, since Compose's blur needs Android 12 and misses the export). Photo is the first tile inside the scrolling row, never pinned beside it (the user). The name is drawn in capitals, stored as typed. Share is the icon at the top right, not a button at the bottom (the user). The cards in the app keep their edge and the system font. Change `QRBackdrop` and Kotlin's `backdrop` together.
+  - **Android's Montserrat** is made by the platform's `Font.Builder` (`montserrat`): the file is Thin by default and Compose's `variationSettings` did not take (0.31.2). The blur slider reads `look.blur` through a `snapshotFlow`; a `LaunchedEffect` keyed on it cancelled every copy.
   - **The QR page isn't a `Form` on iPhone:** a form gives the preview's row its new height at once, and the switch between Poster and Card jumped.
   - **The iPhone shares the QR file through `UIActivityViewController` (build 251), as a JPG.** Never through `ShareLink` with a `Transferable` of ours: Telegram got nothing from `DataRepresentation`, and with `FileRepresentation` (build 249) WhatsApp showed black and Telegram didn't open. A check inside one process can't show that another app can open a shared file.
   - **The picture is made before the tap (build 250).** Drawing it in the export froze the page while the share sheet opened. `makes(_:into:)` keeps a ready file and `QRShareLink` hands it over; never do work at the tap. Each file has its own folder, or two accounts at one bank could send each other's QR. Anything new that changes the picture belongs in `QRPicture`, or an old one is sent.
@@ -844,6 +846,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Android 0.31.2: waiting for the user: the bold words, the one ring and the blur slider on the Xiaomi. Only built.
 
 - Build 251, Android 0.31.1: waiting for the user: sending the QR to WhatsApp and Telegram from the card and from the Bank QR page on the iPhone, and once from Android. Only built.
 
