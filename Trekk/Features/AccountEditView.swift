@@ -295,8 +295,9 @@ struct AccountEditView: View {
 
 extension View {
     /// The card designs, each as a small card. Empty is the automatic one.
-    func designChoices(_ chosen: String, automatic: CardDesign, pick: @escaping (String) -> Void) -> some View {
+    func designChoices(_ chosen: String, automatic: CardDesign, leading: some View = EmptyView(), pick: @escaping (String) -> Void) -> some View {
         choices(chosen) {
+            leading
             ForEach([CardDesign(id: "", name: "Automatic", glow: automatic.glow, isLight: automatic.isLight)] + CardDesign.all) { design in
                 choice(design.name, isOn: chosen == design.id) { pick(design.id) } label: {
                     CardSurface(design: design, radius: 10, reach: 52).frame(width: 78, height: 50)
