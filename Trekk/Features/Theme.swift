@@ -387,7 +387,7 @@ struct Form<Content: View>: View {
 }
 
 /// Observe taps across the form, including hosted SwiftUI rows, without taking touches from controls.
-private struct FormBackgroundTap: UIViewRepresentable {
+struct FormBackgroundTap: UIViewRepresentable {
     func makeUIView(context: Context) -> Watcher { Watcher() }
     func updateUIView(_ view: Watcher, context: Context) {}
 

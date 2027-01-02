@@ -603,7 +603,7 @@ fun DesignChoices(chosen: String?, automatic: CardDesign, onChange: (String?) ->
     }
 
 @Composable
-private fun Choice(name: String, chosen: Boolean, onClick: () -> Unit, width: Dp = 76.dp, picture: @Composable () -> Unit) {
+fun Choice(name: String, chosen: Boolean, onClick: () -> Unit, width: Dp = 76.dp, picture: @Composable () -> Unit) {
     val ring by animateColorAsState(if (chosen) c.controlAccent else c.controlAccent.copy(alpha = 0f), label = "ring")
     Column(Modifier.width(width).clip(RoundedCornerShape(16.dp)).clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = chosen }.padding(2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Box(Modifier.border(2.dp, ring, RoundedCornerShape(16.dp)).padding(5.dp)) { picture() }
