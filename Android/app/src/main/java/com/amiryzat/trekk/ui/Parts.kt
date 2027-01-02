@@ -198,11 +198,11 @@ internal val pageHorizontalInset = 20.dp
 
 @Composable
 fun Page(title: String, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable () -> Unit)? = null,
-    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** A selector: the first thing in the list, so it scrolls away with it. It keeps still while the rest changes. */ top: (@Composable () -> Unit)? = null, keepsKeyboard: Boolean = false, content: LazyListScope.() -> Unit) =
+    state: LazyListState = rememberLazyListState(), gap: Dp = 10.dp, /** Left free at the end, for something that lies over the list. */ room: Dp = 0.dp, /** See [moving]. */ moves: Boolean = true, /** Small, under the title. */ subtitle: (@Composable () -> Unit)? = null, /** A selector: the first thing in the list, so it scrolls away with it. It keeps still while the rest changes. */ top: (@Composable () -> Unit)? = null, /** For a search, where a drag is to read the results. Anywhere else the keyboard stays, to scroll to the next field. */ dragClosesKeyboard: Boolean = false, content: LazyListScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(c.canvas).displaySides().imePadding()) {
         Bar(title, false, header, subtitle = subtitle, actions = actions)
         val below = if (bottom == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-        val keyboardDismissal = if (keepsKeyboard) Modifier.formKeyboard() else Modifier.closesKeyboard(state.interactionSource)
+        val keyboardDismissal = if (dragClosesKeyboard) Modifier.closesKeyboard(state.interactionSource) else Modifier.formKeyboard()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().then(keyboardDismissal), state, PaddingValues(pageHorizontalInset, 4.dp, pageHorizontalInset, 24.dp + below + room), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (top != null) item("top") { top() }
             if (moves) moving(content) else content()
@@ -229,7 +229,7 @@ fun Modifier.formKeyboard(): Modifier {
     return pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
 }
 
-/** For what scrolls and has fields in it: a drag, or a tap on nothing in particular, closes the keyboard. */
+/** For a search: a drag through the results, or a tap on nothing in particular, closes the keyboard. */
 @Composable
 fun Modifier.closesKeyboard(scroll: InteractionSource): Modifier {
     val focus = LocalFocusManager.current

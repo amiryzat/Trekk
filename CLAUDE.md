@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| UI | Android: the keyboard stays open while a page is scrolled to its other fields, as on Bank QR | Android 0.32.2. Awaiting phone check. |
 | UI | Smaller QR on the back of the account card | Build 253, Android 0.32.1. Awaiting phone check. |
 | UI | The QR picture's background photo, framing, blur and choices are the same on both phones | Build 252, Android 0.32.0. Only built, at the user's request. |
 | UI | Android: bold words on the QR picture, no ring around Automatic with a photo, blur that follows the slider | Android 0.31.2. Only built, at the user's request. |
@@ -223,7 +224,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 ### Android (`Android/`)
 
-Version 0.32.1 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
+Version 0.32.2 has the iPhone app's screens and features, sized for the user's Xiaomi 15T. The phone is logged in to the same account as Amvx and held the same number of records in every table on 23 December 2026. Real MAE and Touch 'n Go alerts are read and paired there (23 December 2026).
 
 - **Detection.** `BankListener` (a `NotificationListenerService`) replaces Shortcuts. The user links each bank app to an account in More → Smart Automation; alerts from any other app are never logged. When an unlinked app with a bank's name sends a payment alert and the user has an account there, Trekk says so once, with Link and Don't ask again (`Notices.askToLink`). Linking also logs the missed alerts still on screen. Don't hard-code package names.
 - **Flow.** OTP filter → repeat check → parser → transfer pairing → save, in one database transaction (`Store.handle`). `AlertPipeline.decide` makes the decision in plain Kotlin. Alerts it can't read go through `AlertNoise` (see "Promotions and notices").
@@ -426,7 +427,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **The Delete button (build 144).** As high as the row, corners of 14 inside a card and of the card's own radius beside one, 12 between the amount and the button. The user found the strong red and the capsule wrong: `delete` is a calm red wash and `onDelete` the red words on it, measured at 4.5 in `ThemeTests` and `PaletteTest`. It grows only into the room the row has left.
 - **Where payments can be swiped (build 144).** Home, Transactions and its calendar, New Transactions, an opened account, Statistics' payments, the entries behind a report line, the payments in Who Owes Who, a split's expense, and PayLater payments, where the button says Reverse. A new list of payments gets it too: on Android `TransactionRow` does it by itself, on iPhone the card around the rows must be a `rowsCard`, or they slide out over its edge (`ReportCard` was missed until build 145). A delete always goes through `deleteTransaction` (or `reversePayLaterPayment`), which refuses what is linked.
 - **Holding a payment** shows Delete everywhere. In a card that is one row of a `List`, use `HoldRow` (Theme.swift), never `.contextMenu`: the list makes one menu for the whole card, and until build 127 Home's Delete took the first payment, whichever was held. In a `ScrollView` (Transactions, the accounts list) `.contextMenu` is right.
-- **Editing with the keyboard (build 190, Android 0.18.23).** Shared forms use native keyboard avoidance. On iPhone, tap outside an input to dismiss the keyboard. Transaction sheets disable swipe dismissal to protect the draft. Reserve space for the transaction suggestion strip above the keyboard, without adding a keyboard toolbar. On Android, keep IME padding and native Back, and leave IME nested scrolling off so a drag cannot show the keyboard. Keep search-only dismissal separate.
+- **Editing with the keyboard (build 190, Android 0.18.23).** Shared forms use native keyboard avoidance. On iPhone, tap outside an input to dismiss the keyboard. Transaction sheets disable swipe dismissal to protect the draft. Reserve space for the transaction suggestion strip above the keyboard, without adding a keyboard toolbar. On Android, keep IME padding and native Back, and leave IME nested scrolling off so a drag cannot show the keyboard. Keep search-only dismissal separate. On Android, `Page` and `FormPage` keep the keyboard while dragged (Android 0.32.2): the user couldn't scroll to the other fields of Bank QR. Only a page that is a search passes `dragClosesKeyboard`.
 - **The end of the transaction form (build 142, Android 0.13.4).** Split this transaction, Items and Leave out of spending are one card. Below it Delete and Save as Template stand side by side like the Profile buttons (`besideButton`, Kotlin `BigButton`). All forms have one distance between cards, 22.
 - **Less orange (build 141, Android 0.13.3).** The user found everything too orange, above all the chosen account with a blue logo on orange and the Save changes button. What is chosen takes `selected` and `onSelected`: cream with dark text in Dark, an accent tint with dark text in Light since build 192. Increased contrast deepens the Light fill and uses white text. `actionFill` is only for the one main button of a page, in a peach that is lighter than the brand. Values such as "Card ⌄" or a category's name are `muted`. The brand itself is a shade quieter. Keep saturated fills off logos and selections.
 - **Forms (build 141, Android 0.13.3).** The user wants the Subscription form's look for everything that takes input, the same on both phones: `Theme.card` cards on the solid background, without lines between the rows, no glow, no glass. `Form` in Theme.swift takes the place of SwiftUI's and hides the lines; Kotlin's `Section` draws none. Lists of records in a card still have lines (`Rows`). What a form is about (Expense or Income, I lent or I borrowed) is a `KindSelector` (Kotlin `Segments`) above the cards.
@@ -849,6 +850,8 @@ The source of build 223 has 489 tests in `TrekkTests`; all passed there. At buil
 Each phone sees only its own apps' alerts, so a transfer between the two groups has one half on each phone and is paired after a sync. Setel can only be read through the iPhone's Shortcuts automation; there is nothing to link on Android.
 
 ## Open items (handoff)
+
+- Android 0.32.2: waiting for the user: scrolling Bank QR with the keyboard open on the Xiaomi.
 
 - Build 252, Android 0.32.0: waiting for the user: choosing and framing a photo on one phone and seeing it on the other (about a minute, or on opening), and the blur there. Only built; sync of the photo was never run. Both phones must have this version.
 

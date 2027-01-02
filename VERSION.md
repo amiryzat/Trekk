@@ -7,11 +7,17 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 253); Android 0.32.1
+- **Version:** 1.0 (build 253); Android 0.32.2
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### Android 0.32.2, the keyboard stays while scrolling
+
+- Bank QR closed the keyboard at the first drag, so the other fields couldn't be reached while typing. A page now keeps it, as Android's forms and the iPhone already do. A tap on empty space, Back and the keyboard's own keys still close it.
+- Only searches close it on a drag: Transactions, the spending ranking and the template page.
+- The iPhone is unchanged.
 
 ### 1.0 (build 253) and Android 0.32.1, smaller account card QR
 
