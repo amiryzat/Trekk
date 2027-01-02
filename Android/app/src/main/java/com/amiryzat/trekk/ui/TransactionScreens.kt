@@ -348,7 +348,8 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
             val total = Money.parse(amount)
             // What else can be said about a payment, in one card.
             Section(footer = if (sum != null && total != null && sum != total) "The items add up to ${Money.format(sum)}, not ${Money.format(total)}. You can still save." else null) {
-                if (current != null && type == current.type && book.canShare(current)) TransactionSplitActions(current)
+                if (current != null && type == current.type && book.canShare(current)) PaybackActions(current)
+                current?.extra?.person?.let { ValueRow("Paybacks", it) }
                 // Things are bought or brought back; money that comes in has none.
                 val hasItems = type != TransactionType.INCOME || lines.isNotEmpty()
                 if (hasItems) Asked(asking, Spot.ITEMS, lines.toList()) {
@@ -372,7 +373,8 @@ fun TransactionForm(editing: Transaction? = null, scan: Receipt? = null, source:
                     }
                     ActionRow("Add item", icon = R.drawable.ic_add) { lines += ItemLine() }
                 }
-                SwitchRow(if (type == TransactionType.INCOME) "Leave out of income" else "Leave out of spending", leftOut) { leftOut = it }
+                // Money between people never counts, or a friend's lunch would be income.
+                if (current?.extra?.isRepayment != true) SwitchRow(if (type == TransactionType.INCOME) "Leave out of income" else "Leave out of spending", leftOut) { leftOut = it }
             }
         }
         // Side by side like Delete Account and Sign Out, as the user asked.

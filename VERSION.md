@@ -7,11 +7,22 @@ The app version lives in `Trekk.xcodeproj/project.xcproj`:
 
 ## Current
 
-- **Version:** 1.0 (build 254); Android 0.33.0
+- **Version:** 1.0 (build 255); Android 0.34.0
 - **Phase:** Basic MVP, Loans & BNPL, planning, people and reports shipped; Phase 3 gaps (duplicates, refund linking) remain
 - **Head:** see `git log -1`
 
 ## History
+
+### 1.0 (build 255) and Android 0.34.0, Paybacks
+
+- Paybacks takes the place of Who Owes Who and Bill Split in More, and has a card on Home under Bills & Debt. It shows one card for each person, with one balance from everything between them.
+- New payback: I paid (for one or more people, all theirs, split equally or by amount), They paid, or a loan. People are remembered and offered as chips.
+- Paid back fills in what is open. Part of it, or too much, works: what is too much is then owed the other way.
+- A payment that is already in Transactions can be chosen instead of recording it again, or opened and given to a person. It keeps its bank details, moves the account once and stops counting as income or spending. Taken out of Paybacks, it counts again, in the category the user had chosen.
+- New subcategories Repayment and Lent & Borrowed in Finance.
+- A person can be renamed; a name already in use joins two people.
+- Bill Splits open from Paybacks. Net worth shows Owed to you and You owe people.
+- Both phones need this version: an older one doesn't know who a payment belongs to.
 
 ### 1.0 (build 254) and Android 0.33.0, each account has its own QR picture
 

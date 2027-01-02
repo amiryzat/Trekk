@@ -28,7 +28,124 @@ extension Repository {
         if sen > Money.maxSen { throw RepositoryError.invalid([.amountTooLarge]) }
     }
 
-    // MARK: Who Owes Who
+    // MARK: Paybacks
+
+    func paybacks() throws -> PaybackLedger {
+        let payments = try items(BillPayment.self)
+        return PaybackLedger(debts: try items(Debt.self), bills: try items(SharedBill.self).map { $0.including(payments) },
+                             payments: try items(PersonPayment.self), transactions: try transactions())
+    }
+
+    /// Finance with one of the subcategories Paybacks fills in.
+    private func financePick(_ detail: String) throws -> CategoryPick? { try categories().pick(named: "Finance", detail: detail) }
+
+    /// A payment that is already in Transactions, such as one a bank alert logged, when it can still become a part of Paybacks.
+    private func freeRow(_ id: UUID, _ type: TransactionType) throws -> TransactionModel {
+        guard let row = try transactionModel(id), row.value.availableForSplit, row.typeRaw == type.rawValue, try !isPayLaterRecord(id) else {
+            throw PeopleProblem("That transaction changed. Choose it again.")
+        }
+        return row
+    }
+
+    /// From now on it only moves its account. Doesn't save.
+    private func link(_ row: TransactionModel, as detail: String, _ change: (inout TransactionExtra) -> Void) throws {
+        let before = row.categoryID == nil || row.categoryIsAutomatic == true ? nil : row.pick
+        if let pick = try financePick(detail) { row.take(pick); row.categoryIsAutomatic = false }
+        var extra = row.details
+        extra.before = before
+        extra.leftOut = true
+        extra.linkedPerson = true
+        change(&extra)
+        row.extraData = extra.stored
+        row.updatedAt = now()
+    }
+
+    /// It counts normally again. Doesn't save.
+    private func unlink(_ row: TransactionModel) throws {
+        var extra = row.details
+        let before = extra.before, wasFilledIn = [CategoryRules.repayment, CategoryRules.lending].contains(extra.detail)
+        extra.before = nil; extra.leftOut = nil; extra.linkedPerson = nil; extra.personID = nil; extra.person = nil; extra.debtID = nil
+        row.extraData = extra.stored
+        if wasFilledIn, let before, try categories().contains(where: { $0.id == before.categoryID }) {
+            row.take(before)
+        } else if wasFilledIn {
+            row.take(nil)  // or the suggestion finds this row itself
+            let pick = try suggestedCategory(for: extra.detected ?? row.merchant, note: row.note, type: row.value.type)
+            row.take(pick)
+            row.categoryIsAutomatic = pick.map { _ in true }
+        }
+        row.updatedAt = now()
+    }
+
+    /// What one of them paid the other, for whatever is open between them: a payment that is in Transactions already, a new one
+    /// in an account, or one outside Trekk.
+    func settleUp(with person: String, incoming: Bool, amountSen: Int, date: Date, accountID: UUID?, transactionID: UUID? = nil) throws {
+        let payee = try paybacks().payee(named: try validName(person, existing: []))
+        let type: TransactionType = incoming ? .income : .expense
+        if let transactionID {
+            try link(try freeRow(transactionID, type), as: CategoryRules.repayment) { $0.personID = payee.id; $0.person = payee.name }
+            return try commit()
+        }
+        try checkAmount(amountSen)
+        guard let accountID else {
+            return try save(PersonPayment(personID: payee.id, person: payee.name, incoming: incoming, amountSen: amountSen, date: date))
+        }
+        var extra = TransactionExtra(leftOut: true, personID: payee.id, person: payee.name)
+        let pick = try financePick(CategoryRules.repayment)
+        extra.take(pick)
+        try addTransaction(TransactionDraft(type: type, amountSen: amountSen, occurredAt: date, accountID: accountID, categoryID: pick?.categoryID,
+                                            merchant: payee.name, note: "Paid back", extra: extra))
+    }
+
+    /// The name in every record. One that somebody else has makes them one person.
+    func renamePerson(_ person: Payee, to name: String) throws {
+        let name = try validName(name, existing: []), ledger = try paybacks()
+        let known = ledger.people.first { $0.id != person.id && DebtLedger.key($0.name) == DebtLedger.key(name) }
+        let new = Payee(id: known?.id ?? person.id, name: name)
+        var loans = Set<UUID>()
+        for var debt in try items(Debt.self) where (debt.personID ?? PaybackLedger.id(of: debt.person)) == person.id {
+            (debt.personID, debt.person) = (new.id, name)
+            loans.insert(debt.id)
+            try put(debt)
+        }
+        for var bill in try items(SharedBill.self) {
+            let old = bill.people
+            for i in old.indices where !old[i].isMe && (old[i].personID ?? PaybackLedger.id(of: old[i].name)) == person.id {
+                (bill.people[i].personID, bill.people[i].name) = (new.id, name)
+            }
+            if bill.people != old { try put(bill) }
+        }
+        for var payment in try items(PersonPayment.self) where payment.personID == person.id {
+            (payment.personID, payment.person) = (new.id, name)
+            try put(payment)
+        }
+        for row in try allTransactionModels() {
+            var extra = row.details
+            guard extra.personID == person.id || extra.debtID.map(loans.contains) == true else { continue }
+            if extra.personID != nil { (extra.personID, extra.person) = (new.id, name); row.extraData = extra.stored }
+            if row.merchant == person.name { try rename(row, to: name, learning: false) }
+            row.updatedAt = now()
+        }
+        try commit()
+    }
+
+    /// Takes one thing out of a person's history. A transaction that was there before stays and counts again.
+    func remove(_ entry: PaybackLedger.Entry) throws {
+        if let row = entry.transaction, row.extra.linkedPerson == true, entry.isPayment, let model = try transactionModel(row.id) {
+            try unlink(model)
+            return try commit()
+        }
+        switch entry.source {
+        case .debt(let debt): try deleteDebt(id: debt.id, withTransactions: true)
+        case .bill(let bill): try deleteSharedBill(bill)
+        case .billPayment(let payment): try undoSettlement(payment)
+        case .payment(let payment): try deleteItem(payment.id)
+        case .debtPayment(let debt):
+            if let row = entry.transaction { try deleteTransaction(id: row.id) }
+            else if let id = UUID(uuidString: entry.id) { try removeDebtPayment(debtID: debt.id, paymentID: id) }
+        case .row: if let row = entry.transaction { try deleteTransaction(id: row.id) }
+        }
+    }
 
     private func debtRows(_ id: UUID) throws -> [TransactionModel] {
         try allTransactionModels().filter { $0.statusRaw == TransactionStatus.confirmed.rawValue && $0.details.debtID == id }
@@ -36,16 +153,20 @@ extension Repository {
     }
 
     private func debtDraft(_ debt: Debt, _ type: TransactionType, sen: Int, date: Date, accountID: UUID) -> TransactionDraft {
-        TransactionDraft(type: type, amountSen: sen, occurredAt: date, accountID: accountID, merchant: debt.person,
-                         note: type == debt.direction.start ? debt.direction.title : "Paid back",
-                         extra: TransactionExtra(leftOut: true, debtID: debt.id))
+        let starts = type == debt.direction.start
+        let pick = try? financePick(starts ? CategoryRules.lending : CategoryRules.repayment)
+        var extra = TransactionExtra(leftOut: true, debtID: debt.id)
+        extra.take(pick)
+        return TransactionDraft(type: type, amountSen: sen, occurredAt: date, accountID: accountID, categoryID: pick?.categoryID, merchant: debt.person,
+                                note: starts ? debt.direction.title : "Paid back", extra: extra)
     }
 
     /// Adds a debt or saves an edit. With an account, the money moves there as a row that is neither spending nor
-    /// income; without one, a row from before the edit is removed.
-    func saveDebt(_ input: Debt, accountID: UUID?) throws {
+    /// income; without one, a row from before the edit is removed. `transactionID`: the money that moved is in Transactions already.
+    func saveDebt(_ input: Debt, accountID: UUID?, transactionID: UUID? = nil) throws {
         var debt = input
-        debt.person = try validName(input.person, existing: [])
+        let payee = try paybacks().payee(named: try validName(input.person, existing: []))
+        (debt.personID, debt.person) = (payee.id, payee.name)
         debt.note = clean(input.note)
         try checkAmount(debt.amountSen)
         if let accountID, try accountModel(accountID) == nil { throw RepositoryError.missingReference }
@@ -54,6 +175,22 @@ extension Repository {
         if let old { debt.payments = old.payments }
         let was = old ?? debt
         let rows = try debtRows(debt.id), stamp = now()
+        // One that was there before belongs to the user's bank: its money and direction stay.
+        if let linked = rows.first(where: { $0.details.linkedPerson == true && $0.typeRaw == was.direction.start.rawValue }) {
+            guard was.direction == debt.direction else { throw PeopleProblem.debtRow }
+            debt.amountSen = linked.amountSen ?? debt.amountSen
+            debt.date = linked.occurredAt ?? debt.date
+            for row in rows where row.merchant == was.person && was.person != debt.person { try rename(row, to: debt.person, learning: false); row.updatedAt = stamp }
+            return try save(debt)
+        }
+        if let transactionID {
+            let row = try freeRow(transactionID, debt.direction.start)
+            debt.amountSen = row.amountSen ?? debt.amountSen
+            debt.date = row.occurredAt ?? debt.date
+            for old in rows where old.typeRaw == debt.direction.start.rawValue { context.delete(old) }
+            try link(row, as: CategoryRules.lending) { $0.debtID = debt.id }
+            return try save(debt)
+        }
         for row in rows where was.person != debt.person || was.direction != debt.direction {
             if row.merchant == was.person { try rename(row, to: debt.person, learning: false) }
             if row.typeRaw == was.direction.back.rawValue { row.typeRaw = debt.direction.back.rawValue }
@@ -78,9 +215,13 @@ extension Repository {
         try save(debt)
     }
 
-    /// Part or all of a debt, into or out of an account, or outside Trekk.
-    func payBack(debtID: UUID, amountSen: Int, date: Date, accountID: UUID?) throws {
+    /// Part or all of this debt, into or out of an account, or outside Trekk. `settleUp` is for whatever is open.
+    func payBack(debtID: UUID, amountSen: Int, date: Date, accountID: UUID?, transactionID: UUID? = nil) throws {
         guard var debt = try item(debtID, Debt.self) else { throw RepositoryError.notFound }
+        if let transactionID {
+            try link(try freeRow(transactionID, debt.direction.back), as: CategoryRules.repayment) { $0.debtID = debt.id }
+            return try commit()
+        }
         try checkAmount(amountSen)
         if let accountID {
             try addTransaction(debtDraft(debt, debt.direction.back, sen: amountSen, date: date, accountID: accountID))
@@ -99,10 +240,13 @@ extension Repository {
         try save(debt)
     }
 
-    /// Rows that stay keep their link, which then means nothing, and stay out of spending and income.
+    /// Rows that stay keep their link, which then means nothing, and stay out of spending and income. Those that were there
+    /// before the debt always stay, and count again.
     func deleteDebt(id: UUID, withTransactions: Bool) throws {
         guard try item(id, Debt.self) != nil else { throw RepositoryError.notFound }
-        if withTransactions { for row in try debtRows(id) { context.delete(row) } }
+        for row in try debtRows(id) {
+            if row.details.linkedPerson == true { try unlink(row) } else if withTransactions { context.delete(row) }
+        }
         try deleteItem(id)
     }
 
@@ -198,7 +342,7 @@ extension Repository {
         let extra = model.details
         let refunds = try allTransactionModels().filter { $0.linkedTransactionID == model.id && $0.details.splitID != nil }
         if model.typeRaw != draft.type?.rawValue {
-            if try item(extra.debtID, Debt.self) != nil { throw PeopleProblem.debtRow }
+            if try extra.personID != nil || item(extra.debtID, Debt.self) != nil { throw PeopleProblem.debtRow }
             if model.typeRaw == TransactionType.refund.rawValue, try item(extra.splitID, BillSplit.self) != nil { throw PeopleProblem.refundRow }
             if try refunds.contains(where: { try item($0.details.splitID, BillSplit.self) != nil }) { throw PeopleProblem.paidBack }
         }

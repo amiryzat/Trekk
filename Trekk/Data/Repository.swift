@@ -90,7 +90,7 @@ final class Repository {
         }
         func chosen(_ matches: (TransactionModel) -> Bool) -> CategoryPick? {
             for transaction in history {
-                guard transaction.categoryIsAutomatic != true, matches(transaction),
+                guard transaction.categoryIsAutomatic != true, matches(transaction), !transaction.details.isRepayment,
                       let id = transaction.categoryID, let category = categoriesByID[id], !CategoryRules.isOther(category) else { continue }
                 // Older Wallet and bank logs only auto-assigned Subscriptions.
                 let source = TransactionSource(rawValue: transaction.sourceRaw)
@@ -135,7 +135,7 @@ final class Repository {
         let names = Dictionary(uniqueKeysWithValues: try categories().map { ($0.id, $0.name) })
         return try transactions().filter { t in
             guard t.status == .confirmed, t.type == .expense, t.source == .notification || t.source == .wallet,
-                  t.merchant != nil, t.extra.groupID == nil, !t.paysPlan, t.subscriptionPayment == nil,
+                  t.merchant != nil, !t.extra.isBetweenPeople, !t.paysPlan, t.subscriptionPayment == nil,
                   t.updatedAt == t.createdAt else { return false }
             guard let id = t.categoryID else { return true }
             return t.categoryIsAutomatic == true && names[id].map(CategoryRules.categoryKey) == otherKey
@@ -145,7 +145,7 @@ final class Repository {
 
     /// Gives a row from `loggedExpensesNeedingCategory` an automatic ("Auto") category, unless it was edited since.
     func setAutomaticCategory(_ pick: CategoryPick, for id: UUID) throws {
-        guard let model = try transactionModel(id), model.updatedAt == model.createdAt, model.details.groupID == nil,
+        guard let model = try transactionModel(id), model.updatedAt == model.createdAt, !model.details.isBetweenPeople,
               model.statusRaw == TransactionStatus.confirmed.rawValue,
               let categoryID = pick.categoryID, try categoryModel(categoryID) != nil else { return }
         model.take(pick)
@@ -1200,7 +1200,7 @@ final class Repository {
             draft.type?.isBalanceAdjustment == true {
             throw RepositoryError.adjustmentOnlyViaAccount
         }
-        if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Bill Split.") }
+        if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Paybacks.") }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         var draft = draft
         // The expense a refund was for can have been deleted on another phone.
@@ -1253,7 +1253,7 @@ final class Repository {
         let transactions = try allTransactionModels()
         guard let model = transactions.first(where: { $0.id == id }) else { throw RepositoryError.notFound }
         if let refund = transactions.first(where: { $0.linkedTransactionID == id }) { throw try refundProblem(refund) }
-        if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Bill Split.") }
+        if model.details.groupID != nil { throw PeopleProblem("Manage this payment in Paybacks.") }
         if try isPayLaterRecord(id) { throw RepositoryError.linkedToPayLater }
         try releasePeople(model)
         if let payment = model.subscriptionPayment { try reopenSubscription(payment, removing: id, transactions: transactions) }

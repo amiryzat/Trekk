@@ -8,7 +8,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Who Owes Who and Bill Split in a store of their own. Synthetic data, as in the iPhone's PeopleTests. */
+/** Loans and the earlier Bill Split in a store of their own. Synthetic data, as in the iPhone's PeopleTests. */
 class PeopleStoreTest {
     private val store = Store(InstrumentationRegistry.getInstrumentation().targetContext, null)
     private fun rows() = store.book().confirmed

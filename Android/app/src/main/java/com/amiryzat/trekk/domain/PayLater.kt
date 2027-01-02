@@ -510,7 +510,7 @@ class LoggedPaymentFound(val payments: List<Transaction>, /** What was ticked or
     companion object {
         fun candidates(sen: Long, payer: String, at: Long, transactions: Collection<Transaction>) = transactions.filter {
             it.status == Status.CONFIRMED && it.type == TransactionType.EXPENSE && it.amountSen == sen && it.accountId == payer &&
-                !it.paysPlan && it.subscription == null && it.extra.debtId == null && it.extra.groupId == null && kotlin.math.abs(it.occurredAt - at) <= 7 * 86_400_000L
+                !it.paysPlan && it.subscription == null && !it.extra.isBetweenPeople && kotlin.math.abs(it.occurredAt - at) <= 7 * 86_400_000L
         }.sortedWith(compareBy({ kotlin.math.abs(it.occurredAt - at) }, { it.id }))
     }
 }

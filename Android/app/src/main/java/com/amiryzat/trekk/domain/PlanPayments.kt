@@ -104,7 +104,7 @@ object PlanPayments {
 
     /** An ordinary expense that isn't tied to anything but, at most, instalments. */
     private fun isLoose(t: Transaction) = t.status == Status.CONFIRMED && t.type == TransactionType.EXPENSE && t.accountId.isNotEmpty() && t.subscription == null &&
-        t.extra.debtId == null && t.extra.groupId == null && t.extra.splitId == null
+        !t.extra.isBetweenPeople && t.extra.splitId == null
 
     /** Recorded by Trekk for a tick or a payment in Bills & Debt, with nothing of the user's hanging on it. */
     private fun isTick(t: Transaction) = isLoose(t) && t.payLaterPurchaseId != null && t.source == Source.MANUAL && t.extra.matchedPayment == null &&

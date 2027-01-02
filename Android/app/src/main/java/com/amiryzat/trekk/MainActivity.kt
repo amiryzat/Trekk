@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             AnimatedVisibility(closed, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) { Welcome(reveal) { reveal.built = false; signingIn = false } }
-                            if (!closed && initialized && !AppLock.locked) key(store) { PlanTickNotice(store, current) }
+                            if (!closed && initialized && !AppLock.locked) key(store) { PlanTickNotice(store, current); PaybackNotice(store, current) }
                             // The first sync only worked after the page was left.
                             if (!closed && sync.email != null && sync.offering) GuestQuestion {}
                         }
@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
 /** What falls due while Trekk is closed. Each step saves on its own, so one bad record can't hold up the rest. Returns what went wrong. */
 private fun dailyWork(store: Store): String? {
     store.book()
-    return listOf<Edit.() -> Unit>({ mergeDuplicateCategories() }, { tidyNames() }, { addLaterStarters() }, { groupLife() }, { generateDueRecurring() }, { payDueSubscriptions() }, { payDueInstalments() }, { categorizeLogged() }, { pairOwnTransfers() }, { settleFuelHolds() }, { readReview() }, { combinePlanPayments() }, { filterReview() })
+    return listOf<Edit.() -> Unit>({ mergeDuplicateCategories() }, { tidyNames() }, { addLaterStarters() }, { groupLife() }, { generateDueRecurring() }, { payDueSubscriptions() }, { payDueInstalments() }, { categorizeLogged() }, { pairOwnTransfers() }, { settleFuelHolds() }, { readReview() }, { combinePlanPayments() }, { matchPaybacks() }, { filterReview() })
         .mapNotNull { step ->
             try { store.write { step() }; null }
             catch (e: Exception) { if (e is Problem) e.message else "Something went wrong saving your data. Please try again." }

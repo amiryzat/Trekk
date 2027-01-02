@@ -10,6 +10,7 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 
 | Phase | Feature | Status |
 |-------|---------|--------|
+| People | Paybacks: one card for each person in place of Who Owes Who, on Home too, with payments that are already in Transactions linked to them | Build 255, Android 0.34.0. TESTLINE |
 | UI | Each account's Bank QR has its own background photo and settings; without a photo its tile shows a plus | Build 254, Android 0.33.0. Only built, at the user's request. |
 | UI | Android: the keyboard stays open while a page is scrolled to its other fields, as on Bank QR | Android 0.32.2. Awaiting phone check. |
 | UI | Smaller QR on the back of the account card | Build 253, Android 0.32.1. Awaiting phone check. |
@@ -148,13 +149,13 @@ On-device iOS expense tracker (MYR). Source of truth: `PRD.md`. Keep every Markd
 | 1 | Default categories seeded on first launch (incl. Subscriptions) | Done |
 | MVP | Overall and category monthly budgets; remaining budget on dashboard | Done |
 | MVP | Monthly recurring expenses and income generated when the app opens | Done |
-| People | Bill Splits in More → People. Build 121 and Android 0.12.1 remove the Home and Bills & Debt shortcuts. Keep contextual actions for transactions and balances in Who Owes Who. Receipt pages, four methods, separate settlements and sharing. | Build 120, Android 0.12.0. Synthetic OCR, ledger and UI checks in BILL_SPLITS.md. Real receipts pending. |
+| People | Bill Splits, inside Paybacks since build 255, without a shortcut of their own on Home or in Bills & Debt. Receipt pages, four methods, separate settlements and sharing. | Build 120, Android 0.12.0. Synthetic OCR, ledger and UI checks in BILL_SPLITS.md. Real receipts pending. |
 | UI | Subscriptions in Goals and More → Recurring, with a monthly checklist in Bills & Debt | Done. The add and edit actions scroll below Category. Phone check of the scrolling actions pending. |
 | 4 | Monthly Report, Net Worth (More); Reports became the Statistics tab in build 112 | Build 76, Android 0.9. Checked on simulators, not yet by the user on a phone. |
 | 5 | App Lock (Face ID or passcode; PIN on Android) | Same |
 | Plans | Budgets of any length, goal deadlines and automatic saving, bills with a changing amount or end date, any repeat cycle, repeating transfers | Same |
 | Plans | Templates, subcategories, item lines, Statement Import, calendar, saved filters, Duplicate | Same |
-| Plans | Who Owes Who, Bill Split | Same |
+| Plans | Who Owes Who, Bill Split (Paybacks since build 255) | Same |
 | UI | More → Appearance switches between Dark and Light and persists the choice | Build 54 refines Light accents and elevation. Installed on Amvx and confirmed by the user. |
 | MVP | Custom category icons and colours | Done |
 | MVP | Bank, cash, e-wallet and credit-card account types | Done |
@@ -297,7 +298,14 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 - **Update notices and What's New.** Android receives `MY_PACKAGE_REPLACED`; `install-iphone.sh` starts Trekk in the background on iPhone. Each new build has one short system notice and tapping opens Trekk normally. On iPhone, `BudgetAlertPresenter` completes all notification responses on the main queue because UIKit updates the scene snapshot in that completion. The What's New sheet waits for the unlocked Home screen and completed startup. Continue acknowledges that build on this phone. Available notes between the previous acknowledgement and the installed build appear together. More → What's New opens this platform's release history. App appearance comes from Trekk's existing choice, with semantic text and surfaces in both modes.
 - **Before releasing a new build**, write a short entry in `Trekk/ReleaseNotes/releases.json` from changes verified in that release. Put each line in `features`, `improvements` or `fixes` and omit empty sections. Use `iosVersion` and `iosBuild` for iPhone, and `androidVersion` and `androidBuild` for Android. When the descriptions differ, use one entry per platform and omit the other platform's keys. Exclude unfinished work, implementation details and private data. Both install scripts validate the release entry before installing. Keep earlier entries for people who skip builds. The current entry must match the installed platform, version and build before any notes are presented.
 - **Bill Splits (build 120, Android 0.12.0).** Read BILL_SPLITS.md before changing this flow. The current editor keeps inactive receipts attached and validates itemisation only in By item. SharedBill and BillPayment use separate synced items (Kotlin BillSettlement). A groupID purchase moves the actual contribution and counts personalSen once. When another person paid, an accountless expense counts the personal share. A repayment involving the user moves money with leftOut set. Other people's payments have no ledger row. Protect these links from notification pairing, loan matching, editing, deletion and duplication. The earlier split kind stays in history and keeps its original rules.
-- **Who Owes Who and legacy Bill Split.** Their money never counts as spending or income, except a friend's refund, which lowers spending to the user's own share. What is owed is worked out from transactions, so editing or deleting a row updates it. While friends have paid, the expense can't be deleted or change type. Repayments without an account are stored inside the debt: two phones adding one before they sync keep the later only.
+- **Paybacks (build 255, Android 0.34.0).** The user pays for friends' food first and friends pay for them, and found Who Owes Who not properly done and its name wrong. It took the place of Who Owes Who and Bill Split in More; Home has its card under Bills & Debt. Don't bring the old names or a second entry back.
+  - **One balance for each person.** `PaybackLedger` (Domain/Paybacks.swift, Paybacks.kt) works it out from loans (`debt`), shared bills (`sharedBill`, `billPayment`), repayments without an account (`personPayment`) and transactions with `extra.personID`. Nothing is stored as owed. Repayments cover the oldest first; too much becomes owed the other way. Never add up debts or bills in a view: a bill's page, its sharing text, net worth and the reminders ask the ledger too (`dues(of:)`).
+  - **A name is a person.** The id comes from the name (`id(of:)`), so both phones agree. Two people with the same name can't be told apart; renaming one to a known name makes them one person. Capitals, accents and spaces don't matter.
+  - **Linking.** A payment already in Transactions, such as one from a bank alert, can be chosen in the forms ("Already recorded?"), or opened and given to a person (Paid for someone, I paid someone back, Someone paid me back). `extra.linkedPerson` marks it: it keeps its money, date and bank name, and counts again when it is taken out of Paybacks. The category the user had chosen is kept in `extra.before` and comes back then. Only rows Trekk made are deleted.
+  - **What counts.** Lending, borrowing and repayments count as neither spending nor income (`isRepayment`, `leftOut`). Of a bill only the user's own share counts, also when a friend paid. They get Finance → Repayment or Lent & Borrowed (`CategoryRules.laterDetails`, `starterVersion` 4) and never teach categories.
+  - **`isBetweenPeople`** is the one question whether a row belongs to Paybacks. Everything that works by itself (own transfers, duplicates, fuel holds, plan payments) must leave such rows alone.
+  - **Not done yet:** linking a bank alert to a person by itself, and asking for payment with a chosen account's QR.
+- **Loans and the earlier Bill Split.** Their money never counts as spending or income, except a friend's refund in an earlier split, which lowers spending to the user's own share. What is owed is worked out from transactions, so editing or deleting a row updates it. While friends have paid, the expense can't be deleted or change type. Repayments of one loan without an account are stored inside the debt: two phones adding one before they sync keep the later only. Earlier splits (kind `split`) stay on the Bill Splits page and aren't in the ledger.
 - **Entry.** Templates fill the form and never save by themselves. Typing a payment as a sentence was removed in build 142, as the user asked: don't bring it back. Categories have optional subcategories.
 - **Statement Import** reads PDFs or screenshots without any bank's format. Every row is checked before saving, likely repeats start unticked, and the file isn't kept. Android below 15 can't open a password-protected PDF.
 - **Reports** export CSV and PDF. The health score uses only the parts that have data.
@@ -426,7 +434,7 @@ Do not run tests or runtime UI validation unless explicitly requested by the pro
 - **Swipe to delete (build 144, Android 0.14.0).** The user wants it the same on both phones and on every list of payments: a swipe to the left shows Delete and stops there, however far it goes, and only a tap on it deletes. Nothing asks again. `swipeToDelete` (SwipeToDelete.swift) and `SwipeDelete.kt` are the only ways. On iPhone it is our own since build 144, because the system's `.swipeActions` draws a capsule and swipes the whole card where the card is one row of a `List` (Home). Its pan begins only sideways, and to the right only on an open row, so scrolling and the swipe back still work. One row is open at a time; a touch elsewhere closes it, a tap on the row only closes it. In a card (`inCard:`, Kotlin `inside`) the row stays inside it and fades towards its edge (`rowsCard`), and a deleted one is gone (0.12 s) before the row below comes up. If a delete is refused, the row slides back and an alert says why. Never bring back Material's `SwipeToDismissBox`, `.swipeActions` or a question after the swipe.
 - **The swipe's movement on iPhone (build 147).** The user found it laggy and jittery beside Android's and wants it on every payment card, so it is in `swipeToDelete` alone. Measured in their recording: 3 frames of standing still at the start of each swipe, 8 once, 13 pt past its place when closing, whole pixels only. As a `@State` that the finger set, iOS drew it only every second or third frame. `SwipeMotion` draws it with a display link; only `RowPlace` (`transformEffect`, never `.offset`) and `ButtonPlace` read `x`. The spring has no bounce, and the pull counts from where the gesture began. `Slide` is shared with the period panel.
 - **The Delete button (build 144).** As high as the row, corners of 14 inside a card and of the card's own radius beside one, 12 between the amount and the button. The user found the strong red and the capsule wrong: `delete` is a calm red wash and `onDelete` the red words on it, measured at 4.5 in `ThemeTests` and `PaletteTest`. It grows only into the room the row has left.
-- **Where payments can be swiped (build 144).** Home, Transactions and its calendar, New Transactions, an opened account, Statistics' payments, the entries behind a report line, the payments in Who Owes Who, a split's expense, and PayLater payments, where the button says Reverse. A new list of payments gets it too: on Android `TransactionRow` does it by itself, on iPhone the card around the rows must be a `rowsCard`, or they slide out over its edge (`ReportCard` was missed until build 145). A delete always goes through `deleteTransaction` (or `reversePayLaterPayment`), which refuses what is linked.
+- **Where payments can be swiped (build 144).** Home, Transactions and its calendar, New Transactions, an opened account, Statistics' payments, the entries behind a report line, a person's history in Paybacks, a split's expense, and PayLater payments, where the button says Reverse. A new list of payments gets it too: on Android `TransactionRow` does it by itself, on iPhone the card around the rows must be a `rowsCard`, or they slide out over its edge (`ReportCard` was missed until build 145). A delete always goes through `deleteTransaction` (or `reversePayLaterPayment`), which refuses what is linked.
 - **Holding a payment** shows Delete everywhere. In a card that is one row of a `List`, use `HoldRow` (Theme.swift), never `.contextMenu`: the list makes one menu for the whole card, and until build 127 Home's Delete took the first payment, whichever was held. In a `ScrollView` (Transactions, the accounts list) `.contextMenu` is right.
 - **Editing with the keyboard (build 190, Android 0.18.23).** Shared forms use native keyboard avoidance. On iPhone, tap outside an input to dismiss the keyboard. Transaction sheets disable swipe dismissal to protect the draft. Reserve space for the transaction suggestion strip above the keyboard, without adding a keyboard toolbar. On Android, keep IME padding and native Back, and leave IME nested scrolling off so a drag cannot show the keyboard. Keep search-only dismissal separate. On Android, `Page` and `FormPage` keep the keyboard while dragged (Android 0.32.2): the user couldn't scroll to the other fields of Bank QR. Only a page that is a search passes `dragClosesKeyboard`.
 - **The end of the transaction form (build 142, Android 0.13.4).** Split this transaction, Items and Leave out of spending are one card. Below it Delete and Save as Template stand side by side like the Profile buttons (`besideButton`, Kotlin `BigButton`). All forms have one distance between cards, 22.
@@ -646,7 +654,7 @@ Trekk/
     SyncRepository.swift          — queueing, linking an account, applying cloud rows, merging duplicates (Repository extension)
     CloudClient.swift             — Supabase login (PKCE), token refresh, table requests, Keychain
     NamesRepository.swift         — learned names, renaming a row, and `tidyNames` (Repository extension)
-    PeopleRepository.swift        — debts and bill splits (Repository extension)
+    PeopleRepository.swift        — Paybacks: loans, repayments, linking and renaming, and the earlier bill splits (Repository extension)
     SharedBillRepository.swift    — saving shared bills and their repayments, and matching them to bank rows
     PayLaterRepository.swift      — PayLater accounts, purchases, adjustments, late charges and payments (Repository extension)
   Domain/                         — plain Swift only (no SwiftUI/SwiftData imports)
@@ -693,6 +701,7 @@ Trekk/
     StatementParsing — one file per feature, each ported to Kotlin under the same name
     PaymentQR.swift               — the name inside a payment QR, and whether its colour can be scanned on white
     CardStyle.swift               — bank logos, card designs and icons, and what an account's card looks like
+    Paybacks.swift                — what every person owes, from loans, bills and repayments together
     SharedBill.swift              — Bill Splits: people, items, charges, methods and repayments
     SplitReceipt.swift            — a scanned receipt's lines and totals for a bill split
     SpendingActivity.swift        — the days, pages and labels of the Statistics heatmap
@@ -720,6 +729,8 @@ Trekk/
     LearnedNamesView.swift        — More → Learned Names
     LoadingDots.swift             — the dot loader, and how filled-in form cards arrive
     LoggedBar.swift               — the bar that says what was logged, and the page behind Review
+    PaybacksView.swift            — Paybacks and a person's page
+    PaybackForms.swift            — New payback and Paid back
     SharedBillEditor.swift        — the Bill Split form
     SharedBillView.swift          — a split bill's card, sharing preview and settlement
     SplitReceiptScan.swift        — receipt photos and assignment suggestions for a bill split
@@ -755,7 +766,7 @@ Trekk/
     Theme.swift                   — adaptive palettes, typography, app canvas, shared cards, rows and form inputs, `PressStyle`
     FormDraft.swift               — what was typed into a form, kept until it is saved or closed (`Kept`)
     AppLockView, BudgetAlerts, TemplatesView, StatementImportView,
-    PeopleView, BillSplitView, MonthlyReportView, NetWorthView, TransactionCalendarView — one file per screen
+    BillSplitView, MonthlyReportView, NetWorthView, TransactionCalendarView — one file per screen
     PeriodPanel.swift             — the period panel, its movement, and the chips of what is on
     FilterOptions.swift           — the filters in the open panel
     StatisticsView.swift          — the Statistics tab, its cards and the pages behind them
@@ -774,6 +785,7 @@ TrekkTests/
   TransferMatchingTests.swift     — two-sided notification transfer matching and ambiguity rules
   BillsOverviewTests.swift        — a month's bills with loans, overdue ones from earlier months, and coverage; Android has the same cases
   PayLaterTests.swift             — PayLater maths, payment allocation, cash forecast and repository flows (synthetic)
+  PaybacksTests.swift             — who owes whom, linking, renaming and two phones; Android has the same cases
   PlanPaymentsTests.swift         — one payment for several instalments, undoing it, two phones, and Quantity; Android has the same cases
   TikTokPlanTests.swift           — made-up TikTok pages in every combination, and the filled-in form; Android has the same cases
   LedgerTests.swift               — grouping, filtering, spending calculations, trend bucketing
@@ -829,6 +841,7 @@ TrekkUITests/
   AccountCardDeckUITests.swift    — swiping the Home cards and See All
   IconSizingUITests.swift         — tab icons at different text sizes
   ReleaseNotesUITests.swift       — What's New stays acknowledged after a relaunch
+  PaybacksUITests.swift           — a friend pays, is paid back, and gets another name (needs a fresh install)
   SplitUITests.swift              — opening the bill split scanner and manual editor
   SwipeDeleteUITests.swift        — a payment swiped away on Home, in an opened account and in Transactions, the keyboard closing, and the end of the transaction form
   TransactionDetailsUITests.swift — a removed merchant stays removed, past merchants and notes can be picked, the amount refuses letters
@@ -839,7 +852,7 @@ TrekkUITests/
 
 UI tests start on Home with `-trekk.tests.home YES`, which only works in a simulator and acts like an expired login.
 
-The source of build 223 has 489 tests in `TrekkTests`; all passed there. At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of the period panel, filters, transaction details, Bills, account cards, planning and Appearance. On build 107 so did the UI tests of Appearance, Bills, account cards, Backup & Sync, planning, loans, form drafts and the sign-in pages, each on a fresh install. The Welcome test switches codes off for itself, because the live server would email a real one. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
+The source of build 255 has 500 tests in `TrekkTests`; all passed there. `./test-iphone.sh` tests the last build, so run it with `build` first, or a change isn't tested. At build 119 the iPhone tests contained 379 tests. On build 119 all passed (3 only run with a throwaway login on the live project), and so did the UI tests of the period panel, filters, transaction details, Bills, account cards, planning and Appearance. On build 107 so did the UI tests of Appearance, Bills, account cards, Backup & Sync, planning, loans, form drafts and the sign-in pages, each on a fresh install. The Welcome test switches codes off for itself, because the live server would email a real one. Run the unit tests on a fresh install: some read the app's own settings, so a simulator that is logged in fails them. They can be split over two simulators from one `build-for-testing`. The Welcome test failed once while the Mac was overloaded, then passed three times, so run it with nothing else going. The notification question doesn't appear on a just-erased simulator, so delete the app rather than erase the simulator before the Welcome test.
 
 ## Which app is on which phone (the user, 23 December 2026)
 

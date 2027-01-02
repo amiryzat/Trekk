@@ -875,9 +875,10 @@ struct SegmentedSelector<Option: Hashable>: View {
     }
 
     var body: some View {
-        let stacked = textSize.isAccessibilitySize && options.count > 2
+        let longest = options.map { title($0).count }.max() ?? 0
+        let stacked = textSize.isAccessibilitySize && (options.count > 2 || longest > 8)
         // One size for all of them: long or many words take the smaller one.
-        let isTight = options.count * (options.map { title($0).count }.max() ?? 0) > 36
+        let isTight = options.count * longest > 36
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         let word = { (option: Option) in
             let text = Text(title(option))

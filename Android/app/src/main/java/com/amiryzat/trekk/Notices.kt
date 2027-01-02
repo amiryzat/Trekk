@@ -32,7 +32,7 @@ object Notices {
             t.status == Status.NEEDS_REVIEW && t.reviewReason == FuelHold.waitingReason -> "Needs review" to "Setel charged $amount. Waiting for your bank's alert."
             t.status == Status.NEEDS_REVIEW -> "Needs review" to "A payment alert from ${name(t.accountId)} couldn't be read"
             t.type == TransactionType.TRANSFER -> "Saved as a transfer ✓ $amount" to "${name(t.accountId)} → ${name(t.destinationId)}"
-            else -> "Logged $amount" to listOfNotNull(t.merchant, name(t.accountId), ticked(t)).joinToString(" · ")
+            else -> "Logged $amount" to listOfNotNull(t.merchant, name(t.accountId), ticked(t), "added to Paybacks".takeIf { t.extra.personId != null && t.extra.linkedPerson == true }).joinToString(" · ")
         }
     }
 

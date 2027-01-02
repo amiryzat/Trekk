@@ -59,7 +59,7 @@ struct NetWorth: Equatable, Sendable {
 
     /// `payLaterIDs`: accounts whose balance is what their plans still owe, as on Home.
     init(accounts: [Account], transactions: [Transaction], purchases: [PayLaterPurchase], payments: [PayLaterPayment],
-         payLaterIDs: Set<UUID>, assets: [Asset], debts: [Debt] = [], today: Date) {
+         payLaterIDs: Set<UUID>, assets: [Asset], debts: [Debt] = [], bills: [SharedBill] = [], repayments: [PersonPayment] = [], today: Date) {
         let calendar = Ledger.calendar
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: today)) ?? today
         let counted = accounts.filter { $0.extra.leftOutOfNetWorth != true }
@@ -77,14 +77,9 @@ struct NetWorth: Equatable, Sendable {
             let line = Line(id: asset.id, name: asset.name, sen: asset.valueSen(before: tomorrow) ?? 0, isAsset: true)
             if asset.isDebt { owe.append(line) } else { own.append(line) }
         }
-        // Money between people, from Who Owes Who.
-        let people = DebtLedger(debts, transactions: transactions)
-        if people.lentSen > 0 { own.append(Line(id: UUID(stable: "networth|lent"), name: "Lent to people", sen: people.lentSen)) }
-        if people.borrowedSen > 0 { owe.append(Line(id: UUID(stable: "networth|borrowed"), name: "Borrowed from people", sen: people.borrowedSen)) }
-        for (id, amount) in Self.sharedBalances(transactions) where amount != 0 {
-            let line = Line(id: id, name: amount > 0 ? "Bill split receivable" : "Bill split payable", sen: abs(amount))
-            if amount > 0 { own.append(line) } else { owe.append(line) }
-        }
+        let people = PaybackLedger(debts: debts, bills: bills, payments: repayments, transactions: transactions)
+        if people.collectSen > 0 { own.append(Line(id: UUID(stable: "networth|lent"), name: "Owed to you", sen: people.collectSen)) }
+        if people.oweSen > 0 { owe.append(Line(id: UUID(stable: "networth|borrowed"), name: "You owe people", sen: people.oweSen)) }
         func sorted(_ lines: [Line]) -> [Line] { lines.sorted { ($1.sen, $0.name, $0.id.uuidString) < ($0.sen, $1.name, $1.id.uuidString) } }
         self.own = sorted(own)
         self.owe = sorted(owe)
@@ -97,7 +92,7 @@ struct NetWorth: Equatable, Sendable {
         var month = ReportPeriod(.month, containing: today).moved(by: -1)
         while let first, month.end > first, points.count <= Self.monthsShown {
             guard let sen = Self.totalSen(before: month.end, accounts: counted, transactions: transactions, purchases: purchases, payments: payments,
-                                          payLaterIDs: payLaterIDs, assets: assets, debts: debts) else { break }
+                                          payLaterIDs: payLaterIDs, assets: assets, debts: debts, repayments: repayments) else { break }
             points.append(Point(day: month.lastDay, sen: sen))
             month = month.moved(by: -1)
         }
@@ -115,9 +110,10 @@ struct NetWorth: Equatable, Sendable {
     }
 
     private static func totalSen(before end: Date, accounts: [Account], transactions: [Transaction], purchases: [PayLaterPurchase],
-                                 payments: [PayLaterPayment], payLaterIDs: Set<UUID>, assets: [Asset], debts: [Debt]) -> Int? {
+                                 payments: [PayLaterPayment], payLaterIDs: Set<UUID>, assets: [Asset], debts: [Debt], repayments: [PersonPayment]) -> Int? {
         let people = Self.people(debts, transactions, before: end)
-        var total = people.lentSen - people.borrowedSen + sharedBalances(transactions, before: end).values.reduce(0, +)
+        var total = people.debts.reduce(0) { $0 + people.netSen($1) } + sharedBalances(transactions, before: end).values.reduce(0, +)
+            + PaybackLedger.paidSen(repayments, transactions, before: end)
         let debt = PayLaterLedger(purchases: purchases.compactMap { $0.asOf(end) }, payments: payments.filter { $0.date < end })
         for account in accounts {
             if payLaterIDs.contains(account.id) { total += (debt.creditSen[account.id] ?? 0) - debt.outstandingSen(for: account.id) }

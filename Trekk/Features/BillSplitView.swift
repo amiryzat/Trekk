@@ -15,10 +15,12 @@ struct BillSplitView: View {
     var body: some View {
         let splits = items.values(BillSplit.self).sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
         let rows = Dictionary(uniqueKeysWithValues: payments.map { ($0.id, $0) })
+        let ledger = PaybackLedger(items, payments)
         let payments = items.values(BillPayment.self)
         let bills = items.values(SharedBill.self).map { $0.including(payments) }.sorted { $0.date > $1.date }
-        let open = bills.filter { (try? $0.calculate().dues.isEmpty) != true }
-        let done = bills.filter { (try? $0.calculate().dues.isEmpty) == true }
+        let dues = Dictionary(uniqueKeysWithValues: bills.map { ($0.id, ledger.dues(of: $0)) })
+        let open = bills.filter { dues[$0.id]??.isEmpty != true }
+        let done = bills.filter { dues[$0.id]??.isEmpty == true }
         CardPage {
             VStack(spacing: 6) {
                 Button { scanning = true } label: {
@@ -35,13 +37,13 @@ struct BillSplitView: View {
             }
             .buttonStyle(.press).foregroundStyle(Theme.apricot).padding(14).card(radius: 22).cardListRow()
             if let focus, let bill = bills.first(where: { $0.id == focus }) {
-                SharedBillCard(repository: repository, bill: bill, rows: rows, expanded: true)
+                SharedBillCard(repository: repository, bill: bill, rows: rows, dues: dues[focus] as? [BillDue] ?? [], expanded: true)
             }
             ForEach([false, true], id: \.self) { settled in
                 let group = (settled ? done : open).filter { $0.id != focus }
                 if !group.isEmpty {
                     Section {
-                        ForEach(group) { bill in SharedBillCard(repository: repository, bill: bill, rows: rows) }
+                        ForEach(group) { bill in SharedBillCard(repository: repository, bill: bill, rows: rows, dues: dues[bill.id] as? [BillDue] ?? []) }
                     } header: { Text(settled ? "Completed" : "Outstanding").foregroundStyle(Theme.muted).cardAlignedHeader() }
                 }
             }
@@ -58,7 +60,7 @@ struct BillSplitView: View {
                 .cardListRow()
             }
         }
-        .navigationTitle("Bill Split")
+        .navigationTitle("Bill Splits")
         .navigationLinkIndicatorVisibility(.hidden)
         .themedScroll()
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Split a bill", glyph: "plus") { editing = .start() } } }

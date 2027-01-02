@@ -28,9 +28,12 @@ extension SharedBill {
 
     var paidBy: String { people.filter { $0.paidSen > 0 }.map { name($0.id) }.joined(separator: ", ") }
     func direction(_ from: UUID, _ to: UUID) -> String { "\(name(from)) → \(name(to))" }
-    var duesText: String {
+    var duesText: String { duesText(nil) }
+    /// `dues`: what Paybacks says is still to pay.
+    func duesText(_ dues: [BillDue]?) -> String {
         guard let result = try? calculate() else { return "Check the split" }
-        return result.dues.isEmpty ? "Everyone settled" : result.dues.map {
+        let dues = dues ?? result.dues
+        return dues.isEmpty ? "Everyone settled" : dues.map {
             "\(direction($0.from, $0.to))  \(Money.format($0.amountSen))"
         }.joined(separator: "\n")
     }
@@ -53,6 +56,8 @@ struct SharedBillCard: View {
     let repository: Repository
     let bill: SharedBill
     let rows: [UUID: Transaction]
+    /// Who still owes whom. Money paid back without naming the bill counts too.
+    let dues: [BillDue]
     @State var expanded = false
     @State private var editing = false
     @State private var sharing = false
@@ -64,7 +69,7 @@ struct SharedBillCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             let result = try? bill.calculate()
-            let outstanding = result?.dues.reduce(0) { $0 + $1.amountSen } ?? 0
+            let outstanding = dues.reduce(0) { $0 + $1.amountSen }
             Button { withAnimation(.snappy) { expanded.toggle() } } label: {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -75,8 +80,8 @@ struct SharedBillCard: View {
                     }
                     Text("\(PayLaterFormat.dayYear(bill.date)) · Paid by \(bill.paidBy) · \(bill.method.title)")
                         .font(Theme.font(.caption)).foregroundStyle(Theme.muted)
-                    if let result, let me = bill.me {
-                        let net = result.net[me.id] ?? 0
+                    if result != nil, let me = bill.me {
+                        let net = net(me.id)
                         Text(outstanding == 0 ? "Everyone settled" :
                              net == 0 ? "Your share settled · \(Money.format(outstanding)) outstanding" :
                              net > 0 ? "You’re owed \(Money.format(net))" : "You owe \(Money.format(-net))")
@@ -107,9 +112,9 @@ struct SharedBillCard: View {
                     }
                 }
                 Divider()
-                if !result.dues.isEmpty {
+                if !dues.isEmpty {
                     LabeledContent("Outstanding", value: Money.format(outstanding)).font(Theme.font(.headline, weight: .semibold))
-                    ForEach(result.dues) { due in
+                    ForEach(dues) { due in
                         Button { paying = due } label: {
                             HStack {
                                 Text(bill.direction(due.from, due.to))
@@ -140,7 +145,7 @@ struct SharedBillCard: View {
         .font(Theme.font(.subheadline))
         .padding(16).card(radius: 22).cardListRow()
         .sheet(isPresented: $editing) { SharedBillEditor(repository: repository, initial: bill, original: bill) }
-        .sheet(isPresented: $sharing) { BillShareView(bill: bill) }
+        .sheet(isPresented: $sharing) { BillShareView(bill: bill, dues: dues) }
         .sheet(item: $paying) { BillSettlementView(repository: repository, bill: bill, due: $0) }
         .alert("Undo this repayment?", isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }),
                presenting: undo) { payment in
@@ -158,8 +163,10 @@ struct SharedBillCard: View {
         } message: { Text(problem ?? "") }
     }
 
+    private func net(_ id: UUID) -> Int { dues.reduce(0) { $0 + ($1.to == id ? $1.amountSen : $1.from == id ? -$1.amountSen : 0) } }
+
     private func participant(_ person: BillPerson, _ result: BillResult) -> some View {
-        let net = result.net[person.id] ?? 0
+        let net = net(person.id)
         let lines = result.breakdown[person.id] ?? []
         let label = VStack(alignment: .leading, spacing: 3) {
             LabeledContent(bill.name(person.id), value: Money.format(result.shares[person.id] ?? 0)).fontWeight(.semibold)
@@ -191,7 +198,7 @@ struct SharedBillCard: View {
                 Button("Delete split", glyph: "trash", role: .destructive) { deleting = true }
             }
         }
-        .buttonStyle(.press).foregroundStyle(Theme.apricot).frame(minHeight: 44)
+        .lineLimit(1).buttonStyle(.press).foregroundStyle(Theme.apricot).frame(minHeight: 44)
     }
 
     private func run(_ action: () throws -> Void) {
@@ -201,12 +208,13 @@ struct SharedBillCard: View {
 
 private struct BillShareView: View {
     let bill: SharedBill
+    let dues: [BillDue]
     @Environment(\.dismiss) private var dismiss
     @State private var choice = "full"
     @State private var copied = false
 
     var body: some View {
-        let message = bill.shareText(summary: choice == "summary", person: UUID(uuidString: choice))
+        let message = bill.shareText(summary: choice == "summary", person: UUID(uuidString: choice), dues: dues)
         NavigationStack {
             Form {
                 Section {

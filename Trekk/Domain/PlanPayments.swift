@@ -133,7 +133,7 @@ enum PlanPayments {
     /// An ordinary expense that isn't tied to anything but, at most, instalments.
     private static func isLoose(_ t: Transaction) -> Bool {
         t.status == .confirmed && t.type == .expense && t.accountID != nil && t.subscriptionPayment == nil
-            && t.extra.debtID == nil && t.extra.groupID == nil && t.extra.splitID == nil
+            && !t.extra.isBetweenPeople && t.extra.splitID == nil
     }
 
     /// Recorded by Trekk for a tick or a payment in Bills & Debt, with nothing of the user's hanging on it.

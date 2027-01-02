@@ -15,12 +15,18 @@ object OwnTransfers {
     data class Pair(val keep: String, val remove: String, val outgoing: Transaction, val incoming: Transaction)
 
     /** Who past moves between the user's own accounts were sent to: the user, as each bank spells them. */
-    fun ownNames(transactions: Collection<Transaction>): Set<String> = transactions
-        .filter { it.type == TransactionType.TRANSFER && it.status == Status.CONFIRMED && it.source == Source.NOTIFICATION }.mapNotNull { letters(it.detectedName) }.toSet()
+    fun ownNames(transactions: Collection<Transaction>): Names {
+        val rows = transactions.filter { it.status == Status.CONFIRMED }
+        return Names(rows.filter { it.type == TransactionType.TRANSFER && it.source == Source.NOTIFICATION }.mapNotNull { letters(it.detectedName) }.toSet(),
+            rows.filter { it.extra.isRepayment }.mapNotNull { letters(it.extra.detected) }.toSet())
+    }
+
+    /** [others]: people in Paybacks, as their banks' payments name them. Money to or from them is never a move between the user's accounts. */
+    class Names(val own: Set<String>, val others: Set<String>)
 
     /** Whether a payment can be one half of a move between banks. A QR payment only when it went to the user by name: any other is a shop.
      *  One that says neither how nor to whom (AEON) might be; [fits] then looks at the other half. */
-    fun isMove(type: TransactionType?, method: PaymentMethod?, merchant: String?, ownNames: Set<String>): Boolean = when (method) {
+    fun isMove(type: TransactionType?, method: PaymentMethod?, merchant: String?, ownNames: Names): Boolean = !isOther(merchant, ownNames) && when (method) {
         PaymentMethod.BANK_TRANSFER -> true
         PaymentMethod.QR -> type == TransactionType.INCOME || (type == TransactionType.EXPENSE && isOwn(merchant, ownNames))
         null -> type == TransactionType.EXPENSE && merchant == null
@@ -28,9 +34,10 @@ object OwnTransfers {
     }
 
     /** Whether two halves belong together. When the outgoing one names nobody, money that came from somebody else isn't its other half. */
-    fun fits(outMethod: PaymentMethod?, sender: String?, ownNames: Set<String>) = outMethod != null || sender == null || isOwn(sender, ownNames)
+    fun fits(outMethod: PaymentMethod?, sender: String?, ownNames: Names) = outMethod != null || sender == null || isOwn(sender, ownNames)
 
-    private fun isOwn(name: String?, ownNames: Set<String>) = letters(name)?.let { who -> ownNames.any { same(it, who) } } == true
+    fun isOwn(name: String?, ownNames: Names) = letters(name)?.let { who -> ownNames.own.any { same(it, who) } } == true
+    private fun isOther(name: String?, ownNames: Names) = ownNames.others.isNotEmpty() && !isOwn(name, ownNames) && letters(name)?.let { who -> ownNames.others.any { same(it, who) } } == true
 
     /** Banks cut a long name off at different lengths, and some leave the spaces out. */
     private fun same(a: String, b: String) = a == b || (minOf(a.length, b.length) >= 12 && (a.startsWith(b) || b.startsWith(a)))
@@ -53,9 +60,9 @@ object OwnTransfers {
     }
 
     /** One side of a bank transfer, or null. For an unread alert, what its text says. */
-    private fun leg(t: Transaction, names: Set<String>): Transaction? {
+    private fun leg(t: Transaction, names: Names): Transaction? {
         if (t.source != Source.NOTIFICATION || t.accountId.isEmpty() || t.destinationId != null || t.paysPlan || t.subscription != null) return null
-        if (t.status == Status.CONFIRMED) return t.takeIf { it.extra.groupId == null && isMove(it.type, it.method, it.detectedName, names) && it.amountSen != null && (it.type == TransactionType.EXPENSE || it.type == TransactionType.INCOME) }
+        if (t.status == Status.CONFIRMED) return t.takeIf { !it.extra.isBetweenPeople && isMove(it.type, it.method, it.detectedName, names) && it.amountSen != null && (it.type == TransactionType.EXPENSE || it.type == TransactionType.INCOME) }
         val text = t.rawText ?: return null
         if (t.status != Status.NEEDS_REVIEW || (t.reviewReason?.startsWith("Unrecognised") != true && t.reviewReason != AiReading.reason) || !AiReading.mayHoldPayment(text)) return null
         // It may have been left there before Trekk knew this wording.

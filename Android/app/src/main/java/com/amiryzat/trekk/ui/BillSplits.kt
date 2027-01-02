@@ -27,46 +27,13 @@ internal fun SharedBill.label(id: String) = name(id).ifBlank { "Person ${people.
 internal fun SharedBill.route(from: String, to: String) = "${label(from)} → ${label(to)}"
 
 @Composable
-fun BillLink() {
-    val book = LocalBook.current
-    val ui = LocalUi.current
-    val balances = remember(book) {
-        book.confirmed.filter { it.extra.groupId != null }.groupBy { it.extra.groupId }.values.map { rows -> rows.sumOf { it.billPositionSen } }
-    }
-    val status = listOfNotNull(balances.filter { it > 0 }.sum().takeIf { it != 0L }?.let { "Owed to you ${Money.format(it)}" },
-        balances.filter { it < 0 }.sum().takeIf { it != 0L }?.let { "You owe ${Money.format(-it)}" })
-    CardRow(R.drawable.ic_restaurant, "Bill Splits", status.joinToString(" · ").ifEmpty { "Scan a receipt or share a payment" }) { ui.push { BillSplitPage() } }
-}
-
-@Composable
-fun TransactionSplitActions(row: Transaction) {
-    val ui = LocalUi.current
-    val book = LocalBook.current
-    val options = remember(book, row) {
-        book.items(SharedBillType).mapNotNull { book.sharedBill(it.id) }.flatMap { bill ->
-            runCatching { bill.calculate() }.getOrNull()?.dues.orEmpty().filter { due ->
-                val mine = if (row.type == TransactionType.INCOME) due.to else due.from
-                mine == bill.me?.id && row.amountSen!! <= due.amountSen
-            }.map { bill to it }
-        }
-    }
-    if (row.type == TransactionType.EXPENSE) FormRow(Modifier.clickable(role = Role.Button) { ui.push(form = true) { BillEditor(expense = row) } }) {
-        Text("Split this transaction", Modifier.weight(1f), style = F.body, color = c.text)
-        Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), c.muted)
-    }
-    for ((bill, due) in options) ActionRow("Repayment · ${bill.label} · ${bill.route(due.from, due.to)}") {
-        ui.push(form = true) { SettlementForm(bill, due, row) }
-    }
-}
-
-@Composable
 fun BillSplitPage(focus: String? = null) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var expanded by remember { mutableStateOf(focus) }
+    // Money paid back without naming the bill counts too.
     val groups = remember(book) {
-        book.items(SharedBillType).mapNotNull { book.sharedBill(it.id) }.sortedByDescending { it.at }
-            .map { it to runCatching { it.calculate() }.getOrNull() }.groupBy { it.second?.dues?.isEmpty() == true }
+        book.sharedBills.sortedByDescending { it.at }.map { it to book.paybacks.dues(it) }.groupBy { it.second?.isEmpty() == true }
     }
     val earlier = book.items(SplitType).isNotEmpty()
     fun edit(receipt: SplitReceipt? = null, expense: Transaction? = null) {
@@ -96,11 +63,11 @@ fun BillSplitPage(focus: String? = null) {
         for (done in listOf(false, true)) {
             val bills = groups[done].orEmpty().sortedByDescending { it.first.id == focus }
             if (bills.isNotEmpty()) item { Heading(if (done) "Completed" else "Outstanding") }
-            items(bills, { it.first.id }) { (bill, result) ->
+            items(bills, { it.first.id }) { (bill, dues) ->
                 val open = expanded == bill.id
-                val mine = result?.net?.get(bill.me?.id) ?: 0
+                val mine = dues.orEmpty().sumOf { if (it.to == bill.me?.id) it.amountSen else if (it.from == bill.me?.id) -it.amountSen else 0 }
                 val status = when {
-                    result == null -> "Check this split"
+                    dues == null -> "Check this split"
                     done -> "Everyone settled"
                     mine == 0L -> "Your share settled"
                     mine > 0 -> "Awaiting ${Money.format(mine)}"
@@ -110,8 +77,8 @@ fun BillSplitPage(focus: String? = null) {
                     CardRow(if (done) R.drawable.ic_check_circle_fill else R.drawable.ic_restaurant, bill.label, "${Ledger.day(bill.at).dayText} · ${bill.method.label}",
                         amount = Money.format(bill.totalSen), caption = status, highlighted = open, grouped = true) { expanded = if (open) null else bill.id }
                     Folds(open) { Column {
-                        if (result == null || !book.hasLinks(bill)) Box(Modifier.padding(14.dp)) { Notice("A linked payment is missing or changed. Sync to check this split before editing.") }
-                        else BillDetails(bill, result)
+                        if (dues == null || !book.hasLinks(bill)) Box(Modifier.padding(14.dp)) { Notice("A linked payment is missing or changed. Sync to check this split before editing.") }
+                        else BillDetails(bill, remember(bill) { bill.calculate() }, dues)
                     } }
                 }
             }
@@ -120,7 +87,7 @@ fun BillSplitPage(focus: String? = null) {
 }
 
 @Composable
-private fun BillDetails(bill: SharedBill, result: BillResult) {
+private fun BillDetails(bill: SharedBill, result: BillResult, /** What is still to pay. */ dues: List<BillDue>) {
     val ui = LocalUi.current
     val book = LocalBook.current
     var deleting by remember { mutableStateOf(false) }
@@ -146,15 +113,15 @@ private fun BillDetails(bill: SharedBill, result: BillResult) {
             ActionRow("Undo repayment", icon = R.drawable.ic_undo) { undo = p }
         }
     }
-    if (result.dues.isNotEmpty()) {
-        ValueRow(if (bill.payments.isEmpty()) "Unpaid" else "Still owed", Money.format(result.dues.sumOf { it.amountSen }), true)
-        for (due in result.dues) ActionRow("${bill.route(due.from, due.to)} · ${Money.format(due.amountSen)}") {
+    if (dues.isNotEmpty()) {
+        ValueRow(if (dues.sumOf { it.amountSen } == bill.copy(payments = emptyList()).calculate().dues.sumOf { it.amountSen }) "Unpaid" else "Still owed", Money.format(dues.sumOf { it.amountSen }), true)
+        for (due in dues) ActionRow("${bill.route(due.from, due.to)} · ${Money.format(due.amountSen)}") {
             ui.push(form = true) { SettlementForm(bill, due) }
         }
-        ActionRow("Record repayment", icon = R.drawable.ic_add) { ui.push(form = true) { SettlementForm(bill, result.dues.first()) } }
+        ActionRow("Record repayment", icon = R.drawable.ic_add) { ui.push(form = true) { SettlementForm(bill, dues.first()) } }
     } else FormText("Everyone settled", color = c.income)
     Rows {
-        ActionRow("Share breakdown", icon = R.drawable.ic_ios_share) { ui.push { BillShare(bill) } }
+        ActionRow("Share breakdown", icon = R.drawable.ic_ios_share) { ui.push { BillShare(bill, dues) } }
         ActionRow("Edit split", icon = R.drawable.ic_edit_square) { ui.push(form = true) { BillEditor(previous = bill) } }
         if (bill.payments.isEmpty()) ActionRow("Delete split", color = c.error, icon = R.drawable.ic_delete) { deleting = true }
     }
@@ -170,43 +137,37 @@ private fun BillDetails(bill: SharedBill, result: BillResult) {
 }
 
 @Composable
-private fun SettlementForm(bill: SharedBill, due: BillDue, row: Transaction? = null) {
+private fun SettlementForm(bill: SharedBill, due: BillDue) {
     val ui = LocalUi.current
     val book = LocalBook.current
     val me = bill.me!!.id
     var from by remember { mutableStateOf(due.from) }
     var to by remember { mutableStateOf(due.to) }
-    var account by remember { mutableStateOf(row?.accountId ?: bill.accountId ?: book.payable.firstOrNull()?.id) }
-    var date by remember { mutableLongStateOf(row?.occurredAt ?: System.currentTimeMillis()) }
-    var amount by remember { mutableStateOf(Money.plain(row?.amountSen ?: due.amountSen)) }
+    var account by remember { mutableStateOf(bill.accountId ?: book.payable.firstOrNull()?.id) }
+    var date by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var amount by remember { mutableStateOf(Money.plain(due.amountSen)) }
     var confirm by remember { mutableStateOf(false) }
     val payment = remember(from, to, amount, date) { BillSettlement(billId = bill.id, from = from, to = to, amountSen = Money.parse(amount) ?: 0, at = date) }
     val next = remember(payment) { runCatching { bill.copy(payments = bill.payments + payment).calculate() } }
     val message = next.getOrNull()?.let(bill::outstanding)
-    fun save() = ui.save { settleBill(bill, payment, account, row?.id) }
+    fun save() = ui.save { settleBill(bill, payment, account) }
     val asking = rememberAsking()
     FormPage("Record repayment", onSave = {
         val why = next.exceptionOrNull()?.message.orEmpty()
         if (from == to) asking.ask(Spot.PERSON, why.ifEmpty { "Choose two different people." })
         else if (payment.amountSen <= 0) asking.ask(Spot.AMOUNT, "Enter an amount.")
-        else if (row == null && (me == from || me == to) && account == null) asking.ask(Spot.ACCOUNT, "Choose an account.")
+        else if ((me == from || me == to) && account == null) asking.ask(Spot.ACCOUNT, "Choose an account.")
         else if (message == null) asking.ask(Spot.SUMMARY, why)
-        else if (row != null || payment.amountSen > due.amountSen || from != due.from || to != due.to) confirm = true
+        else if (payment.amountSen > due.amountSen || from != due.from || to != due.to) confirm = true
         else save()
     }) {
         Section(bill.label) {
-            if (row != null) {
-                ValueRow(bill.route(from, to), Money.format(payment.amountSen))
-                ValueRow("Link transaction", row.title(null))
-                ValueRow("Account", book.account(account)?.name.orEmpty())
-            } else {
-                Picker("Paid by", bill.people.map { it.id }, from, bill::label) { from = it }
-                Asked(asking, Spot.PERSON, listOf(from, to)) { Picker("Received by", bill.people.map { it.id }, to, bill::label) { to = it } }
-                Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, "Repayment") { amount = it } }
-                MomentRow("Date", date) { date = it }
-                if (me == from || me == to) Asked(asking, Spot.ACCOUNT, account) { AccountPicker(if (me == from) "Paid from" else "Received in", book.payable, account) { account = it } }
-                else FormText("Your accounts stay unchanged.", style = F.caption)
-            }
+            Picker("Paid by", bill.people.map { it.id }, from, bill::label) { from = it }
+            Asked(asking, Spot.PERSON, listOf(from, to)) { Picker("Received by", bill.people.map { it.id }, to, bill::label) { to = it } }
+            Asked(asking, Spot.AMOUNT, amount) { MoneyRow(amount, "Repayment") { amount = it } }
+            MomentRow("Date", date) { date = it }
+            if (me == from || me == to) Asked(asking, Spot.ACCOUNT, account) { AccountPicker(if (me == from) "Paid from" else "Received in", book.payable, account) { account = it } }
+            else FormText("Your accounts stay unchanged.", style = F.caption)
         }
         Section("After payment") { FormText(message ?: next.exceptionOrNull()?.message.orEmpty()); Asked(asking, Spot.SUMMARY, payment) {} }
     }
@@ -218,11 +179,11 @@ internal fun SharedBill.outstanding(result: BillResult) = result.dues.joinToStri
 }.ifEmpty { "Everyone settled" }
 
 @Composable
-private fun BillShare(bill: SharedBill) {
+private fun BillShare(bill: SharedBill, dues: List<BillDue>) {
     val context = LocalContext.current
     val ui = LocalUi.current
     var choice by remember { mutableStateOf("full") }
-    val message = remember(choice) { bill.shareText(summary = choice == "short", person = choice.takeUnless { it == "full" || it == "short" }) }
+    val message = remember(choice) { bill.shareText(summary = choice == "short", person = choice.takeUnless { it == "full" || it == "short" }, open = dues) }
     fun share(whatsApp: Boolean) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
         try {

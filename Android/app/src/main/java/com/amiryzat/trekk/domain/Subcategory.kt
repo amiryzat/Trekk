@@ -60,8 +60,11 @@ private val Category.stored: List<Subcategory>
 internal val Category.workedOut: List<Subcategory>
     get() {
         val all = stored
-        if ((extra.starters ?: 0) >= 1 || all.none { it.isOffered }) return joined(all)
-        return CategoryRules.newDetails[CategoryRules.categoryKey(name)].orEmpty().fold(all) { list, name ->
+        if (all.none { it.isOffered }) return joined(all)
+        val had = extra.starters ?: 0
+        val category = CategoryRules.categoryKey(name)
+        val new = (if (had < 1) CategoryRules.newDetails[category].orEmpty() else emptyList()) + (if (had < 4) CategoryRules.laterDetails[category].orEmpty() else emptyList())
+        return new.fold(all) { list, name ->
             val key = CategoryRules.normalized(name)
             if (list.any { CategoryRules.normalized(it.name) == key }) list else list + Subcategory(freeId(key, list), name)
         }.let(::joined)

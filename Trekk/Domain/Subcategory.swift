@@ -80,8 +80,9 @@ extension Category {
     /// stored with the user's next change, so updating writes nothing and two phones can't add them twice.
     var subcategories: [Subcategory] {
         var all = stored
-        guard extra.starters ?? 0 < 1, all.contains(where: \.isOffered), let new = CategoryRules.newDetails[CategoryRules.categoryKey(name)] else { return joined(all) }
-        for name in new {
+        let had = extra.starters ?? 0, category = CategoryRules.categoryKey(name)
+        guard all.contains(where: \.isOffered) else { return joined(all) }
+        for name in (had < 1 ? CategoryRules.newDetails[category] ?? [] : []) + (had < 4 ? CategoryRules.laterDetails[category] ?? [] : []) {
             let key = CategoryRules.normalizedName(name)
             guard !all.contains(where: { CategoryRules.normalizedName($0.name) == key }) else { continue }
             all.append(Subcategory(id: freeID(key, in: all), name: name))

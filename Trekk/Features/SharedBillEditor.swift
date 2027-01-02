@@ -260,11 +260,12 @@ struct SharedBillEditor: View {
     }
 
     private var recent: [BillPerson] {
-        var seen = Set(bill.people.map(\.id))
+        // A person is a name here, and has another id in every bill.
+        var seen = Set(bill.people.map { DebtLedger.key($0.name) })
         let history = records.values(SharedBill.self).sorted { $0.date > $1.date }.flatMap(\.people)
-        let previous = history.filter { !$0.isMe && seen.insert($0.id).inserted }
-        let debts = records.values(Debt.self).map { BillPerson(id: $0.id, name: $0.person) }.filter { seen.insert($0.id).inserted }
-        return previous.filter(\.favourite) + previous.filter { !$0.favourite } + debts
+        let previous = history.filter { !$0.isMe && seen.insert(DebtLedger.key($0.name)).inserted }
+        let others = ((try? repository.paybacks())?.people ?? []).filter { seen.insert(DebtLedger.key($0.name)).inserted }.map { BillPerson(name: $0.name) }
+        return previous.filter(\.favourite) + previous.filter { !$0.favourite } + others
     }
 
     private var participants: some View {

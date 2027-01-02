@@ -67,14 +67,14 @@ enum PayLaterReminders {
         }
     }
 
-    /// Money borrowed in Who Owes Who, with a date to pay it back by.
+    /// Money borrowed in Paybacks, with a date to pay it back by.
     @MainActor static func planOwed(_ repository: Repository, now: Date = .now) {
         let debts = ((try? repository.items(Debt.self)) ?? []).filter { $0.direction == .borrowed && $0.dueDate != nil }
-        let ledger = DebtLedger(debts, transactions: debts.isEmpty ? [] : (try? repository.transactions()) ?? [])
+        let ledger = debts.isEmpty ? nil : try? repository.paybacks()
         PlannedAlerts.set(debts.flatMap { debt -> [PlannedAlerts.Alert] in
-            guard let due = debt.dueDate, ledger.leftSen(debt) > 0 else { return [] }
+            guard let due = debt.dueDate, let left = ledger?.leftSen(debt), left > 0 else { return [] }
             return alerts(id: owedPrefix + debt.id.uuidString, due: due, first: 3,
-                          body: "\(debt.person) · \(PayLaterFormat.day(due)) · \(Money.format(ledger.leftSen(debt))) left to pay.", now: now)
+                          body: "\(debt.person) · \(PayLaterFormat.day(due)) · \(Money.format(left)) left to pay.", now: now)
         }, for: owedPrefix)
     }
 

@@ -58,7 +58,7 @@ import Testing
             #expect(Set(icons).count == icons.count && !icons.contains(one.displaySymbol), "\(starter.name): \(zip(one.choices.map(\.name), icons).map { "\($0)=\($1)" })")
             #expect(icons.allSatisfy(CategoryRules.detailSymbols.contains), "\(starter.name) \(icons)")
         }
-        for (key, names) in CategoryRules.newDetails {
+        for (key, names) in Array(CategoryRules.newDetails) + Array(CategoryRules.laterDetails) {
             #expect(CategoryRules.starters.contains { CategoryRules.categoryKey($0.name) == key } || CategoryRules.grouped.contains { $0.key == key }, "\(key)")
             #expect(Set(names).count == names.count)
         }

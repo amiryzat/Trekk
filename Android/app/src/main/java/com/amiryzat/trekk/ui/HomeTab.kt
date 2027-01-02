@@ -193,6 +193,12 @@ private fun HomeTab(onProfile: () -> Unit) {
             LinkCard(R.drawable.ic_event_available, "Bills & Debt", if (bills.leftSen > 0) "${Money.format(bills.leftSen)} left to pay this month" else if (bills.paid.isEmpty()) "No bills this month" else "All paid this month",
                 next?.let { "${Money.format(book.ledger.outstandingSen)} owed · ${Money.format(it.remainingSen)} ${if (late) "overdue" else "due ${it.due.dayText}"}" }, late) { ui.push { BillsPage() } }
         }
+        item("paybacks") {
+            val ledger = book.paybacks
+            val open = ledger.open
+            LinkCard(symbolIcon("person.2"), "Paybacks", listOf(ledger.collectSen to "to collect", ledger.oweSen to "to pay").filter { it.first > 0 }.joinToString(" · ") { "${Money.format(it.first)} ${it.second}" }.ifEmpty { "All settled" },
+                open.take(2).joinToString { it.name }.ifEmpty { null }?.let { if (open.size > 2) "$it and ${open.size - 2} more" else it }, false) { ui.push { PaybacksPage() } }
+        }
         item("trend") { Trend() }
         if (book.confirmed.isEmpty()) item("empty") {
             val none = book.accounts.isEmpty()
@@ -217,7 +223,7 @@ private fun HomeTab(onProfile: () -> Unit) {
 
 @Composable
 private fun LinkCard(icon: Int, title: String, text: String, more: String?, warn: Boolean, onClick: () -> Unit) =
-    Row(Modifier.card(18.dp).fillMaxWidth().clickable(onClick = onClick).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.card(18.dp).fillMaxWidth().clickable(onClick = onClick).animateContentSize(snappy()).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         IconBadge(icon, true)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(title, style = F.headline, color = c.text)

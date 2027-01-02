@@ -16,7 +16,7 @@ val SharedBillType = ItemType<SharedBill>("sharedBill", { b ->
     put("linked", b.linked); put("receipt", b.receipt)
     put("people", JSONArray(b.people.map { p -> JSONObject().apply {
         putId("id", p.id); put("name", p.name); put("isMe", p.isMe); put("amountSen", p.amountSen)
-        put("basisPoints", p.basisPoints); put("paidSen", p.paidSen); put("favourite", p.favourite)
+        put("basisPoints", p.basisPoints); put("paidSen", p.paidSen); put("favourite", p.favourite); putId("personID", p.personId)
     } }))
     put("lines", JSONArray(b.lines.map { l -> JSONObject().apply {
         putId("id", l.id); put("name", l.name); put("quantity", l.quantity); put("unitSen", l.unitSen); put("discountSen", l.discountSen)
@@ -30,7 +30,7 @@ val SharedBillType = ItemType<SharedBill>("sharedBill", { b ->
 }, { id ->
     SharedBill(id, getString("title"), getString("merchant"), appleMs("date"), getLong("totalSen"), fromWire<BillMethod>(getString("method"))!!,
         rows("people") { BillPerson(id("id")!!, getString("name"), getBoolean("isMe"), getLong("amountSen"), getInt("basisPoints"),
-            getLong("paidSen"), getBoolean("favourite")) },
+            getLong("paidSen"), getBoolean("favourite"), id("personID")) },
         rows("lines") { BillLine(id("id")!!, getString("name"), getInt("quantity"), getLong("unitSen"), getLong("discountSen"),
             byPerson("weights") { getInt(it) }, getBoolean("byQuantity")) },
         rows("charges") { BillCharge(id("id")!!, getString("name"), getLong("amountSen"), getInt("basisPoints"), getBoolean("included"),
@@ -43,3 +43,7 @@ val BillSettlementType = ItemType<BillSettlement>("billPayment", {
     putId("billID", it.billId); putId("from", it.from); putId("to", it.to); put("amountSen", it.amountSen)
     put("date", apple(it.at)); putId("transactionID", it.transactionId); put("linked", it.linked)
 }, { id -> BillSettlement(id, id("billID")!!, id("from")!!, id("to")!!, getLong("amountSen"), appleMs("date"), id("transactionID"), getBoolean("linked")) })
+
+val PersonPaymentType = ItemType<PersonPayment>("personPayment", {
+    putId("personID", it.personId); put("person", it.person); put("incoming", it.incoming); put("amountSen", it.amountSen); put("date", apple(it.at))
+}, { id -> PersonPayment(id, id("personID")!!, getString("person"), getBoolean("incoming"), getLong("amountSen"), appleMs("date")) })

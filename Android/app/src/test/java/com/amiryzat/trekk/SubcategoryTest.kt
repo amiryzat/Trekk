@@ -81,7 +81,7 @@ class SubcategoryTest {
             assertTrue("$name: ${one.choices.map { it.name }.zip(icons)}", icons.toSet().size == icons.size && one.symbol !in icons)
             assertTrue("$name $icons", CategoryRules.detailSymbols.containsAll(icons))
         }
-        for ((key, names) in CategoryRules.newDetails) {
+        for ((key, names) in CategoryRules.newDetails.toList() + CategoryRules.laterDetails.toList()) {
             assertTrue(key, CategoryRules.starters.keys.any { CategoryRules.categoryKey(it) == key } || CategoryRules.grouped.any { it.key == key })
             assertEquals(names.size, names.toSet().size)
         }

@@ -76,6 +76,9 @@ struct TransactionFormView: View {
     }
 
     @State private var splitting = false
+    private enum Payback: String, Identifiable { case paidFor, repaid; var id: Self { self } }
+    @State private var payback: Payback?
+    @State private var owesSomeone = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -165,12 +168,19 @@ struct TransactionFormView: View {
                 }
                 .onAppear {
                     if let start = template { template = nil; use(start) }
+                    if editing?.type == .expense { owesSomeone = ((try? repository.paybacks())?.oweSen ?? 0) > 0 }
                 }
                 .navigationDestination(isPresented: $choosingTemplate) {
                     TemplatePicker(templates: templates, accounts: accounts, categories: categories, use: use)
                 }
                 .sheet(isPresented: $splitting) {
                     if let editing { SharedBillEditor(repository: repository, initial: .start(row: editing)) { dismiss.discarding(draft) } }
+                }
+                .sheet(item: $payback) { payback in
+                    if let editing, let ledger = try? repository.paybacks() {
+                        if payback == .repaid { RepayForm(repository: repository, ledger: ledger, person: nil, row: editing) { dismiss.discarding(draft) } }
+                        else { PaybackForm(repository: repository, ledger: ledger, row: editing) { dismiss.discarding(draft) } }
+                    }
                 }
                 .sheet(item: $newTemplate) {
                     TemplateFormView(repository: repository, accounts: accounts, categories: categories, template: $0, isNew: true)
@@ -313,23 +323,35 @@ struct TransactionFormView: View {
     /// What else can be said about a payment, in one card.
     private var extras: some View {
         Section {
-            if type == .expense, let editing, editing.type == .expense, editing.availableForSplit {
-                Button { splitting = true } label: {
-                    HStack {
-                        Text("Split this transaction").foregroundStyle(Theme.text)
-                        Spacer()
-                        TrekkGlyph("chevron.right").font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.muted)
-                    }
-                    .contentShape(.rect)
+            if let editing, editing.type == type, editing.availableForSplit {
+                if type == .expense {
+                    opener("Paid for someone") { payback = .paidFor }
+                    opener("Split this transaction") { splitting = true }
+                    if owesSomeone { opener("I paid someone back") { payback = .repaid } }
+                } else if type == .income {
+                    opener("Someone paid me back") { payback = .repaid }
                 }
             }
+            if let person = editing?.extra.person { LabeledContent("Paybacks", value: person) }
             // Things are bought or brought back; money that comes in has none.
             if type == .expense || type == .refund || (type == .income && !lines.isEmpty) { items }
-            Toggle(type == .income ? "Leave out of income" : "Leave out of spending", isOn: $leftOut)
+            // Money between people never counts, or a friend's lunch would be income.
+            if editing?.extra.isRepayment != true { Toggle(type == .income ? "Leave out of income" : "Leave out of spending", isOn: $leftOut) }
         } footer: {
             if let hint = itemsHint { FormFooterNote(text: hint) }
         }
         .listRowBackground(Theme.card)
+    }
+
+    private func opener(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).foregroundStyle(Theme.text)
+                Spacer()
+                TrekkGlyph("chevron.right").font(Theme.font(.footnote, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            .contentShape(.rect)
+        }
     }
 
     private var items: some View {

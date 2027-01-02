@@ -4,8 +4,8 @@ import SwiftData
 extension Transaction {
     var availableForSplit: Bool {
         status == .confirmed && accountID != nil && (amountSen ?? 0) > 0 && occurredAt != nil &&
-        (type == .expense || type == .income) && extra.groupID == nil && extra.splitID == nil &&
-        extra.debtID == nil && extra.matchedPayment == nil && extra.leftOut != true &&
+        (type == .expense || type == .income) && !extra.isBetweenPeople && extra.splitID == nil &&
+        extra.matchedPayment == nil && extra.leftOut != true &&
         !paysPlan && subscriptionPayment == nil && linkedTransactionID == nil
     }
 
@@ -96,6 +96,10 @@ extension Repository {
             guard old.id == bill.id, old.expenseID == bill.expenseID, old.linked == bill.linked,
                   old.me?.id == bill.me?.id else { throw Self.billChanged }
         } else { try checkNewItem(bill.id) }
+        let ledger = try paybacks()
+        for i in bill.people.indices where !bill.people[i].isMe {
+            if clean(bill.people[i].name) != nil { bill.people[i].personID = ledger.payee(named: bill.people[i].name).id }
+        }
         let result = try bill.calculate()
         guard let me = bill.me, let personal = result.shares[me.id] else { throw Self.billChanged }
         let amount = me.paidSen > 0 ? me.paidSen : personal

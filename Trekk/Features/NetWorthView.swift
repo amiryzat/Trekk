@@ -16,10 +16,12 @@ struct NetWorthView: View {
         let assets = itemModels.values(Asset.self)
         let snapshot = PayLaterSnapshot(accounts: accountModels, profiles: profileModels, purchases: purchaseModels, transactions: payments)
         let payLaterIDs = Set(snapshot.profiles.map(\.id))
+        let billPayments = itemModels.values(BillPayment.self)
         let worth = NetWorth(accounts: snapshot.accounts, transactions: snapshot.transactions, purchases: snapshot.purchases,
                              payments: PayLaterLedger.payments(from: snapshot.transactions, purchases: snapshot.purchases,
                                                                accountIDs: Set(snapshot.purchases.map(\.accountID)).union(payLaterIDs)),
-                             payLaterIDs: payLaterIDs, assets: assets, debts: itemModels.values(Debt.self), today: .now)
+                             payLaterIDs: payLaterIDs, assets: assets, debts: itemModels.values(Debt.self),
+                             bills: itemModels.values(SharedBill.self).map { $0.including(billPayments) }, repayments: itemModels.values(PersonPayment.self), today: .now)
         let isEmpty = worth.own.isEmpty && worth.owe.isEmpty && worth.leftOut.isEmpty
         List {
             if !isEmpty {
@@ -59,7 +61,7 @@ struct NetWorthView: View {
                         let asset = line.isAsset ? assets.first { $0.id == line.id } : nil
                         let row = CardRow(symbol: line.isAsset ? "shippingbox" : "person.2", accountStyle: account?.style, title: line.name.isEmpty ? "No name" : line.name,
                                           subtitle: account.map { $0.extra.note ?? $0.provider.displayName }
-                                              ?? asset?.values.last.map { "Set \(ReportPeriod.text($0.date, "d MMM yyyy"))" } ?? (line.isAsset ? "No value yet" : "Who Owes Who"),
+                                              ?? asset?.values.last.map { "Set \(ReportPeriod.text($0.date, "d MMM yyyy"))" } ?? (line.isAsset ? "No value yet" : "Paybacks"),
                                           amount: Money.format(line.sen), drawsCard: false, compact: true, smallText: true)
                         if let asset { Button { editing = asset } label: { row }.buttonStyle(.press) } else { row }
                     }

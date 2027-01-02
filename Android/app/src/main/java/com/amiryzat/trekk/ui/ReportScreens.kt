@@ -474,7 +474,7 @@ fun NetWorthPage() {
     val assets = remember(book) { book.items(AssetType) }
     val worth = remember(book, today) {
         val ids = book.payLaterAccounts.map { it.id }.toSet()
-        NetWorth(book.accounts, book.transactions, book.purchases, PayLaterLedger.payments(book.transactions, book.purchases, ids), ids, assets, book.items(DebtType), today)
+        NetWorth(book.accounts, book.transactions, book.purchases, PayLaterLedger.payments(book.transactions, book.purchases, ids), ids, assets, book.items(DebtType), today, book.sharedBills, book.items(PersonPaymentType))
     }
     fun edit(asset: Asset?) = ui.push(form = true) { AssetForm(asset) }
     Page("Net Worth", actions = { IconButton({ edit(null) }) { Icon(painterResource(R.drawable.ic_add), "Add something you own or owe", tint = c.amber) } }) {
@@ -496,7 +496,7 @@ fun NetWorthPage() {
                         val account = if (line.isAsset) null else book.account(line.id)
                         val asset = if (line.isAsset) assets.find { it.id == line.id } else null
                         CardRow(if (line.isAsset) R.drawable.ic_sell else R.drawable.ic_account_balance, line.name.ifEmpty { "No name" },
-                            account?.let { it.extra.note ?: it.provider.label } ?: asset?.values?.lastOrNull()?.let { "Set ${it.date.short}" } ?: if (line.isAsset) "No value yet" else "Who Owes Who",
+                            account?.let { it.extra.note ?: it.provider.label } ?: asset?.values?.lastOrNull()?.let { "Set ${it.date.short}" } ?: if (line.isAsset) "No value yet" else "Paybacks",
                             amount = Money.format(line.sen), small = true, accountStyle = account?.style, onClick = asset?.let { { edit(it) } })
                     }
                 }

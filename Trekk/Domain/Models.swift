@@ -182,12 +182,12 @@ extension Transaction {
     }
 
     var cashInSen: Int {
-        guard extra.groupID != nil else { return incomeSen }
+        guard extra.groupID != nil || extra.personID != nil else { return incomeSen }
         return status == .confirmed && accountID != nil && type == .income ? amountSen ?? 0 : 0
     }
 
     var cashOutSen: Int {
-        guard extra.groupID != nil else { return spendingSen }
+        guard extra.groupID != nil || extra.personID != nil else { return spendingSen }
         return status == .confirmed && accountID != nil && type == .expense ? amountSen ?? 0 : 0
     }
 

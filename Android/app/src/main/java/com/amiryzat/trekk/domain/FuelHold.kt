@@ -32,7 +32,7 @@ object FuelHold {
                 val sen = alert.rawText?.let(::charged) ?: return@mapNotNull null
                 fun gap(t: Transaction) = abs(t.occurredAt - alert.occurredAt)
                 val payment = transactions.filter {
-                    it.status == Status.CONFIRMED && it.extra.groupId == null && isFuel(it) && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) &&
+                    it.status == Status.CONFIRMED && !it.extra.isBetweenPeople && isFuel(it) && (it.source == Source.NOTIFICATION || it.source == Source.WALLET) &&
                         // One that is already corrected only matches the same alert from another phone.
                         (if (it.reviewReason == doneReason) it.amountSen == sen else (it.amountSen ?: 0) >= sen) && gap(it) <= windowMs && it.id !in used
                 }.minWithOrNull(compareBy({ gap(it) }, { it.id })) ?: return@mapNotNull null
